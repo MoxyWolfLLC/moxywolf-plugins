@@ -116,13 +116,21 @@ class T(unittest.TestCase):
         with self.assertRaisesRegex(small.Stop, "duplicate id"):
             small.prepare_primebox([good, good], policy)
 
-    def test_primebox_rejects_invalid_or_blank_target_even_for_known_sender(self):
+    def test_primebox_rejects_invalid_target_even_for_known_sender(self):
         policy = {"self": ["owner@example.invalid"], "team": [], "prior_outbound": []}
-        item = {"id": "x", "sender": "owner@example.invalid", "thread_bodies": ["Context.", "  "]}
-        for target in (None, True, False, -1, 2, 0.0, "0", 1):
+        item = {"id": "x", "sender": "owner@example.invalid", "thread_bodies": ["Context.", "Reply."]}
+        for target in (None, True, False, -1, 2, 0.0, "0"):
             with self.subTest(target=target), self.assertRaisesRegex(small.Stop, "valid target_index"):
                 small.prepare_primebox([{**item, "target_index": target}], policy)
         self.assertTrue(small.prepare_primebox([{**item, "target_index": 0}], policy)[0]["protected"])
+
+    def test_primebox_rejects_blank_bodies_even_outside_target(self):
+        policy = {"self": ["owner@example.invalid"], "team": [], "prior_outbound": []}
+        for sender in ("owner@example.invalid", "other@example.invalid"):
+            for target in (0, 1):
+                with self.subTest(sender=sender, target=target), self.assertRaisesRegex(small.Stop, "full thread bodies"):
+                    small.prepare_primebox([{"id": "x", "sender": sender, "target_index": target,
+                                             "thread_bodies": [" \t ", "Reply."]}], policy)
 
     def test_primebox_dry_excludes_protected_and_requires_policy_and_reply_first(self):
         batch = items_file([json.dumps({"id": "o", "sender": "owner@example.invalid", "target_index": 0,

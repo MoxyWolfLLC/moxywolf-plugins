@@ -175,12 +175,11 @@ def prepare_primebox(items, policy):
         if sender is None:
             raise Stop(f"Primebox item {n}: needs a bare sender mailbox")
         bodies = it.get("thread_bodies")
-        if not (isinstance(bodies, list) and all(isinstance(x, str) for x in bodies)
-                and any(x.strip() for x in bodies)):
+        if not (isinstance(bodies, list) and bodies and all(isinstance(x, str) and x.strip() for x in bodies)):
             raise Stop(f"Primebox item {n}: needs full thread bodies")
         target = it.get("target_index")
-        if type(target) is not int or not 0 <= target < len(bodies) or not bodies[target].strip():
-            raise Stop(f"Primebox item {n}: needs a valid target_index with a non-empty body")
+        if type(target) is not int or not 0 <= target < len(bodies):
+            raise Stop(f"Primebox item {n}: needs a valid target_index")
         text = json.dumps({"target_index": target, "thread_bodies": bodies}, separators=(",", ":"))
         prepared.append({"id": it["id"], "text": text,
                          "protected": sender in known})
