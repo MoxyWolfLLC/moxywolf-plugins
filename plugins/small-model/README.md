@@ -7,7 +7,7 @@ Sends menial text work to small open models on the Vercel AI Gateway instead of 
 ## Skills
 
 - `small-run`: one prompt and one input, answer back as JSON.
-- `small-classify`: a batch of items into a fixed label set; low-confidence items are flagged for Claude.
+- `small-sort`: puts a batch of items in reading order, likely replies first. It never drops an item: in the 50-item test Gemma mislabelled 5 of 30 real replies with high confidence.
 
 Both use `scripts/small.py` (Python stdlib, no dependencies). Models and prices: `references/models.json`.
 

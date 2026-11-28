@@ -2,7 +2,7 @@
 """small-model: send cheap, menial text work to a small open model on the Vercel AI Gateway.
 
   small.py run      --prompt "..." [--input FILE] [--model gemma|qwen] --max-usd N [--dry]
-  small.py classify --labels a,b,c --items FILE.jsonl [--model gemma|qwen] --max-usd N [--dry]
+  small.py sort     --labels first,b,c --items FILE.jsonl [--model gemma|qwen] --max-usd N [--dry]
 
 Every request sets zero data retention. Any failure stops with one line on stderr naming only
 the model, HTTP status or input line; item and upstream text never reach a message. Nothing
@@ -129,22 +129,29 @@ def read_items(path):
     return items
 
 
-def classify(items, labels, name, cap, key, post=http_post, out=print):
-    """One JSON line per item: id, label, confidence, to_claude. Stops before any request that could pass the cap."""
+def sort(items, labels, name, cap, key, post=http_post, out=print):
+    """Reorder only: every item comes back, one JSON line each (id, label, confidence, first). Items labelled
+    labels[0], or that the model's answer couldn't be read for, come first; the rest keep their order after.
+    Nothing is dropped, because the 50-item test showed a confident small model still mislabels real replies.
+    Stops before any request that could pass the cap."""
     check_cap(cap)
     system = CLASSIFY_SYSTEM.format(labels=", ".join(labels))
     total = sum(estimate(name, system, it["text"]) for it in items)
     if total > cap:
         raise Stop(f"estimated ${total:.4f} is over the ${cap} cap; nothing sent")
-    spent = 0.0
+    spent, rows = 0.0, []
     for it in items:
         if spent + estimate(name, system, it["text"]) > cap:
             raise Stop(f"spent ${spent:.4f}; the next request could pass the ${cap} cap; stopped")
         content, usd = call(name, system, it["text"], key, post)
         spent += usd
         label, conf = parse_label(content, labels)
-        out(json.dumps({"id": it["id"], "label": label, "confidence": conf,
-                        "to_claude": label == "unparsed" or conf < CONFIG["classify_threshold"]}))
+        rows.append({"id": it["id"], "label": label, "confidence": conf, "first": label in (labels[0], "unparsed")})
+    rows.sort(key=lambda r: not r["first"])  # stable: input order kept inside each group
+    if sorted(r["id"] for r in rows) != sorted(it["id"] for it in items):
+        raise Stop("sort lost or added an item; nothing printed")
+    for r in rows:
+        out(json.dumps(r))
     return spent
 
 
@@ -159,15 +166,15 @@ def run(prompt, text, name, cap, key, post=http_post):
 def main(argv=None):
     p = argparse.ArgumentParser(prog="small.py")
     sub = p.add_subparsers(dest="cmd", required=True)
-    for c in ("run", "classify"):
+    for c in ("run", "sort"):
         s = sub.add_parser(c)
         s.add_argument("--model", default=CONFIG["default"])
         s.add_argument("--max-usd", type=float, required=True)
         s.add_argument("--dry", action="store_true")
     sub.choices["run"].add_argument("--prompt", required=True)
     sub.choices["run"].add_argument("--input", help="file with the text to work on (default: stdin)")
-    sub.choices["classify"].add_argument("--labels", required=True)
-    sub.choices["classify"].add_argument("--items", required=True)
+    sub.choices["sort"].add_argument("--labels", required=True)
+    sub.choices["sort"].add_argument("--items", required=True)
     a = p.parse_args(argv)
     try:
         model_id(a.model)
@@ -194,7 +201,7 @@ def main(argv=None):
             content, usd = run(a.prompt, text, a.model, a.max_usd, key)
             print(json.dumps({"model": a.model, "output": content, "usd": round(usd, 6)}))
         else:
-            usd = classify(items, labels, a.model, a.max_usd, key)
+            usd = sort(items, labels, a.model, a.max_usd, key)
             print(json.dumps({"model": a.model, "usd": round(usd, 6)}), file=sys.stderr)
         return 0
     except Stop as e:

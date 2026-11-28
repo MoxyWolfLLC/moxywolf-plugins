@@ -41,15 +41,27 @@ class T(unittest.TestCase):
     def test_every_request_sets_zero_data_retention(self):
         post, calls = fake({"Unsubscribe me.": "stop"})
         out = []
-        small.classify(self.items, LABELS, "gemma", 1, "k", post, out.append)
+        small.sort(self.items, LABELS, "gemma", 1, "k", post, out.append)
         self.assertEqual(len(calls), 2)
         self.assertTrue(all(c["providerOptions"]["gateway"]["zeroDataRetention"] is True for c in calls))
         rows = [json.loads(o) for o in out]
         self.assertEqual([r["label"] for r in rows], ["reply", "stop"])
-        self.assertFalse(any(r["to_claude"] for r in rows))
-        self.assertTrue(all(set(r) == {"id", "label", "confidence", "to_claude"} for r in rows))  # no item text
+        self.assertEqual([r["first"] for r in rows], [True, False])
+        self.assertTrue(all(set(r) == {"id", "label", "confidence", "first"} for r in rows))  # no item text
 
-    def test_low_confidence_or_unparsed_goes_to_claude(self):
+    def test_sort_never_drops_an_item(self):
+        items = [{"id": str(i), "text": f"t{i}"} for i in range(9)]
+        answers = {f"t{i}": ["junk", "stop", "reply"][i % 3] for i in range(9)}
+        answers["t4"] = "???"  # unreadable answer
+        post, calls = fake(answers)
+        out = []
+        small.sort(items, LABELS, "gemma", 1, "k", post, out.append)
+        rows = [json.loads(o) for o in out]
+        self.assertEqual(len(calls), 9)
+        self.assertEqual(sorted(r["id"] for r in rows), sorted(i["id"] for i in items))  # every item comes back
+        self.assertEqual([r["id"] for r in rows], ["2", "4", "5", "8", "0", "1", "3", "6", "7"])
+
+    def test_unparsed_answers(self):
         self.assertEqual(small.parse_label('{"label":"maybe","confidence":1}', LABELS), ("unparsed", 0.0))
         self.assertEqual(small.parse_label("reply", LABELS), ("unparsed", 0.0))
         self.assertEqual(small.parse_label('ok {"label":"STOP","confidence":0.4}', LABELS), ("stop", 0.4))
@@ -57,17 +69,17 @@ class T(unittest.TestCase):
         post_low = lambda u, p, k: (200, {"choices": [{"message": {"content": '{"label":"reply","confidence":0.5}'}}],
                                           "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
         out = []
-        small.classify(self.items[:1], LABELS, "gemma", 1, "k", post_low, out.append)
-        self.assertTrue(json.loads(out[0])["to_claude"])
+        small.sort(self.items[:1], LABELS, "gemma", 1, "k", post_low, out.append)
+        self.assertEqual(json.loads(out[0])["confidence"], 0.5)
 
-    def test_bad_confidence_goes_to_claude(self):
+    def test_bad_confidence_counts_as_zero(self):
         for c in ("true", "1.1", "-0.2", '"0.9"', "null"):
             self.assertEqual(small.parse_label('{"label":"stop","confidence":%s}' % c, LABELS), ("stop", 0.0))
 
     def test_cli_unreadable_file_is_a_clean_stop(self):
         bad = Path(tempfile.mkdtemp()) / f"{MARKER}.jsonl"
         bad.write_bytes(b"\xff\xfe")
-        for args in (["classify", "--labels", "reply,stop", "--items"], ["run", "--prompt", "p", "--input"]):
+        for args in (["sort", "--labels", "reply,stop", "--items"], ["run", "--prompt", "p", "--input"]):
             for f in (str(bad), str(bad) + ".missing"):
                 r = cli(args + [f, "--max-usd", "1", "--dry"])
                 self.assertEqual(r.returncode, 1)
@@ -75,7 +87,7 @@ class T(unittest.TestCase):
                 self.assertNotIn(MARKER, r.stderr)
 
     def test_cli_duplicate_labels_count_once(self):
-        r = cli(["classify", "--labels", "reply,Reply", "--items", items_file([json.dumps(self.items[0])]),
+        r = cli(["sort", "--labels", "reply,Reply", "--items", items_file([json.dumps(self.items[0])]),
                  "--max-usd", "1", "--dry"])
         self.assertEqual(r.returncode, 1)
         self.assertIn("two different labels", r.stderr)
@@ -83,13 +95,13 @@ class T(unittest.TestCase):
     def test_refuses_before_sending_when_over_cap(self):
         post, calls = fake()
         with self.assertRaisesRegex(small.Stop, "nothing sent"):
-            small.classify(self.items, LABELS, "gemma", 1e-9, "k", post, print)
+            small.sort(self.items, LABELS, "gemma", 1e-9, "k", post, print)
         self.assertEqual(calls, [])
 
     def test_stops_before_a_request_that_could_pass_the_cap(self):
         post, calls = fake(usage={"prompt_tokens": 10**6, "completion_tokens": 0})  # bills $0.15
         with self.assertRaisesRegex(small.Stop, "could pass"):
-            small.classify(self.items, LABELS, "gemma", 0.1, "k", post, lambda _: None)
+            small.sort(self.items, LABELS, "gemma", 0.1, "k", post, lambda _: None)
         self.assertEqual(len(calls), 1)
 
     def test_invalid_usage_is_charged_at_the_estimate(self):
@@ -117,7 +129,7 @@ class T(unittest.TestCase):
 
     def test_cli_names_bad_lines_never_content(self):
         for bad in (f"not json {MARKER}", json.dumps({"id": 5, "text": MARKER})):
-            r = cli(["classify", "--labels", "reply,stop", "--items", items_file([json.dumps(self.items[0]), bad]),
+            r = cli(["sort", "--labels", "reply,stop", "--items", items_file([json.dumps(self.items[0]), bad]),
                      "--max-usd", "1", "--dry"])
             self.assertEqual(r.returncode, 1)
             self.assertIn("line 2", r.stderr)
@@ -125,10 +137,10 @@ class T(unittest.TestCase):
 
     def test_cli_dry_estimates_and_live_is_held(self):
         f = items_file([json.dumps(i) for i in self.items])
-        r = cli(["classify", "--labels", "reply,stop", "--items", f, "--max-usd", "1", "--dry"])
+        r = cli(["sort", "--labels", "reply,stop", "--items", f, "--max-usd", "1", "--dry"])
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout)["items"], 2)
-        r = cli(["classify", "--labels", "reply,stop", "--items", f, "--max-usd", "1"], {"AI_GATEWAY_API_KEY": "fake"})
+        r = cli(["sort", "--labels", "reply,stop", "--items", f, "--max-usd", "1"], {"AI_GATEWAY_API_KEY": "fake"})
         self.assertEqual(r.returncode, 1)
         self.assertIn("live calls are held", r.stderr)
         r = cli(["run", "--prompt", "Summarize", "--max-usd", "abc"])
