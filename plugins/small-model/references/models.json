@@ -1,0 +1,11 @@
+{
+  "note": "Prices are USD per million tokens (in, out), worst case from the Gateway catalog on 2026-11-28. They feed estimates, not a verified ceiling.",
+  "default": "gemma",
+  "models": {
+    "gemma": {"id": "google/gemma-4-26b-a4b-it", "price": [0.15, 0.6]},
+    "qwen": {"id": "alibaba/qwen3.6-35b-a3b", "price": [0.375, 2.25]}
+  },
+  "max_output_tokens": 1024,
+  "envelope_tokens": 256,
+  "classify_threshold": 0.8
+}

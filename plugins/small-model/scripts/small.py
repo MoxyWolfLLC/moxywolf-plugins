@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""small-model: send cheap, menial text work to a small open model on the Vercel AI Gateway.
+
+  small.py run      --prompt "..." [--input FILE] [--model gemma|qwen] --max-usd N [--dry]
+  small.py classify --labels a,b,c --items FILE.jsonl [--model gemma|qwen] --max-usd N [--dry]
+
+Every request sets zero data retention. Any failure stops with one line on stderr naming only
+the model, HTTP status or input line; item and upstream text never reach a message. Nothing
+falls back to Claude. Live calls are held until SMALL_MODEL_LIVE=approved (the model choice
+waits on the 50-item test in MoxyWolfLLC/Projects, MW Plugins/06 – Engineering/model-offload-test).
+Credential: AI_GATEWAY_API_KEY, or the file GSTACK_AIGATEWAY_ENV names (same as model-router).
+"""
+import argparse, json, math, os, sys, urllib.request
+from pathlib import Path
+
+CONFIG = json.loads((Path(__file__).resolve().parent.parent / "references" / "models.json").read_text())
+ENDPOINT = "https://ai-gateway.vercel.sh/v1/chat/completions"
+CLASSIFY_SYSTEM = ('Label the text with exactly one of these labels: {labels}. '
+                   'Answer with JSON only: {{"label": L, "confidence": C}}, C from 0 to 1.')
+
+
+class Stop(Exception):
+    """A failure whose message is safe to print: no item or upstream text."""
+
+
+def model_id(name):
+    if name not in CONFIG["models"]:
+        raise Stop(f"unknown model {name!r}; use one of {', '.join(CONFIG['models'])}")
+    return CONFIG["models"][name]["id"]
+
+
+def body(name, system, text):
+    return {"model": model_id(name), "temperature": 0, "max_tokens": CONFIG["max_output_tokens"],
+            "messages": ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": text}],
+            "providerOptions": {"gateway": {"zeroDataRetention": True}}}  # not optional: inputs may hold customer data
+
+
+def estimate(name, system, text):
+    """Estimated worst case in USD: UTF-8 bytes of the messages (a byte-level tokenizer spends at most one
+    token per byte) plus an assumed envelope, plus the full output budget. Not a verified ceiling."""
+    pin, pout = CONFIG["models"][name]["price"]
+    tin = len(json.dumps(body(name, system, text)["messages"]).encode()) + CONFIG["envelope_tokens"]
+    return (tin * pin + CONFIG["max_output_tokens"] * pout) / 1e6
+
+
+def check_cap(cap):
+    if not (isinstance(cap, (int, float)) and math.isfinite(cap) and cap > 0):
+        raise Stop("--max-usd must be a finite positive number")
+
+
+def credential():
+    key = os.environ.get("AI_GATEWAY_API_KEY")
+    if key:
+        return key
+    f = os.environ.get("GSTACK_AIGATEWAY_ENV")
+    if f:
+        try:
+            for raw in Path(f).read_text(encoding="utf-8").splitlines():
+                if raw.strip().startswith("AI_GATEWAY_API_KEY="):
+                    return raw.split("=", 1)[1].strip().strip('"').strip("'")
+        except OSError:
+            pass
+    raise Stop("no AI_GATEWAY_API_KEY (env, or the file GSTACK_AIGATEWAY_ENV names)")
+
+
+def http_post(url, payload, key):
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST",
+                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        return r.status, json.loads(r.read().decode())
+
+
+def call(name, system, text, key, post=http_post):
+    """Returns (content, usd). usd is the reported usage, or the estimate if usage is missing or invalid."""
+    try:
+        status, data = post(ENDPOINT, body(name, system, text), key)
+    except urllib.error.HTTPError as e:
+        raise Stop(f"{name}: HTTP {e.code}") from None
+    except Exception:
+        raise Stop(f"{name}: request failed") from None
+    if status != 200 or not isinstance(data, dict):
+        raise Stop(f"{name}: HTTP {status}")
+    u = data.get("usage") or {}
+    pin, pout = CONFIG["models"][name]["price"]
+    ok = all(isinstance(u.get(k), int) and not isinstance(u.get(k), bool) and u.get(k) >= 0
+             for k in ("prompt_tokens", "completion_tokens"))
+    usd = (u["prompt_tokens"] * pin + u["completion_tokens"] * pout) / 1e6 if ok else estimate(name, system, text)
+    try:
+        content = data["choices"][0]["message"]["content"] or ""
+    except (KeyError, IndexError, TypeError):
+        content = ""
+    return content, usd
+
+
+def parse_label(content, labels):
+    s = str(content)
+    i, j = s.find("{"), s.find("}", s.find("{") + 1)
+    try:
+        d = json.loads(s[i:j + 1]) if i >= 0 and j > i else {}
+    except ValueError:
+        d = {}
+    label = str(d.get("label", "")).strip().lower()
+    try:
+        conf = float(d.get("confidence", 0))
+    except (TypeError, ValueError):
+        conf = 0.0
+    conf = conf if math.isfinite(conf) else 0.0
+    return (label, conf) if label in labels else ("unparsed", 0.0)
+
+
+def read_items(path):
+    items = []
+    for n, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            it = json.loads(line)
+        except ValueError:
+            raise Stop(f"line {n}: not JSON") from None
+        if not (isinstance(it, dict) and isinstance(it.get("id"), str) and it["id"]
+                and isinstance(it.get("text"), str) and it["text"]):
+            raise Stop(f"line {n}: needs a string id and a string text")
+        items.append(it)
+    return items
+
+
+def classify(items, labels, name, cap, key, post=http_post, out=print):
+    """One JSON line per item: id, label, confidence, to_claude. Stops before any request that could pass the cap."""
+    check_cap(cap)
+    system = CLASSIFY_SYSTEM.format(labels=", ".join(labels))
+    total = sum(estimate(name, system, it["text"]) for it in items)
+    if total > cap:
+        raise Stop(f"estimated ${total:.4f} is over the ${cap} cap; nothing sent")
+    spent = 0.0
+    for it in items:
+        if spent + estimate(name, system, it["text"]) > cap:
+            raise Stop(f"spent ${spent:.4f}; the next request could pass the ${cap} cap; stopped")
+        content, usd = call(name, system, it["text"], key, post)
+        spent += usd
+        label, conf = parse_label(content, labels)
+        out(json.dumps({"id": it["id"], "label": label, "confidence": conf,
+                        "to_claude": label == "unparsed" or conf < CONFIG["classify_threshold"]}))
+    return spent
+
+
+def run(prompt, text, name, cap, key, post=http_post):
+    check_cap(cap)
+    est = estimate(name, prompt, text)
+    if est > cap:
+        raise Stop(f"estimated ${est:.4f} is over the ${cap} cap; nothing sent")
+    return call(name, prompt, text, key, post)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="small.py")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    for c in ("run", "classify"):
+        s = sub.add_parser(c)
+        s.add_argument("--model", default=CONFIG["default"])
+        s.add_argument("--max-usd", type=float, required=True)
+        s.add_argument("--dry", action="store_true")
+    sub.choices["run"].add_argument("--prompt", required=True)
+    sub.choices["run"].add_argument("--input", help="file with the text to work on (default: stdin)")
+    sub.choices["classify"].add_argument("--labels", required=True)
+    sub.choices["classify"].add_argument("--items", required=True)
+    a = p.parse_args(argv)
+    try:
+        model_id(a.model)
+        check_cap(a.max_usd)
+        if a.cmd == "run":
+            text = Path(a.input).read_text(encoding="utf-8") if a.input else sys.stdin.read()
+            if a.dry:
+                print(json.dumps({"model": a.model, "estimate_usd": round(estimate(a.model, a.prompt, text), 6)}))
+                return 0
+        else:
+            labels = [l.strip().lower() for l in a.labels.split(",") if l.strip()]
+            if len(labels) < 2:
+                raise Stop("--labels needs at least two labels")
+            items = read_items(a.items)
+            system = CLASSIFY_SYSTEM.format(labels=", ".join(labels))
+            if a.dry:
+                print(json.dumps({"model": a.model, "items": len(items),
+                                  "estimate_usd": round(sum(estimate(a.model, system, i["text"]) for i in items), 6)}))
+                return 0
+        if os.environ.get("SMALL_MODEL_LIVE") != "approved":
+            raise Stop("live calls are held; only --dry is enabled (README: Going live)")
+        key = credential()
+        if a.cmd == "run":
+            content, usd = run(a.prompt, text, a.model, a.max_usd, key)
+            print(json.dumps({"model": a.model, "output": content, "usd": round(usd, 6)}))
+        else:
+            usd = classify(items, labels, a.model, a.max_usd, key)
+            print(json.dumps({"model": a.model, "usd": round(usd, 6)}), file=sys.stderr)
+        return 0
+    except Stop as e:
+        print(f"stopped: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
