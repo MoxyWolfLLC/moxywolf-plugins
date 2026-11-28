@@ -11,6 +11,24 @@ Sends menial text work to small open models on the Vercel AI Gateway instead of 
 
 Both use `scripts/small.py` (Python stdlib, no dependencies). Models and prices: `references/models.json`.
 
+## Primebox sorting
+
+Use `sort --primebox --sender-policy policy.json --items items.jsonl --labels reply,stop,bounce,ooo,junk --model gemma --max-usd 1 --dry` to validate the export and estimate the actual requests without sending. Do not set the live interlock for a dry run. This mode requires one JSON line per selected email, with these fields:
+
+```json
+{"id":"fixture-1","sender":"sender@example.invalid","target_index":1,"thread_bodies":["Entire first email.","Entire second email."]}
+```
+
+The caller fetches each selected thread through the authorized SalesForge thread-detail read, matches the selected inbound item to its message ID in that thread and takes its bare sender address from that message’s envelope. Set `target_index` to the selected inbound message’s zero-based position in `thread_bodies`; the model labels that body only. Do not use the last sender in the thread or a From line quoted in a body. Supply every full plain-text body in thread order, with no snippets, silent truncation, thread summaries or attachment payloads. If the inbound envelope or any body cannot be recovered, stop before the benchmark. The script validates shape, target position and unique IDs; it cannot verify that an export is authentic or that text was not truncated at the source.
+
+Use a separate local JSON policy containing exactly `self`, `team` and `prior_outbound` address lists. Build the first two lists from the owner's approved addresses and team roster. Build the last from actual sent mail or confirmed outbound receipts, not prospects, enrollments, body text or model guesses. For a rerun, pin the known-sender facts to the original sample cutoff to avoid hindsight. Missing or invalid policy or envelope data stops the sort before dispatch. The script compares whole addresses case-insensitively; it does not assume aliases, domain-wide team membership or plus-address equivalence.
+
+The sender rule runs before the model. A match comes back first as `reply` with `source: "sender_rule"` and is not sent to the model. Unprotected rows use `source: "model"`; only their thread text and target position are sent, not the separate envelope or address lists. No row is dropped. A protected label is a reading-order rule, not an instruction to dismiss an unsubscribe or a human review.
+
+Primebox dry runs report the item, protected and model-request counts, the estimate for the full prepared bodies and whether it fits the requested cap. The estimate is not an enforceable ceiling. A hard-cap run also needs independent, conservative per-request pricing and a verified budget guard before dispatch. A soft provider budget, the dry estimate, or an observed low bill is not a substitute.
+
+Keep all real exports, policy files and key material outside git. Only use an approved sandbox and model route for any live benchmark. Report counts and spend, not body text or addresses. This plugin does not fetch, alter, send or delete anything in SalesForge.
+
 ## Rules the script enforces
 
 - Zero data retention on every request (`providerOptions.gateway.zeroDataRetention: true`).
