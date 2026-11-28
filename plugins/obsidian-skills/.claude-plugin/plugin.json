@@ -1,6 +1,6 @@
 {
   "name": "obsidian-skills",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Six of Steph Ango / Obsidian's official agent skills, vendored into the MoxyWolf marketplace so every team Mac gets consistent Obsidian fluency. Ships obsidian-markdown (proper wiki-link / callout / embed rendering), obsidian-bases (the new Bases query syntax), json-canvas (the JSON Canvas spec for visual boards), obsidian-cli (script-friendly Obsidian invocation), defuddle (Defuddle HTML-to-Markdown cleanup for web clips), and knap (Knap CLI templates that render JSON, CSV or Defuddle output into notes). Upstream: obsidianmd/obsidian-skills (formerly kepano/obsidian-skills).",
   "author": {
     "name": "Obsidian (vendored by MoxyWolf LLC)"
