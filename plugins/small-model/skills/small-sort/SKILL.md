@@ -12,9 +12,9 @@ description: >
 
 Run `${CLAUDE_PLUGIN_ROOT}/scripts/small.py sort` from this plugin.
 
-1. Write the items to a JSONL file outside any repo: one `{"id": "...", "text": "..."}` per line. Items may hold customer data. Never commit them.
+1. For generic items, write one `{"id": "...", "text": "..."}` per line to a JSONL file outside git. For Primebox, use the full-thread export and sender policy in the plugin README, not list snippets. Both files may hold customer data. Never commit them.
 2. Estimate: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/small.py" sort --labels reply,stop,bounce,ooo,junk --items items.jsonl --max-usd 0.10 --dry`
-3. If live calls are enabled (plugin README), drop `--dry`. Every item comes back as `{"id", "label", "confidence", "first"}` on stdout, in reading order. The spend goes to stderr.
+3. For Primebox add `--primebox --sender-policy /path/outside/git/policy.json` to both commands and keep `reply` as the first label. Otherwise use the generic command unchanged. A dry-run estimate is not a verified hard ceiling. If live calls are authorized and all runner safeguards hold, drop `--dry`. Every item comes back as `{"id", "label", "confidence", "first"}` on stdout, in reading order. Primebox rows add a `source` of `sender_rule` or `model`; the protected senders come first and their bodies are not sent. The spend goes to stderr.
 4. Read every item, starting from the top. The label is a hint, not a decision.
 
 Rules:

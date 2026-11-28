@@ -61,6 +61,123 @@ class T(unittest.TestCase):
         self.assertEqual(sorted(r["id"] for r in rows), sorted(i["id"] for i in items))  # every item comes back
         self.assertEqual([r["id"] for r in rows], ["2", "4", "5", "8", "0", "1", "3", "6", "7"])
 
+    def test_primebox_protects_senders_before_model_and_uses_all_bodies(self):
+        policy = {"self": ["owner@example.invalid"], "team": ["team@example.invalid"],
+                  "prior_outbound": ["prior@example.invalid"]}
+        items = [
+            {"id": "x", "sender": "other@example.invalid", "target_index": 1,
+             "thread_bodies": ["Old unsubscribe.", "Could we talk?", "Later message."]},
+            {"id": "o", "sender": "OWNER@EXAMPLE.INVALID", "target_index": 0, "thread_bodies": ["Looks like junk."]},
+            {"id": "t", "sender": " team@example.invalid ", "target_index": 0, "thread_bodies": ["Unsubscribe."]},
+            {"id": "p", "sender": "prior@example.invalid", "target_index": 0, "thread_bodies": ["One emoji."]},
+        ]
+        prepared = small.prepare_primebox(items, policy)
+        system = small.sort_system(LABELS, primebox=True)
+        body = '{"target_index":1,"thread_bodies":["Old unsubscribe.","Could we talk?","Later message."]}'
+        self.assertIn("Classify only thread_bodies[target_index]", system)
+        post, calls = fake({body: "junk"})
+        out = []
+        small.sort(prepared, LABELS, "gemma", 1, "k", post, out.append, primebox=True)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0], small.body("gemma", system, body))
+        self.assertEqual(small.sort_estimate(prepared, system, "gemma", primebox=True),
+                         small.estimate("gemma", system, body))
+        rows = [json.loads(x) for x in out]
+        self.assertEqual([r["id"] for r in rows], ["o", "t", "p", "x"])
+        self.assertEqual([r["label"] for r in rows], ["reply", "reply", "reply", "junk"])
+        self.assertEqual([r["source"] for r in rows], ["sender_rule", "sender_rule", "sender_rule", "model"])
+
+    def test_primebox_address_lookalikes_and_quoted_from_cannot_trigger_protection(self):
+        policy = {"self": ["owner@example.invalid"], "team": ["team@example.invalid"],
+                  "prior_outbound": ["prior@example.invalid"]}
+        raw = [
+            {"id": "quote", "sender": "stranger@example.invalid", "target_index": 2,
+             "thread_bodies": ["From: team@example.invalid", "From: prior@example.invalid", "Forwarded text"]},
+            {"id": "prefix", "sender": "notprior@example.invalid", "target_index": 0, "thread_bodies": ["Another item."]},
+            {"id": "domain", "sender": "other@example.invalid", "target_index": 0, "thread_bodies": ["Same domain."]},
+        ]
+        items = small.prepare_primebox(raw, policy)
+        post, calls = fake()
+        out = []
+        small.sort(items, LABELS, "gemma", 1, "k", post, out.append, primebox=True)
+        self.assertEqual(len(calls), len(raw))
+        self.assertEqual([(r["id"], r["source"]) for r in map(json.loads, out)],
+                         [(it["id"], "model") for it in raw])
+
+    def test_primebox_rejects_snippets_incomplete_records_and_duplicate_ids(self):
+        policy = {"self": ["owner@example.invalid"], "team": [], "prior_outbound": []}
+        good = {"id": "x", "sender": "other@example.invalid", "target_index": 0, "thread_bodies": ["full"]}
+        for bad in ({"id": "x", "sender": "other@example.invalid", "text": MARKER},
+                    {**good, "thread_bodies": []}, {**good, "thread_bodies": ["", " "]},
+                    {**good, "sender": MARKER}, {**good, "thread_bodies": ["ok", None]}):
+            with self.subTest(item=bad), self.assertRaises(small.Stop) as err:
+                small.prepare_primebox([bad], policy)
+            self.assertNotIn(MARKER, str(err.exception))
+        with self.assertRaisesRegex(small.Stop, "duplicate id"):
+            small.prepare_primebox([good, good], policy)
+
+    def test_primebox_rejects_invalid_target_even_for_known_sender(self):
+        policy = {"self": ["owner@example.invalid"], "team": [], "prior_outbound": []}
+        item = {"id": "x", "sender": "owner@example.invalid", "thread_bodies": ["Context.", "Reply."]}
+        for target in (None, True, False, -1, 2, 0.0, "0"):
+            with self.subTest(target=target), self.assertRaisesRegex(small.Stop, "valid target_index"):
+                small.prepare_primebox([{**item, "target_index": target}], policy)
+        self.assertTrue(small.prepare_primebox([{**item, "target_index": 0}], policy)[0]["protected"])
+
+    def test_primebox_rejects_blank_bodies_even_outside_target(self):
+        policy = {"self": ["owner@example.invalid"], "team": [], "prior_outbound": []}
+        for sender in ("owner@example.invalid", "other@example.invalid"):
+            for target in (0, 1):
+                with self.subTest(sender=sender, target=target), self.assertRaisesRegex(small.Stop, "full thread bodies"):
+                    small.prepare_primebox([{"id": "x", "sender": sender, "target_index": target,
+                                             "thread_bodies": [" \t ", "Reply."]}], policy)
+
+    def test_primebox_dry_excludes_protected_and_requires_policy_and_reply_first(self):
+        batch = items_file([json.dumps({"id": "o", "sender": "owner@example.invalid", "target_index": 0,
+                                       "thread_bodies": ["Not sent to the model."]})])
+        policy = items_file([json.dumps({"self": ["owner@example.invalid"], "team": [], "prior_outbound": []})])
+        args = ["sort", "--primebox", "--items", batch, "--max-usd", "1", "--dry"]
+        r = cli(args + ["--labels", "reply,junk"])
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("--sender-policy", r.stderr)
+        r = cli(args + ["--sender-policy", policy, "--labels", "junk,reply"])
+        self.assertEqual(r.returncode, 1)
+        r = cli(args + ["--sender-policy", policy, "--labels", "reply,junk"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), {"model": "gemma", "items": 1, "model_requests": 0,
+                                                 "protected": 1, "estimate_usd": 0.0, "fits_estimated_cap": True})
+
+    def test_primebox_policy_fail_closed_no_sensitive_values_in_errors(self):
+        batch = items_file([json.dumps({"id": "o", "sender": "owner@example.invalid", "target_index": 0,
+                                       "thread_bodies": [MARKER]})])
+        args = ["sort", "--primebox", "--items", batch, "--max-usd", "1", "--dry",
+                "--labels", "reply,junk", "--sender-policy"]
+        for value in ({}, {"self": [], "team": [], "prior_outbound": []},
+                      {"self": ["owner@example.invalid"], "team": [MARKER], "prior_outbound": []}):
+            r = cli(args + [items_file([json.dumps(value)])])
+            self.assertEqual(r.returncode, 1)
+            self.assertNotIn(MARKER, r.stdout + r.stderr)
+
+    def test_generic_sort_extra_protected_field_does_not_bypass_batch_cap(self):
+        items = [{**i, "protected": True} for i in self.items]
+        post, calls = fake()
+        system = small.sort_system(LABELS)
+        cap = small.estimate("gemma", system, items[0]["text"]) * 1.1
+        with self.assertRaisesRegex(small.Stop, "nothing sent"):
+            small.sort(items, LABELS, "gemma", cap, "k", post)
+        self.assertEqual(calls, [])
+
+    def test_primebox_full_body_preflight_refuses_over_cap_without_output(self):
+        raw = [{"id": "x", "sender": "other@example.invalid", "target_index": 1,
+                "thread_bodies": ["a" * 3000, "b" * 3000]}]
+        policy = {"self": ["owner@example.invalid"], "team": [], "prior_outbound": []}
+        items = small.prepare_primebox(raw, policy)
+        post, calls = fake()
+        out = []
+        with self.assertRaisesRegex(small.Stop, "nothing sent"):
+            small.sort(items, LABELS, "gemma", .0001, "k", post, out.append, primebox=True)
+        self.assertEqual((calls, out), ([], []))
+
     def test_unparsed_answers(self):
         self.assertEqual(small.parse_label('{"label":"maybe","confidence":1}', LABELS), ("unparsed", 0.0))
         self.assertEqual(small.parse_label("reply", LABELS), ("unparsed", 0.0))
