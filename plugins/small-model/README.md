@@ -29,6 +29,25 @@ Primebox dry runs report the item, protected and model-request counts, the estim
 
 Keep all real exports, policy files and key material outside git. Only use an approved sandbox and model route for any live benchmark. Report counts and spend, not body text or addresses. This plugin does not fetch, alter, send or delete anything in SalesForge.
 
+## Recipes
+
+Four approved first passes. Each one only orders, tags or drafts for Claude or the agent that owns the work; Gemma never sends, decides, archives or writes to a system of record. Items, policy files and output stay outside git.
+
+| Use | Who runs it | Command | Input |
+|---|---|---|---|
+| Support tickets: urgency, then topic | the agent drafting support replies | `sort --labels urgent,normal,low --guide references/guides/support-urgency.md` then `sort --labels access,bug,how-to,billing,feature,sales,junk --guide references/guides/support-topic.md` | `{"id","text"}` per ticket: subject and the customer's messages |
+| LinkedIn DMs: reply, stop, junk | the agent that sweeps DMs | `sort --labels reply,stop,junk --guide references/guides/reply-stop.md --sender-policy policy.json` | `{"id","text","sender"}`, sender `li:<member id>` from the conversation, not the text |
+| Gmail: people first | the agent reading the inbox | `sort --labels person,notice,newsletter,junk --guide references/guides/gmail.md --sender-policy policy.json` | `{"id","text","sender"}`, sender the bare From address of the envelope |
+| Meeting action items | any agent with the notes | `run --prompt "$(cat references/prompts/action-items.md)" --input notes.txt` | the notes as text |
+
+All commands also take `--model gemma --max-usd N` and start with `--dry`. `--guide` adds label rules to the instruction; the shipped guides carry Dorian's rules: a polite "not interested" is stop, meeting notes are never junk. The topic labels are a starting set for the support team to replace.
+
+`--sender-policy` works outside Primebox too: the same `self`, `team`, `prior_outbound` lists, which may also hold `li:<member id>` entries for LinkedIn. A listed sender comes first with the first label and `source: "sender_rule"`, and its text is not sent. Build `prior_outbound` from mail or DMs the owner actually sent. A `protected` field in the items file is ignored; only the policy protects.
+
+Corrections: `--examples corrections.jsonl --recipe gmail` (recipes: `support-urgency`, `support-topic`, `linkedin-dm`, `gmail`, `primebox`) adds every saved correction for that recipe to the instruction as a worked example. One JSON line per correction: `{"recipe", "text", "label", "rule"}`, where `text` is a short excerpt (sender, subject, a line or two; 600 characters at most) and `label` is one of that run's `--labels`. The file holds real mail, so keep it in a private store, never in this repo. Each example is sent with every request, so it counts toward the cost estimate.
+
+Action items come back as `{"items": [{"owner","action","due","quote"}]}`. Claude checks each against its quote in the notes before anyone relies on it.
+
 ## Rules the script enforces
 
 - Zero data retention on every request (`providerOptions.gateway.zeroDataRetention: true`).
