@@ -1,6 +1,6 @@
 # obsidian-skills
 
-Steph Ango's five official Obsidian agent skills, vendored into the MoxyWolf marketplace.
+Six of Steph Ango's official Obsidian agent skills, vendored into the MoxyWolf marketplace.
 
 ## What ships
 
@@ -11,14 +11,18 @@ Steph Ango's five official Obsidian agent skills, vendored into the MoxyWolf mar
 | `json-canvas` | Reads and writes JSON Canvas (`.canvas`) files — the open spec for Obsidian's visual boards. |
 | `obsidian-cli` | Drives Obsidian from the shell via the `obsidian://` URL scheme and the `obsidian-cli` package. |
 | `defuddle` | Cleans web pages into readable Markdown for vault clipping (replaces Readability). |
+| `knap` | Renders Markdown notes from Knap templates and JSON, CSV or Defuddle output, one note or a batch (needs Node.js 20+ and the `knap` CLI). |
 
 ## Why vendor instead of installing per-Mac
 
-One marketplace version bump pushes all five skills to every team Mac at once. No drift between machines.
+One marketplace version bump pushes all six skills to every team Mac at once. No drift between machines.
 
 ## Upstream
 
-[kepano/obsidian-skills](https://github.com/kepano/obsidian-skills) — Apache-2.0. Re-sync by pulling that repo and overwriting `skills/` here.
+[obsidianmd/obsidian-skills](https://github.com/obsidianmd/obsidian-skills) (formerly kepano/obsidian-skills) — Apache-2.0. Skills live upstream under `plugins/obsidian/skills/`. Re-sync by pulling that repo and overwriting `skills/` here, with two exceptions:
+
+- `knap` carries one MoxyWolf line after its intro (the vault lives on Google Drive; render locally, check, then write through Drive). Keep it on re-sync.
+- `obsidian-headless` is left out on purpose: it drives Obsidian Sync, and the MoxyWolf Vault syncs through Google Drive instead.
 
 ## Pairs with
 
