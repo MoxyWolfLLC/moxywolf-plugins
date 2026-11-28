@@ -10,10 +10,10 @@ description: >
 
 # small-run
 
-Run `scripts/small.py run` from this plugin.
+Run `${CLAUDE_PLUGIN_ROOT}/scripts/small.py run` from this plugin.
 
 1. Estimate first, always:
-   `python3 scripts/small.py run --prompt "<instruction>" --input <file> --max-usd 0.05 --dry`
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/small.py" run --prompt "<instruction>" --input <file> --max-usd 0.05 --dry`
 2. If the estimate is under the cap and live calls are enabled (see the plugin README), drop `--dry`. The answer comes back as one JSON line: `model`, `output`, `usd`.
 3. Treat `output` as a draft from a small model. Check what you rely on. Never send it to anyone as is.
 

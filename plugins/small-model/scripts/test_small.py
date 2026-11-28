@@ -60,6 +60,26 @@ class T(unittest.TestCase):
         small.classify(self.items[:1], LABELS, "gemma", 1, "k", post_low, out.append)
         self.assertTrue(json.loads(out[0])["to_claude"])
 
+    def test_bad_confidence_goes_to_claude(self):
+        for c in ("true", "1.1", "-0.2", '"0.9"', "null"):
+            self.assertEqual(small.parse_label('{"label":"stop","confidence":%s}' % c, LABELS), ("stop", 0.0))
+
+    def test_cli_unreadable_file_is_a_clean_stop(self):
+        bad = Path(tempfile.mkdtemp()) / f"{MARKER}.jsonl"
+        bad.write_bytes(b"\xff\xfe")
+        for args in (["classify", "--labels", "reply,stop", "--items"], ["run", "--prompt", "p", "--input"]):
+            for f in (str(bad), str(bad) + ".missing"):
+                r = cli(args + [f, "--max-usd", "1", "--dry"])
+                self.assertEqual(r.returncode, 1)
+                self.assertTrue(r.stderr.startswith("stopped:"), r.stderr)
+                self.assertNotIn(MARKER, r.stderr)
+
+    def test_cli_duplicate_labels_count_once(self):
+        r = cli(["classify", "--labels", "reply,Reply", "--items", items_file([json.dumps(self.items[0])]),
+                 "--max-usd", "1", "--dry"])
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("two different labels", r.stderr)
+
     def test_refuses_before_sending_when_over_cap(self):
         post, calls = fake()
         with self.assertRaisesRegex(small.Stop, "nothing sent"):

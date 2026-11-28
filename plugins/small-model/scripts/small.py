@@ -100,17 +100,22 @@ def parse_label(content, labels):
     except ValueError:
         d = {}
     label = str(d.get("label", "")).strip().lower()
-    try:
-        conf = float(d.get("confidence", 0))
-    except (TypeError, ValueError):
-        conf = 0.0
-    conf = conf if math.isfinite(conf) else 0.0
+    c = d.get("confidence")
+    # Untrusted output: a bool, a string or anything outside 0..1 counts as no confidence, so it goes to Claude.
+    conf = float(c) if isinstance(c, (int, float)) and not isinstance(c, bool) and math.isfinite(c) and 0 <= c <= 1 else 0.0
     return (label, conf) if label in labels else ("unparsed", 0.0)
+
+
+def read_file(path, flag):
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        raise Stop(f"{flag}: file can't be read as UTF-8 text") from None
 
 
 def read_items(path):
     items = []
-    for n, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+    for n, line in enumerate(read_file(path, "--items").splitlines(), 1):
         if not line.strip():
             continue
         try:
@@ -168,14 +173,14 @@ def main(argv=None):
         model_id(a.model)
         check_cap(a.max_usd)
         if a.cmd == "run":
-            text = Path(a.input).read_text(encoding="utf-8") if a.input else sys.stdin.read()
+            text = read_file(a.input, "--input") if a.input else sys.stdin.read()
             if a.dry:
                 print(json.dumps({"model": a.model, "estimate_usd": round(estimate(a.model, a.prompt, text), 6)}))
                 return 0
         else:
-            labels = [l.strip().lower() for l in a.labels.split(",") if l.strip()]
+            labels = list(dict.fromkeys(l.strip().lower() for l in a.labels.split(",") if l.strip()))
             if len(labels) < 2:
-                raise Stop("--labels needs at least two labels")
+                raise Stop("--labels needs at least two different labels")
             items = read_items(a.items)
             system = CLASSIFY_SYSTEM.format(labels=", ".join(labels))
             if a.dry:
