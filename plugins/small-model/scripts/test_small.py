@@ -327,6 +327,9 @@ class Recipes(unittest.TestCase):
             self.assertIn(err, r.stderr)
         r = cli(["sort", "--labels", "a,b", "--items", items, "--recipe", "gmail", "--max-usd", "1", "--dry"])
         self.assertIn("supplied together", r.stderr)
+        r = cli(["sort", "--labels", "a,b", "--items", items, "--examples", items_file(['{}']),
+                 "--recipe", "gmial", "--max-usd", "1", "--dry"])
+        self.assertIn("--recipe must be one of", r.stderr)
 
     def test_shipped_guides_and_prompt_load(self):
         ref = Path(SCRIPT).resolve().parent.parent / "references"
@@ -359,7 +362,7 @@ class Recipes(unittest.TestCase):
             for i, a in enumerate(args):
                 prev = args[i - 1] if i else ""
                 if prev == "--guide":
-                    a = str(root / a)
+                    a = str(root / a.removeprefix("$P/"))  # README runs with P set to the plugin root
                 elif prev == "--sender-policy":
                     a = str(pol)
                 elif prev == "--items":
