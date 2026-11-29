@@ -22,3 +22,5 @@ Rules:
 - Every request sets zero data retention. Don't strip it.
 - `--model gemma` (default) or `--model qwen` (step up when gemma misses). Nothing else.
 - On `stopped: ...`, report the line and do the job yourself or stop; there is no automatic fallback.
+
+Meeting action items: use `references/prompts/action-items.md` as the prompt (plugin README, Recipes).
