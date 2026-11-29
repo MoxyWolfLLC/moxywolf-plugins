@@ -23,3 +23,5 @@ Rules:
 - `--max-usd` is required. The script stops before any request that could pass it.
 - Zero data retention on every request. No item text in logs or errors.
 - Sorting decides only what gets read first. It never sends, replies or deletes anything.
+
+Recipes for support tickets, LinkedIn DMs and Gmail, with label guides and the sender rule: plugin README, Recipes.

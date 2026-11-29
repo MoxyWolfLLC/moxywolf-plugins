@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Offline tests for small.py: no network, no key. python3 scripts/test_small.py"""
-import io, json, os, subprocess, sys, tempfile, unittest
+import io, json, os, re, shlex, subprocess, sys, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -80,7 +80,7 @@ class T(unittest.TestCase):
         small.sort(prepared, LABELS, "gemma", 1, "k", post, out.append, primebox=True)
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0], small.body("gemma", system, body))
-        self.assertEqual(small.sort_estimate(prepared, system, "gemma", primebox=True),
+        self.assertEqual(small.sort_estimate(prepared, system, "gemma", protect=True),
                          small.estimate("gemma", system, body))
         rows = [json.loads(x) for x in out]
         self.assertEqual([r["id"] for r in rows], ["o", "t", "p", "x"])
@@ -267,6 +267,173 @@ class T(unittest.TestCase):
         r = cli(["run", "--prompt", "p", "--model", "gpt", "--max-usd", "1", "--dry"])
         self.assertEqual(r.returncode, 1)
         self.assertIn("unknown model", r.stderr)
+
+
+class Recipes(unittest.TestCase):
+    def test_guide_reaches_every_request(self):
+        post, calls = fake()
+        small.sort([{"id": "a", "text": "hi"}], LABELS, "gemma", 1, "k", post, lambda _: None,
+                   guide="A polite no is stop.")
+        self.assertIn("Label rules:\nA polite no is stop.", calls[0]["messages"][0]["content"])
+        self.assertNotIn("Label rules", small.sort_system(LABELS))
+
+    def test_sender_policy_protects_known_senders_in_generic_sort(self):
+        policy = {"self": ["owner@example.invalid"], "team": [], "prior_outbound": ["li:ABC123"]}
+        raw = [{"id": "a", "text": "newsletter", "sender": "list@example.invalid"},
+               {"id": "b", "text": f"{MARKER} from the owner", "sender": "Owner@Example.invalid"},
+               {"id": "c", "text": f"{MARKER} a DM", "sender": "li:ABC123", "protected": False}]
+        items = small.prepare_senders(raw, policy)
+        post, calls = fake({"newsletter": "junk"})
+        out = []
+        small.sort(items, ["person", "notice", "junk"], "gemma", 1, "k", post, out.append, senders=True)
+        rows = [json.loads(o) for o in out]
+        self.assertEqual(len(calls), 1)
+        self.assertNotIn(MARKER, json.dumps(calls))
+        self.assertEqual([(r["id"], r["label"], r["source"]) for r in rows],
+                         [("b", "person", "sender_rule"), ("c", "person", "sender_rule"), ("a", "junk", "model")])
+
+    def test_generic_sender_policy_fails_closed(self):
+        pol = items_file([json.dumps({"self": ["owner@example.invalid"], "team": [], "prior_outbound": []})])
+        for line in ('{"id":"x","text":"t"}', '{"id":"x","text":"t","sender":"Owner <owner@example.invalid>"}'):
+            r = cli(["sort", "--labels", "a,b", "--items", items_file([line]), "--sender-policy", pol,
+                     "--max-usd", "1", "--dry"])
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("needs a sender", r.stderr)
+        r = cli(["sort", "--labels", "a,b", "--items", items_file(['{"id":"x","text":"t","sender":"owner@example.invalid"}']),
+                 "--sender-policy", pol, "--max-usd", "1", "--dry"])
+        self.assertEqual(json.loads(r.stdout)["protected"], 1)
+
+    def test_corrections_become_examples_for_their_recipe_only(self):
+        ex = items_file([json.dumps({"recipe": "gmail", "text": "Weekly meeting notes", "label": "person",
+                                     "rule": "meeting notes are never junk"}),
+                         json.dumps({"recipe": "linkedin-dm", "text": "no thanks", "label": "stop", "rule": ""})])
+        examples = small.read_examples(ex, "gmail", ["person", "notice", "newsletter", "junk"])
+        self.assertEqual([e["text"] for e in examples], ["Weekly meeting notes"])
+        post, calls = fake()
+        small.sort([{"id": "a", "text": "hi"}], ["person", "junk"], "gemma", 1, "k", post, lambda _: None,
+                   examples=examples)
+        system = calls[0]["messages"][0]["content"]
+        self.assertIn("Weekly meeting notes", system)
+        self.assertNotIn("no thanks", system)
+
+    def test_corrections_fail_closed(self):
+        items = items_file(['{"id":"x","text":"t"}'])
+        for line, err in (({"recipe": "gmail", "text": "t", "label": "maybe"}, "not one of --labels"),
+                          ({"recipe": "gmail", "text": "x" * 601, "label": "a"}, "short excerpt"),
+                          ({"recipe": "gmail", "label": "a"}, "needs recipe, text and label")):
+            r = cli(["sort", "--labels", "a,b", "--items", items, "--examples", items_file([json.dumps(line)]),
+                     "--recipe", "gmail", "--max-usd", "1", "--dry"])
+            self.assertEqual(r.returncode, 1)
+            self.assertIn(err, r.stderr)
+        r = cli(["sort", "--labels", "a,b", "--items", items, "--recipe", "gmail", "--max-usd", "1", "--dry"])
+        self.assertIn("supplied together", r.stderr)
+
+    def test_shipped_guides_and_prompt_load(self):
+        ref = Path(SCRIPT).resolve().parent.parent / "references"
+        for g in sorted((ref / "guides").glob("*.md")):
+            m = small.GUIDE_LABELS.search(g.read_text())
+            self.assertIsNotNone(m, g.name)
+            r = cli(["sort", "--labels", m.group(1).replace(" ", ""), "--items", items_file(['{"id":"x","text":"t"}']),
+                     "--guide", str(g), "--max-usd", "1", "--dry"])
+            self.assertEqual(r.returncode, 0, g.name)
+        self.assertTrue((ref / "prompts" / "action-items.md").read_text().strip())
+
+    def test_documented_sort_invocations_run_as_written(self):
+        """Every `sort ... --guide ...` command in the README runs, exactly as written, as a dry run."""
+        root = Path(SCRIPT).resolve().parent.parent
+        readme = (root / "README.md").read_text()
+        cmds = [c for c in re.findall(r"`(sort [^`]*--guide [^`]*)`", readme)]
+        self.assertGreaterEqual(len(cmds), 5)
+        d = Path(tempfile.mkdtemp())
+        pol = d / "policy.json"
+        pol.write_text(json.dumps({"self": ["owner@example.invalid"], "team": [], "prior_outbound": []}))
+        for cmd in cmds:
+            args = shlex.split(cmd)
+            primebox = "--primebox" in args
+            if primebox:
+                line = {"id": "x", "sender": "a@example.invalid", "thread_bodies": ["t"], "target_index": 0}
+            else:
+                line = {"id": "x", "text": "t", "sender": "li:Abc" if "reply-stop" in cmd else "a@example.invalid"}
+            items = items_file([json.dumps(line)])
+            fixed = []
+            for i, a in enumerate(args):
+                prev = args[i - 1] if i else ""
+                if prev == "--guide":
+                    a = str(root / a)
+                elif prev == "--sender-policy":
+                    a = str(pol)
+                elif prev == "--items":
+                    a = items
+                fixed.append(a)
+            if "--items" not in fixed:
+                fixed += ["--items", items]
+            if "--max-usd" not in fixed:
+                fixed += ["--max-usd", "1"]
+            if "--dry" not in fixed:
+                fixed.append("--dry")
+            r = cli(fixed)
+            self.assertEqual(r.returncode, 0, cmd + " :: " + r.stderr)
+
+    def test_guide_labels_must_match_run_labels(self):
+        guide = Path(SCRIPT).resolve().parent.parent / "references" / "guides" / "primebox.md"
+        r = cli(["sort", "--labels", "reply,stop,junk", "--items", items_file(['{"id":"x","text":"t"}']),
+                 "--guide", str(guide), "--max-usd", "1", "--dry"])
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("different labels", r.stderr)
+        small.check_guide_labels("No label line here.", ["a", "b"])  # a guide without a Labels: line is free-form
+        small.check_guide_labels("Labels: b, a.", ["a", "b"])
+        with self.assertRaises(small.Stop):
+            small.check_guide_labels("Labels: a,b,c.", ["a", "b"])
+
+    def test_keep_list_protects_without_another_category_generic_and_primebox(self):
+        policy = {"self": ["owner@example.invalid"], "team": [], "prior_outbound": [],
+                  "keep": ["notes@example.invalid", "li:KeepMe"]}
+        raw = [{"id": "a", "text": f"{MARKER} meeting notes", "sender": "Notes@example.invalid"},
+               {"id": "b", "text": f"{MARKER} dm", "sender": "li:KeepMe"},
+               {"id": "c", "text": "promo", "sender": "list@example.invalid"}]
+        post, calls = fake({"promo": "junk"})
+        out = []
+        small.sort(small.prepare_senders(raw, policy), ["person", "notice", "junk"], "gemma", 1, "k", post,
+                   out.append, senders=True)
+        rows = [json.loads(o) for o in out]
+        self.assertEqual(len(calls), 1)
+        self.assertNotIn(MARKER, json.dumps(calls))
+        self.assertEqual([(r["id"], r["source"]) for r in rows], [("a", "sender_rule"), ("b", "sender_rule"), ("c", "model")])
+        pb = [{"id": "p1", "sender": "notes@example.invalid", "thread_bodies": [f"{MARKER} notes"], "target_index": 0},
+              {"id": "p2", "sender": "x@example.invalid", "thread_bodies": ["hello"], "target_index": 0}]
+        post, calls = fake()
+        out = []
+        pb_policy = dict(policy, keep=["notes@example.invalid"])  # Primebox policies hold mailboxes only
+        small.sort(small.prepare_primebox(pb, pb_policy), ["reply", "stop", "junk"], "gemma", 1, "k", post,
+                   out.append, primebox=True)
+        rows = [json.loads(o) for o in out]
+        self.assertEqual(len(calls), 1)
+        self.assertNotIn(MARKER, json.dumps(calls))
+        self.assertEqual(rows[0]["id"], "p1")
+        self.assertEqual(rows[0]["source"], "sender_rule")
+        # older policies without keep still load; unknown keys and bad keep entries fail closed
+        small.known_senders({"self": ["o@example.invalid"], "team": [], "prior_outbound": []})
+        for bad in ({"self": ["o@example.invalid"], "team": [], "prior_outbound": [], "vip": []},
+                    {"self": ["o@example.invalid"], "team": [], "prior_outbound": [], "keep": "x@example.invalid"},
+                    {"self": ["o@example.invalid"], "team": [], "prior_outbound": [], "keep": ["Name <x@example.invalid>"]}):
+            with self.assertRaises(small.Stop):
+                small.known_senders(bad, linkedin=True)
+
+    def test_linkedin_ids_match_verbatim_case(self):
+        policy = {"self": ["owner@example.invalid"], "team": [], "prior_outbound": ["li:DemoABC"]}
+        items = small.prepare_senders([{"id": "a", "text": "t", "sender": "li:demoabc"},
+                                       {"id": "b", "text": "t", "sender": "li:DemoABC"},
+                                       {"id": "c", "text": "t", "sender": "OWNER@example.invalid"}], policy)
+        self.assertEqual([it["protected"] for it in items], [False, True, True])
+
+    def test_examples_and_guide_count_toward_the_estimate(self):
+        items = [{"id": "a", "text": "hi", "protected": False}]
+        base = small.sort_estimate(items, small.sort_system(LABELS), "gemma")
+        ex = [{"text": "x" * 600, "label": "stop", "rule": "a polite no is stop"}]
+        with_both = small.sort_estimate(items, small.sort_system(LABELS, guide="g" * 300, examples=ex), "gemma")
+        pin = small.CONFIG["models"]["gemma"]["price"][0]
+        # at least the added bytes, priced at one token per byte (an estimate, not a verified hard cap)
+        self.assertGreaterEqual(with_both - base, (600 + 300) * pin / 1e6)
 
 
 if __name__ == "__main__":
