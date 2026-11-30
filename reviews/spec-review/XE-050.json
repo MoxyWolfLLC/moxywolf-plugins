@@ -1,28 +1,39 @@
 {
   "schema": "spec-review/3",
-  "review_id": "665ca3699662420ab9c835156d17ac01",
+  "review_id": "1d67f2821a974284be93582c629ce3fd",
   "doc": "DESIGN.md",
   "item": "XE-050",
-  "scope_sha256": "4f5ba0425e7822a8899d91fc15d4cd84515ee9e581fa1207c20a375bf455ccc1",
-  "reviewed_at": "2026-11-30T20:03:46+00:00",
+  "scope_sha256": "4b5c47ea9bc622ef80647b214a7b268d25e5c2d184b7bfa1546a0f41489de24e",
+  "reviewed_at": "2026-11-30T22:33:32+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 7140,
+      "output_tokens": 7729,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 9763,
+      "cache_creation_input_tokens": 10029,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 9763,
+        "ephemeral_5m_input_tokens": 10029,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 18496,
-      "output_tokens": 2909,
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 10029,
+      "cache_creation_input_tokens": 7769,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 7769,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 19438,
+      "output_tokens": 2843,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -34,70 +45,53 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1396,
-      "cache_read_input_tokens": 9763,
-      "cache_creation_input_tokens": 7969,
+      "output_tokens": 2404,
+      "cache_read_input_tokens": 17798,
+      "cache_creation_input_tokens": 671,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 7969,
+        "ephemeral_5m_input_tokens": 671,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 9763,
-    "write": 17732
+    "read": 27827,
+    "write": 18469
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "XE-050.5",
-        "Pre-merge gate (XE-049.7 clear check ledger)"
+        "XE-050.5"
       ],
-      "question": "Does a deliberate failing red_first run on the check ledger count against a 'clear check ledger'? Does part D apply to a light-lane, non-docs change that has no review packet?"
+      "question": "When no run on the check ledger passed at the reviewed head, does the argv/working-directory refusal fire, is it skipped, or is the packet refused for another reason? When several passing runs exist, which one must the red run's argv and working directory match?"
     },
     {
       "id": "A2",
       "requirements": [
-        "XE-050.9",
-        "XE-050 How it's built"
+        "XE-050 Spec",
+        "XE-050.6"
       ],
-      "question": "Criterion 9 names gstack-execution and council, but the build paragraph also moves project-init and moves gstack-execution and the marketplace a second time in part E. Is criterion 9 per pull request or total, and is the project-init bump a criterion?"
+      "question": "Is a written /gstack-assess verdict required before a design is drafted for a link-borne idea, or only offered by /session-start? If required, which criterion enforces it?"
     },
     {
       "id": "A3",
       "requirements": [
         "XE-050.4",
-        "XE-050 How it's built"
+        "XE-050 Links introduced"
       ],
-      "question": "XE-050's build 'follows parts A to D' yet XE-050 is in the legacy file and so exempt from A, C and D. Which of A, C and D does its own build satisfy?"
+      "question": "Does the legacy file record the base commit or the commit at write time, and does it hold ids at the base or at write time? Does --regenerate re-add XE-050 itself? The declared shape ('ids the doc held when the file was written, and that commit') and criterion 4 ('items at the base commit, plus XE-050') don't say."
     },
     {
       "id": "A4",
       "requirements": [
-        "XE-050.4"
+        "XE-050.4",
+        "XE-050.5",
+        "One release path (XE-049.11)"
       ],
-      "question": "Does `legacy --regenerate` keep 'plus XE-050 itself'? What does 'base' mean after a merge-sync, given the branch is never rebased?"
-    },
-    {
-      "id": "A5",
-      "requirements": [
-        "XE-050.6",
-        "The pre-merge gate"
-      ],
-      "question": "Is the assess report pushed straight to `MoxyWolfLLC/Projects`, or through a pull request with review? Which gate governs that repository?"
-    },
-    {
-      "id": "A6",
-      "requirements": [
-        "XE-050.6",
-        "XE-050.7",
-        "XE-050.9",
-        "Other plugins in this repository carry their own objective sections and items"
-      ],
-      "question": "Can edits to project-init (`/session-start`) and council (`decider_council.py`) be made under an XE item, or must they sit in those plugins' own items?"
+      "question": "Is the sync-plus-regenerate commit a light-lane delta, so the earlier review carries over, or does it force a re-review? Which head is 'the reviewed head' for the red_first ancestor and same-head checks after a carried-over sync?"
     }
   ]
 }
