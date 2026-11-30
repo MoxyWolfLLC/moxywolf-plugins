@@ -398,6 +398,7 @@ class DeciderCouncil(unittest.TestCase):
         sys.path.insert(0, str(SCRIPT.parent))
         import decider_council as dc
         self.assertIs(dc.OUTCOME_RULES["goal_brief"], dc.OUTCOME_RULES["ask_gate"])
+        self.assertIs(dc.OUTCOME_RULES["design_clarify"], dc.OUTCOME_RULES["ask_gate"])   # XE-050.7
 
     def test_ask_gate_rule_scores_against_what_was_done(self):
         # everyone matched what was done: both right on every line
