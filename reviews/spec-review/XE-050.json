@@ -1,0 +1,113 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "6e943f8f41964b4cacd4ccfe306592e4",
+  "doc": "DESIGN.md",
+  "item": "XE-050",
+  "scope_sha256": "2f1c84b9e0883bd2d6addd1038d16d03df91ec77bbcb4c078b37a1984cd18fcd",
+  "reviewed_at": "2026-11-30T19:59:19+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 6530,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9488,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9488,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9488,
+      "cache_creation_input_tokens": 6570,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 6570,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 17698,
+      "output_tokens": 2290,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 3012,
+      "cache_read_input_tokens": 16058,
+      "cache_creation_input_tokens": 848,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 848,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 25546,
+    "write": 16906
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-050 criterion 9",
+        "XE-050 How it's built"
+      ],
+      "question": "Does gstack-execution bump a minor version once or twice (first pull request and part E)? Is the project-init bump that part E needs for /session-start a requirement of this item, given that criterion 9 omits it?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-050 criterion 5"
+      ],
+      "question": "If no run with the same argv and working directory passed at the reviewed head, does `peer_review.py open` refuse for a missing comparison run, or accept? The refusal clause only reads as a mismatch against an existing passing run."
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-050 criterion 5",
+        "Coverage is mandatory"
+      ],
+      "question": "A `light`-lane change (XE-049.7) has no review and no packet, so the `red_first` check never runs. May a non-legacy item with `docs_only: false` take the `light` lane, and is part D meant to apply to it?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-050 criterion 4",
+        "XE-050 Links introduced",
+        "The agent merges on a clean review, not on words"
+      ],
+      "question": "Which commit is 'the base commit XE-050's first pull request merges from': the branch's fork point or `main` at merge time? If the branch doesn't sync, an item merged in between is missing from the legacy file. Does regenerating the file on sync count as a `light`-lane delta under XE-049.11, so the earlier review carries over?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "XE-050 criterion 5",
+        "The pre-merge gate is GitHub's, sized to the stakes"
+      ],
+      "question": "Criterion 5 requires a nonzero check-ledger run at an ancestor head. Does that run keep a ledger from being 'clear' under XE-049.7?"
+    },
+    {
+      "id": "A6",
+      "requirements": [
+        "XE-050 criterion 6",
+        "XE-050 criterion 2"
+      ],
+      "question": "Part B's route replaces a marker in an item's text and writes an item's `**Clarifications:**` line. A report isn't an item, so where does a marker live in an assess report, what blocks on it, and how does a `needs-clarification` verdict relate to questions already settled?"
+    }
+  ]
+}
