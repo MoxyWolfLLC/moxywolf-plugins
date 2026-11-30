@@ -180,6 +180,11 @@ class ThroughCheck(unittest.TestCase):
         self.assertTrue(why.startswith("spec_review_missing: NEW-001 has no **Spec:** paragraph"), why)
         ok, why = self.check(OLD + "\n" + GOOD.replace("Dorian gets", "Dorian runs `tool.py` and gets"), "NEW-001")
         self.assertIn("names a path or command", why)
+        # review 95o0_z49 F2: a Windows path is a path
+        for win in ("`C:\\Exports`", "C:\\Exports", "`exports\\daily`"):
+            with self.subTest(win):
+                ok, why = self.check(OLD + "\n" + GOOD.replace("Dorian gets", f"Dorian finds {win} and gets"), "NEW-001")
+                self.assertIn("names a path or command", why)
         # review p8bhah08 F7: a continuation line that is all code still belongs to the Spec
         ok, why = self.check(OLD + "\n" + GOOD.replace("Dorian gets a quicker answer", "Dorian gets clearer results from\n`src/tool.py`, a quicker answer"), "NEW-001")
         self.assertIn("names a path or command", why)
@@ -216,6 +221,10 @@ class ThroughCheck(unittest.TestCase):
         self.assertTrue(sr.check(self.doc)[1].startswith("spec_review_open"), sr.check(self.doc)[1])
         # review p8bhah08 F1: a backslash inside a code span is literal, so `C:\` closes and the marker stands
         self.doc.write_text("# Plan\n\n1. `C:\\` [NEEDS CLARIFICATION: which format?] `example`\n")
+        sr.seed_clean(self.doc)
+        self.assertTrue(sr.check(self.doc)[1].startswith("spec_review_open"), sr.check(self.doc)[1])
+        # review 95o0_z49 F1: a span never crosses a blank line, so a later paragraph's backtick doesn't close it
+        self.doc.write_text("# Plan\n\n1. Describe a literal ` character.\n\n2. [NEEDS CLARIFICATION: which format?]\n\n3. Render `example`.\n")
         sr.seed_clean(self.doc)
         self.assertTrue(sr.check(self.doc)[1].startswith("spec_review_open"), sr.check(self.doc)[1])
         # an unclosed backtick is text, and the marker after it stands

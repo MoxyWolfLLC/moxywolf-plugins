@@ -596,7 +596,7 @@ def cmd_run(doc, items=None, post=post, constraints=False, ledger=None, prices=N
 
 LEGACY = "legacy-items.json"
 MARKER = re.compile(r"\[NEEDS CLARIFICATION:[^\]]*\]")
-SPEC_NAMES_CODE = re.compile(r"`[^`\n]*[/.][^`\n]*`|\b[\w-]+\.(?:py|mjs|sh|md)\b|(?:^|[^\w/:.])/[a-z][\w-]+")
+SPEC_NAMES_CODE = re.compile(r"`[^`\n]*[/.\\][^`\n]*`|\b[A-Za-z]:\\|\b[\w-]+\.(?:py|mjs|sh|md)\b|(?:^|[^\w/:.])/[a-z][\w-]+")
 FENCE = re.compile(r"(?ms)^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$")
 
 
@@ -621,10 +621,12 @@ def code_spans(text):
             while run < n and text[run] == "`":
                 run += 1
             width, m = run - k, run
-            while m < n:
+            stop = re.search(r"\n[ \t]*\n", text[run:])   # review 95o0_z49 F1: a span never crosses a blank line
+            n_here = run + stop.start() if stop else n
+            while m < n_here:
                 if text[m] == "`":
                     e = m
-                    while e < n and text[e] == "`":
+                    while e < n_here and text[e] == "`":
                         e += 1
                     if e - m == width:
                         spans.append((k, e))
