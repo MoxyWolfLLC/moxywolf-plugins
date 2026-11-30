@@ -3294,9 +3294,13 @@ def red_first_gate(packet):
         return ("red_first_missing: tests.red_first names no check-ledger run that saw the tests fail before "
                 "the change (XE-050.5); commit the tests first and run them through check_ledger.py")
     for r in {id(x): x for x in need}.values():
-        line, f = check_ledger.find_run(r["path"], rid, review_root())
-        if not line:
-            return f"red_first_unknown: run {rid} isn't on {r['path']}'s check ledger (XE-050.5)"
+        branch = check_ledger.branch_of(r["path"])
+        f = check_ledger.ledger_path(r["path"], branch, review_root()) if branch else None
+        rid_repo = check_ledger.repo_id(r["path"])
+        line = next((x for x in (check_ledger.read(f) if f and f.exists() else [])
+                     if x.get("id") == rid and x.get("repo") == rid_repo and x.get("kind") != "retire"), None)
+        if not line:   # XE-050.5: this branch's ledger, not any branch's
+            return f"red_first_unknown: run {rid} isn't on the check ledger of branch {branch or '(detached)'} in {r['path']} (XE-050.5)"
         if line.get("exit_code", 0) == 0:
             return f"red_first_not_red: run {rid} exited 0; it never saw the tests fail (XE-050.5)"
         head = r["head"]

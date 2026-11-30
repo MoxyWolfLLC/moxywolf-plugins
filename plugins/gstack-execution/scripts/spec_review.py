@@ -705,10 +705,13 @@ def practices_problem(doc, text, item):
     paras = {}
     plain = blanked(body)   # reviews bpwgqta3 F4 and p8bhah08 F2: a label inside any code span is an example
     for para in ("Spec", "Complexity"):   # a paragraph label opens a line
-        m = re.search(rf"(?m)^\*\*{para}:\*\*(.*(?:\n(?!\s*\n).*)*)", plain)
+        m = re.search(rf"(?m)^\*\*{para}:\*\*", plain)
         if not m:
             return ("spec_review_missing", f"{item} has no **{para}:** paragraph (XE-050.4)")
-        paras[para] = body[m.start(1):m.end(1)]   # the real text, code spans included, for the path check
+        # review p8bhah08 F7: the paragraph runs to the next blank line of the real text, so a line that
+        # is all code still belongs to it and reaches the path check
+        end = re.search(r"\n[ \t]*\n", body[m.end():])
+        paras[para] = body[m.end():m.end() + end.start()] if end else body[m.end():]
     spec = paras["Spec"]
     if SPEC_NAMES_CODE.search(spec):
         return ("spec_review_missing", f"{item}'s **Spec:** names a path or command: "

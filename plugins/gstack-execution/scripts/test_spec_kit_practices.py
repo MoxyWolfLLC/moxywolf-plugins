@@ -122,6 +122,11 @@ class Practices(unittest.TestCase):
             self.ledger([{"id": "r1", "head": red, "exit_code": 1}, {"id": "g1", "head": green, "exit_code": 0}])
             self.assertIsNone(pr.red_first_gate(self.packet("r1")))                # the valid one opens
             self.assertIn("red_first_unknown", str(self.refused(self.packet("nope"))))
+            # a red run filed on another branch's ledger doesn't count for this branch
+            other = check_ledger.ledger_path(str(self.repo), "build/other", pr.review_root())
+            other.write_text(json.dumps({"id": "r9", "repo": check_ledger.repo_id(str(self.repo)),
+                                         "identity": {"cwd": ".", "argv": ["t"]}, "head": red, "exit_code": 1}) + "\n")
+            self.assertIn("red_first_unknown", str(self.refused(self.packet("r9"))))
             self.ledger([{"id": "r1", "head": red, "exit_code": 0}, {"id": "g1", "head": green, "exit_code": 0}])
             self.assertIn("red_first_not_red", str(self.refused(self.packet("r1"))))
             self.ledger([{"id": "r1", "head": green, "exit_code": 1}, {"id": "g1", "head": green, "exit_code": 0}])
@@ -174,6 +179,9 @@ class ThroughCheck(unittest.TestCase):
         ok, why = self.check(OLD + "\n" + quoted, "NEW-001")
         self.assertTrue(why.startswith("spec_review_missing: NEW-001 has no **Spec:** paragraph"), why)
         ok, why = self.check(OLD + "\n" + GOOD.replace("Dorian gets", "Dorian runs `tool.py` and gets"), "NEW-001")
+        self.assertIn("names a path or command", why)
+        # review p8bhah08 F7: a continuation line that is all code still belongs to the Spec
+        ok, why = self.check(OLD + "\n" + GOOD.replace("Dorian gets a quicker answer", "Dorian gets clearer results from\n`src/tool.py`, a quicker answer"), "NEW-001")
         self.assertIn("names a path or command", why)
         ok, why = self.check(OLD + "\n" + GOOD.replace("**Complexity:**", "Complexity:"), "NEW-001")
         self.assertTrue(why.startswith("spec_review_missing: NEW-001 has no **Complexity:** paragraph"), why)
