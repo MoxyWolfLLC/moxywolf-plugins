@@ -227,6 +227,10 @@ class ThroughCheck(unittest.TestCase):
         self.doc.write_text("# Plan\n\n1. Describe a literal ` character.\n\n2. [NEEDS CLARIFICATION: which format?]\n\n3. Render `example`.\n")
         sr.seed_clean(self.doc)
         self.assertTrue(sr.check(self.doc)[1].startswith("spec_review_open"), sr.check(self.doc)[1])
+        # review 95o0_z49 round 2 F1: adjacent list items, no blank line, can't pair backticks around a marker
+        self.doc.write_text("# Plan\n\n1. Describe a literal ` character.\n2. [NEEDS CLARIFICATION: which format?]\n3. Render `example`.\n")
+        sr.seed_clean(self.doc)
+        self.assertTrue(sr.check(self.doc)[1].startswith("spec_review_open"), sr.check(self.doc)[1])
         # an unclosed backtick is text, and the marker after it stands
         self.assertEqual(sr.unquoted("a ` b [NEEDS CLARIFICATION: q]"), "a ` b [NEEDS CLARIFICATION: q]")
         # F3: a slash command after punctuation is still a command in a Spec

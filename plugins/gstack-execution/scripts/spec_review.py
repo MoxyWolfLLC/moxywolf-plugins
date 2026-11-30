@@ -600,7 +600,7 @@ SPEC_NAMES_CODE = re.compile(r"`[^`\n]*[/.\\][^`\n]*`|\b[A-Za-z]:\\|\b[\w-]+\.(?
 FENCE = re.compile(r"(?ms)^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$")
 
 
-def code_spans(text):
+def code_spans(text, multiline=True):
     """(start, end) of every fenced block and inline code span, read left to right the way Markdown
     does (review p8bhah08): outside a span a backslash escapes the next character; a run of n backticks
     opens a span that the next run of exactly n closes, and inside it a backslash is literal; a run with
@@ -621,7 +621,9 @@ def code_spans(text):
             while run < n and text[run] == "`":
                 run += 1
             width, m = run - k, run
-            stop = re.search(r"\n[ \t]*\n", text[run:])   # review 95o0_z49 F1: a span never crosses a blank line
+            # review 95o0_z49 F1: a span never crosses a blank line; with multiline=False (the marker scan,
+            # review 95o0_z49 round 2 F1) it never crosses a line at all, so no backtick elsewhere can hide a marker
+            stop = re.search(r"\n[ \t]*\n" if multiline else r"\n", text[run:])
             n_here = run + stop.start() if stop else n
             while m < n_here:
                 if text[m] == "`":
@@ -654,9 +656,10 @@ def blanked(text):
 
 
 def unquoted(text):
-    """What's left once fenced blocks and inline code spans are removed: the prose."""
+    """What's left once fenced blocks and single-line inline code spans are removed. For the marker scan a
+    span has to close on the line it opens: wrongly blocking on a marker is safer than wrongly hiding one."""
     out, last = [], 0
-    for a, b in code_spans(text):
+    for a, b in code_spans(text, multiline=False):
         out.append(text[last:a]); last = b
     return "".join(out) + text[last:]
 
