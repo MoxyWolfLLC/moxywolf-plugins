@@ -415,6 +415,23 @@ class DeciderCouncil(unittest.TestCase):
         self.reset(); self.write_ask_gate(20, outcome={"chosen": {"q1": "something else"}, "reversed": True})
         rc, g = self.gate()
         self.assertEqual((g["majority_rate"], g["jev_rate"], g["majority_scored"]), (0.0, 0.0, 20), g)
+        # review rdilbt6y F1: scored per question, not per card. Two-question cards, Jev right on q1 and
+        # wrong on q2, the majority wrong on both: Jev 20 of 40, the majority 0 of 40, and the gate refuses.
+        self.reset()
+        d = self.root / "reviews" / "decisions"; d.mkdir(parents=True, exist_ok=True)
+        with open(d / "202611.jsonl", "a") as fh:
+            for i in range(20):
+                bv = lambda j, o: {V[0]: {"choice": j}, V[1]: {"choice": o}, V[2]: {"choice": o}}
+                ans = {"q1": {"type": "choice", "majority": "b", "agreed": False, "tie": False, "available": 3, "by_voice": bv("a", "b"), "agrees": {}},
+                       "q2": {"type": "choice", "majority": "b", "agreed": True, "tie": False, "available": 3, "by_voice": bv("b", "b"), "agrees": {}}}
+                fh.write(json.dumps({"id": f"mq{i:03d}", "ts": "2026-11-30T00:00:00+00:00", "caller": "ask_gate", "ref": f"m{i}",
+                                     "questions": [{"name": "q1", "type": "choice"}, {"name": "q2", "type": "choice"}], "voices": [],
+                                     "answers": ans, "quorum": "full", "credential": "env",
+                                     "outcome": {"chosen": {"q1": "a", "q2": "a"}, "reversed": True}}) + "\n")
+        rc, g = self.gate()
+        self.assertEqual((rc, g["ok"], g["lines"], g["jev_scored"], g["jev_rate"], g["majority_scored"], g["majority_rate"]),
+                         (1, False, 20, 40, 0.5, 40, 0.0), g)
+        self.reset(); self.write_ask_gate(20, outcome={"chosen": {"q1": "something else"}, "reversed": True})
         r = self.run_dc("score", "--caller", "ask_gate")
         self.assertIn("ask_gate: 20 calls, 20 with outcome", r.stdout)
         self.assertIn("outcome rule registered", r.stdout)

@@ -710,8 +710,9 @@ def rule_model_select(line):
 
 
 def rule_ask_gate(line):
-    """DC-004.5: a voice, or the majority, is right on a line when its choice equals `chosen` on
-    every question it is scored on. `chosen` is what was finally done: Dorian's pick when he
+    """DC-004.5: a voice, or the majority, is right on a question when its choice equals `chosen`
+    there; the result is a list, one entry per scored question, so a two-question card counts as
+    two. `chosen` is what was finally done: Dorian's pick when he
     reversed it, otherwise the answer the session acted on. Jev and the majority are scored only
     on questions where both are scored, so the gate compares them on the same ground. A tied or
     unavailable majority is unscored for that question; an escalated line is unscored. A pick that
@@ -739,7 +740,7 @@ def rule_ask_gate(line):
                 continue
             if v is not None:
                 res.append(v == chosen[name])
-        out[m] = all(res) if res else None
+        out[m] = res      # one result per question (review rdilbt6y F1): a card isn't all-or-nothing
     return out
 
 
@@ -790,11 +791,12 @@ def score_rows(lines, caller=None):
             rule = OUTCOME_RULES.get(l["caller"])
             if rule:
                 for who, ok in rule(l).items():
-                    if ok is None:
-                        continue
                     tgt = c["majority"] if who == "majority" else c["voices"].setdefault(who, _voice_row())
-                    tgt["scored"] += 1
-                    tgt["right"] += bool(ok)
+                    for one in (ok if isinstance(ok, list) else [ok]):   # a list scores per question (DC-004.5)
+                        if one is None:
+                            continue
+                        tgt["scored"] += 1
+                        tgt["right"] += bool(one)
     return by
 
 
