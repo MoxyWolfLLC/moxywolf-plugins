@@ -596,7 +596,13 @@ def cmd_run(doc, items=None, post=post, constraints=False, ledger=None, prices=N
 
 LEGACY = "legacy-items.json"
 MARKER = re.compile(r"\[NEEDS CLARIFICATION:[^\]]*\]")
-SPEC_NAMES_CODE = re.compile(r"`[^`\n]*[/.][^`\n]*`|\b[\w-]+\.(?:py|mjs|sh|md)\b|(?:^|\s)/[a-z][\w-]+")
+SPEC_NAMES_CODE = re.compile(r"`[^`\n]*[/.][^`\n]*`|\b[\w-]+\.(?:py|mjs|sh|md)\b|(?:^|[^\w/:.])/[a-z][\w-]+")
+CODE_SPAN = re.compile(r"(`+)(?:(?!\1).)+?\1", re.S)   # review iedpk484 F2: n backticks, across lines
+
+
+def unquoted(text):
+    """The text with fenced blocks and inline code spans removed: what's left is prose."""
+    return CODE_SPAN.sub("", re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1[^\n]*$", "", text))
 
 
 def legacy_path(doc):
@@ -628,7 +634,7 @@ def item_body(text, item):
 def practices_problem(doc, text, item):
     """XE-050.2 and .4: (code, reason) for the first practice the item breaks, or None."""
     body = item_body(text, item)
-    marks = MARKER.findall(re.sub(r"`[^`\n]*`", "", body))   # a marker quoted in backticks is a mention
+    marks = MARKER.findall(unquoted(body))   # a marker quoted in backticks is a mention
     if marks:
         return ("spec_review_open", f"{item} has {len(marks)} open clarification(s): "
                 + "; ".join(marks) + " (XE-050.2: settle each, by Dorian when reserved, else by the council, "
@@ -712,10 +718,15 @@ def check(doc, items=None, constraints=False):
             if bad:
                 return no(f"{bad[0]}: {bad[1]}")
         elif not constraints:   # review bpwgqta3 F2: a whole-doc check (a goal plan) blocks on markers too
-            marks = MARKER.findall(re.sub(r"`[^`\n]*`", "", text))
+            marks = MARKER.findall(unquoted(text))
             if marks:
                 return no(f"spec_review_open: {doc.name} has {len(marks)} open clarification(s): " + "; ".join(marks)
                           + " (XE-050.2)")
+            if legacy_path(doc).exists():   # review iedpk484 F1: an opted-in doc's whole-doc check holds every item to A and C
+                for each in item_ids(text):
+                    bad = practices_problem(doc, text, each)
+                    if bad:
+                        return no(f"{bad[0]}: {bad[1]}")
         rp = record_path(doc, name)
         if not rp.exists():
             return no(f"spec_review_missing: no {rp.relative_to(doc.parent)} beside {doc.name}; {hint}")

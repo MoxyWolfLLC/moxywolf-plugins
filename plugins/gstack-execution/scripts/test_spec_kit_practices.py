@@ -192,6 +192,23 @@ class ThroughCheck(unittest.TestCase):
         sr.seed_clean(self.doc)
         self.assertTrue(sr.check(self.doc)[0])
 
+    def test_review_iedpk484_edge_cases(self):
+        # F2: a marker quoted with two backticks, or across a line, is a mention
+        self.doc.write_text("# Plan\n\n1. one, as ``[NEEDS CLARIFICATION: x]`` shows, and `[NEEDS\nCLARIFICATION: y]`\n")
+        sr.seed_clean(self.doc)
+        self.assertTrue(sr.check(self.doc)[0], sr.check(self.doc)[1])
+        # F3: a slash command after punctuation is still a command in a Spec
+        sr.legacy_path(self.doc).parent.mkdir(parents=True, exist_ok=True)
+        sr.legacy_path(self.doc).write_text(json.dumps({"commit": None, "items": ["OLD-001"]}))
+        ok, why = self.check(OLD + "\n" + GOOD.replace("Dorian gets", "Dorian runs (/gstack-build) and gets"), "NEW-001")
+        self.assertIn("names a path or command", why)
+        self.assertTrue(self.check(OLD + "\n" + GOOD.replace("Dorian gets", "Dorian reads https://github.com/x and gets"), "NEW-001")[0])
+        # F1: a whole-doc check of an opted-in doc holds every new item to the paragraphs
+        self.doc.write_text("# Design\n\n## Items and acceptance criteria\n\n" + OLD + "\n" + GOOD.replace("**Complexity:**", "Complexity:"))
+        sr.seed_clean(self.doc)
+        ok, why = sr.check(self.doc)
+        self.assertTrue(why.startswith("spec_review_missing: NEW-001 has no **Complexity:** paragraph"), why)
+
     def test_the_prompt_names_the_complexity_contradiction(self):
         self.assertIn("A criterion of that item that breaks one of its own Complexity answers is a contradiction", sr.SYSTEM)
 
