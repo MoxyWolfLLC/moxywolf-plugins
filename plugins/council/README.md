@@ -115,6 +115,16 @@ python3 plugins/council/scripts/decider_council.py ask --caller my_plugin --ref 
 
 The output is JSON: `id` and `ledger` (the receipt), `voices` (model, status, latency, cost, `unavailable`), `answers` (per question: `majority`, `agreed`, `tie`, `available`, `by_voice`), and `quorum` (`full`, `degraded`, `unavailable`). Tests: `scripts/test_decider_council.py`, against a stub `/v1/decisions` that answers per slug.
 
+## The ask gate (DC-004)
+
+A question card (`AskUserQuestion`) reaches Dorian only when it's his to answer or the council can't settle it. `hooks/hooks.json` runs `scripts/ask_gate.py` before every card. A card passes when its `metadata.source` is `reserved:<category>`, one of `delete`, `secret`, `deploy`, `spend`, `public`, `production`, `release`, `design` and `waiver` (the one list is `RESERVED` in `ask_gate.py`), or `escalated:<line id>`. Every other card is denied, and the deny reason tells the session what to do instead:
+
+1. Put the card's questions to the decider council as `choice` questions, the option labels as the choices, with `decider_council.py ask --caller ask_gate`. In a cloud session that runs through the device shell, where the gateway key is.
+2. Act on Jev's answer until `decider_council.py gate --caller ask_gate` passes, then on the majority, and tell Dorian in one line what was decided and the ledger line id.
+3. Re-send the card as `escalated:<line id>` only when the answer it would act on is a tie or unavailable, or as `escalated:unrun` when `ask` can't run at all.
+
+The `ask_gate` outcome is `{"chosen": {...}, "reversed": true|false}`: what was finally done, Dorian's pick when he reversed the council. `/session-end` writes `reversed: false` on the session's open lines and lists the decisions in the handoff. A card mixing reserved and routine questions is sent as two cards. Questions asked in prose follow the same test under the team rule `_shared-memory/feedback_questions_go_to_council.md`. `GSTACK_ASK_GATE=off` turns the gate off. Known limit: the hook trusts the marker, so a routine card marked `reserved:` passes; the handoff's council list and `decider_council.py score --caller ask_gate` are where that shows. Test: `scripts/test_ask_gate.py`.
+
 ## How It Works
 
 **Routing:** Before anything runs, the smart router evaluates your query. Simple factual questions go to a single model (~$0.01). Complex decisions, comparisons, and strategy questions go to the full council (~$0.08-0.12). The router starts conservative (deliberate on everything) and learns from outcomes.
@@ -187,6 +197,7 @@ The store is found on the workspace or Google Drive mount, or given with `--stor
 
 ## Version History
 
+- **0.17.0**: DC-004. The ask gate: a PreToolUse hook on `AskUserQuestion` sends any card not marked `reserved:<category>` to the decider council, and `decider_council.py` scores the `ask_gate` caller against what was finally done. Test: `scripts/test_ask_gate.py`.
 - **0.16.0**: MR-006. The decisions ledger resolves under `GSTACK_HISTORY_DIR` when set, and `gate` refuses with `insufficient_history` and `history: "unset"` without it.
 - **0.15.0**: DC-003. `decider_council.py ask --budget <file> --run <id>` checks a run's budget before each call and spends only through a dedicated, capped AI Gateway key bound to the run; `budget init|show|recover` manage the file. Bounded, not guaranteed: Vercel's budget is a soft cap. Tests: `scripts/test_dc003_*.py`.
 

@@ -186,6 +186,16 @@ Run the session review exactly as `commands/session-review.md` steps 1 to 4 desc
 - If the session was already captured, the capture is reused and says the line it ends at; say that the review covers the session only up to that line.
 - If the capture or finalize refuses (no hook record, no user messages, a validation failure), put its reason in one line in the Step 8 report and carry on. The handoff is still written; a failed review never blocks it.
 
+### Step 3.8: Close this session's council decisions (DC-004.5)
+
+The ask gate sent this session's routine question cards to the decider council as caller `ask_gate`. For each `ask_gate` line this session wrote (match its `ref`) that still has no outcome, write what was done, from the same shell the session used for `ask` (the device shell in a cloud session, with `GSTACK_HISTORY_DIR` set to `GitHub/Projects/MW Plugins/06 – Engineering/peer-reviews` as MR-006 says):
+
+```bash
+python3 "<moxywolf-plugins>/plugins/council/scripts/decider_council.py" outcome --line <id> --result '{"chosen": {"q1": "<the answer acted on>"}, "reversed": false}'
+```
+
+A line Dorian reversed already has `reversed: true` with his pick; an escalated line already has `{"escalated": true}`. Leave both alone. Then list the session's council decisions in the handoff (Step 4, *Council decisions*): line id, the question, what was decided, and whether it was reversed or escalated, plus each card re-sent as `escalated:unrun` with its reason. No `ask_gate` lines this session: write _(none)_.
+
 ### Step 4: Compose the handoff document
 
 Use this exact structure. The frontmatter format is fixed so `/session-start` can parse it.
@@ -250,6 +260,11 @@ Description:
 
 - [M-00N]: [disposition] -> [target] (ledger: `MoxyWolf Vault/Projects/[PROJECT_NAME]/11-Knowledge/mistake-ledger.md`)
 [If none: _(none found in N review rounds, M test/CI runs and the conversation)_]
+
+## Council decisions
+
+- [line id]: [question] -> [what was decided] ([acted on | reversed | escalated])
+[If none: _(none)_]
 
 ## Procedural reminders for next-Claude
 

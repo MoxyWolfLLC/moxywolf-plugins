@@ -709,7 +709,41 @@ def rule_model_select(line):
     return out
 
 
-OUTCOME_RULES = {"model_select": rule_model_select}
+def rule_ask_gate(line):
+    """DC-004.5: a voice, or the majority, is right on a line when its choice equals `chosen` on
+    every question it is scored on. `chosen` is what was finally done: Dorian's pick when he
+    reversed it, otherwise the answer the session acted on. Jev and the majority are scored only
+    on questions where both are scored, so the gate compares them on the same ground. A tied or
+    unavailable majority is unscored for that question; an escalated line is unscored. A pick that
+    isn't an offered label matches no voice, so every voice is wrong on it."""
+    o = line.get("outcome") or {}
+    chosen = o.get("chosen")
+    if o.get("escalated") or not isinstance(chosen, dict):
+        return {}
+    def pick(q, m):
+        if m == "majority":
+            return None if q.get("tie") else q.get("majority")
+        a = q["by_voice"].get(m)
+        return a.get("choice") if isinstance(a, dict) and "unavailable" not in a else None
+    who = set()
+    for q in line["answers"].values():
+        who |= set(q["by_voice"])
+    out = {}
+    for m in sorted(who) + ["majority"]:
+        res = []
+        for name, q in line["answers"].items():
+            if name not in chosen:
+                continue
+            v = pick(q, m)
+            if m in (GATE_BASELINE, "majority") and (pick(q, GATE_BASELINE) is None or pick(q, "majority") is None):
+                continue
+            if v is not None:
+                res.append(v == chosen[name])
+        out[m] = all(res) if res else None
+    return out
+
+
+OUTCOME_RULES = {"model_select": rule_model_select, "ask_gate": rule_ask_gate}
 
 
 def _voice_row():
@@ -795,6 +829,7 @@ def gate_status(caller, lines=None):
     majority scored over nothing has examined nothing and does not pass (EV-001)."""
     rows = [l for _, l in (lines if lines is not None else _lines())
             if l["caller"] == caller and l.get("outcome") is not None
+            and not (l.get("outcome") or {}).get("escalated")    # DC-004.5: an escalated line has no council answer to score
             and l["answers"] and min(q.get("available", 0) for q in l["answers"].values()) >= 2]
     c = score_rows([(None, l) for l in rows], caller).get(caller)
     maj = c["majority"] if c else {"scored": 0, "right": 0}
