@@ -614,9 +614,15 @@ def item_ids(text):
     """Every item a doc declares: `### <id> ...` headings and first cells of item table rows."""
     ids = []
     for line in text.splitlines():
-        i = _heading_id(line) if line.startswith("### ") else (
-            _cells(line)[0].strip("*` ") if line.lstrip().startswith("|") else None)
-        if i and re.fullmatch(r"[A-Z][A-Z0-9]*-\d+", i) and i not in ids:
+        # review jtflv90x F1: every id the item parser accepts (`### R – ...` included), not just XX-123
+        if line.startswith("### "):
+            i = _heading_id(line)
+        elif line.lstrip().startswith("|"):
+            i = _cells(line)[0].strip("*` ")
+            i = i if re.fullmatch(r"[A-Za-z][\w.-]*", i or "") and i.lower() not in ("id", "item") and not set(i) <= set("-:") else None
+        else:
+            i = None
+        if i and i not in ids:
             ids.append(i)
     return ids
 

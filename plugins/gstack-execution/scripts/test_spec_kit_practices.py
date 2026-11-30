@@ -209,6 +209,16 @@ class ThroughCheck(unittest.TestCase):
         ok, why = sr.check(self.doc)
         self.assertTrue(why.startswith("spec_review_missing: NEW-001 has no **Complexity:** paragraph"), why)
 
+    def test_review_jtflv90x_bare_ids_count_as_items(self):
+        self.doc.write_text("# D\n\n### R – an old one\n\n1. x\n\n| ID | Item |\n|---|---|\n| T-001 | y |\n")
+        self.assertEqual(sr.item_ids(self.doc.read_text()), ["R", "T-001"])
+        self.doc.write_text(self.doc.read_text() + "\n### S – a new one\n\n1. z\n")
+        sr.legacy_path(self.doc).parent.mkdir(parents=True, exist_ok=True)
+        sr.legacy_path(self.doc).write_text(json.dumps({"commit": None, "items": ["R", "T-001"]}))
+        sr.seed_clean(self.doc)
+        ok, why = sr.check(self.doc)
+        self.assertTrue(why.startswith("spec_review_missing: S has no **Spec:** paragraph"), why)
+
     def test_the_prompt_names_the_complexity_contradiction(self):
         self.assertIn("A criterion of that item that breaks one of its own Complexity answers is a contradiction", sr.SYSTEM)
 
