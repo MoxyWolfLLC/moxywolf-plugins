@@ -197,6 +197,7 @@ The store is found on the workspace or Google Drive mount, or given with `--stor
 
 ## Version History
 
+- **0.19.0**: XE-050. `design_clarify` joins `OUTCOME_RULES` with the ask gate's rule: design clarifications the council settles count toward its track record.
 - **0.18.0**: GO-027. `goal_brief` joins `ask_gate` in `OUTCOME_RULES`, scored by the same rule: goal-draft questions the council settles count toward its track record.
 - **0.17.0**: DC-004. The ask gate: a PreToolUse hook on `AskUserQuestion` sends any card not marked `reserved:<category>` to the decider council, and `decider_council.py` scores the `ask_gate` caller against what was finally done. Test: `scripts/test_ask_gate.py`.
 - **0.16.0**: MR-006. The decisions ledger resolves under `GSTACK_HISTORY_DIR` when set, and `gate` refuses with `insufficient_history` and `history: "unset"` without it.

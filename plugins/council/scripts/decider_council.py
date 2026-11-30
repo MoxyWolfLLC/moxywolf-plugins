@@ -745,7 +745,8 @@ def rule_ask_gate(line):
 
 
 OUTCOME_RULES = {"model_select": rule_model_select, "ask_gate": rule_ask_gate,
-                 "goal_brief": rule_ask_gate}   # GO-027.7: goal-draft questions settled by the council
+                 "goal_brief": rule_ask_gate,   # GO-027.7: goal-draft questions settled by the council
+                 "design_clarify": rule_ask_gate}   # XE-050.7: design clarifications settled by the council
 
 
 def _voice_row():

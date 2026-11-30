@@ -41,6 +41,7 @@ import fcntl
 import hashlib
 import math
 import json
+import subprocess
 import os
 import re
 import sys
@@ -65,7 +66,7 @@ Call advisor for design, architecture, and risk questions where you won't touch 
 
 Give the advice serious weight. If the plan's own text contradicts a specific claim, adapt. If your reading points one way and the advisor points another, don't silently switch: surface the conflict in one more advisor call and ask which constraint breaks the tie.
 
-You review MoxyWolf build plans before anything gets built. Cross-check every requirement against every other one and against the constraints. Most conflicts hide in pairs that each read fine alone. A contradiction is two or more requirements that cannot both be satisfied in some reachable scenario. An ambiguity is a requirement whose satisfaction cannot be decided from the plan's text.
+You review MoxyWolf build plans before anything gets built. Cross-check every requirement against every other one and against the constraints. Most conflicts hide in pairs that each read fine alone. A contradiction is two or more requirements that cannot both be satisfied in some reachable scenario. An ambiguity is a requirement whose satisfaction cannot be decided from the plan's text. An item's **Complexity:** paragraph states commitments: that it builds nothing no criterion needs, that it uses what already exists instead of rebuilding it, and that every link it introduces has a declared shape. A criterion of that item that breaks one of its own Complexity answers is a contradiction (XE-050.3).
 
 Quote requirements by the identifier the plan gives them (item id plus criterion number, or the constraint's heading). Never invent a requirement the plan does not state.
 
@@ -591,6 +592,170 @@ def cmd_run(doc, items=None, post=post, constraints=False, ledger=None, prices=N
     return worst
 
 
+# ---------- XE-050: practices from github/spec-kit (MIT; ideas only, no code or template text copied) ----------
+
+LEGACY = "legacy-items.json"
+MARKER = re.compile(r"\[NEEDS CLARIFICATION:[^\]]*\]")
+SPEC_NAMES_CODE = re.compile(r"`[^`\n]*[/.\\][^`\n]*`|\b[A-Za-z]:\\|\b[\w-]+\.(?:py|mjs|sh|md)\b|(?:^|[^\w/:.])/[a-z][\w-]+")
+FENCE = re.compile(r"(?ms)^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$")
+
+
+def code_spans(text):
+    """(start, end) of every fenced block and inline code span, read left to right the way Markdown
+    does (review p8bhah08): outside a span a backslash escapes the next character; a run of n backticks
+    opens a span that the next run of exactly n closes, and inside it a backslash is literal; a run with
+    no closing run is literal text."""
+    spans = [m.span() for m in FENCE.finditer(text)]
+    inside = lambda k: any(a <= k < b for a, b in spans)
+    k, n = 0, len(text)
+    while k < n:
+        if inside(k):
+            k = next(b for a, b in spans if a <= k < b)
+            continue
+        c = text[k]
+        if c == "\\":
+            k += 2
+            continue
+        if c == "`":
+            run = k
+            while run < n and text[run] == "`":
+                run += 1
+            width, m = run - k, run
+            stop = re.search(r"\n[ \t]*\n", text[run:])   # review 95o0_z49 F1: a span never crosses a blank line
+            n_here = run + stop.start() if stop else n
+            while m < n_here:
+                if text[m] == "`":
+                    e = m
+                    while e < n_here and text[e] == "`":
+                        e += 1
+                    if e - m == width:
+                        spans.append((k, e))
+                        break
+                    m = e
+                else:
+                    m += 1
+            else:
+                k = run               # no closing run: the backticks are text
+                continue
+            k = spans[-1][1]
+            continue
+        k += 1
+    return sorted(spans)
+
+
+def blanked(text):
+    """The text with every code span's characters turned to spaces, newlines kept: offsets line up."""
+    chars = list(text)
+    for a, b in code_spans(text):
+        for k in range(a, b):
+            if chars[k] != "\n":
+                chars[k] = " "
+    return "".join(chars)
+
+
+def unquoted(text):
+    """What's left once fenced blocks and inline code spans are removed: the prose."""
+    out, last = [], 0
+    for a, b in code_spans(text):
+        out.append(text[last:a]); last = b
+    return "".join(out) + text[last:]
+
+
+def legacy_path(doc):
+    """XE-050.4: the opt-in file beside a design doc. Its absence means the doc hasn't opted in."""
+    return Path(doc).parent / "reviews" / "spec-review" / LEGACY
+
+
+def item_ids(text):
+    """Every item a doc declares: `### <id> ...` headings and first cells of item table rows."""
+    ids = []
+    for line in text.splitlines():
+        # review jtflv90x F1: every id the item parser accepts (`### R – ...` included), not just XX-123
+        if line.startswith("### "):
+            i = _heading_id(line)
+        elif line.lstrip().startswith("|"):
+            i = _cells(line)[0].strip("*` ")
+            i = i if re.fullmatch(r"[A-Za-z][\w.-]*", i or "") and i.lower() not in ("id", "item") and not set(i) <= set("-:") else None
+        else:
+            i = None
+        if i and i not in ids:
+            ids.append(i)
+    return ids
+
+
+def item_body(text, item):
+    """The item's own lines, without the context sections scope() adds."""
+    lines = text.splitlines()
+    i = next((n for n, l in enumerate(lines) if _heading_id(l) == item), None)
+    if i is not None:
+        return "\n".join(_section(lines, i))
+    row = _table_item(lines, item)
+    return "\n".join(row or [])
+
+
+def practices_problem(doc, text, item):
+    """XE-050.2 and .4: (code, reason) for the first practice the item breaks, or None."""
+    body = item_body(text, item)
+    marks = MARKER.findall(unquoted(body))   # a marker quoted in backticks is a mention
+    if marks:
+        return ("spec_review_open", f"{item} has {len(marks)} open clarification(s): "
+                + "; ".join(marks) + " (XE-050.2: settle each, by Dorian when reserved, else by the council, "
+                "and replace the marker)")
+    lp = legacy_path(doc)
+    if not lp.exists() or item in json.loads(lp.read_text())["items"]:
+        return None
+    paras = {}
+    plain = blanked(body)   # reviews bpwgqta3 F4 and p8bhah08 F2: a label inside any code span is an example
+    for para in ("Spec", "Complexity"):   # a paragraph label opens a line
+        m = re.search(rf"(?m)^\*\*{para}:\*\*", plain)
+        if not m:
+            return ("spec_review_missing", f"{item} has no **{para}:** paragraph (XE-050.4)")
+        # review p8bhah08 F7: the paragraph runs to the next blank line of the real text, so a line that
+        # is all code still belongs to it and reaches the path check
+        end = re.search(r"\n[ \t]*\n", body[m.end():])
+        paras[para] = body[m.end():m.end() + end.start()] if end else body[m.end():]
+    spec = paras["Spec"]
+    if SPEC_NAMES_CODE.search(spec):
+        return ("spec_review_missing", f"{item}'s **Spec:** names a path or command: "
+                f"{SPEC_NAMES_CODE.search(spec).group(0).strip()!r} (XE-050.1: what and why, not how)")
+    return None
+
+
+def _git_out(cwd, *args):
+    r = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def cmd_legacy(doc, regenerate=False):
+    """XE-050.4: opt a design doc in. Its current items, plus the commit they were read at, become the
+    items parts A, C and D exempt. --regenerate (before the opting-in branch merges) re-reads them from
+    the branch's new base and keeps what the file held."""
+    doc = Path(doc)
+    lp, here = legacy_path(doc), doc.resolve().parent
+    base = _git_out(here, "merge-base", "HEAD", "origin/main") or _git_out(here, "rev-parse", "HEAD")
+    if not regenerate:
+        if lp.exists():
+            raise Refused(f"{lp} exists: a doc opts in once (use --regenerate only on the opting-in branch)")
+        ids, commit = item_ids(doc.read_text()), _git_out(here, "rev-parse", "HEAD")
+    else:
+        branch = _git_out(here, "rev-parse", "--abbrev-ref", "HEAD")
+        if branch in (None, "HEAD", "main", "master"):
+            raise Refused(f"--regenerate runs on the opting-in branch, not on {branch or 'a detached head'}")
+        top = _git_out(here, "rev-parse", "--show-toplevel")
+        rel_lp, rel_doc = (str(lp.resolve().relative_to(top)), str(doc.resolve().relative_to(top)))
+        if base and _git_out(here, "cat-file", "-e", f"{base}:{rel_lp}") is not None:
+            raise Refused(f"the base {base[:7]} already holds {rel_lp}: the doc opted in there, nothing adds to it")
+        if not lp.exists():
+            raise Refused(f"{lp} doesn't exist: run `legacy` first")
+        at_base = item_ids(_git_out(here, "show", f"{base}:{rel_doc}") or "")
+        ids = at_base + [i for i in json.loads(lp.read_text())["items"] if i not in at_base]
+        commit = base
+    lp.parent.mkdir(parents=True, exist_ok=True)
+    lp.write_text(json.dumps({"commit": commit, "items": ids}, indent=1) + "\n")
+    print(f"legacy: {len(ids)} item(s) exempt from XE-050 parts A, C and D, read at {(commit or '?')[:7]}; wrote {lp}")
+    return 0
+
+
 def check(doc, items=None, constraints=False):
     """(ok, reason). Every item must pass on its own record, so a batch passes in any order.
     Read by cmd_check and by peer_review.py open. constraints=True checks constraints.json alone,
@@ -613,6 +778,20 @@ def check(doc, items=None, constraints=False):
             name, sent = scope_constraints(text) if constraints else scope(text, item)
         except Refused as e:
             return no(f"spec_review_missing: {e}")
+        if item and not constraints:
+            bad = practices_problem(doc, text, item)
+            if bad:
+                return no(f"{bad[0]}: {bad[1]}")
+        elif not constraints:   # review bpwgqta3 F2: a whole-doc check (a goal plan) blocks on markers too
+            marks = MARKER.findall(unquoted(text))
+            if marks:
+                return no(f"spec_review_open: {doc.name} has {len(marks)} open clarification(s): " + "; ".join(marks)
+                          + " (XE-050.2)")
+            if legacy_path(doc).exists():   # review iedpk484 F1: an opted-in doc's whole-doc check holds every item to A and C
+                for each in item_ids(text):
+                    bad = practices_problem(doc, text, each)
+                    if bad:
+                        return no(f"{bad[0]}: {bad[1]}")
         rp = record_path(doc, name)
         if not rp.exists():
             return no(f"spec_review_missing: no {rp.relative_to(doc.parent)} beside {doc.name}; {hint}")
@@ -1064,6 +1243,9 @@ def main(argv=None):
     bp.add_argument("action", choices=("init", "show"))
     bp.add_argument("--stop-usd")
     bp.add_argument("--ledger")
+    lp = sub.add_parser("legacy")
+    lp.add_argument("doc")
+    lp.add_argument("--regenerate", action="store_true")
     sp = sub.add_parser("dispose")
     sp.add_argument("doc")
     sp.add_argument("--items", type=lambda s: [x.strip() for x in s.split(",") if x.strip()])
@@ -1093,6 +1275,8 @@ def main(argv=None):
             else:
                 budget_show(a.ledger)
             return 0
+        if a.cmd == "legacy":
+            return cmd_legacy(a.doc, a.regenerate)
         if a.cmd == "dispose":
             dispose(a.doc, a.id, a.by, a.evidence, a.items, a.constraints, a.disposition)
             return 0
