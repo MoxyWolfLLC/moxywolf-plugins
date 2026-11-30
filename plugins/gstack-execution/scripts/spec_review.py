@@ -41,6 +41,7 @@ import fcntl
 import hashlib
 import math
 import json
+import subprocess
 import os
 import re
 import sys
@@ -591,6 +592,95 @@ def cmd_run(doc, items=None, post=post, constraints=False, ledger=None, prices=N
     return worst
 
 
+# ---------- XE-050: practices from github/spec-kit (MIT; ideas only, no code or template text copied) ----------
+
+LEGACY = "legacy-items.json"
+MARKER = re.compile(r"\[NEEDS CLARIFICATION:[^\]]*\]")
+SPEC_NAMES_CODE = re.compile(r"`[^`\n]*[/.][^`\n]*`|\b[\w-]+\.(?:py|mjs|sh|md)\b|(?:^|\s)/[a-z][\w-]+")
+
+
+def legacy_path(doc):
+    """XE-050.4: the opt-in file beside a design doc. Its absence means the doc hasn't opted in."""
+    return Path(doc).parent / "reviews" / "spec-review" / LEGACY
+
+
+def item_ids(text):
+    """Every item a doc declares: `### <id> ...` headings and first cells of item table rows."""
+    ids = []
+    for line in text.splitlines():
+        i = _heading_id(line) if line.startswith("### ") else (
+            _cells(line)[0].strip("*` ") if line.lstrip().startswith("|") else None)
+        if i and re.fullmatch(r"[A-Z][A-Z0-9]*-\d+", i) and i not in ids:
+            ids.append(i)
+    return ids
+
+
+def item_body(text, item):
+    """The item's own lines, without the context sections scope() adds."""
+    lines = text.splitlines()
+    i = next((n for n, l in enumerate(lines) if _heading_id(l) == item), None)
+    if i is not None:
+        return "\n".join(_section(lines, i))
+    row = _table_item(lines, item)
+    return "\n".join(row or [])
+
+
+def practices_problem(doc, text, item):
+    """XE-050.2 and .4: (code, reason) for the first practice the item breaks, or None."""
+    body = item_body(text, item)
+    marks = MARKER.findall(re.sub(r"`[^`\n]*`", "", body))   # a marker quoted in backticks is a mention
+    if marks:
+        return ("spec_review_open", f"{item} has {len(marks)} open clarification(s): "
+                + "; ".join(marks) + " (XE-050.2: settle each, by Dorian when reserved, else by the council, "
+                "and replace the marker)")
+    lp = legacy_path(doc)
+    if not lp.exists() or item in json.loads(lp.read_text())["items"]:
+        return None
+    for para in ("**Spec:**", "**Complexity:**"):
+        if para not in body:
+            return ("spec_review_missing", f"{item} has no {para} paragraph (XE-050.4)")
+    spec = body.split("**Spec:**", 1)[1].split("\n\n", 1)[0]
+    if SPEC_NAMES_CODE.search(spec):
+        return ("spec_review_missing", f"{item}'s **Spec:** names a path or command: "
+                f"{SPEC_NAMES_CODE.search(spec).group(0).strip()!r} (XE-050.1: what and why, not how)")
+    return None
+
+
+def _git_out(cwd, *args):
+    r = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def cmd_legacy(doc, regenerate=False):
+    """XE-050.4: opt a design doc in. Its current items, plus the commit they were read at, become the
+    items parts A, C and D exempt. --regenerate (before the opting-in branch merges) re-reads them from
+    the branch's new base and keeps what the file held."""
+    doc = Path(doc)
+    lp, here = legacy_path(doc), doc.resolve().parent
+    base = _git_out(here, "merge-base", "HEAD", "origin/main") or _git_out(here, "rev-parse", "HEAD")
+    if not regenerate:
+        if lp.exists():
+            raise Refused(f"{lp} exists: a doc opts in once (use --regenerate only on the opting-in branch)")
+        ids, commit = item_ids(doc.read_text()), _git_out(here, "rev-parse", "HEAD")
+    else:
+        branch = _git_out(here, "rev-parse", "--abbrev-ref", "HEAD")
+        if branch in (None, "HEAD", "main", "master"):
+            raise Refused(f"--regenerate runs on the opting-in branch, not on {branch or 'a detached head'}")
+        top = _git_out(here, "rev-parse", "--show-toplevel")
+        rel_lp, rel_doc = (str(lp.resolve().relative_to(top)), str(doc.resolve().relative_to(top)))
+        if base and _git_out(here, "cat-file", "-e", f"{base}:{rel_lp}") is not None:
+            raise Refused(f"the base {base[:7]} already holds {rel_lp}: the doc opted in there, nothing adds to it")
+        if not lp.exists():
+            raise Refused(f"{lp} doesn't exist: run `legacy` first")
+        at_base = item_ids(_git_out(here, "show", f"{base}:{rel_doc}") or "")
+        ids = at_base + [i for i in json.loads(lp.read_text())["items"] if i not in at_base]
+        commit = base
+    lp.parent.mkdir(parents=True, exist_ok=True)
+    lp.write_text(json.dumps({"commit": commit, "items": ids}, indent=1) + "\n")
+    print(f"legacy: {len(ids)} item(s) exempt from XE-050 parts A, C and D, read at {(commit or '?')[:7]}; wrote {lp}")
+    return 0
+
+
 def check(doc, items=None, constraints=False):
     """(ok, reason). Every item must pass on its own record, so a batch passes in any order.
     Read by cmd_check and by peer_review.py open. constraints=True checks constraints.json alone,
@@ -613,6 +703,10 @@ def check(doc, items=None, constraints=False):
             name, sent = scope_constraints(text) if constraints else scope(text, item)
         except Refused as e:
             return no(f"spec_review_missing: {e}")
+        if item and not constraints:
+            bad = practices_problem(doc, text, item)
+            if bad:
+                return no(f"{bad[0]}: {bad[1]}")
         rp = record_path(doc, name)
         if not rp.exists():
             return no(f"spec_review_missing: no {rp.relative_to(doc.parent)} beside {doc.name}; {hint}")
@@ -1064,6 +1158,9 @@ def main(argv=None):
     bp.add_argument("action", choices=("init", "show"))
     bp.add_argument("--stop-usd")
     bp.add_argument("--ledger")
+    lp = sub.add_parser("legacy")
+    lp.add_argument("doc")
+    lp.add_argument("--regenerate", action="store_true")
     sp = sub.add_parser("dispose")
     sp.add_argument("doc")
     sp.add_argument("--items", type=lambda s: [x.strip() for x in s.split(",") if x.strip()])
@@ -1093,6 +1190,8 @@ def main(argv=None):
             else:
                 budget_show(a.ledger)
             return 0
+        if a.cmd == "legacy":
+            return cmd_legacy(a.doc, a.regenerate)
         if a.cmd == "dispose":
             dispose(a.doc, a.id, a.by, a.evidence, a.items, a.constraints, a.disposition)
             return 0
