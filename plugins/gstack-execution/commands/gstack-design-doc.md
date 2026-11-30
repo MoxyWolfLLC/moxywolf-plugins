@@ -27,7 +27,7 @@ Write the document to the template. Rules that make it usable by `/gstack-build`
 
 - Goal is one paragraph and says what "working" means to the user of the repo.
 - Every constraint is a decision already made, stated so a reviewer cannot reopen it; cite the DR or date where one exists.
-- Every new item opens with a **Spec:** paragraph (who, what changes, why; no file path or command) and a **Complexity:** paragraph (the three answers, with any exception under `Complexity tracking:`), as the template says (XE-050). Open questions are `[NEEDS CLARIFICATION: <question>]` markers, settled as `/gstack-build` Step 2 says before the item can be built.
+- Every new item follows the template's item layout (Status, Spec, Complexity, Links introduced, then the criteria), whether or not the doc has opted in to the check. It opens with a **Spec:** paragraph (who, what changes, why; no file path or command) and a **Complexity:** paragraph (the three answers, with any exception under `Complexity tracking:`), as the template says (XE-050). Open questions are `[NEEDS CLARIFICATION: <question>]` markers, settled as `/gstack-build` Step 2 says before the item can be built.
 - Every item has numbered acceptance criteria that are checkable statements (a command and its expected result, a URL and what renders, a value and its expected value), not intentions. Items already in flight or done carry their status and review ID.
 - The Amendments log gets a first line: created, by whom, pending approval.
 - Refreshing an existing doc: keep every existing line unless the repo contradicts it; put what changed in the Amendments log.

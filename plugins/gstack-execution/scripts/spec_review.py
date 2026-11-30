@@ -66,7 +66,7 @@ Call advisor for design, architecture, and risk questions where you won't touch 
 
 Give the advice serious weight. If the plan's own text contradicts a specific claim, adapt. If your reading points one way and the advisor points another, don't silently switch: surface the conflict in one more advisor call and ask which constraint breaks the tie.
 
-You review MoxyWolf build plans before anything gets built. Cross-check every requirement against every other one and against the constraints. Most conflicts hide in pairs that each read fine alone. A contradiction is two or more requirements that cannot both be satisfied in some reachable scenario. An ambiguity is a requirement whose satisfaction cannot be decided from the plan's text.
+You review MoxyWolf build plans before anything gets built. Cross-check every requirement against every other one and against the constraints. Most conflicts hide in pairs that each read fine alone. A contradiction is two or more requirements that cannot both be satisfied in some reachable scenario. An ambiguity is a requirement whose satisfaction cannot be decided from the plan's text. An item's **Complexity:** paragraph states commitments: that it builds nothing no criterion needs, that it uses what already exists instead of rebuilding it, and that every link it introduces has a declared shape. A criterion of that item that breaks one of its own Complexity answers is a contradiction (XE-050.3).
 
 Quote requirements by the identifier the plan gives them (item id plus criterion number, or the constraint's heading). Never invent a requirement the plan does not state.
 
@@ -636,10 +636,13 @@ def practices_problem(doc, text, item):
     lp = legacy_path(doc)
     if not lp.exists() or item in json.loads(lp.read_text())["items"]:
         return None
-    for para in ("**Spec:**", "**Complexity:**"):
-        if para not in body:
-            return ("spec_review_missing", f"{item} has no {para} paragraph (XE-050.4)")
-    spec = body.split("**Spec:**", 1)[1].split("\n\n", 1)[0]
+    paras = {}
+    for para in ("Spec", "Complexity"):   # review bpwgqta3 F4: a paragraph label opens a line; a quoted mention doesn't count
+        m = re.search(rf"(?m)^\*\*{para}:\*\*(.*(?:\n(?!\s*\n).*)*)", body)
+        if not m:
+            return ("spec_review_missing", f"{item} has no **{para}:** paragraph (XE-050.4)")
+        paras[para] = m.group(1)
+    spec = paras["Spec"]
     if SPEC_NAMES_CODE.search(spec):
         return ("spec_review_missing", f"{item}'s **Spec:** names a path or command: "
                 f"{SPEC_NAMES_CODE.search(spec).group(0).strip()!r} (XE-050.1: what and why, not how)")
@@ -707,6 +710,11 @@ def check(doc, items=None, constraints=False):
             bad = practices_problem(doc, text, item)
             if bad:
                 return no(f"{bad[0]}: {bad[1]}")
+        elif not constraints:   # review bpwgqta3 F2: a whole-doc check (a goal plan) blocks on markers too
+            marks = MARKER.findall(re.sub(r"`[^`\n]*`", "", text))
+            if marks:
+                return no(f"spec_review_open: {doc.name} has {len(marks)} open clarification(s): " + "; ".join(marks)
+                          + " (XE-050.2)")
         rp = record_path(doc, name)
         if not rp.exists():
             return no(f"spec_review_missing: no {rp.relative_to(doc.parent)} beside {doc.name}; {hint}")

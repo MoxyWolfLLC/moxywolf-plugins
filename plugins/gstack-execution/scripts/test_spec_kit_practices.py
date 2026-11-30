@@ -149,5 +149,84 @@ class DesignClarify(unittest.TestCase):
         self.assertIs(dc.OUTCOME_RULES["design_clarify"], dc.OUTCOME_RULES["ask_gate"])
 
 
+class ThroughCheck(unittest.TestCase):
+    """Review bpwgqta3 F5: the practices through spec_review.check with a real (stub-transport) record."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.doc = Path(self.tmp.name, "DESIGN.md")
+
+    def check(self, body, item):
+        self.doc.write_text("# Design\n\n## Items and acceptance criteria\n\n" + body)
+        sr.seed_clean(self.doc, [item])
+        return sr.check(self.doc, [item])
+
+    def test_markers_paragraphs_and_quoted_labels(self):
+        ok, why = self.check(OLD.replace("1. it works", "1. it works [NEEDS CLARIFICATION: which format?]"), "OLD-001")
+        self.assertTrue(why.startswith("spec_review_open: OLD-001 has 1 open clarification"), why)
+        self.assertTrue(self.check(OLD, "OLD-001")[0])                            # settled: passes
+        self.doc.write_text("# Design\n\n## Items and acceptance criteria\n\n" + OLD)
+        Path(sr.legacy_path(self.doc)).parent.mkdir(parents=True, exist_ok=True)
+        sr.legacy_path(self.doc).write_text(json.dumps({"commit": None, "items": ["OLD-001"]}))
+        self.assertTrue(self.check(OLD + "\n" + GOOD, "NEW-001")[0])               # both paragraphs: passes
+        self.assertTrue(self.check(OLD, "OLD-001")[0])                            # legacy: passes without them
+        quoted = GOOD.replace("**Spec:** Dorian", "Spec: Dorian").replace(
+            "1. `tool.py` prints the answer", "1. Show `**Spec:**` and `**Complexity:**` labels")
+        ok, why = self.check(OLD + "\n" + quoted, "NEW-001")
+        self.assertTrue(why.startswith("spec_review_missing: NEW-001 has no **Spec:** paragraph"), why)
+        ok, why = self.check(OLD + "\n" + GOOD.replace("Dorian gets", "Dorian runs `tool.py` and gets"), "NEW-001")
+        self.assertIn("names a path or command", why)
+
+    def test_a_whole_doc_check_blocks_on_a_marker(self):
+        self.doc.write_text("# Plan\n\n1. one [NEEDS CLARIFICATION: which one?]\n")
+        sr.seed_clean(self.doc)
+        ok, why = sr.check(self.doc)
+        self.assertTrue(why.startswith("spec_review_open: DESIGN.md has 1 open clarification"), why)
+        self.doc.write_text("# Plan\n\n1. one, as `[NEEDS CLARIFICATION: x]` shows\n")
+        sr.seed_clean(self.doc)
+        self.assertTrue(sr.check(self.doc)[0])
+
+    def test_the_prompt_names_the_complexity_contradiction(self):
+        self.assertIn("A criterion of that item that breaks one of its own Complexity answers is a contradiction", sr.SYSTEM)
+
+
+import test_governed_review as _tgr  # noqa: E402
+
+
+class ThroughOpen(unittest.TestCase):
+    """Review bpwgqta3 F5: `peer_review.py open`, the real dispatcher in a subprocess, never reaching a reviewer."""
+    setUp, git, call = _tgr.GovernedReview.setUp, _tgr.GovernedReview.git, _tgr.GovernedReview.call
+
+    def opened(self, items, red_first=None, docs_only=False):
+        self.packet["items"] = items
+        self.packet["model_selection"] = {"status": "checked", "mode": "shadow", "booleans": {"docs_only": docs_only}}
+        self.packet["coverage"] = {"status": "checked", "criteria": [{"item": i, "criterion_no": 1, "declared": "fixture", "probability": 0.9} for i in items]}
+        self.packet["tests"] = {"red_first": red_first} if red_first else {}
+        self.packet_file.write_text(json.dumps(self.packet))
+        return self.call("open", "--builder", "claude", "--packet", str(self.packet_file))
+
+    def test_red_first_gates_a_new_item_and_exempts_the_rest(self):
+        (self.repo / ".git" / "info" / "exclude").write_text("DESIGN.md\nreviews/\n")
+        doc = self.repo / "DESIGN.md"
+        doc.write_text("# Fixture\n\n## Goal\n\nChange the value.\n\n" + OLD.replace("OLD-001", "FX-001").replace("it works", "value is after"))
+        sr.legacy_path(doc).parent.mkdir(parents=True, exist_ok=True)
+        sr.legacy_path(doc).write_text(json.dumps({"commit": self.base, "items": ["FX-001"]}))
+        doc.write_text(doc.read_text() + "\n" + GOOD.replace("NEW-001", "FX-002").replace("1. `tool.py` prints the answer", "1. value is after"))
+        sr.seed_clean(doc, ["FX-001", "FX-002"])
+        r = self.opened(["FX-001"]); self.assertEqual(r.returncode, 0, r.stderr)           # legacy: no red_first needed
+        r = self.opened(["FX-002"], docs_only=True); self.assertEqual(r.returncode, 0, r.stderr)   # docs-only
+        r = self.opened(["FX-002"])
+        self.assertNotEqual(r.returncode, 0); self.assertIn("red_first_missing", r.stderr + r.stdout)
+        # a red run at the base, a green run of the same command at the reviewed head: opens
+        root = Path(self.env["GSTACK_PEER_REVIEW_DIR"])
+        f = check_ledger.ledger_path(str(self.repo), check_ledger.branch_of(str(self.repo)) or "main", root)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        rid = check_ledger.repo_id(str(self.repo)); ident = {"cwd": ".", "argv": ["python3", "t.py"]}
+        f.write_text(json.dumps({"id": "r1", "repo": rid, "identity": ident, "head": self.base, "exit_code": 1}) + "\n"
+                     + json.dumps({"id": "g1", "repo": rid, "identity": ident, "head": self.head, "exit_code": 0}) + "\n")
+        r = self.opened(["FX-002"], red_first="r1"); self.assertEqual(r.returncode, 0, r.stderr)
+        r = self.opened(["FX-002"], red_first="g1")
+        self.assertNotEqual(r.returncode, 0); self.assertIn("red_first_not_red", r.stderr + r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
