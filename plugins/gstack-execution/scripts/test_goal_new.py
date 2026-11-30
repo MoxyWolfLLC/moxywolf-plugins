@@ -144,5 +144,85 @@ class GoalNew(unittest.TestCase):
             self.run_cmd(gn.cmd_read, post=lambda p: (full, "google/gemini-3.1-pro-preview"))
 
 
+class CouncilSettles(unittest.TestCase):
+    """GO-027: a goal-draft question reaches Dorian only when it's reserved or the council couldn't settle it."""
+    Q = {"item": 1, "quote": "Keep it quick.", "question": "Quick to run, or a small diff?"}
+
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.g = Path(self.d.name, "goals", "g1"); self.g.mkdir(parents=True)
+        (self.g / "GOAL.md").write_text("# Goal\n\n## Outcome\n\nA thing.\n\n## Spend cap\n\n$50\n")
+        (self.g / "PLAN.md").write_text(PLAN)
+
+    def tearDown(self):
+        self.d.cleanup()
+
+    def goal(self):
+        return (self.g / "GOAL.md").read_text()
+
+    def refused(self, **kw):
+        before = self.goal()
+        with self.assertRaises(gn.Refused) as cm:
+            gn.cmd_brief_check(self.g, **kw)
+        self.assertEqual(self.goal(), before, "a refused call wrote something")
+        return str(cm.exception)
+
+    def test_an_unmarked_question_for_dorian_is_refused(self):
+        self.assertIn("put it to the council", self.refused(dorian=[dict(self.Q)]))
+
+    def test_an_unknown_category_and_both_marks_are_refused(self):
+        self.assertIn("isn't in ask_gate.py RESERVED", self.refused(dorian=[dict(self.Q, reserved="convenience")]))
+        self.assertIn("not both", self.refused(dorian=[dict(self.Q, reserved="spend", escalated="abc123")]))
+
+    def test_a_reserved_question_is_written_with_its_category(self):
+        gn.cmd_brief_check(self.g, dorian=[dict(self.Q, question="Raise the spend cap to $80?", reserved="spend")])
+        self.assertIn("Raise the spend cap to $80? (reserved: spend)", self.goal())
+
+    def test_an_escalation_needs_votes_or_a_reason(self):
+        self.assertIn("needs the votes", self.refused(dorian=[dict(self.Q, escalated="ln42")]))
+        self.assertIn("needs a reason", self.refused(dorian=[dict(self.Q, escalated="unrun")]))
+        self.assertIn("needs a reason", self.refused(dorian=[dict(self.Q, escalated="not_choice", reason=" ")]))
+        votes = {"typesafe-ai/jev": "a small diff", "perplexity/pplx-decider-v1.2": "quick to run"}
+        gn.cmd_brief_check(self.g, dorian=[dict(self.Q, escalated="ln42", votes=votes),
+                                           dict(self.Q, item=2, escalated="unrun", reason="no device shell")])
+        text = self.goal()
+        self.assertIn("council line ln42 couldn't settle it (typesafe-ai/jev: a small diff; perplexity/pplx-decider-v1.2: quick to run)", text)
+        self.assertIn("(escalated, unrun: no device shell)", text)
+
+    def test_a_council_answer_needs_its_line(self):
+        full = dict(self.Q, answer="a small diff", line="ln7", votes={"typesafe-ai/jev": "a small diff"})
+        self.assertIn("non-empty line", self.refused(council=[dict(full, line="")]))
+        bare = dict(full); del bare["votes"]
+        self.assertIn("missing", self.refused(council=[bare]))
+        gn.cmd_brief_check(self.g, council=[full])
+        self.assertIn("Settled: a small diff (council line ln7; typesafe-ai/jev: a small diff)", self.goal())
+
+    def test_reruns_replace_a_section_and_leave_the_other(self):
+        full = dict(self.Q, answer="a small diff", line="ln7", votes={"typesafe-ai/jev": "a small diff"})
+        gn.cmd_brief_check(self.g, council=[full])
+        gn.cmd_brief_check(self.g, dorian=[dict(self.Q, reserved="deploy")])
+        gn.cmd_brief_check(self.g, council=[dict(full, line="ln8")])
+        gn.cmd_brief_check(self.g, dorian=[dict(self.Q, reserved="design")])
+        text = self.goal()
+        self.assertEqual((text.count(gn.SETTLED), text.count(gn.QUESTIONS)), (1, 1))
+        self.assertIn("council line ln8", text); self.assertNotIn("council line ln7", text)
+        self.assertIn("(reserved: design)", text); self.assertNotIn("(reserved: deploy)", text)
+        self.assertIn("A thing.", text)
+
+    def test_the_brief_check_still_passes_a_goal_with_both_sections(self):
+        import goal_brief
+        self.assertNotIn("Questions for Dorian", goal_brief.SECTIONS)
+        self.assertNotIn("Settled by the council", goal_brief.SECTIONS)
+        gn.cmd_brief_check(self.g, council=[dict(self.Q, answer="x", line="ln7", votes={"typesafe-ai/jev": "x"})])
+        gn.cmd_brief_check(self.g, dorian=[dict(self.Q, reserved="spend")])
+        brief = goal_brief.sections(self.goal())
+        self.assertEqual((brief.get("Outcome", "").strip(), brief.get("Spend cap", "").strip()), ("A thing.", "$50"))
+
+    def test_the_reserved_list_is_the_ask_gates(self):
+        sys.path.insert(0, str(gn.ASK_GATE.parent))
+        import ask_gate
+        self.assertEqual(gn.reserved_categories(), set(ask_gate.RESERVED))
+
+
 if __name__ == "__main__":
     unittest.main()

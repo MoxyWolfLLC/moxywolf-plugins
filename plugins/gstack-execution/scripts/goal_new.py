@@ -10,11 +10,14 @@ them (GO-002, GO-003.3):
                                   only its hash entering the folder; the source is never printed
   goal_new.py read <goal dir>     the plain-English reading, by the gemini family through OpenRouter,
                                   printed as the goal pull request's `## Plain-English reading` section
-  goal_new.py brief-check <goal dir> [--dorian <json file>]
+  goal_new.py brief-check <goal dir> [--dorian <json file> | --council <json file>]
                                   XE-049.16, at draft time: each PLAN.md item's brief goes to brief_check.py and
-                                  the entries print; with --dorian (a JSON list of {item, quote, question} only
-                                  Dorian can answer) they're written into GOAL.md's `## Questions for Dorian`,
-                                  so they reach him inside the brief he approves
+                                  the entries print. GO-027: --council (a JSON list of {item, quote, question,
+                                  answer, line, votes}) writes what the decider council settled into GOAL.md's
+                                  `## Settled by the council`; --dorian writes `## Questions for Dorian` and
+                                  takes only entries marked `reserved: <category in ask_gate.py RESERVED>` or
+                                  `escalated: <council line id>` (with votes) or `escalated: unrun|not_choice`
+                                  (with a reason), so a question the council can settle never reaches him
   goal_new.py successor ...       refused: GO-011.9's successors are retired (XE-049.6); a failed goal's
                                   next goal is drafted with Dorian and approved like any goal
 
@@ -260,20 +263,85 @@ The brief:
 
 
 QUESTIONS = "## Questions for Dorian"
+SETTLED = "## Settled by the council"
+# GO-027: the reserved list has one home, DC-004's ask gate in the council plugin, read by path.
+ASK_GATE = Path(__file__).resolve().parents[2] / "council" / "scripts" / "ask_gate.py"
+ESCALATED_WITHOUT_VOTES = {"unrun", "not_choice"}
 
 
-def cmd_brief_check(goal_dir, dorian=None, call=None):
+def reserved_categories():
+    """`RESERVED` from ask_gate.py, parsed rather than imported: the file is another plugin's code."""
+    tree = ast.parse(ASK_GATE.read_text())
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "RESERVED" for t in node.targets):
+            return set(ast.literal_eval(node.value))
+    raise Refused(f"no RESERVED in {ASK_GATE}")
+
+
+def _replace_section(text, heading, lines):
+    text = re.sub(rf"\n{re.escape(heading)}\n.*?(?=\n## |\Z)", "", text, flags=re.S).rstrip("\n")
+    return text + f"\n\n{heading}\n\n" + "\n".join(lines) + "\n"
+
+
+def _votes(v):
+    return "; ".join(f"{k}: {a}" for k, a in v.items()) if isinstance(v, dict) else str(v)
+
+
+def dorian_lines(dorian):
+    """GO-027.1: an entry reaches Dorian only when it's reserved, or the council couldn't settle it."""
+    cats = reserved_categories()
+    lines = []
+    for i, q in enumerate(dorian, 1):
+        name = f"entry {i} (item {q.get('item')})"
+        res, esc = q.get("reserved"), q.get("escalated")
+        if res and esc:
+            raise Refused(f"{name}: set reserved or escalated, not both")
+        if res:
+            if res not in cats:
+                raise Refused(f"{name}: reserved {res!r} isn't in ask_gate.py RESERVED {sorted(cats)}")
+            why = f"reserved: {res}"
+        elif isinstance(esc, str) and esc.strip():
+            if esc in ESCALATED_WITHOUT_VOTES:
+                if not str(q.get("reason") or "").strip():
+                    raise Refused(f"{name}: escalated {esc} needs a reason")
+                why = f"escalated, {esc}: {q['reason']}"
+            else:
+                if not q.get("votes"):
+                    raise Refused(f"{name}: escalated {esc} needs the votes")
+                why = f"council line {esc} couldn't settle it ({_votes(q['votes'])})"
+        else:
+            raise Refused(f"{name}: not reserved and not escalated; put it to the council (decider_council.py ask --caller goal_brief)")
+        lines.append(f"- Item {q['item']}, \u201c{q['quote']}\u201d: {q['question']} ({why})")
+    return lines
+
+
+def council_lines(council):
+    """GO-027.2: what the council settled, so Dorian sees it in the brief he approves."""
+    lines = []
+    for i, q in enumerate(council, 1):
+        missing = [k for k in ("item", "quote", "question", "answer", "line", "votes") if k not in q]
+        if missing or not str(q.get("line") or "").strip():
+            raise Refused(f"entry {i}: needs item, quote, question, answer, votes and a non-empty line (missing {missing or ['line']})")
+        lines.append(f"- Item {q['item']}, \u201c{q['quote']}\u201d: {q['question']} Settled: {q['answer']} "
+                     f"(council line {q['line']}; {_votes(q['votes'])})")
+    return lines
+
+
+def cmd_brief_check(goal_dir, dorian=None, call=None, council=None):
     import brief_check
     import goal_run
     g = Path(goal_dir)
+    for flag, val in (("--dorian", dorian), ("--council", council)):
+        if val is not None and not (isinstance(val, list) and all(isinstance(q, dict) and {"item", "quote", "question"} <= set(q) for q in val)):
+            raise Refused(f"{flag} is a JSON list of {{item, quote, question, ...}}")
     if dorian is not None:
-        if not isinstance(dorian, list) or not all(isinstance(q, dict) and {"item", "quote", "question"} <= set(q) for q in dorian):
-            raise Refused("--dorian is a JSON list of {item, quote, question}")
-        text = (g / "GOAL.md").read_text()
-        text = re.sub(rf"\n{re.escape(QUESTIONS)}\n.*?(?=\n## |\Z)", "", text, flags=re.S).rstrip("\n")
-        lines = [f"- Item {q['item']}, \u201c{q['quote']}\u201d: {q['question']}" for q in dorian]
-        (g / "GOAL.md").write_text(text + f"\n\n{QUESTIONS}\n\n" + "\n".join(lines) + "\n")
+        lines = dorian_lines(dorian)          # refuses before anything is written
+        (g / "GOAL.md").write_text(_replace_section((g / "GOAL.md").read_text(), QUESTIONS, lines))
         return {"questions": len(lines)}
+    if council is not None:
+        lines = council_lines(council)
+        (g / "GOAL.md").write_text(_replace_section((g / "GOAL.md").read_text(), SETTLED, lines))
+        return {"settled": len(lines)}
     out = {}
     for n, (title, criteria) in enumerate(goal_run.plan_items((g / "PLAN.md").read_text()), 1):
         brief = f"{title}\n\nAcceptance criteria:\n" + "\n".join(f"- {c}" for c in criteria)
@@ -285,9 +353,11 @@ def cmd_brief_check(goal_dir, dorian=None, call=None):
 
 
 def main(argv):
-    if argv[:1] == ["brief-check"] and len(argv) in (2, 4) and (len(argv) == 2 or argv[2] == "--dorian"):
+    if argv[:1] == ["brief-check"] and len(argv) in (2, 4) and (len(argv) == 2 or argv[2] in ("--dorian", "--council")):
         try:
-            print(json.dumps(cmd_brief_check(argv[1], json.loads(Path(argv[3]).read_text()) if len(argv) == 4 else None), indent=1))
+            data = json.loads(Path(argv[3]).read_text()) if len(argv) == 4 else None
+            kw = {"council": data} if len(argv) == 4 and argv[2] == "--council" else {"dorian": data}
+            print(json.dumps(cmd_brief_check(argv[1], **kw), indent=1))
             return 0
         except Refused as e:
             print(f"REFUSED: {e}")

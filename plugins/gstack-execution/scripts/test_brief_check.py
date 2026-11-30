@@ -58,7 +58,8 @@ class AtDraft(unittest.TestCase):
             (g / "PLAN.md").write_text("1. scaffold\n   - helper.py exists\n")
             found = goal_new.cmd_brief_check(g, call=stub(REPLY))
             self.assertEqual(len(found["1"]), 2)
-            q = [{"item": 1, "quote": "widgetctl sync", "question": "May the build run widgetctl at all?"}]
+            q = [{"item": 1, "quote": "widgetctl sync", "question": "May the build run widgetctl at all?",
+                  "escalated": "not_choice", "reason": "no design text bounds what widgetctl may change"}]   # GO-027.1
             goal_new.cmd_brief_check(g, dorian=q)
             goal_new.cmd_brief_check(g, dorian=q)          # written again, the section is replaced, not doubled
             text = (g / "GOAL.md").read_text()

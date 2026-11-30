@@ -2599,7 +2599,7 @@ goal_run built one item at a time: `next` returned `remaining[0]` and `merged` r
 
 ### GO-027 – Drafting a goal sends its open questions to the council, not to Dorian
 
-**Status:** planned. Approved 2026-11-30 ("Approve GO-027", card marked `reserved:design`). Declared the same day on Dorian's request ("how do I ensure that when writing a goal, the system instructs to council to weigh in on those questions it continually asks me right now?") and his yes to drafting it. Amends XE-049.16 (the brief check) and `/gstack-goal-new` step 1.
+**Status:** building on `build/GO-027-goal-questions-to-council`. Approved 2026-11-30 ("Approve GO-027", card marked `reserved:design`). Declared the same day on Dorian's request ("how do I ensure that when writing a goal, the system instructs to council to weigh in on those questions it continually asks me right now?") and his yes to drafting it. Amends XE-049.16 (the brief check) and `/gstack-goal-new` step 1.
 
 DC-004 gates question cards, but drafting a goal asks Dorian in two places no hook sees: comments in the live brief doc (step 1) and `GOAL.md`'s `## Questions for Dorian`, which `goal_new.py brief-check --dorian` writes. This item puts the same test in front of both. A question that isn't Dorian's under DC-004's reserved list goes to the decider council, its answer goes into the brief, and Dorian sees it settled in the pull request he already approves, with no separate question.
 

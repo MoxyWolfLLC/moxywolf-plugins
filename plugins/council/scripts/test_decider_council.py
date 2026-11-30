@@ -393,6 +393,12 @@ class DeciderCouncil(unittest.TestCase):
         r = self.run_dc("gate", "--caller", caller)
         return r.returncode, json.loads(r.stdout)
 
+    def test_goal_brief_is_scored_by_the_ask_gate_rule(self):
+        # GO-027.7: goal-draft questions settled by the council are scored the same way as cards
+        sys.path.insert(0, str(SCRIPT.parent))
+        import decider_council as dc
+        self.assertIs(dc.OUTCOME_RULES["goal_brief"], dc.OUTCOME_RULES["ask_gate"])
+
     def test_ask_gate_rule_scores_against_what_was_done(self):
         # everyone matched what was done: both right on every line
         self.write_ask_gate(20, outcome={"chosen": {"q1": "a"}, "reversed": False})
