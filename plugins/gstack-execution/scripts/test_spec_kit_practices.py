@@ -175,6 +175,13 @@ class ThroughCheck(unittest.TestCase):
         self.assertTrue(why.startswith("spec_review_missing: NEW-001 has no **Spec:** paragraph"), why)
         ok, why = self.check(OLD + "\n" + GOOD.replace("Dorian gets", "Dorian runs `tool.py` and gets"), "NEW-001")
         self.assertIn("names a path or command", why)
+        ok, why = self.check(OLD + "\n" + GOOD.replace("**Complexity:**", "Complexity:"), "NEW-001")
+        self.assertTrue(why.startswith("spec_review_missing: NEW-001 has no **Complexity:** paragraph"), why)
+        # round 2 F4: labels inside a fenced example are an example, not the item's paragraphs
+        fenced = ("### NEW-001 – a new item\n\n**Status:** planned.\n\n```\n**Spec:** Example prose\n\n"
+                  "**Complexity:** Example answers\n```\n\n1. it works\n")
+        ok, why = self.check(OLD + "\n" + fenced, "NEW-001")
+        self.assertTrue(why.startswith("spec_review_missing: NEW-001 has no **Spec:** paragraph"), why)
 
     def test_a_whole_doc_check_blocks_on_a_marker(self):
         self.doc.write_text("# Plan\n\n1. one [NEEDS CLARIFICATION: which one?]\n")
@@ -226,6 +233,14 @@ class ThroughOpen(unittest.TestCase):
         r = self.opened(["FX-002"], red_first="r1"); self.assertEqual(r.returncode, 0, r.stderr)
         r = self.opened(["FX-002"], red_first="g1")
         self.assertNotEqual(r.returncode, 0); self.assertIn("red_first_not_red", r.stderr + r.stdout)
+        # round 2 F5: a goal item opens without red_first (its plan has its own baseline)
+        (self.repo / ".git" / "info" / "exclude").write_text("DESIGN.md\nreviews/\ngoals/\n")
+        plan = self.repo / "goals" / "g1" / "PLAN.md"; plan.parent.mkdir(parents=True); plan.write_text("1. one\n")
+        sr.seed_clean(plan)
+        r = self.opened(["g1/1"]); self.assertEqual(r.returncode, 0, r.stderr)
+        # a doc that hasn't opted in: the new item opens without red_first
+        sr.legacy_path(doc).unlink()
+        r = self.opened(["FX-002"]); self.assertEqual(r.returncode, 0, r.stderr)
 
 
 if __name__ == "__main__":

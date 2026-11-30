@@ -637,8 +637,9 @@ def practices_problem(doc, text, item):
     if not lp.exists() or item in json.loads(lp.read_text())["items"]:
         return None
     paras = {}
+    prose = re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1[^\n]*$", "", body)   # review bpwgqta3 round 2 F4: not inside a code fence
     for para in ("Spec", "Complexity"):   # review bpwgqta3 F4: a paragraph label opens a line; a quoted mention doesn't count
-        m = re.search(rf"(?m)^\*\*{para}:\*\*(.*(?:\n(?!\s*\n).*)*)", body)
+        m = re.search(rf"(?m)^\*\*{para}:\*\*(.*(?:\n(?!\s*\n).*)*)", prose)
         if not m:
             return ("spec_review_missing", f"{item} has no **{para}:** paragraph (XE-050.4)")
         paras[para] = m.group(1)
