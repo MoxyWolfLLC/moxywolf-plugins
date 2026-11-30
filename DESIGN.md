@@ -2862,7 +2862,7 @@ Why not a verified maximum: Vercel documents gateway budgets as a soft cap. The 
 
 ### DC-004 – The ask gate: a question card reaches Dorian only when it's his to answer or the council can't settle it
 
-**Status:** building on `build/DC-004-ask-gate`. Declared 2026-11-30 on Dorian's request ("I'm still getting asked questions in Claude CoWork when those questions should be going to a swarm of other agents to build consensus. We need to fix that.") and his approval of the outline ("Yes", 07:48 PT).
+**Status:** done on merge of #427. Declared 2026-11-30 on Dorian's request ("I'm still getting asked questions in Claude CoWork when those questions should be going to a swarm of other agents to build consensus. We need to fix that.") and his approval of the outline ("Yes", 07:48 PT).
 
 Today nothing stands between a session and `AskUserQuestion`. Routine judgment calls (which file layout, which of two fixes, which wording) reach Dorian as cards. This item puts a PreToolUse hook in front of the card. A card that isn't marked as his goes to the decider council (DC-001) as a `choice`, and the session acts on the answer.
 
