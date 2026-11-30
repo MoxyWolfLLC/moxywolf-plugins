@@ -197,6 +197,10 @@ class ThroughCheck(unittest.TestCase):
         self.doc.write_text("# Plan\n\n1. one, as ``[NEEDS CLARIFICATION: x]`` shows, and `[NEEDS\nCLARIFICATION: y]`\n")
         sr.seed_clean(self.doc)
         self.assertTrue(sr.check(self.doc)[0], sr.check(self.doc)[1])
+        # review t4268n0u F1: an escaped backtick doesn't open a span, so the marker after it stands
+        self.doc.write_text("# Plan\n\n1. one \\` [NEEDS CLARIFICATION: which format?] `example`\n")
+        sr.seed_clean(self.doc)
+        self.assertTrue(sr.check(self.doc)[1].startswith("spec_review_open"), sr.check(self.doc)[1])
         # F3: a slash command after punctuation is still a command in a Spec
         sr.legacy_path(self.doc).parent.mkdir(parents=True, exist_ok=True)
         sr.legacy_path(self.doc).write_text(json.dumps({"commit": None, "items": ["OLD-001"]}))

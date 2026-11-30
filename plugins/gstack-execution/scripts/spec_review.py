@@ -602,7 +602,9 @@ CODE_SPAN = re.compile(r"(`+)(?:(?!\1).)+?\1", re.S)   # review iedpk484 F2: n b
 
 def unquoted(text):
     """The text with fenced blocks and inline code spans removed: what's left is prose."""
-    return CODE_SPAN.sub("", re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1[^\n]*$", "", text))
+    text = re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1[^\n]*$", "", text)
+    text = text.replace("\\`", "\x00")      # review t4268n0u F1: an escaped backtick opens no code span
+    return CODE_SPAN.sub("", text).replace("\x00", "`")
 
 
 def legacy_path(doc):
