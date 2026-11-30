@@ -1,7 +1,6 @@
 {
   "name": "council",
   "version": "0.17.0",
-  "hooks": "./hooks/hooks.json",
   "description": "Multi-model AI deliberation with vault-aware institutional memory \u2014 structured consensus from multiple LLMs with self-learning routing, self-improving prompts, and bidirectional Obsidian vault integration.",
   "author": {
     "name": "MoxyWolf LLC"

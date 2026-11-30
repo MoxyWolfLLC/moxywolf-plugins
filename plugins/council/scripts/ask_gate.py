@@ -37,12 +37,13 @@ If any question here IS his (one of: {cats}), re-send just those questions as th
 3. Run it yourself. In a cloud session use device_bash (the gateway key lives on the device):
    export GSTACK_AIGATEWAY_ENV="$HOME/mnt/MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env"
    export GSTACK_HISTORY_DIR="$HOME/mnt/GitHub/Projects/MW Plugins/06 – Engineering/peer-reviews"   # MR-006, the one ledger home
-   python3 "$HOME/mnt/GitHub/moxywolf-plugins/plugins/council/scripts/decider_council.py" ask --caller ask_gate --ref <session or item id> --input <input file> --questions <questions file>
-   (On the Mac, use the Drive paths of the same files.)
-4. Check the gate: decider_council.py gate --caller ask_gate. Until it passes, act on Jev's answer (typesafe-ai/jev); once it passes, act on the majority.
+   export DC="$HOME/mnt/GitHub/moxywolf-plugins/plugins/council/scripts/decider_council.py"
+   python3 "$DC" ask --caller ask_gate --ref <session or item id> --input <input file> --questions <questions file>
+   (On the Mac, set the same three variables to the Drive paths of the same files.) Every command below needs those three variables; each device_bash call starts fresh, so put the exports at the top of every call.
+4. Check the gate: python3 "$DC" gate --caller ask_gate (exit 0 = passes). Until it passes, act on Jev's answer (typesafe-ai/jev); once it passes, act on the majority.
 5. Tell Dorian in one line what was decided and the ledger line id. Don't ask him.
-6. Only if the answer you'd act on is a tie or unavailable: write {{"escalated": true}} as that line's outcome (decider_council.py outcome --line <id> --result '{{"escalated": true}}') and re-send the card with metadata.source "escalated:<line id>", each voice's answer in the question text. If ask can't run at all (no device shell, key file missing), re-send it as "escalated:unrun" and say why in the question text.
-7. If Dorian later reverses a council decision, write the outcome {{"chosen": {{"q1": "<his pick>"}}, "reversed": true}}."""
+6. Only if the answer you'd act on is a tie or unavailable: write {{"escalated": true}} as that line's outcome (python3 "$DC" outcome --line <id> --result '{{"escalated": true}}') and re-send the card with metadata.source "escalated:<line id>", each voice's answer in the question text. If ask can't run at all (no device shell, key file missing), re-send it as "escalated:unrun" and say why in the question text.
+7. If Dorian later reverses a council decision: python3 "$DC" outcome --line <id> --result '{{"chosen": {{"q1": "<his pick>"}}, "reversed": true}}'"""
 
 
 def decide(hook):

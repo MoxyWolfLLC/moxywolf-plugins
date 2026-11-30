@@ -48,9 +48,14 @@ class AskGate(unittest.TestCase):
 
     def test_an_unmarked_card_is_denied_and_routed_to_the_council(self):
         reason = self.assertDenied(run(json.dumps(card())))
-        self.assertIn("decider_council.py", reason)
-        self.assertIn("ask --caller ask_gate", reason)
-        self.assertIn("gate --caller ask_gate", reason)
+        # F1 (review dsecnrwx): every command is runnable as written, through the one path variable
+        self.assertIn('export DC="$HOME/mnt/GitHub/moxywolf-plugins/plugins/council/scripts/decider_council.py"', reason)
+        self.assertIn('python3 "$DC" ask --caller ask_gate', reason)
+        self.assertIn('python3 "$DC" gate --caller ask_gate', reason)
+        self.assertIn('python3 "$DC" outcome --line <id> --result \'{"escalated": true}\'', reason)
+        self.assertIn('python3 "$DC" outcome --line <id> --result \'{"chosen": {"q1": "<his pick>"}, "reversed": true}\'', reason)
+        for cmd in ("ask", "gate", "outcome"):
+            self.assertNotIn(f" decider_council.py {cmd}", reason, "a bare command the shell can't find")
         self.assertIn("escalated:<line id>", reason)
 
     def test_an_unknown_category_is_denied(self):
@@ -84,8 +89,9 @@ class AskGate(unittest.TestCase):
         h = json.loads((GATE.parent.parent / "hooks" / "hooks.json").read_text())["hooks"]["PreToolUse"]
         self.assertEqual([x["matcher"] for x in h], ["AskUserQuestion"])
         self.assertIn("scripts/ask_gate.py", h[0]["hooks"][0]["command"])
+        # F3 (review dsecnrwx): the loader auto-loads hooks/hooks.json; declaring it logs a duplicate (README)
         m = json.loads((GATE.parent.parent / ".claude-plugin" / "plugin.json").read_text())
-        self.assertEqual(m.get("hooks"), "./hooks/hooks.json")
+        self.assertNotIn("hooks", m)
 
 
 if __name__ == "__main__":
