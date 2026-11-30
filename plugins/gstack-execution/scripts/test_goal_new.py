@@ -182,6 +182,10 @@ class CouncilSettles(unittest.TestCase):
         self.assertIn("needs the votes", self.refused(dorian=[dict(self.Q, escalated="ln42")]))
         self.assertIn("needs a reason", self.refused(dorian=[dict(self.Q, escalated="unrun")]))
         self.assertIn("needs a reason", self.refused(dorian=[dict(self.Q, escalated="not_choice", reason=" ")]))
+        # review 4rg0plun F1: votes must be each voice's answer as text
+        for bad in (True, "a small diff", {}, {"typesafe-ai/jev": None}, {"typesafe-ai/jev": ""}, {"typesafe-ai/jev": 3}):
+            self.assertIn("as text", self.refused(dorian=[dict(self.Q, escalated="ln42", votes=bad)]))
+            self.assertIn("as text", self.refused(council=[dict(self.Q, answer="x", line="ln7", votes=bad)]))
         votes = {"typesafe-ai/jev": "a small diff", "perplexity/pplx-decider-v1.2": "quick to run"}
         gn.cmd_brief_check(self.g, dorian=[dict(self.Q, escalated="ln42", votes=votes),
                                            dict(self.Q, item=2, escalated="unrun", reason="no device shell")])
@@ -210,13 +214,21 @@ class CouncilSettles(unittest.TestCase):
         self.assertIn("A thing.", text)
 
     def test_the_brief_check_still_passes_a_goal_with_both_sections(self):
+        # review 4rg0plun F3: the real validator, on a complete goal fixture, with both sections written
         import goal_brief
-        self.assertNotIn("Questions for Dorian", goal_brief.SECTIONS)
-        self.assertNotIn("Settled by the council", goal_brief.SECTIONS)
-        gn.cmd_brief_check(self.g, council=[dict(self.Q, answer="x", line="ln7", votes={"typesafe-ai/jev": "x"})])
-        gn.cmd_brief_check(self.g, dorian=[dict(self.Q, reserved="spend")])
-        brief = goal_brief.sections(self.goal())
-        self.assertEqual((brief.get("Outcome", "").strip(), brief.get("Spend cap", "").strip()), ("A thing.", "$50"))
+        import test_goal_brief as tgb
+        g = Path(self.d.name, "goals", "full"); g.mkdir()
+        (g / "GOAL.md").write_text(tgb.brief()); (g / "PLAN.md").write_text(tgb.PLAN)
+        (g / "holdout.sha256").write_text("a" * 64 + "\n")
+        (g / "tests").mkdir(); (g / "tests" / "test_survives.py").write_text(tgb.TESTFILE)
+        self.assertEqual(goal_brief.check(g, tgb.DESIGN, tgb.CO)[0], [])
+        gn.cmd_brief_check(g, council=[dict(self.Q, answer="x", line="ln7", votes={"typesafe-ai/jev": "x"})])
+        gn.cmd_brief_check(g, dorian=[dict(self.Q, reserved="spend")])
+        text = (g / "GOAL.md").read_text()
+        self.assertEqual((text.count(gn.SETTLED), text.count(gn.QUESTIONS)), (1, 1))
+        errors, examined = goal_brief.check(g, tgb.DESIGN, tgb.CO)
+        self.assertEqual(errors, [])
+        self.assertEqual(examined, len(goal_brief.FILES) + 1 + len(goal_brief.SECTIONS))
 
     def test_the_reserved_list_is_the_ask_gates(self):
         sys.path.insert(0, str(gn.ASK_GATE.parent))

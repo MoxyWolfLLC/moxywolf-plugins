@@ -33,7 +33,7 @@ Work in a checkout of the governed repository, on a branch `build/goal-<id>` mad
 
 Drafting a goal asks Dorian only what is his. Every open question, from his doc edits or from the brief check, goes through this, in order:
 
-1. **Reserved?** Test it against `RESERVED` in `plugins/council/scripts/ask_gate.py` (DC-004), the one list: `delete`, `secret`, `deploy`, `spend`, `public`, `production`, `release`, `design`, `waiver`. In a goal, the spend cap and provider budgets are `spend`, the deployment environments named as his call in the stop conditions are `deploy`, and anything that loosens the charter is `design`. A reserved question is his: ask it in the doc, or record it with `--dorian` and `"reserved": "<category>"`.
+1. **Reserved?** Test it against `RESERVED` in `plugins/council/scripts/ask_gate.py` (DC-004), the one list; read it there, never from a copy. In a goal, the spend cap and provider budgets are `spend`, the deployment environments named as his call in the stop conditions are `deploy`, and anything that loosens the charter is `design`. A reserved question is his: ask it in the doc, or record it with `--dorian` and `"reserved": "<category>"`.
 2. **Otherwise, the council answers.** Draft 2 to 4 candidate answers from the design and the brief, and put the question to the decider council as caller `goal_brief`, the same way the ask gate's deny reason gives (in a cloud session through the device shell, where the gateway key is):
    ```bash
    export GSTACK_AIGATEWAY_ENV="$HOME/mnt/MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env"

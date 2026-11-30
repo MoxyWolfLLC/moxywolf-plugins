@@ -283,8 +283,12 @@ def _replace_section(text, heading, lines):
     return text + f"\n\n{heading}\n\n" + "\n".join(lines) + "\n"
 
 
-def _votes(v):
-    return "; ".join(f"{k}: {a}" for k, a in v.items()) if isinstance(v, dict) else str(v)
+def _votes(v, name):
+    """Each voice's answer as text (review 4rg0plun F1): a map of voice to a non-empty string."""
+    if not (isinstance(v, dict) and v and all(isinstance(k, str) and k.strip() and isinstance(a, str) and a.strip()
+                                             for k, a in v.items())):
+        raise Refused(f"{name}: votes must map each voice to its answer as text")
+    return "; ".join(f"{k}: {a}" for k, a in v.items())
 
 
 def dorian_lines(dorian):
@@ -306,9 +310,9 @@ def dorian_lines(dorian):
                     raise Refused(f"{name}: escalated {esc} needs a reason")
                 why = f"escalated, {esc}: {q['reason']}"
             else:
-                if not q.get("votes"):
+                if "votes" not in q:
                     raise Refused(f"{name}: escalated {esc} needs the votes")
-                why = f"council line {esc} couldn't settle it ({_votes(q['votes'])})"
+                why = f"council line {esc} couldn't settle it ({_votes(q['votes'], name)})"
         else:
             raise Refused(f"{name}: not reserved and not escalated; put it to the council (decider_council.py ask --caller goal_brief)")
         lines.append(f"- Item {q['item']}, \u201c{q['quote']}\u201d: {q['question']} ({why})")
@@ -323,7 +327,7 @@ def council_lines(council):
         if missing or not str(q.get("line") or "").strip():
             raise Refused(f"entry {i}: needs item, quote, question, answer, votes and a non-empty line (missing {missing or ['line']})")
         lines.append(f"- Item {q['item']}, \u201c{q['quote']}\u201d: {q['question']} Settled: {q['answer']} "
-                     f"(council line {q['line']}; {_votes(q['votes'])})")
+                     f"(council line {q['line']}; {_votes(q['votes'], f'entry {i}')})")
     return lines
 
 
