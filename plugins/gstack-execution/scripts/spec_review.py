@@ -597,14 +597,66 @@ def cmd_run(doc, items=None, post=post, constraints=False, ledger=None, prices=N
 LEGACY = "legacy-items.json"
 MARKER = re.compile(r"\[NEEDS CLARIFICATION:[^\]]*\]")
 SPEC_NAMES_CODE = re.compile(r"`[^`\n]*[/.][^`\n]*`|\b[\w-]+\.(?:py|mjs|sh|md)\b|(?:^|[^\w/:.])/[a-z][\w-]+")
-CODE_SPAN = re.compile(r"(`+)(?:(?!\1).)+?\1", re.S)   # review iedpk484 F2: n backticks, across lines
+FENCE = re.compile(r"(?ms)^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$")
+
+
+def code_spans(text):
+    """(start, end) of every fenced block and inline code span, read left to right the way Markdown
+    does (review p8bhah08): outside a span a backslash escapes the next character; a run of n backticks
+    opens a span that the next run of exactly n closes, and inside it a backslash is literal; a run with
+    no closing run is literal text."""
+    spans = [m.span() for m in FENCE.finditer(text)]
+    inside = lambda k: any(a <= k < b for a, b in spans)
+    k, n = 0, len(text)
+    while k < n:
+        if inside(k):
+            k = next(b for a, b in spans if a <= k < b)
+            continue
+        c = text[k]
+        if c == "\\":
+            k += 2
+            continue
+        if c == "`":
+            run = k
+            while run < n and text[run] == "`":
+                run += 1
+            width, m = run - k, run
+            while m < n:
+                if text[m] == "`":
+                    e = m
+                    while e < n and text[e] == "`":
+                        e += 1
+                    if e - m == width:
+                        spans.append((k, e))
+                        break
+                    m = e
+                else:
+                    m += 1
+            else:
+                k = run               # no closing run: the backticks are text
+                continue
+            k = spans[-1][1]
+            continue
+        k += 1
+    return sorted(spans)
+
+
+def blanked(text):
+    """The text with every code span's characters turned to spaces, newlines kept: offsets line up."""
+    chars = list(text)
+    for a, b in code_spans(text):
+        for k in range(a, b):
+            if chars[k] != "\n":
+                chars[k] = " "
+    return "".join(chars)
 
 
 def unquoted(text):
-    """The text with fenced blocks and inline code spans removed: what's left is prose."""
-    text = re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1[^\n]*$", "", text)
-    text = text.replace("\\`", "\x00")      # review t4268n0u F1: an escaped backtick opens no code span
-    return CODE_SPAN.sub("", text).replace("\x00", "`")
+    """What's left once fenced blocks and inline code spans are removed: the prose."""
+    out, last = [], 0
+    for a, b in code_spans(text):
+        out.append(text[last:a]); last = b
+    return "".join(out) + text[last:]
 
 
 def legacy_path(doc):
@@ -651,12 +703,12 @@ def practices_problem(doc, text, item):
     if not lp.exists() or item in json.loads(lp.read_text())["items"]:
         return None
     paras = {}
-    prose = re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1[^\n]*$", "", body)   # review bpwgqta3 round 2 F4: not inside a code fence
-    for para in ("Spec", "Complexity"):   # review bpwgqta3 F4: a paragraph label opens a line; a quoted mention doesn't count
-        m = re.search(rf"(?m)^\*\*{para}:\*\*(.*(?:\n(?!\s*\n).*)*)", prose)
+    plain = blanked(body)   # reviews bpwgqta3 F4 and p8bhah08 F2: a label inside any code span is an example
+    for para in ("Spec", "Complexity"):   # a paragraph label opens a line
+        m = re.search(rf"(?m)^\*\*{para}:\*\*(.*(?:\n(?!\s*\n).*)*)", plain)
         if not m:
             return ("spec_review_missing", f"{item} has no **{para}:** paragraph (XE-050.4)")
-        paras[para] = m.group(1)
+        paras[para] = body[m.start(1):m.end(1)]   # the real text, code spans included, for the path check
     spec = paras["Spec"]
     if SPEC_NAMES_CODE.search(spec):
         return ("spec_review_missing", f"{item}'s **Spec:** names a path or command: "

@@ -182,6 +182,11 @@ class ThroughCheck(unittest.TestCase):
                   "**Complexity:** Example answers\n```\n\n1. it works\n")
         ok, why = self.check(OLD + "\n" + fenced, "NEW-001")
         self.assertTrue(why.startswith("spec_review_missing: NEW-001 has no **Spec:** paragraph"), why)
+        # review p8bhah08 F2: labels inside a multi-line inline code span are an example too
+        inline = ("### NEW-001 – a new item\n\n**Status:** planned.\n\nExample `\n**Spec:** Example only\n"
+                  "**Complexity:** Example only\nend`\n\n1. it works\n")
+        ok, why = self.check(OLD + "\n" + inline, "NEW-001")
+        self.assertTrue(why.startswith("spec_review_missing: NEW-001 has no **Spec:** paragraph"), why)
 
     def test_a_whole_doc_check_blocks_on_a_marker(self):
         self.doc.write_text("# Plan\n\n1. one [NEEDS CLARIFICATION: which one?]\n")
@@ -201,6 +206,12 @@ class ThroughCheck(unittest.TestCase):
         self.doc.write_text("# Plan\n\n1. one \\` [NEEDS CLARIFICATION: which format?] `example`\n")
         sr.seed_clean(self.doc)
         self.assertTrue(sr.check(self.doc)[1].startswith("spec_review_open"), sr.check(self.doc)[1])
+        # review p8bhah08 F1: a backslash inside a code span is literal, so `C:\` closes and the marker stands
+        self.doc.write_text("# Plan\n\n1. `C:\\` [NEEDS CLARIFICATION: which format?] `example`\n")
+        sr.seed_clean(self.doc)
+        self.assertTrue(sr.check(self.doc)[1].startswith("spec_review_open"), sr.check(self.doc)[1])
+        # an unclosed backtick is text, and the marker after it stands
+        self.assertEqual(sr.unquoted("a ` b [NEEDS CLARIFICATION: q]"), "a ` b [NEEDS CLARIFICATION: q]")
         # F3: a slash command after punctuation is still a command in a Spec
         sr.legacy_path(self.doc).parent.mkdir(parents=True, exist_ok=True)
         sr.legacy_path(self.doc).write_text(json.dumps({"commit": None, "items": ["OLD-001"]}))
