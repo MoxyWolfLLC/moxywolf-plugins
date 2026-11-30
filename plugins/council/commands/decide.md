@@ -19,6 +19,8 @@ Q='[{"type":"predicate","name":"q1","instructions":"<the question>"}]'          
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/decider_council.py" ask --caller decide --ref <id> --input <file or -> --questions "$Q"
 ```
 
-The gateway is reachable from the macOS shell; the Cowork device VM's proxy refuses it (probe of 2026-10-18), so in Cowork run it through Desktop Commander or report that the wire is unreachable from this shell. The key resolves from `AI_GATEWAY_API_KEY`, then the file `GSTACK_AIGATEWAY_ENV` names, then the vault's `aigateway.env` the way `jev_route.py` finds it.
+The gateway answered from the macOS shell, the Cowork device VM and the Cowork cloud container on 2026-11-30 (DC-004 probe; the 2026-10-18 refusal from the device VM no longer holds). The key is on the device only, so in a cloud session run it through the device shell. The key resolves from `AI_GATEWAY_API_KEY`, then the file `GSTACK_AIGATEWAY_ENV` names, then the vault's `aigateway.env` the way `jev_route.py` finds it.
 
 Present the result as one table: a row per voice (model, its answer, latency, cost, or `unavailable` with the reason), then the majority, whether the voices agreed, and whether it is a tie. Quote the ledger line id and path from the output; a person who later learns how the decision turned out records it with `decider_council.py outcome --line <id> --result '<json>'`. Never map the answer to an action here: that is the caller's rule, in code.
+
+**The ask gate uses the same call.** A question card the session would have shown Dorian, and that isn't marked `reserved:<category>`, is blocked by the council's PreToolUse hook and comes here as caller `ask_gate`, one `choice` question per card question with the option labels as choices. See *The ask gate (DC-004)* in the council README.
