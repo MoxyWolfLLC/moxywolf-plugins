@@ -3357,7 +3357,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-051 – A repeated correction becomes a check, and one table says which check enforces each rule
 
-**Status:** building. Approved by Dorian 2026-12-01 ("Approve both (Recommended)", about 3:40 PM PT, on a card marked `reserved:design`).
+**Status:** done on merge of #442. Approved by Dorian 2026-12-01 ("Approve both (Recommended)", about 3:40 PM PT, on a card marked `reserved:design`).
 
 **Spec:** When Dorian corrects an agent for the same thing twice, the fix lands in something that runs (a hook, a test, a script's refusal), not another line in a memory file. One table lists every standing rule in the shared-memory index and in Dorian's stated preferences, where it lives as prose, the check that enforces it, and whether that check exists. A command reads the record of corrections and proposes rows; it never builds a check itself. This item ships the table, the command, and the first enforced row: no em dash in prose an agent writes into a project workspace. Method borrowed from pstack's correct command and its encode-lessons-in-structure principle; no file copied.
 
