@@ -580,7 +580,7 @@ def cmd_ask(a):
                             "voices": [], "answers": {}, "quorum": "unavailable", "refused": "budget_exhausted",
                             "budget": {"run": a.run, "left_usd": left, "needed_usd": sum(ceil.values())}, "outcome": None}
                     f = ledger_dir() / (datetime.now(timezone.utc).strftime("%Y%m") + ".jsonl")
-                    with ledger_lock(), _ledger_open(f, "a") as fh, _ledger_refusal(f):
+                    with _ledger_refusal(f), ledger_lock(), _ledger_open(f, "a") as fh:   # F1: refusal outermost, so a flush at close is typed too
                         fh.write(json.dumps(line, sort_keys=True) + "\n")
                     raise Refusal("budget_exhausted")
                 if ceil:
@@ -671,7 +671,7 @@ def cmd_ask(a):
     if a.budget:
         line["budget"] = {"run": a.run, "left_usd": left}
     f = ledger_dir() / (datetime.now(timezone.utc).strftime("%Y%m") + ".jsonl")
-    with ledger_lock(), _ledger_open(f, "a") as fh, _ledger_refusal(f):   # DC-001.4: written before the output prints
+    with _ledger_refusal(f), ledger_lock(), _ledger_open(f, "a") as fh:   # DC-001.4: written before the output prints; F1: close is inside the refusal
         fh.write(json.dumps(line, sort_keys=True) + "\n")
     out = dict(line, ledger=str(f))
     del out["outcome"]
