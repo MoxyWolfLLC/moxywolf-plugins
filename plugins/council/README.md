@@ -115,6 +115,22 @@ python3 plugins/council/scripts/decider_council.py ask --caller my_plugin --ref 
 
 The output is JSON: `id` and `ledger` (the receipt), `voices` (model, status, latency, cost, `unavailable`), `answers` (per question: `majority`, `agreed`, `tie`, `available`, `by_voice`), and `quorum` (`full`, `degraded`, `unavailable`). Tests: `scripts/test_decider_council.py`, against a stub `/v1/decisions` that answers per slug.
 
+## The ask gate (DC-004)
+
+A question card (`AskUserQuestion`) reaches Dorian only when it's his to answer or the council can't settle it. `hooks/hooks.json` runs `scripts/ask_gate.py` before every card. A card passes when its `metadata.source` is `reserved:<category>`, one of `delete`, `secret`, `deploy`, `spend`, `public`, `production`, `release`, `design` and `waiver` (the one list is `RESERVED` in `ask_gate.py`), or `escalated:<line id>`. Every other card is denied, and the deny reason tells the session what to do instead:
+
+1. Put the card's questions to the decider council as `choice` questions, the option labels as the choices, with `decider_council.py ask --caller ask_gate`. In a cloud session that runs through the device shell, where the gateway key is.
+2. Act on Jev's answer until `decider_council.py gate --caller ask_gate` passes, then on the majority, and tell Dorian in one line what was decided and the ledger line id.
+3. Re-send the card as `escalated:<line id>` only when the answer it would act on is a tie or unavailable, or as `escalated:unrun` when `ask` can't run at all.
+
+The `ask_gate` outcome is `{"chosen": {...}, "reversed": true|false}`: what was finally done, Dorian's pick when he reversed the council. `/session-end` writes `reversed: false` on the session's open lines and lists the decisions in the handoff. A card mixing reserved and routine questions is sent as two cards. Questions asked in prose follow the same test under the team rule `_shared-memory/feedback_questions_go_to_council.md`. `GSTACK_ASK_GATE=off` turns the gate off. Known limit: the hook trusts the marker, so a routine card marked `reserved:` passes; the handoff's council list and `decider_council.py score --caller ask_gate` are where that shows. Test: `scripts/test_ask_gate.py`.
+
+## Lead mode (DC-005)
+
+A session in lead mode reads, starts and messages background helpers, and talks to Dorian; it makes no changes itself. `hooks/hooks.json` runs `scripts/lead_gate.py` before every tool call (matcher `*`). In a session with a marker at `~/.claude/lead-mode/<session_id>`, a call from the lead (no `agent_id` in the hook input) passes only when its tool is in `ALLOWED` (reading, background helpers, talking to Dorian) or is a read-only MCP tool by name (`get_`, `list_`, `search_`, `read_`, or ending `_read`, with no write word in it). A foreground `Agent` call is refused. Everything else is denied, with a reason that says to hand the work to a helper. Helpers' calls are never stopped.
+
+`/lead` runs `true lead-mode on`: the hook writes the marker for that session only and refuses the call with a reason beginning `lead mode on:`, which is the only confirmation (`lead mode not on:` says why it didn't). `/lead off` runs `true lead-mode off`, which deletes the marker. `/session-start ... lead mode` switches it on after the briefing. Helpers end with a summary of at most about 100 words, a proof block, a verified line and `Reserved: <category>: <question>` lines; the lead batches reserved questions per ask, as `commands/lead.md` says. `GSTACK_LEAD_GATE=off` turns the gate off. Known limits: it routes work and doesn't contain it (a lead can start a helper to do anything), it fails open, and MCP reads are judged by name. Test: `scripts/test_lead_gate.py`.
+
 ## How It Works
 
 **Routing:** Before anything runs, the smart router evaluates your query. Simple factual questions go to a single model (~$0.01). Complex decisions, comparisons, and strategy questions go to the full council (~$0.08-0.12). The router starts conservative (deliberate on everything) and learns from outcomes.
@@ -187,6 +203,10 @@ The store is found on the workspace or Google Drive mount, or given with `--stor
 
 ## Version History
 
+- **0.20.0**: DC-005. Lead mode: `scripts/lead_gate.py` on every tool call allows a session in lead mode only reading, background helpers and talking to Dorian; `/lead` switches it. Test: `scripts/test_lead_gate.py`.
+- **0.19.0**: XE-050. `design_clarify` joins `OUTCOME_RULES` with the ask gate's rule: design clarifications the council settles count toward its track record.
+- **0.18.0**: GO-027. `goal_brief` joins `ask_gate` in `OUTCOME_RULES`, scored by the same rule: goal-draft questions the council settles count toward its track record.
+- **0.17.0**: DC-004. The ask gate: a PreToolUse hook on `AskUserQuestion` sends any card not marked `reserved:<category>` to the decider council, and `decider_council.py` scores the `ask_gate` caller against what was finally done. Test: `scripts/test_ask_gate.py`.
 - **0.16.0**: MR-006. The decisions ledger resolves under `GSTACK_HISTORY_DIR` when set, and `gate` refuses with `insufficient_history` and `history: "unset"` without it.
 - **0.15.0**: DC-003. `decider_council.py ask --budget <file> --run <id>` checks a run's budget before each call and spends only through a dedicated, capped AI Gateway key bound to the run; `budget init|show|recover` manage the file. Bounded, not guaranteed: Vercel's budget is a soft cap. Tests: `scripts/test_dc003_*.py`.
 

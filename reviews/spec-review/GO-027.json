@@ -1,0 +1,93 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "b936a4b7237c407b988b52a765e71cf2",
+  "doc": "DESIGN.md",
+  "item": "GO-027",
+  "scope_sha256": "a359778d6d2a2b0b37b9f28157a7eb646d13767fd2254b86a2837ad6af37e99f",
+  "reviewed_at": "2026-11-30T18:48:09+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 6992,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8828,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8828,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 17413,
+      "output_tokens": 3053,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1637,
+      "cache_read_input_tokens": 8828,
+      "cache_creation_input_tokens": 7688,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 7688,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 8828,
+    "write": 16516
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "GO-027.4",
+        "GO-027.2"
+      ],
+      "question": "Who or what is 'Jev', and what counts as 'unavailable' or a 'tie' when the pre-gate answer is a single voice's?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "GO-027.1",
+        "GO-027.2"
+      ],
+      "question": "Must `line` and an `escalated` line id be validated against the `goal_brief` decider ledger, or does brief-check only refuse an empty value?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "GO-027.4",
+        "GO-027.1"
+      ],
+      "question": "Do the categories `spend`, `deploy` and `design` all exist in `ask_gate.py`'s `RESERVED`, and what happens if one is missing or renamed?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "GO-027.6"
+      ],
+      "question": "How is 'still says it' and 'no review comment of Dorian's changes it' decided: exact text, paraphrase, or partial change?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "GO-027.7",
+        "Test the boundaries before adding item IDs"
+      ],
+      "question": "Does registering a new decider caller scored by `rule_ask_gate` count as metrics work barred until the boundary tests have run?"
+    }
+  ]
+}

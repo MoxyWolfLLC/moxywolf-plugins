@@ -375,6 +375,74 @@ class DeciderCouncil(unittest.TestCase):
         for f in (self.root / "reviews" / "decisions").glob("*.jsonl"):
             f.unlink()
 
+    # ---- DC-004.5: the ask_gate outcome rule ----
+
+    def write_ask_gate(self, n, jev="a", others="a", majority="a", tie=False, outcome=None, start=0):
+        d = self.root / "reviews" / "decisions"; d.mkdir(parents=True, exist_ok=True)
+        with open(d / "202611.jsonl", "a") as fh:
+            for i in range(start, start + n):
+                bv = {V[0]: {"choice": jev}, V[1]: {"choice": others}, V[2]: {"choice": others if not tie else "c"}}
+                ans = {"q1": {"type": "choice", "majority": None if tie else majority, "agreed": False, "tie": tie,
+                              "available": 3, "by_voice": bv, "agrees": {}}}
+                line = {"id": f"ag{i:03d}", "ts": "2026-11-30T00:00:00+00:00", "caller": "ask_gate", "ref": f"s{i}",
+                        "questions": [{"name": "q1", "type": "choice"}], "voices": [], "answers": ans, "quorum": "full",
+                        "credential": "env", "outcome": outcome}
+                fh.write(json.dumps(line) + "\n")
+
+    def gate(self, caller="ask_gate"):
+        r = self.run_dc("gate", "--caller", caller)
+        return r.returncode, json.loads(r.stdout)
+
+    def test_goal_brief_is_scored_by_the_ask_gate_rule(self):
+        # GO-027.7: goal-draft questions settled by the council are scored the same way as cards
+        sys.path.insert(0, str(SCRIPT.parent))
+        import decider_council as dc
+        self.assertIs(dc.OUTCOME_RULES["goal_brief"], dc.OUTCOME_RULES["ask_gate"])
+        self.assertIs(dc.OUTCOME_RULES["design_clarify"], dc.OUTCOME_RULES["ask_gate"])   # XE-050.7
+
+    def test_ask_gate_rule_scores_against_what_was_done(self):
+        # everyone matched what was done: both right on every line
+        self.write_ask_gate(20, outcome={"chosen": {"q1": "a"}, "reversed": False})
+        rc, g = self.gate()
+        self.assertEqual((rc, g["ok"], g["lines"], g["majority_rate"], g["jev_rate"]), (0, True, 20, 1.0, 1.0), g)
+        # escalated lines are unscored and don't count toward the 20
+        self.reset(); self.write_ask_gate(19, outcome={"chosen": {"q1": "a"}, "reversed": False})
+        self.write_ask_gate(5, tie=True, outcome={"escalated": True}, start=19)
+        rc, g = self.gate()
+        self.assertEqual((rc, g["ok"], g["lines"]), (1, False, 19), g)
+        # Dorian reversed Jev's answer to the majority's: the majority is right, Jev wrong, on the same line
+        self.reset(); self.write_ask_gate(20, jev="a", others="b", majority="b", outcome={"chosen": {"q1": "b"}, "reversed": True})
+        rc, g = self.gate()
+        self.assertEqual((g["majority_rate"], g["majority_scored"], g["jev_rate"], g["jev_scored"]), (1.0, 20, 0.0, 20), g)
+        # a tied majority is unscored, and Jev is left out with it so they're compared on the same questions
+        self.reset(); self.write_ask_gate(20, jev="a", others="b", tie=True, outcome={"chosen": {"q1": "a"}, "reversed": False})
+        rc, g = self.gate()
+        self.assertEqual((rc, g["ok"], g["majority_scored"], g["jev_scored"]), (1, False, 0, 0), g)
+        # a pick that isn't an offered label matches no voice
+        self.reset(); self.write_ask_gate(20, outcome={"chosen": {"q1": "something else"}, "reversed": True})
+        rc, g = self.gate()
+        self.assertEqual((g["majority_rate"], g["jev_rate"], g["majority_scored"]), (0.0, 0.0, 20), g)
+        # review rdilbt6y F1: scored per question, not per card. Two-question cards, Jev right on q1 and
+        # wrong on q2, the majority wrong on both: Jev 20 of 40, the majority 0 of 40, and the gate refuses.
+        self.reset()
+        d = self.root / "reviews" / "decisions"; d.mkdir(parents=True, exist_ok=True)
+        with open(d / "202611.jsonl", "a") as fh:
+            for i in range(20):
+                bv = lambda j, o: {V[0]: {"choice": j}, V[1]: {"choice": o}, V[2]: {"choice": o}}
+                ans = {"q1": {"type": "choice", "majority": "b", "agreed": False, "tie": False, "available": 3, "by_voice": bv("a", "b"), "agrees": {}},
+                       "q2": {"type": "choice", "majority": "b", "agreed": True, "tie": False, "available": 3, "by_voice": bv("b", "b"), "agrees": {}}}
+                fh.write(json.dumps({"id": f"mq{i:03d}", "ts": "2026-11-30T00:00:00+00:00", "caller": "ask_gate", "ref": f"m{i}",
+                                     "questions": [{"name": "q1", "type": "choice"}, {"name": "q2", "type": "choice"}], "voices": [],
+                                     "answers": ans, "quorum": "full", "credential": "env",
+                                     "outcome": {"chosen": {"q1": "a", "q2": "a"}, "reversed": True}}) + "\n")
+        rc, g = self.gate()
+        self.assertEqual((rc, g["ok"], g["lines"], g["jev_scored"], g["jev_rate"], g["majority_scored"], g["majority_rate"]),
+                         (1, False, 20, 40, 0.5, 40, 0.0), g)
+        self.reset(); self.write_ask_gate(20, outcome={"chosen": {"q1": "something else"}, "reversed": True})
+        r = self.run_dc("score", "--caller", "ask_gate")
+        self.assertIn("ask_gate: 20 calls, 20 with outcome", r.stdout)
+        self.assertIn("outcome rule registered", r.stdout)
+
     def write_fixture(self, n, cleared, jev_abstains=0, floor=False, voices_up=3, refusing=None):
         """Ledger lines in the model_select shape. The first `cleared` lines cleared review. Every
         voice says a cheap tier (risky 0.1) unless `floor`; Jev says floor (risky 0.9, unscored by the

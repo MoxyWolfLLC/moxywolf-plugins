@@ -3268,6 +3268,58 @@ def surface_unusable(packet, reviewer):
     return None
 
 
+def red_first_gate(packet):
+    """XE-050.5: an item in an opted-in design doc, not in its legacy file, not a goal item and not
+    docs-only, opens only with tests.red_first: a check-ledger run that failed at an earlier head
+    (an ancestor of the reviewed one) with the same command and directory as a run that passed at
+    the reviewed head. Returns the reason it refuses, or None. Proves the test was seen failing
+    before the change, not what it tests."""
+    import json as _json
+    import spec_review
+    import check_ledger
+    design = [i for i in (packet.get("items") or []) if "/" not in i]
+    if not design or ((packet.get("model_selection") or {}).get("booleans") or {}).get("docs_only") is True:
+        return None
+    need = []
+    for r in packet["repos"]:
+        doc = Path(r["path"]) / "DESIGN.md"
+        lp = spec_review.legacy_path(doc)
+        if doc.exists() and lp.exists():
+            legacy = set(_json.loads(lp.read_text())["items"])
+            need += [r for i in design if i not in legacy and i in spec_review.item_ids(doc.read_text())]
+    if not need:
+        return None
+    rid = (packet.get("tests") or {}).get("red_first")
+    if not rid:
+        return ("red_first_missing: tests.red_first names no check-ledger run that saw the tests fail before "
+                "the change (XE-050.5); commit the tests first and run them through check_ledger.py")
+    for r in {id(x): x for x in need}.values():
+        branch = check_ledger.branch_of(r["path"])
+        f = check_ledger.ledger_path(r["path"], branch, review_root()) if branch else None
+        rid_repo = check_ledger.repo_id(r["path"])
+        line = next((x for x in (check_ledger.read(f) if f and f.exists() else [])
+                     if x.get("id") == rid and x.get("repo") == rid_repo and x.get("kind") != "retire"), None)
+        if not line:   # XE-050.5: this branch's ledger, not any branch's
+            return f"red_first_unknown: run {rid} isn't on the check ledger of branch {branch or '(detached)'} in {r['path']} (XE-050.5)"
+        if line.get("exit_code", 0) == 0:
+            return f"red_first_not_red: run {rid} exited 0; it never saw the tests fail (XE-050.5)"
+        head = r["head"]
+        if line.get("head") == head:
+            return (f"red_first_at_reviewed_head: run {rid} ran at the reviewed head {head[:7]}; it has to "
+                    "come before the change (XE-050.5)")
+        anc = subprocess.run(["git", "-C", r["path"], "merge-base", "--is-ancestor", str(line.get("head")), head],
+                             capture_output=True)
+        if anc.returncode != 0:
+            return (f"red_first_not_ancestor: run {rid} ran at {str(line.get('head'))[:7]}, not an ancestor "
+                    f"of the reviewed head {head[:7]} (XE-050.5)")
+        green = [x for x in check_ledger.read(f) if x.get("kind") != "retire" and x.get("repo") == line.get("repo")
+                 and x.get("identity") == line.get("identity") and x.get("head") == head and x.get("exit_code") == 0]
+        if not green:
+            return (f"red_first_no_green: no run of {line['identity']['argv']} from {line['identity']['cwd']!r} "
+                    f"passed at the reviewed head {head[:7]} (XE-050.5)")
+    return None
+
+
 def spec_review_gate(packet):
     """SR-001.6: an item review opens only when its items' requirements were checked against each
     other, against the doc as it is now. Design items are checked against DESIGN.md, a goal item
@@ -3572,6 +3624,9 @@ def cmd_open(a):
                         "rule": ms.get("rule"), "override": ms.get("override")} if ms else None)
 
     spec_review_gate(packet)
+    why = red_first_gate(packet)        # XE-050.5; refuse() needs no new vocabulary outcome
+    if why:
+        refuse(why)
 
     lane = release_lane(packet["repos"])        # GA-010.2: by code, from the diff, before any model reads it
 
