@@ -221,6 +221,7 @@ def prepare_primebox(items, policy):
 
 
 EXAMPLE_CHARS = 600
+RECIPES = ("primebox", "linkedin-dm", "gmail", "support-urgency", "support-topic")
 
 
 def read_examples(path, recipe, labels):
@@ -361,6 +362,8 @@ def main(argv=None):
             check_guide_labels(guide, labels)
             if bool(a.examples) != bool(a.recipe):
                 raise Stop("--examples and --recipe must be supplied together")
+            if a.recipe and a.recipe not in RECIPES:
+                raise Stop(f"--recipe must be one of {', '.join(RECIPES)}")
             examples = read_examples(a.examples, a.recipe, labels) if a.examples else []
             system = sort_system(labels, primebox=a.primebox, guide=guide, examples=examples)
             if a.dry:
