@@ -50,3 +50,7 @@ Or ask Claude to "build the board deck" or "generate the monthly board report."
 ## Composio fallback
 
 For apps with no native MCP connector, this plugin can reach them through Composio's Tool Router when the Composio connector is installed. See the `composio` plugin.
+
+## Version history
+
+- **0.5.0** (FF-001): a deck lint and cross-file check (`scripts/deck_lint.py`, with `tests/test_deck_lint.py`) and an investor-update section with runway arithmetic, borrowed as method from Jakeschincariol/seed-skill (MIT). Sending an update goes only through DC-004’s `reserved:public` card.
