@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'if [ -f /tmp/lead-probe/ON ]; then cat > \"/tmp/lead-probe/$(date +%s)-$$.json\"; else cat > /dev/null; fi; exit 0'",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
