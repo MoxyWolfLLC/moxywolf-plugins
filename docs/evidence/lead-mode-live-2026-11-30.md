@@ -42,7 +42,7 @@ No hook refusal. Source: the helper's own report to the lead. The exit code wasn
 
 ## 5. Switch off
 
-Before 9:28:19 PM PT (2026-12-01T05:28:19Z); the exact time wasn't recorded. The lead ran `true lead-mode off`. It ran: no output, no refusal. `true` prints nothing, so the absence of a refusal is the evidence here, and step 6 is the proof the marker was gone.
+Before 9:28:19 PM PT (2026-12-01T05:28:19Z); the exact time wasn't recorded. The lead ran `true lead-mode off`. It ran: no output, no refusal. `true` prints nothing, so the absence of a refusal is the only evidence here. Step 6 shows the gate allowed a lead Bash call after the switch-off, which is what a deleted marker produces; the marker file itself wasn't inspected, so this doesn't prove it was deleted.
 
 ## 6. A lead Bash call is allowed after switch off
 
@@ -59,7 +59,7 @@ Right after step 6, about 9:28 PM PT (2026-12-01T05:28Z), the lead switched lead
 
 ## Separately: DC-004 in the same session
 
-DC-004's ask gate fired live in this session on an unmarked AskUserQuestion card. That's more criterion 8 evidence for DC-004, beside `docs/evidence/DC-004-criterion-8-live-2026-11-30.md`.
+The lead's own account is that DC-004's ask gate refused an unmarked AskUserQuestion card in this session. The refusal text wasn't kept, so it isn't quoted here and this file isn't criterion 8 evidence for DC-004; that evidence is `docs/evidence/DC-004-criterion-8-live-2026-11-30.md`, from another session.
 
 The decider council then failed on its ledger under `GitHub/Projects/MW Plugins/06 – Engineering/peer-reviews` on the Drive mount, in both `ask` and `gate`, with:
 
@@ -67,7 +67,7 @@ The decider council then failed on its ledger under `GitHub/Projects/MW Plugins/
 OSError: [Errno 35] Resource deadlock avoided
 ```
 
-So the gate worked, but the council behind it couldn't write or read its ledger on the mount in this run.
+Whatever the gate did, the council behind it couldn't write or read its ledger on the mount in this run.
 
 ## Not verified here
 
