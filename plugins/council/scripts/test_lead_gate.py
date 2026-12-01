@@ -112,6 +112,12 @@ class LeadGate(unittest.TestCase):
     def test_session_id_with_a_slash_is_allowed(self):
         self.assertAllowed(self.run_gate(bash("ls", session="../evil")))
 
+    def test_session_id_with_a_trailing_newline_is_not_a_session(self):
+        # review 7v_4ja1x F1: `$` matched before a final newline
+        reason = self.assertDenied(self.run_gate(bash("true lead-mode on", session=LEAD + "\n")))
+        self.assertTrue(reason.startswith("lead mode not on:"), reason)
+        self.assertFalse(Path(self.home.name, ".claude", "lead-mode").exists())
+
     def test_malformed_stdin_allows_and_writes_stderr(self):
         r = self.run_gate(None, raw="not json")
         self.assertAllowed(r)

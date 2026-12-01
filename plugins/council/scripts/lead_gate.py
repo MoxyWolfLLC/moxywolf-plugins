@@ -35,7 +35,7 @@ ALLOWED = {
 READ_PREFIXES = ("get_", "list_", "search_", "read_")
 WRITE_WORDS = ("create", "update", "delete", "write", "send", "post", "upload", "merge", "push")
 SWITCH_ON, SWITCH_OFF = "true lead-mode on", "true lead-mode off"
-SAFE_ID = re.compile(r"^[A-Za-z0-9-]+$")
+SAFE_ID = re.compile(r"[A-Za-z0-9-]+")
 
 REASON = """DC-005 lead mode is on for this session: the lead reads, starts and messages helpers, and talks to Dorian. It doesn't make changes itself.
 
@@ -75,7 +75,7 @@ def decide(hook):
     if hook.get("agent_id"):
         return None  # a helper; its switch commands change nothing
     sid = hook.get("session_id")
-    session = sid if isinstance(sid, str) and SAFE_ID.match(sid) else None
+    session = sid if isinstance(sid, str) and SAFE_ID.fullmatch(sid) else None
     cmd = ti.get("command", "").strip() if tool == "Bash" and isinstance(ti.get("command"), str) else None
     if cmd == SWITCH_ON:
         return switch_on(session)
