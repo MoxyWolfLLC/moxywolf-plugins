@@ -34,15 +34,16 @@ If any question here IS his (one of: {cats}), re-send just those questions as th
 1. Write a questions file, one entry per card question, choices = the option labels verbatim:
    [{{"type": "choice", "name": "q1", "instructions": "<the question text>", "choices": [{{"value": "<label>"}}, ...]}}]
 2. Write an input file: the card text and your own short summary of what bears on the choice. No secret values, no pasted transcript: it goes to three outside vendors and stays on the ledger.
-3. Run it yourself. In a cloud session use device_bash (the gateway key lives on the device):
-   export GSTACK_AIGATEWAY_ENV="$HOME/mnt/MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env"
-   export GSTACK_HISTORY_DIR="$HOME/mnt/GitHub/Projects/MW Plugins/06 – Engineering/peer-reviews"   # MR-006, the one ledger home
-   export DC="$HOME/mnt/GitHub/moxywolf-plugins/plugins/council/scripts/decider_council.py"
+3. Run it yourself, in the Mac's own shell (Desktop Commander start_process; DC-006), where no mount is in the path:
+   for d in "$HOME"/Library/CloudStorage/GoogleDrive-*/"Shared drives"; do [ -d "$d/GitHub/moxywolf-plugins" ] && G="$d"; done   # the Drive folder holding the shared drives
+   export GSTACK_AIGATEWAY_ENV="$G/MoxyWolf Shared Files/MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env"
+   export GSTACK_HISTORY_DIR="$G/GitHub/Projects/MW Plugins/06 – Engineering/peer-reviews"   # MR-006, the one ledger home
+   export DC="$G/GitHub/moxywolf-plugins/plugins/council/scripts/decider_council.py"
    python3 "$DC" ask --caller ask_gate --ref <session or item id> --input <input file> --questions <questions file>
-   (On the Mac, set the same three variables to the Drive paths of the same files.) Every command below needs those three variables; each device_bash call starts fresh, so put the exports at the top of every call.
+   Only when no Mac shell is available, use device_bash with the same three variables under $HOME/mnt/ (MoxyWolf Vault/..., GitHub/Projects/..., GitHub/moxywolf-plugins/...). If device_bash prints {{"refused": "ledger_unreadable", ...}} (exit 6), the mount refused a ledger file: run the same command once in the Mac shell. Every command below needs those three variables; each call starts fresh, so put the exports at the top of every call.
 4. Check the gate: python3 "$DC" gate --caller ask_gate (exit 0 = passes). Until it passes, act on Jev's answer (typesafe-ai/jev); once it passes, act on the majority.
 5. Tell Dorian in one line what was decided and the ledger line id. Don't ask him.
-6. Only if the answer you'd act on is a tie or unavailable: write {{"escalated": true}} as that line's outcome (python3 "$DC" outcome --line <id> --result '{{"escalated": true}}') and re-send the card with metadata.source "escalated:<line id>", each voice's answer in the question text. If ask can't run at all (no device shell, key file missing), re-send it as "escalated:unrun" and say why in the question text.
+6. Only if the answer you'd act on is a tie or unavailable: write {{"escalated": true}} as that line's outcome (python3 "$DC" outcome --line <id> --result '{{"escalated": true}}') and re-send the card with metadata.source "escalated:<line id>", each voice's answer in the question text. If ask can't run at all (no Mac shell or device shell, key file missing, or ledger_unreadable in both shells), re-send it as "escalated:unrun" and say why in the question text, quoting any refusal.
 7. If Dorian later reverses a council decision: python3 "$DC" outcome --line <id> --result '{{"chosen": {{"q1": "<his pick>"}}, "reversed": true}}'"""
 
 

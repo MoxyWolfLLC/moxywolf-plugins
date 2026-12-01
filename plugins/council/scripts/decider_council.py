@@ -28,6 +28,8 @@ resolves from AI_GATEWAY_API_KEY, then the file GSTACK_AIGATEWAY_ENV names, then
 ponytail: one request body, built once; three daemon threads; a JSONL file under flock.
 """
 import argparse
+import contextlib
+import errno
 import fcntl
 import hashlib
 import json
@@ -91,12 +93,46 @@ def ledger_dir():
     return d
 
 
+class LedgerUnreadable(Exception):
+    """DC-006.1: the filesystem refused a ledger path. stdout {"refused": "ledger_unreadable", ...}, exit 6."""
+
+    def __init__(self, path, err):
+        super().__init__(path)
+        self.path, self.err = str(path), err
+
+
+LEDGER_HINT = ("the Cowork mount refused this file (DR-094); run decider_council.py in the Mac's own shell "
+               "(Desktop Commander), not device_bash")
+
+
+@contextlib.contextmanager
+def _ledger_refusal(path):
+    """DC-006.1: the one place a ledger path's EDEADLK or EIO becomes LedgerUnreadable. No retry:
+    DR-094 says the refusal holds for minutes. Any other OSError passes through unchanged."""
+    try:
+        yield
+    except OSError as e:
+        if e.errno in (errno.EDEADLK, errno.EIO):
+            raise LedgerUnreadable(e.filename or path, "EDEADLK" if e.errno == errno.EDEADLK else "EIO") from None   # errorcode says EDEADLOCK on Linux
+        raise
+
+
+def _ledger_open(path, mode="r"):
+    """Every open of a path under ledger_dir() comes through here (DC-006.1)."""
+    with _ledger_refusal(path):
+        return open(path, mode, encoding=None if "b" in mode else "utf-8")
+
+
 class ledger_lock:
-    """One flock for every append and every read-modify-replace of the ledger (F3)."""
+    """One flock for every append and every read-modify-replace of the ledger (F3).
+    ponytail: flock holds per host only; on the Cowork mount a VM and the Mac don't exclude each
+    other (DC-006 Known limits). A lock across hosts would need a lease file, add it if lines go missing."""
 
     def __enter__(self):
-        self.fh = open(ledger_dir() / ".lock", "a")
-        fcntl.flock(self.fh, fcntl.LOCK_EX)
+        path = ledger_dir() / ".lock"
+        self.fh = _ledger_open(path, "a")
+        with _ledger_refusal(path):
+            fcntl.flock(self.fh, fcntl.LOCK_EX)
         return self
 
     def __exit__(self, *exc):
@@ -543,7 +579,8 @@ def cmd_ask(a):
                             "caller": a.caller, "ref": a.ref, "questions": [{"name": q["name"], "type": q["type"]} for q in qs],
                             "voices": [], "answers": {}, "quorum": "unavailable", "refused": "budget_exhausted",
                             "budget": {"run": a.run, "left_usd": left, "needed_usd": sum(ceil.values())}, "outcome": None}
-                    with ledger_lock(), open(ledger_dir() / (datetime.now(timezone.utc).strftime("%Y%m") + ".jsonl"), "a", encoding="utf-8") as fh:
+                    f = ledger_dir() / (datetime.now(timezone.utc).strftime("%Y%m") + ".jsonl")
+                    with ledger_lock(), _ledger_open(f, "a") as fh, _ledger_refusal(f):
                         fh.write(json.dumps(line, sort_keys=True) + "\n")
                     raise Refusal("budget_exhausted")
                 if ceil:
@@ -634,7 +671,7 @@ def cmd_ask(a):
     if a.budget:
         line["budget"] = {"run": a.run, "left_usd": left}
     f = ledger_dir() / (datetime.now(timezone.utc).strftime("%Y%m") + ".jsonl")
-    with ledger_lock(), open(f, "a", encoding="utf-8") as fh:          # DC-001.4: written before the output prints
+    with ledger_lock(), _ledger_open(f, "a") as fh, _ledger_refusal(f):   # DC-001.4: written before the output prints
         fh.write(json.dumps(line, sort_keys=True) + "\n")
     out = dict(line, ledger=str(f))
     del out["outcome"]
@@ -648,7 +685,9 @@ def _lines(since=None):
     for f in sorted(ledger_dir().glob("*.jsonl")):
         if since and f.stem < since.replace("-", ""):
             continue
-        for raw in f.read_text(encoding="utf-8").splitlines():
+        with _ledger_open(f) as fh, _ledger_refusal(f):
+            text = fh.read()
+        for raw in text.splitlines():
             if raw.strip():
                 yield f, json.loads(raw)
 
@@ -657,15 +696,17 @@ def cmd_outcome(a):
     result = json.loads(a.result)
     with ledger_lock():                                               # F3: no append lands between read and replace
         for f in sorted(ledger_dir().glob("*.jsonl")):
-            rows = [json.loads(r) for r in f.read_text(encoding="utf-8").splitlines() if r.strip()]
+            with _ledger_open(f) as fh, _ledger_refusal(f):
+                rows = [json.loads(r) for r in fh.read().splitlines() if r.strip()]
             hit = [r for r in rows if r.get("id") == a.line]
             if not hit:
                 continue
             hit[0]["outcome"] = result                    # answers untouched; only the outcome is filled
-            fd, tmp = tempfile.mkstemp(prefix=f.stem + ".", suffix=".tmp", dir=str(f.parent))
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows))
-            os.replace(tmp, f)
+            with _ledger_refusal(f):
+                fd, tmp = tempfile.mkstemp(prefix=f.stem + ".", suffix=".tmp", dir=str(f.parent))
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    fh.write("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows))
+                os.replace(tmp, f)
             print(json.dumps({"id": a.line, "ledger": str(f), "outcome": result}))
             return 0
     print(f"no ledger line {a.line} under {ledger_dir()}", file=sys.stderr)
@@ -873,7 +914,12 @@ def main(argv=None):
         p.error("--budget and --run go together, and neither may be empty")   # review F1: fail closed
     if a.cmd == "budget" and not (a.budget and a.run):
         p.error("--budget and --run may not be empty")
-    return {"budget": cmd_budget, "ask": cmd_ask, "outcome": cmd_outcome, "score": cmd_score, "gate": cmd_gate}[a.cmd](a)
+    try:
+        return {"budget": cmd_budget, "ask": cmd_ask, "outcome": cmd_outcome, "score": cmd_score, "gate": cmd_gate}[a.cmd](a)
+    except LedgerUnreadable as e:                                     # DC-006.1: a typed answer, not a traceback
+        print(json.dumps({"refused": "ledger_unreadable", "file": e.path, "errno": e.err, "hint": LEDGER_HINT}))
+        print(f"ledger_unreadable: {e.path}", file=sys.stderr)
+        return 6
 
 
 if __name__ == "__main__":
