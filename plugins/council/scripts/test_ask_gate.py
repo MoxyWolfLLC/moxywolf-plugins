@@ -87,8 +87,9 @@ class AskGate(unittest.TestCase):
 
     def test_the_hook_is_declared_on_the_card_tool(self):
         h = json.loads((GATE.parent.parent / "hooks" / "hooks.json").read_text())["hooks"]["PreToolUse"]
-        self.assertEqual([x["matcher"] for x in h], ["AskUserQuestion"])
-        self.assertIn("scripts/ask_gate.py", h[0]["hooks"][0]["command"])
+        ask = [x for x in h if x["matcher"] == "AskUserQuestion"]  # DC-005.4: the lead gate sits beside it
+        self.assertEqual(len(ask), 1)
+        self.assertIn("scripts/ask_gate.py", ask[0]["hooks"][0]["command"])
         # F3 (review dsecnrwx): the loader auto-loads hooks/hooks.json; declaring it logs a duplicate (README)
         m = json.loads((GATE.parent.parent / ".claude-plugin" / "plugin.json").read_text())
         self.assertNotIn("hooks", m)
