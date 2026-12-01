@@ -18,6 +18,11 @@ Use a top-down figure only as a sanity check. If bottom-up and top-down differ b
 magnitude, one of them contains an assumption nobody has stated, and finding it is the most
 valuable hour in the analysis.
 
+Two rules for every sizing, borrowed as method from seed-skill’s seed-market (MIT, `fde8895`):
+
+- **Every market-size input carries a source.** A count, a price, a share or a spend figure without a source and a date is an assumption: label it as one, or go and find the source.
+- **The funnel can’t invert.** If SOM exceeds SAM, or SAM exceeds TAM, refuse the sizing and fix the inputs; don’t report it. A serviceable market can’t be bigger than the whole market, and the share you’ll win can’t be bigger than what you can serve.
+
 ## Test whether the advantage actually transfers
 
 The question is not whether the market is attractive — attractive markets are attractive to

@@ -3279,7 +3279,7 @@ Opened 2026-11-30 on Dorian's decisions of that evening (9:30 PM PT, recorded on
 
 ### FF-001 – A raise skill set in frontier-founder: four upstream skills copied, five methods borrowed, every send through DC-004
 
-**Status:** planned. Approved by Dorian 2026-11-30 ("Approve as drafted", about 9:40 PM PT, on a card marked `reserved:design`), on the text at `7a8e28b`. The open clarification was settled 2026-12-01 (below); the build goes through `/gstack-build`. Declared 2026-11-30 from the seed-skill assessment and his two decisions above.
+**Status:** building. Approved by Dorian 2026-11-30 ("Approve as drafted", about 9:40 PM PT, on a card marked `reserved:design`), on the text at `7a8e28b`. The open clarification was settled 2026-12-01 (below); the build goes through `/gstack-build`. Declared 2026-11-30 from the seed-skill assessment and his two decisions above.
 
 **Spec:** A founder raising a round gets help with the parts of the raise that don't touch anyone outside the company: reading a term sheet and the dilution math, building the data room, rehearsing the investor call, and finding and ranking investors from public sources. The deck, market sizing, plan, outreach and update methods that already have a home here get the upstream checks folded in, so there's one place for each. Nothing reaches an investor until Dorian has seen the exact message, the recipients and the sender, and said yes on the record. Text found on a public web page never goes into an email he hasn't read. Why: the upstream set is good arithmetic and good rules, but its send step trusts a typed "yes" matched by a pattern, and its install path follows whatever upstream pushes next.
 

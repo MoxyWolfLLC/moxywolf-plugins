@@ -34,4 +34,5 @@ CI loads every skill here with the catalog check: `run_all_tests.py` runs `plugi
 
 ## Version history
 
+- 0.2.0 (2026-12-01): market-entry states seed-market’s two sizing rules (every input sourced; SOM over SAM or SAM over TAM refused), borrowed as method from Jakeschincariol/seed-skill (MIT), with `tests/test_market_entry_rules.py` (FF-001).
 - 0.1.0 (2026-10-06): imported from headcount at `98d1c17`, with the department agent.

@@ -19,7 +19,7 @@ class MarketEntryRules(unittest.TestCase):
 
     def test_inverted_funnel_is_refused(self):
         self.assertRegex(self.text, re.compile(r"SOM exceeds SAM,? or SAM exceeds TAM", re.I))
-        self.assertRegex(self.text, re.compile(r"refuse[sd]? (it|the sizing)[^.]*not report", re.I))
+        self.assertRegex(self.text, re.compile(r"refuse[sd]? (it|the sizing)[^.]*(not|n['’]t) report", re.I))
 
 
 if __name__ == "__main__":
