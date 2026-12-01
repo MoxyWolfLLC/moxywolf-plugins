@@ -34,6 +34,10 @@ If the user wants an explicit dated archive in addition to the canonical file, t
 
 ## Steps
 
+### Step 0: Leave lead mode
+
+Before any other step, run exactly `true lead-mode off` as a Bash call (DC-005.11). The lead gate always lets that command run and deletes this session's lead-mode marker, so it's harmless when lead mode is off, and the handoff, README and vault writes below aren't refused. Don't report it unless it fails. `/session-end` never switches lead mode back on.
+
 ### Step 1: Resolve which project
 
 If the user passed a project name with the slash command (e.g. `/session-end Nexus`), use it directly. Otherwise, in order:
