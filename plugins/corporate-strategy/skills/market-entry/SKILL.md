@@ -20,7 +20,7 @@ valuable hour in the analysis.
 
 Two rules for every sizing, borrowed as method from seed-skill’s seed-market (MIT, `fde8895`):
 
-- **Every market-size input carries a source.** A count, a price, a share or a spend figure without a source and a date is an assumption: label it as one, or go and find the source.
+- **Every market-size input carries a source.** A count, a price, a share or a spend figure goes into the sizing only with its source and date. One without a source doesn’t go in: name it as missing and go find it.
 - **The funnel can’t invert.** If SOM exceeds SAM, or SAM exceeds TAM, refuse the sizing and fix the inputs; don’t report it. A serviceable market can’t be bigger than the whole market, and the share you’ll win can’t be bigger than what you can serve.
 
 ## Test whether the advantage actually transfers

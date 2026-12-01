@@ -96,7 +96,7 @@ python3 scripts/deck_lint.py slides.json data.json --source liveplan.json
 It exits 0 clean and 1 with findings. Fix every finding at its source (the data JSON, the LivePlan export), never by editing the slide text to match. The rules, borrowed as method from seed-skill’s seed-deck and seed-plan (MIT, `fde8895`):
 
 - **35 words at most** in a slide’s body. The title doesn’t count.
-- **Every number traces.** Each number on a slide is a value in the deck’s data JSON. Rounded is fine ($8.5B for 8,520,000,000). Years and counts of 10 or less aren’t checked.
+- **Every number traces.** Each number on a slide, in its title or its body, is a value in the deck’s data JSON. Rounded is fine ($8.5B for 8,520,000,000). Years and small counts are checked too, so put them in the data JSON.
 - **The ask adds up.** When the data JSON has a `raise` block (`amount`, and `useOfFunds` lines of `label` and `amount`), the lines sum to the raise.
 - **Cross-file.** A number that sits at the same key path in the data JSON and in the source file (a LivePlan export as JSON) is the same number in both.
 
@@ -109,7 +109,7 @@ The investor update uses seed-skill’s seed-updates format (method only, MIT, `
 3. **The numbers:** each metric with its change. Money and counts change by (this month minus last month) / last month, one decimal: “up 23.9% from $5,325”. Percent metrics change in points: “down 0.4 pts from 2.8%”. A metric with no last month says “new this month”.
 4. **Highlights, lowlights, asks.** A month with none of one of them is flagged. Lowlights build trust; asks get help.
 5. **Cash and runway, with the inputs shown beside the months.**
-   - Net burn for a month = last month’s cash + money that came in this month − this month’s cash. A raise landing isn’t negative burn.
+   - Net burn for a month = last month’s cash + financing that landed this month (equity, SAFEs, loans) − this month’s cash. Customer revenue isn’t added back: it’s already in the cash, so it nets against spending. A raise landing isn’t negative burn.
    - Runway = this month’s cash / the average net burn of the last 3 months (fewer if that’s all there is), one decimal.
    - Show each month’s cash and net burn next to the result, so anyone can redo it. If the cash isn’t running down, say so instead of a number.
 

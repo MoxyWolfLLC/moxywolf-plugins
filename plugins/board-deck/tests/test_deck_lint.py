@@ -34,8 +34,15 @@ class DeckLint(unittest.TestCase):
         self.assertIn("$2.0M", r.stdout)
         self.assertIn("financials.cash", r.stdout)
 
+    def test_title_numbers_and_small_counts_trace(self):
+        slides = [{"title": "Revenue $9M", "body": "9 customers in 2026."}]
+        found = [m for _, m in deck_lint.lint(slides, {})]
+        for n in ("$9M", "9 ", "2026"):
+            self.assertTrue(any(n.strip() in m for m in found), (n, found))
+        self.assertEqual(len(found), 3)
+
     def test_rounded_numbers_trace(self):
-        data = {"tam": 8520000000, "price": 2.225, "share": 23.9}
+        data = {"tam": 8520000000, "price": 2.225, "share": 23.9, "year": 2026}
         slides = [{"title": "Market", "body": "TAM $8.5B. Price $2.23. Up 23.9% in 2026."}]
         self.assertEqual(deck_lint.lint(slides, data), [])
 

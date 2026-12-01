@@ -8,8 +8,8 @@ data JSON (references/data-schema.md), with an optional "raise" block: {"amount"
 
 Rules (method borrowed from Jakeschincariol/seed-skill's seed-deck and seed-plan, MIT; no code copied):
   [words]       at most 35 words in a slide's body (the title doesn't count)
-  [trace]       every number on a slide is a value in data.json (rounded is fine: $8.5B for 8,520,000,000);
-                years and counts of 10 or less aren't checked
+  [trace]       every number on a slide, title or body, is a value in data.json (rounded is fine: $8.5B for
+                8,520,000,000). Years and small counts too: put them in the data JSON.
   [funds]       the use-of-funds lines sum to the raise
   [cross-file]  a key path holding a number in both data.json and the source holds the same number
 
@@ -48,10 +48,6 @@ def traces(token, values):
     whole, frac, suffix, unit = token.groups()
     places = len(frac or "")
     shown = Decimal(whole.replace(",", "") + ("." + frac if frac else ""))
-    if not token.group(0).startswith("$") and not suffix and not unit and not frac:
-        n = int(shown)
-        if n <= 10 or 1900 <= n <= 2100:
-            return True
     scale = SCALE[suffix]
     for x in values:
         for cand in ((x, x * 100) if unit == "%" else (x,)):
@@ -67,7 +63,7 @@ def lint(slides, data, source=None):
         words = len(body.split())
         if words > MAX_WORDS:
             findings.append(("words", f"slide {i} ({title}): {words} words in the body, over {MAX_WORDS}"))
-        for t in NUM.finditer(body):
+        for t in NUM.finditer(f"{s.get('title', '')} {body}"):
             if not traces(t, values):
                 findings.append(("trace", f"slide {i} ({title}): {t.group(0)} isn't in the data JSON"))
     r = data.get("raise")

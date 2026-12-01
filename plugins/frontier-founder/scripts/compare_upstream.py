@@ -2,10 +2,13 @@
 
   python3 compare_upstream.py <upstream checkout at the pinned commit>
 
-Prints one line per file (same, MISMATCH, MISSING here, ADDED here), then a summary. Exits 0 only when
+Upstream's paths and blob ids come from the pinned commit's tree (`git ls-tree`), not from the checkout's
+working files. Prints one line per file (same, MISMATCH, MISSING here, ADDED here), a unified diff of each
+mismatch against upstream's blob, then a summary. Exits 0 only when
 seed-terms/SKILL.md is the one mismatch, nothing upstream is missing here, and the one added file is
 seed-investors/outreach.md (FF-001's third clarification). Run it through check_ledger.py.
 """
+import difflib
 import hashlib
 import os
 import subprocess
@@ -33,22 +36,35 @@ def walk(root):
                 yield os.path.relpath(os.path.join(base, n), root)
 
 
-def pairs():
+def git(*args):
+    return subprocess.run(["git", "-C", UP, *args], capture_output=True, check=True).stdout
+
+
+def pinned_tree():
+    """{upstream path: blob id} for every file at the pinned commit."""
+    out = {}
+    for line in git("ls-tree", "-r", "-z", PIN).decode().split("\0"):
+        if line:
+            meta, path = line.split("\t", 1)
+            out[path] = meta.split()[2]
+    return out
+
+
+def pairs(tree):
     """{path here (relative to the plugin): path upstream (relative to its root)}"""
     m = {"LICENSE.seed-skill": "LICENSE"}
     m.update({f"skills/tests/{t}": f"tests/{t}" for t in TESTS})
     for f in FOLDERS:
         for up, here in ((f, f"skills/{f}"), (f"tests/fixtures/{f}", f"skills/tests/fixtures/{f}")):
-            for rel in walk(os.path.join(UP, up)):
-                m[f"{here}/{rel}"] = f"{up}/{rel}"
+            for path in tree:
+                if path.startswith(up + "/"):
+                    m[f"{here}/{path[len(up) + 1:]}"] = path
     return m
 
 
 def main():
-    head = subprocess.run(["git", "-C", UP, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-    if head != PIN:
-        sys.exit(f"upstream checkout is at {head or '?'}, not the pinned {PIN}")
-    m = pairs()
+    tree = pinned_tree()
+    m = pairs(tree)
     mismatch, missing = set(), set()
     for here, up in sorted(m.items()):
         p = os.path.join(FF, here)
@@ -56,10 +72,14 @@ def main():
             missing.add(here)
             print(f"MISSING here  {here}")
             continue
-        same = blob(p) == blob(os.path.join(UP, up))
+        same = blob(p) == tree[up]
         print(f"{'same' if same else 'MISMATCH':<13} {here}  {blob(p)[:12]}")
         if not same:
             mismatch.add(here)
+            theirs = git("cat-file", "blob", tree[up]).decode("utf-8", "replace").splitlines(keepends=True)
+            with open(p, encoding="utf-8", errors="replace") as fh:
+                ours = fh.readlines()
+            sys.stdout.writelines(difflib.unified_diff(theirs, ours, f"upstream/{up}@{PIN[:7]}", f"here/{here}"))
     copied = {f"skills/{f}/{rel}" for f in FOLDERS for rel in walk(os.path.join(FF, "skills", f))}
     added = copied - set(m)
     for a in sorted(added):
