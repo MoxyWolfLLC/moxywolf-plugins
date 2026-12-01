@@ -2985,7 +2985,7 @@ Probes, 2026-11-30, in a Cowork cloud session (criterion 1 records them):
 
 **Status:** done on merge of #438. Approved by Dorian 2026-12-01 ("Approve as drafted (Recommended)", about 10:32 AM PT, card marked `reserved:design`) on the text at `ee8bcc7`. The failing reproduction is committed with this text (`plugins/council/scripts/test_dc006_ledger_mount.py`). From the MW Plugins handoff's open item 2: `decider_council.py ask` and `gate` both failed with `OSError: [Errno 35] Resource deadlock avoided` on 2026-11-30 and 12-01, so every DC-004 card that wasn't Dorian's reached him as `escalated:unrun`.
 
-**Spec:** A session that sends a question to the decider council gets an answer and a ledger line, or a one-line reason it couldn't, and never a traceback. Why: DC-004.3 tells a cloud session to run the council from `device_bash`. That shell reaches the shared drive through the Cowork mount, and the mount can refuse to open a file with `EDEADLK` (DR-094). The Mac's own shell has no mount in the path.
+**Spec:** A session that sends a question to the decider council gets an answer and a ledger line, or a one-line reason it couldn't, and never a traceback. Why: DC-004.3 tells a cloud session to run the council from the device shell. That shell reaches the shared drive through the Cowork mount, and the mount can refuse to open a file (DR-094). The Mac's own shell has no mount in the path.
 
 Root cause, 2026-12-01, this design's session:
 

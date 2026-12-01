@@ -1,0 +1,107 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "49a5c98e85cd4d95b3c83716635922ec",
+  "doc": "DESIGN.md",
+  "item": "DC-006",
+  "scope_sha256": "6fac11cbdb593c0b81ad5dfaf83495e7c2b49a1207dfbbe78e22ca635967afb9",
+  "reviewed_at": "2026-12-01T18:29:14+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 3866,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9101,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9101,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9101,
+      "cache_creation_input_tokens": 3906,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3906,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 14647,
+      "output_tokens": 2829,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1671,
+      "cache_read_input_tokens": 13007,
+      "cache_creation_input_tokens": 383,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 383,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 22108,
+    "write": 13390
+  },
+  "contradictions": [
+    {
+      "id": "C1",
+      "requirements": [
+        "DC-006 Spec",
+        "DC-006 criterion 1"
+      ],
+      "scope": "item",
+      "scenario": "The mount refuses a ledger open with an errno other than EDEADLK or EIO, such as EACCES, ETIMEDOUT or EAGAIN (35 on the Mac), or a path under decisions/ raises PermissionError. Criterion 1 leaves it unchanged, so the command ends in a traceback. The Spec says a session gets an answer and a ledger line or a one-line reason, and never a traceback.",
+      "smallest_change": "Scope the Spec's 'never a traceback' to the EDEADLK/EIO mount refusals. Alternatively, have criterion 1 turn every OSError from a ledger open into a typed refusal, for example with a generic reason and the errno name."
+    }
+  ],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "DC-006 criterion 1",
+        "DC-006 Links introduced"
+      ],
+      "question": "Does `_ledger_open` wrap only open() calls, or also os.replace in cmd_outcome? A replace is not an open, and the helper's signature is not declared."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "DC-006 Spec",
+        "DC-006 criterion 2"
+      ],
+      "question": "If ask already obtained the council's answer or wrote one append before a refusal, what happens to the answer? Is rerunning ask in the Mac shell safe against a duplicate ledger line or repeated gateway spend?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "DC-006 criterion 2"
+      ],
+      "question": "Which three variables must be set to the Drive paths in the Mac shell command? The plan never names them, so the deny-reason text the item says it tests cannot be checked."
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "DC-006 criterion 5",
+        "One release path, checked by code"
+      ],
+      "question": "Does the post-merge evidence pull request (docs/evidence only) have to exist before DC-006 can move to done? Does it need its own review, or does it merge as a light-lane change?"
+    }
+  ]
+}
