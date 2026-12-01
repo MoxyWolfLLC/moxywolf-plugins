@@ -1,6 +1,6 @@
 {
   "name": "board-deck",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Generate MoxyWolf monthly board deck from LivePlan, GA4, Jira MOXY sprint data, and GitHub (all-branch commit velocity) data",
   "author": {
     "name": "MoxyWolf LLC"

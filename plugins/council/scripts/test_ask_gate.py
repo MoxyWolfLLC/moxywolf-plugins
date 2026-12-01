@@ -49,7 +49,7 @@ class AskGate(unittest.TestCase):
     def test_an_unmarked_card_is_denied_and_routed_to_the_council(self):
         reason = self.assertDenied(run(json.dumps(card())))
         # F1 (review dsecnrwx): every command is runnable as written, through the one path variable
-        self.assertIn('export DC="$HOME/mnt/GitHub/moxywolf-plugins/plugins/council/scripts/decider_council.py"', reason)
+        self.assertIn('export DC="$G/GitHub/moxywolf-plugins/plugins/council/scripts/decider_council.py"', reason)
         self.assertIn('python3 "$DC" ask --caller ask_gate', reason)
         self.assertIn('python3 "$DC" gate --caller ask_gate', reason)
         self.assertIn('python3 "$DC" outcome --line <id> --result \'{"escalated": true}\'', reason)
@@ -57,6 +57,17 @@ class AskGate(unittest.TestCase):
         for cmd in ("ask", "gate", "outcome"):
             self.assertNotIn(f" decider_council.py {cmd}", reason, "a bare command the shell can't find")
         self.assertIn("escalated:<line id>", reason)
+
+    def test_the_reason_sends_the_council_to_the_mac_shell_first(self):
+        # DC-006.2: the Mac's own shell first, device_bash only as the fallback, ledger_unreadable named
+        reason = self.assertDenied(run(json.dumps(card())))
+        mac, dev = reason.find("Mac's own shell"), reason.find("use device_bash")
+        self.assertGreaterEqual(mac, 0, "the reason names the Mac's own shell")
+        self.assertGreater(dev, mac, "device_bash comes after the Mac shell, as the fallback")
+        self.assertIn("Desktop Commander", reason)
+        self.assertIn('"refused": "ledger_unreadable"', reason)
+        self.assertIn("run the same command once in the Mac shell", reason)
+        self.assertIn('for d in "$HOME"/Library/CloudStorage/GoogleDrive-*/"Shared drives"', reason)
 
     def test_an_unknown_category_is_denied(self):
         self.assertDenied(run(json.dumps(card("reserved:convenience"))))
