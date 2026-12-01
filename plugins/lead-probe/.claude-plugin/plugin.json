@@ -1,7 +1,7 @@
 {
   "name": "lead-probe",
   "version": "0.1.0",
-  "description": "Throwaway, for one probe: logs the stdin JSON of each Bash PreToolUse hook call to /tmp/lead-probe/ so a lead session's calls can be compared with a background helper's. Inert unless /tmp/lead-probe/ON exists. Always allows the call. Removed after the lead-mode Probe A runs.",
+  "description": "Throwaway, for one probe: logs the stdin JSON of each Bash PreToolUse hook call to ~/.lead-probe/ so a lead session's calls can be compared with a background helper's. Inert unless ~/.lead-probe/ON exists. Always allows the call. Removed after the lead-mode Probe A runs.",
   "author": {
     "name": "MoxyWolf LLC"
   },

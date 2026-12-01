@@ -1068,7 +1068,7 @@
     {
       "name": "lead-probe",
       "source": "./plugins/lead-probe",
-      "description": "Throwaway hook logger for the lead-mode Probe A; inert unless /tmp/lead-probe/ON exists. Removed after the probe.",
+      "description": "Throwaway hook logger for the lead-mode Probe A; inert unless ~/.lead-probe/ON exists. Removed after the probe.",
       "version": "0.1.0",
       "author": {
         "name": "MoxyWolf LLC"

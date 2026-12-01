@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c 'if [ -f /tmp/lead-probe/ON ]; then cat > \"/tmp/lead-probe/$(date +%s)-$$.json\"; else cat > /dev/null; fi; exit 0'",
+            "command": "sh -c 'd=\"$HOME/.lead-probe\"; if [ -f \"$d/ON\" ] && [ ! -L \"$d\" ] && [ -O \"$d\" ]; then set -C; cat > \"$d/$(date +%s)-$$.json\" 2>/dev/null || cat > /dev/null; else cat > /dev/null; fi; exit 0'",
             "timeout": 5
           }
         ]
