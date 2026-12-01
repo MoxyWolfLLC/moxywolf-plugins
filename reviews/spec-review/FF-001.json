@@ -1,0 +1,147 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "1317b177a26b4141af98d4a5f480229b",
+  "doc": "DESIGN.md",
+  "item": "FF-001",
+  "scope_sha256": "cf1317cff45d07be7addd66791e0a9293af82cbe364a443b1de7cd9d6c801edd",
+  "reviewed_at": "2026-12-01T18:21:37+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 6284,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 10554,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 10554,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 10554,
+      "cache_creation_input_tokens": 6324,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 6324,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 18518,
+      "output_tokens": 2920,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 4070,
+      "cache_read_input_tokens": 16878,
+      "cache_creation_input_tokens": 737,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 737,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 27432,
+    "write": 17615
+  },
+  "contradictions": [
+    {
+      "id": "C1",
+      "requirements": [
+        "FF-001 Complexity (Interfaces)",
+        "FF-001.11"
+      ],
+      "scope": "item",
+      "scenario": "Criterion 11 requires personal_line to go inside TB-002's enclosure whenever it is put into a prompt. That is a link the item introduces, but the Links introduced list omits it and gives it no declared shape. This breaks the Complexity answer that each link has a declared shape.",
+      "smallest_change": "Add TB-002's enclosure to Links introduced with its declared shape (who reads it and what it assumes), or drop the enclosure clause from criterion 11."
+    },
+    {
+      "id": "C2",
+      "requirements": [
+        "FF-001 Complexity (Interfaces)",
+        "FF-001.6"
+      ],
+      "scope": "item",
+      "scenario": "Criterion 6's cross-file check links the deck to a LivePlan export and the deck's data JSON. It introduces a link between them, but neither source is in Links introduced and no format is declared. This breaks the Complexity answer that every link has a declared shape.",
+      "smallest_change": "Declare the deck data JSON and the LivePlan export in Links introduced, with the fields each is assumed to hold, or state that the check reads only files board-deck-builder already defines."
+    }
+  ],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "FF-001.10",
+        "FF-001.1"
+      ],
+      "question": "Does the send guard's 'drafts an investor email' cover the copied seed-investors, which fills personal_line and must stay byte for byte? If so the guard fails on a file that can't be edited. Which files does the guard scope to?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "FF-001.11",
+        "FF-001.9"
+      ],
+      "question": "The send card must hold the exact body of every message, but personal_line may not enter a draft until it has been shown on the card. Is the card the first place the line appears, so the body on the card includes it before any draft exists?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "FF-001 Spec",
+        "FF-001 Complexity",
+        "FF-001.5",
+        "FF-001.6",
+        "FF-001.7",
+        "FF-001.8"
+      ],
+      "question": "The Spec and Complexity name five borrowed methods (deck, market, plan, outreach, update), but criteria 6 to 8 cover only deck, market, outreach and update. Where does the seed-plan method go? Is the cross-file check in criterion 6 the plan method?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "FF-001.13",
+        "Constraints: pre-merge gate / CODEOWNERS"
+      ],
+      "question": "Criterion 13 says the tests are named in CI while run_all_tests.py stays unedited. CI config under .github/ and run_all_tests.py are CODEOWNERS paths. How are the new tests named in CI without an owned edit that needs Dorian's approving review?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "FF-001 Links introduced",
+        "FF-001 Clarifications 1 and 2"
+      ],
+      "question": "The reserved:public card is declared to hold only send approvals, yet Clarifications 1 and 2 were answered on reserved:public cards that are not sends. What does the marker mean here, and may non-send questions use it?"
+    },
+    {
+      "id": "A6",
+      "requirements": [
+        "FF-001.1",
+        "FF-001.13"
+      ],
+      "question": "Does the CI-001 packaging check treat plugins/frontier-founder/skills/tests/, which has no SKILL.md, as a skill and fail it, or does it ignore it?"
+    },
+    {
+      "id": "A7",
+      "requirements": [
+        "FF-001.10",
+        "FF-001.6",
+        "FF-001.14"
+      ],
+      "question": "The guard test lives in plugins/frontier-founder/tests/ but must examine board-deck-builder's investor-update section, which is in a separate plugin that versions independently. How does the guard reach files outside its own plugin?"
+    }
+  ]
+}
