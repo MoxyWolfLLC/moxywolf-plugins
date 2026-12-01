@@ -106,7 +106,7 @@
       "name": "board-deck",
       "source": "./plugins/board-deck",
       "description": "Generate MoxyWolf monthly board deck from LivePlan, GA4, Taskade, and GitHub data.",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "author": {
         "name": "MoxyWolf LLC"
       },
@@ -282,7 +282,7 @@
       "name": "frontier-founder",
       "source": "./plugins/frontier-founder",
       "description": "Tooling for The Frontier Founder site. /blog-post converts any draft markdown file into a publication-ready, SEO/AEO-structured blog post \u2014 frontmatter with a meta-description excerpt, AEO structure (At a Glance, Key Takeaways, FAQ), a single @graph JSON-LD block (BlogPosting + Person + Organization + FAQPage) on the thefrontierfounder.com canonical, MoxyWolf typographic rules, a brand-aligned hero image, and slug-tied file naming, saved into the FrontierFounder repo. AEO thresholds defer to the canonical aeo-checklist in 4d-blog-engine.",
-      "version": "0.2.2",
+      "version": "0.3.0",
       "author": {
         "name": "MoxyWolf LLC"
       },
@@ -914,7 +914,7 @@
       "name": "corporate-strategy",
       "source": "./plugins/corporate-strategy",
       "description": "Portfolio strategy, corporate development, strategic alliances, and scenario planning.",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "author": {
         "name": "MoxyWolf LLC"
       },
