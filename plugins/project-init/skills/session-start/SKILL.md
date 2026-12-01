@@ -78,7 +78,7 @@ This skill **never shows a project picker.** It resolves the project on its own 
 
 **Resolution order** (use the first method that yields a project):
 
-1. **Explicit slash-command argument** — if the user invoked `/session-start SAMS`, use `SAMS`. **An argument that describes a task rather than naming a project doesn't replace the briefing (SM-011).** Take any project name in it, otherwise resolve by methods 2 and 3, run the full briefing, and make the task Step 6's first focus option, in the user's words. Start the task only after the briefing is shown. An explicit argument always wins. If the argument doesn't match any project folder, don't ask — fall through to method 3 and note the unmatched argument in the briefing.
+1. **Explicit slash-command argument** — if the user invoked `/session-start SAMS`, use `SAMS`. **An argument that describes a task rather than naming a project doesn't replace the briefing (SM-011).** Take any project name in it, otherwise resolve by methods 2 and 3, run the full briefing, and make the task Step 6's first focus option, in the user's words. Start the task only after the briefing is shown. **Lead mode (DC-005.5).** If the argument contains the words `lead mode`, take them out before resolving the project (so `/session-start SAMS lead mode` resolves SAMS) and remember to switch lead mode on in Step 6. An explicit argument always wins. If the argument doesn't match any project folder, don't ask — fall through to method 3 and note the unmatched argument in the briefing.
 
 2. **Auto-detect from the launch directory.** Inspect the user's selected folder path from the session environment and parse it for a project segment:
    - `.../GitHub/Projects/<NAME>/...` where `<NAME>` is not `Directory Template` → project is `<NAME>` (org-shared)
@@ -341,6 +341,8 @@ Keep each line tight. This is a briefing, not a report.
 If a section had no findings (e.g. "no DRs in last 14 days", "no open PRs in [repo]", "no kanban items tagged for this project"), say so on one line rather than omitting the section silently.
 
 ### Step 6: Ask what to work on first
+
+**Lead mode first, if asked (DC-005.5).** When Step 1 took the words `lead mode` out of the argument, run exactly `true lead-mode on` as a Bash call now, after the briefing is shown and before the focus question, then read `council/commands/lead.md` for the brief, report and batching rules. The hook refuses the call: report lead mode **on** only when the reason begins `lead mode on:`; otherwise say it isn't on and why (or that the gate didn't confirm, when the call ran). From here on the session is the lead. Without those words, don't run either switch command; a session already in lead mode stays in it. In a session already in lead mode, Steps 1 to 5 run with the lead's allowed tools, and a step whose shell call is refused shows `unavailable: lead mode` like any source the briefing couldn't reach. The focus question goes through DC-004 exactly as before.
 
 End with a single AskUserQuestion: *"What do you want to focus on first?"* Every option must come from a **project-scoped** source — the handoff, the project's `04 – Backlog & Sprints/` folder, or the project-filtered kanban from Step 4b. Never offer a task that wasn't scoped to the resolved project. Pull options in this order of priority:
 
