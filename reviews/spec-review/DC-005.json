@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "1af1f7df34b84e32bce341a420be75a7",
+  "review_id": "ba7232885b534226b3bd96fb76b75a55",
   "doc": "DESIGN.md",
   "item": "DC-005",
-  "scope_sha256": "fa72105ea9e8263c923b72f59aac61c3a2bc14ed7b5f8f2bbcdfde885c9d498d",
-  "reviewed_at": "2026-12-01T02:03:51+00:00",
+  "scope_sha256": "a51f5fc05a9023b313350b18e10be708eaac31bb548dceda0141fc415d750fd9",
+  "reviewed_at": "2026-12-01T17:25:39+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 9080,
+      "output_tokens": 6136,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 11586,
+      "cache_creation_input_tokens": 12242,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 11586,
+        "ephemeral_5m_input_tokens": 12242,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 11586,
-      "cache_creation_input_tokens": 9120,
+      "cache_read_input_tokens": 12242,
+      "cache_creation_input_tokens": 6176,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 9120,
+        "ephemeral_5m_input_tokens": 6176,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 22346,
-      "output_tokens": 3777,
+      "input_tokens": 20058,
+      "output_tokens": 4024,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,76 +45,37 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1441,
-      "cache_read_input_tokens": 20706,
-      "cache_creation_input_tokens": 907,
+      "output_tokens": 919,
+      "cache_read_input_tokens": 18418,
+      "cache_creation_input_tokens": 526,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 907,
+        "ephemeral_5m_input_tokens": 526,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 32292,
-    "write": 21613
+    "read": 30660,
+    "write": 18944
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "DC-005 Spec",
-        "DC-005.5"
+        "DC-005.11",
+        "DC-005 Links introduced (/session-end Step 0)"
       ],
-      "question": "Step 6's focus question is not a reserved category. Is it exempt from 'asked only the reserved ones', or does DC-004 admit it? State which."
+      "question": "How is the Step 0 line numbered or marked in commands/session-end.md? Criterion 11 calls it the 'first numbered line', but the test expects the command before the line starting `1. `. State whether it is an unnumbered or `0. ` line above `1. `, or whether the test accepts the command on the `1. ` line."
     },
     {
       "id": "A2",
       "requirements": [
-        "DC-005.2",
-        "DC-005.3"
+        "DC-005.10",
+        "DC-005.11"
       ],
-      "question": "If an exception occurs after the marker is written while handling `true lead-mode on`, is the marker removed? If not, the session is locked but told 'lead mode not on:'. Decide which state wins."
-    },
-    {
-      "id": "A3",
-      "requirements": [
-        "DC-005.7"
-      ],
-      "question": "Does a `send_later` check-in arriving as a message start a new ask, or does only Dorian's next message do so? This decides which batch a late `Reserved:` line joins."
-    },
-    {
-      "id": "A4",
-      "requirements": [
-        "DC-005.5",
-        "DC-005.2"
-      ],
-      "question": "`true lead-mode off` is allowed and runs, and `true` prints nothing, so no confirmation appears. What does `/lead off` report, and how does it know the marker was deleted?"
-    },
-    {
-      "id": "A5",
-      "requirements": [
-        "DC-005.2",
-        "DC-005.8"
-      ],
-      "question": "Does the MCP read rule's 'contains none of create, update, delete, write, send, post, upload, merge or push' test only the last name segment or the whole tool name including the server segment?"
-    },
-    {
-      "id": "A6",
-      "requirements": [
-        "DC-005.7",
-        "DC-005 Complexity"
-      ],
-      "question": "DC-005.7 allows a second card in the same category marked `reserved:<category>`. Does DC-004's ask_gate, which is unchanged, admit two cards with the same marker in one reply?"
-    },
-    {
-      "id": "A7",
-      "requirements": [
-        "DC-005.5",
-        "DC-005.2"
-      ],
-      "question": "Only Steps 1 to 5 get the `unavailable: lead mode` rule. What do `/session-start` steps after Step 6 do if they need shell or writes, given that every call outside ALLOWED is denied once lead mode is on?"
+      "question": "Which pull request is the 'build pull request' on whose merge the item is done, given that criterion 11 landed after #434? Must the release evidence of criterion 10 also cover `/session-end` leaving lead mode?"
     }
   ]
 }
