@@ -182,8 +182,12 @@ class SyncCheckout(unittest.TestCase):
         return src, bare, co, spec
 
     def snapshot(self, co):
-        return sorted((str(p.relative_to(co)), p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else b"")
-                      for p in Path(co).rglob("*"))
+        """XE-053: what a write would change: working-tree files, HEAD and the branch refs. Git's own
+        index and object bookkeeping is left out; for-each-ref reads packed refs too."""
+        files = sorted((str(p.relative_to(co)), p.read_bytes()) for p in Path(co).rglob("*")
+                       if p.is_file() and p.relative_to(co).parts[0] != ".git")
+        refs = self.git(co, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/remotes")
+        return files, (Path(co) / ".git" / "HEAD").read_text(), refs
 
     def test_the_snapshot_ignores_git_bookkeeping_and_sees_refs_and_files(self):
         """XE-053.2: git may touch its index and object folders during a read; that isn't a write."""
