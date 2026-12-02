@@ -919,6 +919,11 @@ class RedFirstEvidence(unittest.TestCase):
             why = peer.red_first_gate(self.packet(["r1", "ok"]))
             self.assertIn("red_first_not_red", str(why)); self.assertIn("ok", str(why))
             self.assertIn("red_first_missing", str(peer.red_first_gate(self.packet([]))))
+            # review F1: only runs the gate checked and passed at these heads are offered as red-first evidence
+            self.assertEqual([r["run_id"] for r in peer.red_first_runs(self.packet(["r1", "r2"]))], ["r1", "r2"])
+            self.assertEqual(peer.red_first_runs(self.packet(["r1", "ok"])), [])           # refused
+            self.assertEqual(peer.red_first_runs(self.packet(["r1"], docs_only=True)), [])  # exempt, never checked
+            self.assertEqual(peer.red_first_runs(self.packet(["r1"], items=("OLD-001",))), [])
         finally:
             peer.REVIEW_DIR = getattr(self, "saved", peer.REVIEW_DIR)
 

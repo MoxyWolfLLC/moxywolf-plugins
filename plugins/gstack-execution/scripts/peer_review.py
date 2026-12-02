@@ -3302,19 +3302,7 @@ def red_first_gate(packet):
     (an ancestor of the reviewed one) with the same command and directory as a run that passed at
     the reviewed head. Returns the reason it refuses, or None. Proves the test was seen failing
     before the change, not what it tests."""
-    import json as _json
-    import spec_review
-    import check_ledger
-    design = [i for i in (packet.get("items") or []) if "/" not in i]
-    if not design or ((packet.get("model_selection") or {}).get("booleans") or {}).get("docs_only") is True:
-        return None
-    need = []
-    for r in packet["repos"]:
-        doc = Path(r["path"]) / "DESIGN.md"
-        lp = spec_review.legacy_path(doc)
-        if doc.exists() and lp.exists():
-            legacy = set(_json.loads(lp.read_text())["items"])
-            need += [r for i in design if i not in legacy and i in spec_review.item_ids(doc.read_text())]
+    need = _red_first_need(packet)
     if not need:
         return None
     ids = red_first_ids(packet)
@@ -3328,6 +3316,24 @@ def red_first_gate(packet):
     return None
 
 
+def _red_first_need(packet):
+    """The packet repositories whose new design items the red-first gate checks; [] when it is exempt
+    (no design item, docs-only, a goal item, a legacy item, a doc that hasn't opted in)."""
+    import json as _json
+    import spec_review
+    design = [i for i in (packet.get("items") or []) if "/" not in i]
+    if not design or ((packet.get("model_selection") or {}).get("booleans") or {}).get("docs_only") is True:
+        return []
+    need = []
+    for r in packet["repos"]:
+        doc = Path(r["path"]) / "DESIGN.md"
+        lp = spec_review.legacy_path(doc)
+        if doc.exists() and lp.exists():
+            legacy = set(_json.loads(lp.read_text())["items"])
+            need += [r for i in design if i not in legacy and i in spec_review.item_ids(doc.read_text())]
+    return need
+
+
 def red_first_ids(packet):
     """XE-055.1: tests.red_first is one check-ledger run id or a list of them."""
     v = (packet.get("tests") or {}).get("red_first")
@@ -3336,15 +3342,14 @@ def red_first_ids(packet):
 
 
 def red_first_runs(packet):
-    """XE-055.2: each red-first id as {repo, run_id}, on the first packet repository whose ledger holds it."""
-    import check_ledger
-    out = []
-    for rid in red_first_ids(packet):
-        repo = next((r for r in packet.get("repos") or ()
-                     if check_ledger.find_run(r["path"], rid, review_root())[0] is not None),
-                    (packet.get("repos") or [{}])[0])
-        out.append({"repo": repo.get("path"), "run_id": rid})
-    return out
+    """XE-055.2: each red-first id as {repo, run_id}, but only when the gate checks this packet and
+    passes it at the packet's heads now (a round's heads included). A run the gate exempted or
+    refused is not shown as red-first evidence, because the surface says the gate checked it
+    (review 20261202-111514 F1)."""
+    need = _red_first_need(packet)
+    if not need or red_first_gate(packet) is not None:
+        return []
+    return [{"repo": need[0]["path"], "run_id": rid} for rid in red_first_ids(packet)]
 
 
 def _red_first_check(rid, need):
