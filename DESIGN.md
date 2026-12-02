@@ -3499,6 +3499,28 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** showing the reviewer source files as they were at the earlier commit; red-first runs from another branch's ledger.
 
+### XE-056 – A red-first run the packet names is checked and shown, even where the gate doesn't require one
+
+**Status:** building. Declared 2026-12-02 on Dorian's instruction ("Fix the review tool's red-first gap separately.", about 3:25 PM PT, recorded on OpenControls-AI/cki #752 with that review's rounds exception). The text of this item is not yet approved (`reserved:design`).
+
+**Spec:** XE-055 shows the reviewer the red-first runs the opening gate checked. But the gate only checks them where it requires them: a new item in a design doc that has opted in. Everywhere else, every CKI item among them, the runs a packet names are dropped without a word, so the reviewer never sees them and a criterion like "seen failing before the code exists" stays open. CKI #753, #754 and #752 each had a review end rounds_exhausted with that criterion still open; the builder's workaround, a script at the head that re-ran the old commits, left the reviewer asking whether it could trust the original ledger records. After this item, a packet that names red-first runs has each one checked by the same rules wherever it comes from: on this branch's ledger, failed, at an earlier commit the reviewed head descends from, not the head itself, with the same command passing at the head. A run that fails the check refuses the review by name, and the ones that pass reach the reviewer as gate-checked red-first evidence. A packet that names none and isn't required to opens as before.
+
+**Complexity:**
+
+- Future-proofing: none. The exempt case reuses XE-050.5's checks and XE-055's path to the surface unchanged.
+- Direct use: the opening gate and the list of red-first runs the dispatcher shows.
+- Interfaces: no new field. Where the gate doesn't require red-first runs, the runs are checked in the packet's first repository.
+
+**Links introduced:** none. `tests.red_first` and the `role` value `red_first` keep XE-055's meaning (only runs the gate checked), which now holds for exempt packets too.
+
+**Acceptance criteria**
+
+1. In `plugins/gstack-execution/scripts/peer_review.py`, when the red-first gate doesn't require runs for a packet (a doc that hasn't opted in, a legacy item, a goal item, docs-only) and the packet's `tests.red_first` names one or more, the gate applies XE-050.5's checks to each id in the packet's first repository and refuses on the first that fails, naming it. A packet that names none is exempt as before.
+2. Those runs, when every one passes, are offered to the dispatcher as red-first runs exactly as XE-055 offers required ones, so the surface shows each with its receipt as gate-checked red-first evidence at an earlier commit.
+3. Tests in `plugins/gstack-execution/scripts/test_governed_review.py`, seen failing first, on a design doc that hasn't opted in: a packet naming a red run at an ancestor commit opens and its run is offered as red-first evidence; a run at a commit that isn't an ancestor of the head is refused as `red_first_not_ancestor`; a run id that isn't on the branch's ledger is refused as `red_first_unknown`. XE-055's test that an exempt packet's runs are never offered changes to say they are offered once checked.
+
+**Not in this item:** opting CKI's design doc in; looking a run up in a repository other than the packet's first.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -3871,3 +3893,4 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-02: XE-053 added to the twentieth objective on Dorian's approval ("Approve (Recommended)", about 8:55 AM PT, card marked `reserved:design`): the two flaky tests seen on #442 and #446 become deterministic, test code only. (The card said these were issue #440; that issue is the task-graph flake, still open.)
 - 2026-12-02: XE-054 added to the twentieth objective on Dorian's approval ("Approve both (Recommended)", about 10:29 AM PT, card marked `reserved:design`): parallel task-graph snapshots take turns at worktree setup and teardown, the root cause of issue #440.
 - 2026-12-02: XE-055 added to the twentieth objective on Dorian's approval ("Approve both (Recommended)", about 10:29 AM PT, card marked `reserved:design`): the reviewer reads the runs that saw a change's tests fail first, which the opening gate already checks.
+- 2026-12-02: XE-056 added to the twentieth objective on Dorian's instruction ("Fix the review tool's red-first gap separately.", about 3:25 PM PT): a red-first run a packet names is checked and shown even where the gate doesn't require one, after CKI #753, #754 and #752 each ended rounds_exhausted on the red-first criterion. The item's text awaits his approval (`reserved:design`).
