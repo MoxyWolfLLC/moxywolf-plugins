@@ -3432,6 +3432,73 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** letting `/correct` change anything but `docs/corrections.md`; a release without a pull request; changing what the light lane admits.
 
+### XE-053 – Two flaky tests become deterministic: settling is driven by polls, and "nothing is written" ignores git's own bookkeeping
+
+**Status:** done on merge of #447. Approved by Dorian 2026-12-02 ("Approve (Recommended)", about 8:55 AM PT, on a card marked `reserved:design`). Corrected 2026-12-02: the card said this closes issue #440, but #440 is the task-graph executor flake, which this item doesn't touch.
+
+**Spec:** Two tests fail now and then on a loaded CI runner and pass on a rerun, and each failure cost a pull request a rerun or a manual step (moxywolf-plugins #442, #446). The session-record settling tests race a background writer thread against a 50 ms settle window, so a writer that stalls longer than the window ends the capture early. The goal-delivery "nothing is written" tests compare every file under the checkout, git's internal files and their timestamps included, and git may touch its own index or object folders during a read. Both become deterministic without changing what they prove: the settling tests change the file once per poll, so load can't open a gap, and the no-write tests compare what a write would change (working-tree contents, HEAD, branch refs), not git's bookkeeping. No product code changes.
+
+**Complexity:**
+
+- Future-proofing: none. Two test files change.
+- Direct use: the settling tests replace the capture's poll-wait for the test's duration, the way the existing "never settles" test already replaces its wait limit; nothing is added to the product.
+- Interfaces: every link below has a declared shape.
+
+**Links introduced:** the settling tests' replacement for `session_record.time.sleep`, which a reader assumes is called once per poll by `wait_until_settled`; the goal-delivery tests' snapshot, which a reader assumes changes only when a working-tree file's content, `HEAD`, or a ref under `refs/heads` or `refs/remotes` changes.
+
+**Acceptance criteria**
+
+1. In `plugins/project-init/tests/test_session_record.py`, "a file still being written is captured once it settles" appends one part on each poll of the capture's wait, ten parts in all, with no thread, and asserts `captured_through_source_line` is 11. "A file that never settles is partial" appends on every poll until the wait limit and asserts the reason says the file was still changing. Both pass with `SESSION_RECORD_SETTLE` at 0.001, where the thread-based versions fail.
+2. In `plugins/gstack-execution/scripts/test_goal_delivery.py`, the snapshot behind the two "nothing is written" tests holds each working-tree file's path and content, `HEAD`'s content, and every ref under `refs/heads` and `refs/remotes` with its target, and nothing else under `.git`. A new test shows it unchanged after git's index and object folder timestamps move, and changed after a ref moves or a working-tree file changes.
+3. `plugins/project-init/scripts/session_record.py` and `plugins/gstack-execution/scripts/goal_delivery.py` don't change. The tests are seen failing first: the session-record file with `SESSION_RECORD_SETTLE=0.001`, and the new goal-delivery test against the old snapshot.
+
+**Not in this item:** other timing in the suite; retries in the runner; changes to how CI runs.
+
+### XE-054 – Parallel snapshots stop racing: worktree setup and teardown take turns
+
+**Status:** done on merge of #449. Approved by Dorian 2026-12-02 ("Approve both (Recommended)", about 10:29 AM PT, on a card marked `reserved:design`). Closes issue #440.
+
+**Spec:** The task-graph tests fail now and then, a different test each run (issue #440). The cause is in the executor, not the tests: two nodes that run at once each make a detached git worktree of the same repository for their snapshot, and each prunes and removes worktrees when it's done. Git keeps a worktree's bookkeeping in the shared repository, and every snapshot gets the same name, so one node's prune or setup can run in the middle of another's. The second node then fails because git can't read that bookkeeping, and the executor reports it as missing commits, a reason it doesn't retry. Reproduced twice on Dorian's Mac in 36 suite runs under load, both with that same git error. A real task graph with two parallel nodes on one repository can fail the same way, so this is a product fix. Snapshot setup and teardown take turns within one process; the work each node does in its snapshot still runs in parallel.
+
+**Complexity:**
+
+- Future-proofing: none. One lock, held around the two functions every caller goes through.
+- Direct use: `snapshot` and `teardown` in the peer-review script, which the task-graph executor calls for every node.
+- Interfaces: every link below has a declared shape.
+
+**Links introduced:** a module-level lock in `plugins/gstack-execution/scripts/peer_review.py`, which a reader assumes is held for the whole of every `snapshot` and `teardown` call in that process, and only there.
+
+**Acceptance criteria**
+
+1. In `plugins/gstack-execution/scripts/peer_review.py`, `snapshot` and `teardown` each hold one shared lock for their whole run, so a teardown never runs git while a snapshot in another thread is still adding its worktree, and the reverse.
+2. A test in `plugins/gstack-execution/scripts/test_task_graph.py` holds a snapshot inside its `worktree add` (the git call blocks on an event) and starts a teardown in a second thread, then shows the teardown runs no git command until the snapshot finishes. It fails against the old code, before the lock.
+3. Under the same load that reproduced the flake (twelve copies of the task-graph suite at once, three rounds), the suite shows no `commondir` failure. The run's counts go in the review packet.
+
+**Not in this item:** a lock across processes (two separate executor runs on one repository; the ceiling is named in the code); renaming snapshots per node; other timing in the suite.
+
+### XE-055 – The reviewer can read the runs that saw the tests fail first
+
+**Status:** done on merge of #450. Approved by Dorian 2026-12-02 ("Approve both (Recommended)", about 10:29 AM PT, on a card marked `reserved:design`).
+
+**Spec:** A build commits its tests first and runs them to see them fail (XE-050.5), and the review's opening gate checks that run: on this branch's ledger, failed, at an earlier commit the reviewed head descends from, with the same command passing at the head. But the reviewer is only shown ledger runs at the reviewed head, and any other run is labelled "not evidence". So it can't confirm a criterion like "seen failing first", and it holds the criterion open even though the gate already checked it. XE-053 lost a review to exactly this and merged as it stood. A packet can also name only one red-first run, and XE-053 needed two. After this item, a packet names one or more red-first runs, the gate checks each, and the review shows each one's receipt as gate-checked red-first evidence at an earlier commit, for the reviewer to read.
+
+**Complexity:**
+
+- Future-proofing: none. The runs the gate already reads go to the reviewer by the path head runs already take.
+- Direct use: the opening gate, the dispatcher that writes the review's surface, and the surface's list of runs.
+- Interfaces: every link below has a declared shape.
+
+**Links introduced:** `tests.red_first` in a review packet, which a reader assumes is one check-ledger run id or a list of them, each one the gate has checked; the `role` field `red_first` on a ledger evidence record the dispatcher writes, which a reader assumes appears only on runs the gate checked.
+
+**Acceptance criteria**
+
+1. In `plugins/gstack-execution/scripts/peer_review.py`, `tests.red_first` is one run id or a list of one or more. The opening gate applies its existing checks to each id and refuses on the first that fails them, naming it. A single id works as it does today.
+2. The dispatcher reads each red-first run from the ledger the way it reads head runs: the receipt re-hashed against its ledger line, checked for secrets, written to the review's evidence folder. The record carries `role: red_first` and the commit it ran at.
+3. The review's surface lists each red-first run as gate-checked red-first evidence at an earlier commit than the reviewed head, with its exit code and output, not as "not evidence". The reviewer's instructions say such a run, failing there and passing at the head, shows a test failed before the change.
+4. Tests in `plugins/gstack-execution/scripts/test_governed_review.py`, seen failing first: a list of two red-first ids opens; a list with one bad id refuses and names it; a round's surface shows a red-first run as red-first evidence with its receipt verified.
+
+**Not in this item:** showing the reviewer source files as they were at the earlier commit; red-first runs from another branch's ledger.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -3801,3 +3868,6 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-01: XE-051.1 amended on Dorian's choice ("One row per INDEX entry (Recommended)", about 4:47 PM PT, card marked `reserved:design`) after review hsgy1l86 F1: the table's grain is one row per index entry, and an entry whose file states several rules is one row marked `(bundle)`.
 - 2026-12-01: XE-051.1 amended again on Dorian's choice ("Drop the marking (Recommended)", about 5:58 PM PT, card marked `reserved:design`): the `(bundle)` marking is dropped, because with the full rule files in view whether an entry holds one rule or several has no fixed answer. The table stays one row per index entry (review ky7azft1 F2).
 - 2026-12-02: XE-052 added to the twentieth objective, writing down as `not_applicable` the coverage that XE-049.7 already says a light-lane change doesn't have (the constraints "Coverage is mandatory" and "The agent merges on a clean review" now name it) on Dorian's approval ("Approve (Recommended)", about 7:25 AM PT, card marked `reserved:design`), after moxywolf-plugins #444 showed a /correct edit has no release path: light-lane reviews that claim no design item record coverage as not applicable.
+- 2026-12-02: XE-053 added to the twentieth objective on Dorian's approval ("Approve (Recommended)", about 8:55 AM PT, card marked `reserved:design`): the two flaky tests seen on #442 and #446 become deterministic, test code only. (The card said these were issue #440; that issue is the task-graph flake, still open.)
+- 2026-12-02: XE-054 added to the twentieth objective on Dorian's approval ("Approve both (Recommended)", about 10:29 AM PT, card marked `reserved:design`): parallel task-graph snapshots take turns at worktree setup and teardown, the root cause of issue #440.
+- 2026-12-02: XE-055 added to the twentieth objective on Dorian's approval ("Approve both (Recommended)", about 10:29 AM PT, card marked `reserved:design`): the reviewer reads the runs that saw a change's tests fail first, which the opening gate already checks.

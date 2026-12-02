@@ -893,5 +893,67 @@ class ReviewRootIsDeclared(unittest.TestCase):
         self.assertNotIn('Path.home() / ".gstack"', src)
         self.assertNotIn("Path.home()/'.gstack'", src)
 
+
+class RedFirstEvidence(unittest.TestCase):
+    """XE-055: tests.red_first names one run or several, the gate checks each, and the reviewer is
+    shown each one as gate-checked evidence that the tests failed before the change."""
+    from test_spec_kit_practices import Practices as _P, OLD as _OLD, GOOD as _GOOD
+    setUp, tearDown, write, commit, packet, ledger = (_P.setUp, _P.tearDown, _P.write, _P.commit,
+                                                     _P.packet, _P.ledger)
+
+    def staged(self):
+        import spec_review as sr
+        self.write(self._OLD); self.commit(); sr.cmd_legacy(self.doc)
+        self.write(self._OLD, self._GOOD.replace("1. `tool", "2. the test\n1. `tool")); red = self.commit("tests")
+        (self.repo / "tool.py").write_text("print(1)\n"); green = self.commit("code")
+        return red, green
+
+    def test_two_red_first_runs_open_and_one_bad_run_refuses_by_name(self):
+        red, green = self.staged()
+        try:
+            self.ledger([{"id": "r1", "head": red, "exit_code": 1}, {"id": "r2", "head": red, "exit_code": 1, "argv": ["u"]},
+                         {"id": "g1", "head": green, "exit_code": 0}, {"id": "g2", "head": green, "exit_code": 0, "argv": ["u"]},
+                         {"id": "ok", "head": red, "exit_code": 0}])
+            self.assertIsNone(peer.red_first_gate(self.packet(["r1", "r2"])))
+            self.assertIsNone(peer.red_first_gate(self.packet("r1")))          # a single id still works
+            why = peer.red_first_gate(self.packet(["r1", "ok"]))
+            self.assertIn("red_first_not_red", str(why)); self.assertIn("ok", str(why))
+            self.assertIn("red_first_missing", str(peer.red_first_gate(self.packet([]))))
+            # review F1: only runs the gate checked and passed at these heads are offered as red-first evidence
+            self.assertEqual([r["run_id"] for r in peer.red_first_runs(self.packet(["r1", "r2"]))], ["r1", "r2"])
+            self.assertEqual(peer.red_first_runs(self.packet(["r1", "ok"])), [])           # refused
+            self.assertEqual(peer.red_first_runs(self.packet(["r1"], docs_only=True)), [])  # exempt, never checked
+            self.assertEqual(peer.red_first_runs(self.packet(["r1"], items=("OLD-001",))), [])
+        finally:
+            peer.REVIEW_DIR = getattr(self, "saved", peer.REVIEW_DIR)
+
+    def test_the_surface_shows_a_red_first_run_as_red_first_evidence(self):
+        import check_ledger
+        red, green = self.staged()
+        root = self.repo / "review-root"
+        (self.repo / ".git" / "info" / "exclude").write_text("review-root/\n")
+        from test_spec_kit_practices import git
+        env = dict(os.environ, GSTACK_PEER_REVIEW_DIR=str(root))
+        ledger_cli = Path(__file__).with_name("check_ledger.py")
+        git(self.repo, "reset", "-q", "--hard", red)          # the tests, before the code
+        subprocess.run([sys.executable, str(ledger_cli), "run", "--repo", str(self.repo), "--", sys.executable, "-c",
+                        "import sys; print('the test failed'); sys.exit(1)"], cwd=self.repo, env=env, capture_output=True)
+        git(self.repo, "reset", "-q", "--hard", green)
+        f = check_ledger.ledger_path(str(self.repo), "build/x", root)
+        rid = [x for x in check_ledger.read(f)][-1]["id"]
+        saved = peer.REVIEW_DIR
+        peer.REVIEW_DIR = type(saved)(root) if saved is not None else root
+        try:
+            surf, stats = peer.build_surface([{"path": str(self.repo), "base": red, "head": green}],
+                                             Path(tempfile.mkdtemp()), red_first_runs=[{"repo": str(self.repo), "run_id": rid}])
+        finally:
+            peer.REVIEW_DIR = saved
+        rec = json.loads((surf / "evidence" / f"ledger-{rid}.json").read_text())
+        self.assertEqual((rec["role"], rec["receipt_verified"], rec["head"]), ("red_first", True, red))
+        text = (surf / "SURFACE.md").read_text()
+        line = next(l for l in text.splitlines() if f"ledger-{rid}.json" in l)
+        self.assertIn("red-first", line); self.assertNotIn("not evidence", line)
+        self.assertIn("the test failed", (surf / "evidence" / f"ledger-{rid}.log").read_text())
+
 if __name__ == "__main__":
     unittest.main()
