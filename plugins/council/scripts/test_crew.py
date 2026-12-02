@@ -3,8 +3,8 @@
 The handoff test calls CAO directly, never crew_setup.sh (macOS only). It installs mw-developer.md with
 the provider overridden to mock_cli, in a temporary HOME, on a free port and its own tmux socket, so it
 spends nothing and touches no real CAO state. When `cao` isn't on PATH it installs the pinned version
-into a temporary venv; only when that also fails does it skip, saying why. A skip is printed as SKIPPED
-and is not a pass.
+into a temporary venv; only when that also fails does it skip, saying why, and the run then exits 3, so
+run_all_tests.py reports it as a failure: a skip is not a pass.
 
 ponytail: mock_cli below reimplements the prompt-and-echo protocol of CAO's test fixture
 (awslabs/cli-agent-orchestrator v2.5.5, Apache-2.0, test/providers/fixtures/bin/mock_cli); idea only.
@@ -108,6 +108,16 @@ class MockHandoff(unittest.TestCase):
             self.assertEqual(h.returncode, 0, h.stdout + h.stderr)
             self.assertIn("mock_cli", h.stdout)
             self.assertIn("output:\nhello crew\n", h.stdout)   # CAO strips the "> MOCK:" prefix
+            # F2: /crew names its session and shuts down only that one; another session survives
+            for name in ("crew-dc007-test", "someone-else"):
+                l = run("cao", "launch", "--agents", "mw-developer", "--provider", "mock_cli", "--headless",
+                        "--auto-approve", "--session-name", name, "--working-directory", work, timeout=120)
+                self.assertEqual(l.returncode, 0, l.stdout + l.stderr)
+            sd = run("cao", "shutdown", "--session", "crew-dc007-test")
+            self.assertEqual(sd.returncode, 0, sd.stdout + sd.stderr)
+            names = run("tmux", "ls", "-F", "#{session_name}").stdout.split()
+            self.assertNotIn("cao-crew-dc007-test", names)   # CAO prefixes session names with cao-
+            self.assertIn("cao-someone-else", names)
         finally:
             run("cao", "shutdown", "--all")
             server.terminate()
@@ -118,4 +128,8 @@ class MockHandoff(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    result = unittest.main(exit=False).result
+    if any(t.id().endswith("test_full_handoff_on_mock_cli") for t, _ in result.skipped):
+        print("SKIPPED is not a pass: the crew handoff never ran here (DC-007.3)")
+        sys.exit(3)
+    sys.exit(0 if result.wasSuccessful() else 1)
