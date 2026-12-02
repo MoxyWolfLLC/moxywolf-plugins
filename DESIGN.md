@@ -3476,6 +3476,29 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** a lock across processes (two separate executor runs on one repository; the ceiling is named in the code); renaming snapshots per node; other timing in the suite.
 
+### XE-055 – The reviewer can read the runs that saw the tests fail first
+
+**Status:** planned. Approved by Dorian 2026-12-02 ("Approve both (Recommended)", about 10:29 AM PT, on a card marked `reserved:design`).
+
+**Spec:** A build commits its tests first and runs them to see them fail (XE-050.5), and the review's opening gate checks that run: on this branch's ledger, failed, at an earlier commit the reviewed head descends from, with the same command passing at the head. But the reviewer is only shown ledger runs at the reviewed head, and any other run is labelled "not evidence". So it can't confirm a criterion like "seen failing first", and it holds the criterion open even though the gate already checked it. XE-053 lost a review to exactly this and merged as it stood. A packet can also name only one red-first run, and XE-053 needed two. After this item, a packet names one or more red-first runs, the gate checks each, and the review shows each one's receipt as gate-checked red-first evidence at an earlier commit, for the reviewer to read.
+
+**Complexity:**
+
+- Future-proofing: none. The runs the gate already reads go to the reviewer by the path head runs already take.
+- Direct use: the opening gate, the dispatcher that writes the review's surface, and the surface's list of runs.
+- Interfaces: every link below has a declared shape.
+
+**Links introduced:** `tests.red_first` in a review packet, which a reader assumes is one check-ledger run id or a list of them, each one the gate has checked; the `role` field `red_first` on a ledger evidence record the dispatcher writes, which a reader assumes appears only on runs the gate checked.
+
+**Acceptance criteria**
+
+1. In `plugins/gstack-execution/scripts/peer_review.py`, `tests.red_first` is one run id or a list of one or more. The opening gate applies its existing checks to each id and refuses on the first that fails them, naming it. A single id works as it does today.
+2. The dispatcher reads each red-first run from the ledger the way it reads head runs: the receipt re-hashed against its ledger line, checked for secrets, written to the review's evidence folder. The record carries `role: red_first` and the commit it ran at.
+3. The review's surface lists each red-first run as gate-checked red-first evidence at an earlier commit than the reviewed head, with its exit code and output, not as "not evidence". The reviewer's instructions say such a run, failing there and passing at the head, shows a test failed before the change.
+4. Tests in `plugins/gstack-execution/scripts/test_governed_review.py`, seen failing first: a list of two red-first ids opens; a list with one bad id refuses and names it; a round's surface shows a red-first run as red-first evidence with its receipt verified.
+
+**Not in this item:** showing the reviewer source files as they were at the earlier commit; red-first runs from another branch's ledger.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -3847,3 +3870,4 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-02: XE-052 added to the twentieth objective, writing down as `not_applicable` the coverage that XE-049.7 already says a light-lane change doesn't have (the constraints "Coverage is mandatory" and "The agent merges on a clean review" now name it) on Dorian's approval ("Approve (Recommended)", about 7:25 AM PT, card marked `reserved:design`), after moxywolf-plugins #444 showed a /correct edit has no release path: light-lane reviews that claim no design item record coverage as not applicable.
 - 2026-12-02: XE-053 added to the twentieth objective on Dorian's approval ("Approve (Recommended)", about 8:55 AM PT, card marked `reserved:design`): the two flaky tests seen on #442 and #446 become deterministic, test code only. (The card said these were issue #440; that issue is the task-graph flake, still open.)
 - 2026-12-02: XE-054 added to the twentieth objective on Dorian's approval ("Approve both (Recommended)", about 10:29 AM PT, card marked `reserved:design`): parallel task-graph snapshots take turns at worktree setup and teardown, the root cause of issue #440.
+- 2026-12-02: XE-055 added to the twentieth objective on Dorian's approval ("Approve both (Recommended)", about 10:29 AM PT, card marked `reserved:design`): the reviewer reads the runs that saw a change's tests fail first, which the opening gate already checks.
