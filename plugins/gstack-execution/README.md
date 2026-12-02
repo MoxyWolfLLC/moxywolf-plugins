@@ -43,8 +43,11 @@ An item is declared in `DESIGN.md` before it is built. Several items form one ch
 | `/gstack-design` | Design system audit and component generation | Read + Write |
 | `/gstack-qa` | Browser QA testing with bug fixing | Claude in Chrome |
 | `/gstack-browse` | Quick page verification and health check | Claude in Chrome |
+| `/correct` | XE-051: proposes rows for `docs/corrections.md`, the table of standing rules and the checks that enforce them, from the shared-memory index; applies them only on a yes, and never builds a check | Read + Edit |
 
 ## Scripts
+
+**The em-dash gate (XE-051).** `scripts/emdash_gate.py` runs as a PreToolUse hook on `Write` and `Edit`. It refuses new text containing an em dash when the target is a `.md` file under `/GitHub/Projects/`, because Dorian's voice rule is no em dashes, and suggests a spaced en dash or a period. It checks only the new text, fails open on bad input, and `GSTACK_EMDASH_GATE=off` switches it off. Test: `scripts/test_emdash_gate.py`.
 
 | Script | What it does |
 |--------|--------------|
@@ -177,6 +180,7 @@ Optional versioned context now complements the existing executable workflows. No
 
 ## Version history
 
+- **0.123.0**: XE-051. A repeated correction becomes a check: `docs/corrections.md` lists every standing rule and the check that enforces it, `/correct` proposes rows, and `emdash_gate.py` refuses an em dash in a project-workspace document (the first enforced row from Dorian's preferences). Method from Lauren Tan's pstack (`/correct`, encode-lessons-in-structure), no file copied. Test: `scripts/test_emdash_gate.py`.
 - **0.122.2**: a folder entry in a brief's Allowed paths (`docs/notes/`) covers what is inside it in `goal_envelope.path_in`, as `goal_brief.to_glob` already read a folder rule; before, every file under such an entry was reported outside Allowed paths by `goal-envelope` and `goal_local.py check` (cki goals walkthrough-questions--s2 and mandate-prose-rules--s1 hit it). The folder name alone still matches nothing. Authorized by Dorian 2026-11-25 22:26 PT (full authority, all PRs and merges).
 - **0.122.1**: XE-050 follow-up. The clarification-marker scan strips only code spans that close on the line they open, so backticks on other lines can't hide a marker (review 95o0_z49 F1, merged open in #429).
 - **0.122.0**: XE-050 parts A to D, from github/spec-kit's practices (ideas only). `[NEEDS CLARIFICATION: ...]` markers block `spec_review.py check`; a design doc opts in with `spec_review.py legacy`, after which new items need **Spec:** and **Complexity:** paragraphs; `peer_review.py open` refuses a new item without `tests.red_first`, a check-ledger run that saw its tests fail first. moxywolf-plugins opted in. Test: `scripts/test_spec_kit_practices.py`.

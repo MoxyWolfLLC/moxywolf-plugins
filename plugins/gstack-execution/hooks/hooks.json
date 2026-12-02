@@ -39,6 +39,18 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/emdash_gate.py\"",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }
