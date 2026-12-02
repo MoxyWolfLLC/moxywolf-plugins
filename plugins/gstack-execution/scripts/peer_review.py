@@ -3301,8 +3301,9 @@ def red_first_gate(packet):
     docs-only, opens only with tests.red_first: a check-ledger run that failed at an earlier head
     (an ancestor of the reviewed one) with the same command and directory as a run that passed at
     the reviewed head. Returns the reason it refuses, or None. Proves the test was seen failing
-    before the change, not what it tests."""
-    need = _red_first_need(packet)
+    before the change, not what it tests. XE-056: a packet the gate exempts still has the runs it
+    names checked, so a run the reviewer is shown is never one nobody checked."""
+    need = _red_first_scope(packet)
     if not need:
         return None
     ids = red_first_ids(packet)
@@ -3334,6 +3335,16 @@ def _red_first_need(packet):
     return need
 
 
+def _red_first_scope(packet):
+    """XE-056: the repos the named red-first runs are checked in. Where the gate requires them, those
+    repos (XE-050.5); where it doesn't but the packet names some anyway, the packet's first repo, so a
+    named run is checked and shown rather than dropped without a word (CKI #752, #753, #754)."""
+    need = _red_first_need(packet)
+    if need or not red_first_ids(packet):
+        return need
+    return packet["repos"][:1]   # ponytail: first repo only; look each id up per repo when a multi-repo packet needs it
+
+
 def red_first_ids(packet):
     """XE-055.1: tests.red_first is one check-ledger run id or a list of them."""
     v = (packet.get("tests") or {}).get("red_first")
@@ -3343,10 +3354,10 @@ def red_first_ids(packet):
 
 def red_first_runs(packet):
     """XE-055.2: each red-first id as {repo, run_id}, but only when the gate checks this packet and
-    passes it at the packet's heads now (a round's heads included). A run the gate exempted or
-    refused is not shown as red-first evidence, because the surface says the gate checked it
-    (review 20261202-111514 F1)."""
-    need = _red_first_need(packet)
+    passes it at the packet's heads now (a round's heads included). A run the gate refused is not
+    shown as red-first evidence, because the surface says the gate checked it (review 20261202-111514
+    F1); an exempt packet's named runs are checked too (XE-056)."""
+    need = _red_first_scope(packet)
     if not need or red_first_gate(packet) is not None:
         return []
     return [{"repo": need[0]["path"], "run_id": rid} for rid in red_first_ids(packet)]
