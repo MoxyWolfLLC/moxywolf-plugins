@@ -4159,12 +4159,16 @@ def passing_review(d, rounds_exception=None):
     return state, packet
 
 
-def coverage_line(state, exception):
+def coverage_line(state, exception, packet=None):
     """XE-014.5/12: a release without a scored coverage report is refused, naming the status, unless
-    the Release Owner's exception is given; the exception is kept verbatim with its time."""
+    the Release Owner's exception is given; the exception is kept verbatim with its time.
+    XE-052: a light-lane review that claims no design item has no criteria a scorer could read, so its
+    coverage is written down as not applicable; the light lane's ledger gate still applies."""
     status = state.get("coverage_status") or "not_run"
     if state.get("coverage_checked"):
         return {"status": status}
+    if (state.get("release_lane") or {}).get("lane") == "light" and not (packet or {}).get("items"):
+        return {"status": "not_applicable", "reason": "light lane, no design item"}
     if not (exception or "").strip():
         raise ReviewError("release_blocked",
                           f"coverage was not checked (status: {status}). Run packet_coverage.mjs and open a new "
@@ -4197,7 +4201,7 @@ def cmd_release(a):
     missing = [c["link"] for c in links["checks"] if not c["ok"] and c["kind"] == "record"]
     if missing:
         raise ReviewError("incomplete_record", f"{len(missing)} required record entr(ies) missing: {missing[:5]}")
-    coverage = coverage_line(state, getattr(a, "coverage_exception", None))
+    coverage = coverage_line(state, getattr(a, "coverage_exception", None), packet)
     import unknowns   # EV-011.5: listed at the head, not refused on; refusing is a later ruling
     open_unknowns_now = [{"id": u["id"], "revision": u["revision"], "needs": u["needs"], "question": u["question"]}
                          for u in open_unknowns(packet["repos"])]

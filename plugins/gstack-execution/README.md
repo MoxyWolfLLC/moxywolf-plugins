@@ -43,7 +43,7 @@ An item is declared in `DESIGN.md` before it is built. Several items form one ch
 | `/gstack-design` | Design system audit and component generation | Read + Write |
 | `/gstack-qa` | Browser QA testing with bug fixing | Claude in Chrome |
 | `/gstack-browse` | Quick page verification and health check | Claude in Chrome |
-| `/correct` | XE-051: proposes rows for `docs/corrections.md`, the table of standing rules and the checks that enforce them, from the shared-memory index; applies them only on a yes, and never builds a check | Read + Edit |
+| `/correct` | XE-051: proposes rows for `docs/corrections.md`, the table of standing rules and the checks that enforce them, from the shared-memory index; applies them only on a yes, and never builds a check; its edit is released in the light lane with coverage `not_applicable` (XE-052) | Read + Edit |
 
 ## Scripts
 
@@ -180,6 +180,7 @@ Optional versioned context now complements the existing executable workflows. No
 
 ## Version history
 
+- **0.124.0**: XE-052. A light-lane review that claims no design item releases with coverage recorded as `not_applicable` instead of needing the Release Owner's exception, still gated on a clear check ledger; `/correct` gains step 5, which releases its table edit that way. Test: `scripts/test_governed_review.py` (ReleaseLanes, light_change).
 - **0.123.0**: XE-051. A repeated correction becomes a check: `docs/corrections.md` lists every standing rule and the check that enforces it, `/correct` proposes rows, and `emdash_gate.py` refuses an em dash in a project-workspace document (the first enforced row from Dorian's preferences). Method from Lauren Tan's pstack (`/correct`, encode-lessons-in-structure), no file copied. Test: `scripts/test_emdash_gate.py`.
 - **0.122.1**: XE-050 follow-up. The clarification-marker scan strips only code spans that close on the line they open, so backticks on other lines can't hide a marker (review 95o0_z49 F1, merged open in #429).
 - **0.122.0**: XE-050 parts A to D, from github/spec-kit's practices (ideas only). `[NEEDS CLARIFICATION: ...]` markers block `spec_review.py check`; a design doc opts in with `spec_review.py legacy`, after which new items need **Spec:** and **Complexity:** paragraphs; `peer_review.py open` refuses a new item without `tests.red_first`, a check-ledger run that saw its tests fail first. moxywolf-plugins opted in. Test: `scripts/test_spec_kit_practices.py`.
