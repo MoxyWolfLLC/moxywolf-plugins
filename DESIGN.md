@@ -3521,6 +3521,35 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** opting CKI's design doc in; looking a run up in a repository other than the packet's first.
 
+### SR-004 – A person releases a spec-review hold whose run is gone, after settling what it really cost
+
+**Status:** building. Declared 2026-12-02 on Dorian's instruction (about 3:35 PM PT, relayed by the coordinator): a hold-release command that is append-only, refuses a hold already settled or released and an unknown id, and settles any real provider charge before releasing the rest. The text of this item is not yet approved (`reserved:design`).
+
+**Spec:** SR-003 says a hold whose process died is never released automatically: it keeps counting against the ceiling until a person acts, and the only act today is editing the ledger by hand, which SR-003 allows only while nothing is held. On 2026-12-02 one such hold, about 38 dollars, left too little room for the next review to reserve, so building stopped behind it. After this item a person can release one hold by its id, giving a reason and what the provider actually charged for it, read from the provider's console (zero when nothing was charged). That charge is added to what has been spent, the rest of the hold stops counting, and the release is written as a new entry beside the hold, never by changing or removing the hold itself. A hold that is already settled or released, or an id the ledger doesn't hold, is refused and nothing is written. If the run the hold belonged to was alive after all and settles later, only what it cost beyond the charge already recorded is added.
+
+**Clarifications:**
+
+- Where does the charge come from? A required amount the person reads from the provider's console, zero when there was none; the command refuses without it. (Decider council, ledger line `874098dfc6fd`, unanimous.)
+- How is a release recorded while staying append-only? A new top-level list of releases, one entry per release; the hold's row is untouched and stops counting as held. (Decider council, ledger line `874098dfc6fd`, unanimous.)
+
+**Complexity:**
+
+- Future-proofing: none. One subcommand, one list.
+- Direct use: the spend ledger's readers in the spec review (show, reserve, settle) and its validator.
+- Interfaces: one new ledger key, `releases`; ledgers without it stay valid.
+
+**Links introduced:** `releases` in the spend ledger, `[{"hold_id", "charged_usd", "released_usd", "reason", "released_at"}]`, which a reader assumes names a hold that was `held` when the entry was written, once; a hold named there no longer counts in `held_usd`, and `budget show` no longer lists it.
+
+**Acceptance criteria**
+
+1. `spec_review.py budget release <hold-id> --reason "<text>" --charged-usd <x> [--ledger <path>]`, under the ledger's lock, appends `{hold_id, charged_usd, released_usd, reason, released_at}` to `releases` (created when absent), adds `charged_usd` to `spent_usd`, and leaves every reservation row as it was. `released_usd` is the reservation less the charge, never below zero; a charge above the reservation is recorded in full. It prints the entry.
+2. It refuses, writing nothing, with `budget_refused:`: an id no reservation holds, a hold whose row is `settled`, a hold already named in `releases`, an empty `--reason`, and a missing, non-numeric, negative or non-finite `--charged-usd`.
+3. `held_usd`, the reservation check and `budget show`'s list of held rows leave out a released hold. A ledger without `releases` is read as before; a malformed `releases` refuses as a malformed ledger.
+4. A run that settles a hold after it was released settles its row as SR-003.4 says, but adds to `spent_usd` only what it cost beyond the release's `charged_usd`.
+5. Tests in `plugins/gstack-execution/scripts/test_spec_review_budget.py`, seen failing first: a release of a held row settles the charge, frees the rest and leaves the row byte-for-byte unchanged; a settled row, a released row, an unknown id and a missing charge each refuse and leave the ledger file unchanged; a late settle after a release adds only the excess.
+
+**Not in this item:** releasing holds automatically by age; reading the charge from the provider's API.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -3894,3 +3923,4 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-02: XE-054 added to the twentieth objective on Dorian's approval ("Approve both (Recommended)", about 10:29 AM PT, card marked `reserved:design`): parallel task-graph snapshots take turns at worktree setup and teardown, the root cause of issue #440.
 - 2026-12-02: XE-055 added to the twentieth objective on Dorian's approval ("Approve both (Recommended)", about 10:29 AM PT, card marked `reserved:design`): the reviewer reads the runs that saw a change's tests fail first, which the opening gate already checks.
 - 2026-12-02: XE-056 added to the twentieth objective on Dorian's instruction ("Fix the review tool's red-first gap separately.", about 3:25 PM PT): a red-first run a packet names is checked and shown even where the gate doesn't require one, after CKI #753, #754 and #752 each ended rounds_exhausted on the red-first criterion. The item's text awaits his approval (`reserved:design`).
+- 2026-12-02: SR-004 added to the twentieth objective on Dorian's instruction (about 3:35 PM PT): `spec_review.py budget release` releases one hold, append-only, after settling the charge the person reads from the provider's console. Its two design questions were settled by the decider council (ledger line `874098dfc6fd`, unanimous). The item's text awaits his approval (`reserved:design`).
