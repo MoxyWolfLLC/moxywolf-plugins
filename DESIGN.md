@@ -3478,7 +3478,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-055 – The reviewer can read the runs that saw the tests fail first
 
-**Status:** planned. Approved by Dorian 2026-12-02 ("Approve both (Recommended)", about 10:29 AM PT, on a card marked `reserved:design`).
+**Status:** done on merge of #450. Approved by Dorian 2026-12-02 ("Approve both (Recommended)", about 10:29 AM PT, on a card marked `reserved:design`).
 
 **Spec:** A build commits its tests first and runs them to see them fail (XE-050.5), and the review's opening gate checks that run: on this branch's ledger, failed, at an earlier commit the reviewed head descends from, with the same command passing at the head. But the reviewer is only shown ledger runs at the reviewed head, and any other run is labelled "not evidence". So it can't confirm a criterion like "seen failing first", and it holds the criterion open even though the gate already checked it. XE-053 lost a review to exactly this and merged as it stood. A packet can also name only one red-first run, and XE-053 needed two. After this item, a packet names one or more red-first runs, the gate checks each, and the review shows each one's receipt as gate-checked red-first evidence at an earlier commit, for the reviewer to read.
 
