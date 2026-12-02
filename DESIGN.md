@@ -3450,7 +3450,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 1. In `plugins/project-init/tests/test_session_record.py`, "a file still being written is captured once it settles" appends one part on each poll of the capture's wait, ten parts in all, with no thread, and asserts `captured_through_source_line` is 11. "A file that never settles is partial" appends on every poll until the wait limit and asserts the reason says the file was still changing. Both pass with `SESSION_RECORD_SETTLE` at 0.001, where the thread-based versions fail.
 2. In `plugins/gstack-execution/scripts/test_goal_delivery.py`, the snapshot behind the two "nothing is written" tests holds each working-tree file's path and content, `HEAD`'s content, and every ref under `refs/heads` and `refs/remotes` with its target, and nothing else under `.git`. A new test shows it unchanged after git's index and object folder timestamps move, and changed after a ref moves or a working-tree file changes.
-3. `session_record.py` and `goal_delivery.py` don't change. The tests are seen failing first: the session-record file with `SESSION_RECORD_SETTLE=0.001`, and the new goal-delivery test against the old snapshot.
+3. `plugins/project-init/scripts/session_record.py` and `plugins/gstack-execution/scripts/goal_delivery.py` don't change. The tests are seen failing first: the session-record file with `SESSION_RECORD_SETTLE=0.001`, and the new goal-delivery test against the old snapshot.
 
 **Not in this item:** other timing in the suite; retries in the runner; changes to how CI runs.
 
