@@ -303,11 +303,27 @@ def _valid_ledger(db, path):
             ok = _finite(r.get("actual_usd")) and isinstance(r.get("settled_at"), str) and bool(r["settled_at"])
         if not ok:
             raise Refused(f"budget_refused: {path} has a malformed reservation row {r!r:.120}")
+    rels = db.get("releases", [])   # SR-004: optional, append-only
+    ids = {r["id"] for r in rows}
+    if not isinstance(rels, list) or not all(
+            isinstance(x, dict) and set(x) >= RELEASE_KEYS and isinstance(x["hold_id"], str) and x["hold_id"] in ids and _finite(x["charged_usd"])
+            and _finite(x["released_usd"]) and all(isinstance(x[k], str) and x[k].strip() for k in ("reason", "released_at"))
+            for x in rels) or len({x["hold_id"] for x in rels}) != len(rels):
+        raise Refused(f"budget_refused: {path} has a malformed releases list")
     return db
 
 
+RELEASE_KEYS = {"hold_id", "charged_usd", "released_usd", "reason", "released_at"}
+
+
+def _released(db):
+    """SR-004: hold id -> its release entry."""
+    return {x["hold_id"]: x for x in db.get("releases", [])}
+
+
 def _held(db):
-    return sum(r["reserved_usd"] for r in db["reservations"] if r["state"] == "held")
+    gone = _released(db)
+    return sum(r["reserved_usd"] for r in db["reservations"] if r["state"] == "held" and r["id"] not in gone)
 
 
 def _locked():
@@ -362,9 +378,43 @@ def budget_show(ledger=None):
     except (OSError, json.JSONDecodeError, AttributeError) as e:
         verified = f"unknown ({e})"
     print(f"prices_verified {verified} ({PRICES})")
+    gone = _released(db)
     for r in db["reservations"]:
-        if r["state"] == "held":
+        if r["state"] == "held" and r["id"] not in gone:
             print(f"held {r.get('id')} {r.get('scope')} {r.get('doc')} {r['reserved_usd']:.6f} since {r.get('reserved_at')}")
+
+
+def budget_release(hold_id, reason, charged_usd, ledger=None):
+    """SR-004: release one hold whose run is gone. The charge the person read from the provider's
+    console is spent; the rest stops counting. Append-only: one entry in `releases`, no row touched.
+    Refuses, writing nothing, an unknown, settled or already-released hold and bad input."""
+    try:
+        charged = float(charged_usd) if charged_usd is not None else None
+    except (TypeError, ValueError):
+        charged = None
+    if charged is None or not _finite(charged):
+        raise Refused(f"budget_refused: --charged-usd {charged_usd!r} must be the provider's charge for the hold, "
+                      "a finite number at or above 0 (0 when nothing was charged)")
+    if not (reason or "").strip():
+        raise Refused("budget_refused: --reason is empty")
+    path = ledger_path(ledger)
+    if not path.exists():
+        raise Refused(f"budget_refused: no spend ledger at {path}; a person creates one with `budget init`")
+    with _locked()(path) as db:
+        _valid_ledger(db, path)
+        row = next((r for r in db["reservations"] if r["id"] == hold_id), None)
+        if row is None:
+            raise Refused(f"budget_refused: no hold {hold_id} in {path}")
+        if row["state"] != "held":
+            raise Refused(f"budget_refused: hold {hold_id} is already settled")
+        if hold_id in _released(db):
+            raise Refused(f"budget_refused: hold {hold_id} is already released")
+        entry = {"hold_id": hold_id, "charged_usd": charged, "released_usd": max(0.0, row["reserved_usd"] - charged),
+                 "reason": reason.strip(), "released_at": _now()}
+        db.setdefault("releases", []).append(entry)
+        db["spent_usd"] = db["spent_usd"] + charged
+    print(json.dumps(entry))
+    return entry
 
 
 def _now():
@@ -454,7 +504,8 @@ class Metered:
             value = actual if actual is not None else max(reserved, known)
             if row["state"] == "held":
                 row.update(actual_usd=value, state="settled", settled_at=_now())
-                db["spent_usd"] = db["spent_usd"] + value
+                rel = _released(db).get(self.rid)   # SR-004.4: a release already spent its charged_usd
+                db["spent_usd"] = db["spent_usd"] + (max(0.0, value - rel["charged_usd"]) if rel else value)
         self.rid_settled = value
         return value > reserved
 
@@ -1243,8 +1294,11 @@ def main(argv=None):
         if c == "run":
             sp.add_argument("--ledger")
     bp = sub.add_parser("budget")
-    bp.add_argument("action", choices=("init", "show"))
+    bp.add_argument("action", choices=("init", "show", "release"))
+    bp.add_argument("hold_id", nargs="?")   # SR-004: release only
     bp.add_argument("--stop-usd")
+    bp.add_argument("--reason")
+    bp.add_argument("--charged-usd")
     bp.add_argument("--ledger")
     lp = sub.add_parser("legacy")
     lp.add_argument("doc")
@@ -1258,10 +1312,11 @@ def main(argv=None):
     sp.add_argument("--evidence", required=True)
     sp.add_argument("--disposition", default="disproved")
     argv = list(sys.argv[1:] if argv is None else argv)
-    for i in range(len(argv) - 1):   # `--stop-usd -1` must reach budget_init's refusal, not argparse's
-        if argv[i] == "--stop-usd":
-            argv[i:i + 2] = [f"--stop-usd={argv[i + 1]}"]
-            break
+    for flag in ("--stop-usd", "--charged-usd"):   # `--stop-usd -1` must reach budget_init's refusal, not argparse's
+        for i in range(len(argv) - 1):
+            if argv[i] == flag:
+                argv[i:i + 2] = [f"{flag}={argv[i + 1]}"]
+                break
     a = p.parse_args(argv)
     if a.selftest:
         return selftest()
@@ -1275,6 +1330,10 @@ def main(argv=None):
                 if a.stop_usd is None:
                     raise Refused("budget init needs --stop-usd")
                 budget_init(a.stop_usd, a.ledger)
+            elif a.action == "release":
+                if not a.hold_id:
+                    raise Refused("budget_refused: budget release needs the hold's id")
+                budget_release(a.hold_id, a.reason, a.charged_usd, a.ledger)
             else:
                 budget_show(a.ledger)
             return 0

@@ -3499,6 +3499,57 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** showing the reviewer source files as they were at the earlier commit; red-first runs from another branch's ledger.
 
+### XE-056 – A red-first run the packet names is checked and shown, even where the gate doesn't require one
+
+**Status:** done on merge of #452. Declared 2026-12-02 on Dorian's instruction ("Fix the review tool's red-first gap separately.", about 3:25 PM PT, recorded on OpenControls-AI/cki #752 with that review's rounds exception). The text of this item is not yet approved (`reserved:design`).
+
+**Spec:** XE-055 shows the reviewer the red-first runs the opening gate checked. But the gate only checks them where it requires them: a new item in a design doc that has opted in. Everywhere else, every CKI item among them, the runs a packet names are dropped without a word, so the reviewer never sees them and a criterion like "seen failing before the code exists" stays open. CKI #753, #754 and #752 each had a review end rounds_exhausted with that criterion still open; the builder's workaround, a script at the head that re-ran the old commits, left the reviewer asking whether it could trust the original ledger records. After this item, a packet that names red-first runs has each one checked by the same rules wherever it comes from: on this branch's ledger, failed, at an earlier commit the reviewed head descends from, not the head itself, with the same command passing at the head. A run that fails the check refuses the review by name, and the ones that pass reach the reviewer as gate-checked red-first evidence. A packet that names none and isn't required to opens as before.
+
+**Complexity:**
+
+- Future-proofing: none. The exempt case reuses XE-050.5's checks and XE-055's path to the surface unchanged.
+- Direct use: the opening gate and the list of red-first runs the dispatcher shows.
+- Interfaces: no new field. Where the gate doesn't require red-first runs, the runs are checked in the packet's first repository.
+
+**Links introduced:** none. `tests.red_first` and the `role` value `red_first` keep XE-055's meaning (only runs the gate checked), which now holds for exempt packets too.
+
+**Acceptance criteria**
+
+1. In `plugins/gstack-execution/scripts/peer_review.py`, when the red-first gate doesn't require runs for a packet (a doc that hasn't opted in, a legacy item, a goal item, docs-only) and the packet's `tests.red_first` names one or more, the gate applies XE-050.5's checks to each id in the packet's first repository and refuses on the first that fails, naming it. A packet that names none is exempt as before.
+2. Those runs, when every one passes, are offered to the dispatcher as red-first runs exactly as XE-055 offers required ones, so the surface shows each with its receipt as gate-checked red-first evidence at an earlier commit.
+3. Tests in `plugins/gstack-execution/scripts/test_governed_review.py`, seen failing first, on a design doc that hasn't opted in: a packet naming a red run at an ancestor commit opens and its run is offered as red-first evidence; a run at a commit that isn't an ancestor of the head is refused as `red_first_not_ancestor`; a run id that isn't on the branch's ledger is refused as `red_first_unknown`. XE-055's test that an exempt packet's runs are never offered changes to say they are offered once checked.
+
+**Not in this item:** opting CKI's design doc in; looking a run up in a repository other than the packet's first.
+
+### SR-004 – A person releases a spec-review hold whose run is gone, after settling what it really cost
+
+**Status:** done on merge of #452. Declared 2026-12-02 on Dorian's instruction (about 3:35 PM PT, relayed by the coordinator): a hold-release command that is append-only, refuses a hold already settled or released and an unknown id, and settles any real provider charge before releasing the rest. The text of this item is not yet approved (`reserved:design`).
+
+**Spec:** SR-003 says a hold whose process died is never released automatically: it keeps counting against the ceiling until a person acts, and the only act today is editing the ledger by hand, which SR-003 allows only while nothing is held. On 2026-12-02 one such hold, about 38 dollars, left too little room for the next review to reserve, so building stopped behind it. After this item a person can release one hold by its id, giving a reason and what the provider actually charged for it, read from the provider's console (zero when nothing was charged). That charge is added to what has been spent, the rest of the hold stops counting, and the release is written as a new entry beside the hold, never by changing or removing the hold itself. A hold that is already settled or released, or an id the ledger doesn't hold, is refused and nothing is written. If the run the hold belonged to was alive after all and settles later, only what it cost beyond the charge already recorded is added.
+
+**Clarifications:**
+
+- Where does the charge come from? A required amount the person reads from the provider's console, zero when there was none; the command refuses without it. (Decider council, ledger line `874098dfc6fd`, unanimous.)
+- How is a release recorded while staying append-only? A new top-level list of releases, one entry per release; the hold's row is untouched and stops counting as held. (Decider council, ledger line `874098dfc6fd`, unanimous.)
+
+**Complexity:**
+
+- Future-proofing: none. One subcommand, one list.
+- Direct use: the spend ledger's readers in the spec review (show, reserve, settle) and its validator.
+- Interfaces: one new ledger key, `releases`; ledgers without it stay valid.
+
+**Links introduced:** `releases` in the spend ledger, `[{"hold_id", "charged_usd", "released_usd", "reason", "released_at"}]`, which a reader assumes names a hold that was `held` when the entry was written, once; a hold named there no longer counts in `held_usd`, and `budget show` no longer lists it.
+
+**Acceptance criteria**
+
+1. `spec_review.py budget release <hold-id> --reason "<text>" --charged-usd <x> [--ledger <path>]`, under the ledger's lock, appends `{hold_id, charged_usd, released_usd, reason, released_at}` to `releases` (created when absent), adds `charged_usd` to `spent_usd`, and leaves every reservation row as it was. `released_usd` is the reservation less the charge, never below zero; a charge above the reservation is recorded in full. It prints the entry.
+2. It refuses, writing nothing, with `budget_refused:`: an id no reservation holds, a hold whose row is `settled`, a hold already named in `releases`, an empty `--reason`, and a missing, non-numeric, negative or non-finite `--charged-usd`.
+3. `held_usd`, the reservation check and `budget show`'s list of held rows leave out a released hold. A ledger without `releases` is read as before; a malformed `releases` refuses as a malformed ledger.
+4. A run that settles a hold after it was released settles its row as SR-003.4 says, but adds to `spent_usd` only what it cost beyond the release's `charged_usd`.
+5. Tests in `plugins/gstack-execution/scripts/test_spec_review_budget.py`, seen failing first: a release of a held row settles the charge, frees the rest and leaves the row byte-for-byte unchanged; a settled row, a released row, an unknown id and a missing charge each refuse and leave the ledger file unchanged; a late settle after a release adds only the excess.
+
+**Not in this item:** releasing holds automatically by age; reading the charge from the provider's API.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -3871,3 +3922,5 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-02: XE-053 added to the twentieth objective on Dorian's approval ("Approve (Recommended)", about 8:55 AM PT, card marked `reserved:design`): the two flaky tests seen on #442 and #446 become deterministic, test code only. (The card said these were issue #440; that issue is the task-graph flake, still open.)
 - 2026-12-02: XE-054 added to the twentieth objective on Dorian's approval ("Approve both (Recommended)", about 10:29 AM PT, card marked `reserved:design`): parallel task-graph snapshots take turns at worktree setup and teardown, the root cause of issue #440.
 - 2026-12-02: XE-055 added to the twentieth objective on Dorian's approval ("Approve both (Recommended)", about 10:29 AM PT, card marked `reserved:design`): the reviewer reads the runs that saw a change's tests fail first, which the opening gate already checks.
+- 2026-12-02: XE-056 added to the twentieth objective on Dorian's instruction ("Fix the review tool's red-first gap separately.", about 3:25 PM PT): a red-first run a packet names is checked and shown even where the gate doesn't require one, after CKI #753, #754 and #752 each ended rounds_exhausted on the red-first criterion. The item's text awaits his approval (`reserved:design`).
+- 2026-12-02: SR-004 added to the twentieth objective on Dorian's instruction (about 3:35 PM PT): `spec_review.py budget release` releases one hold, append-only, after settling the charge the person reads from the provider's console. Its two design questions were settled by the decider council (ledger line `874098dfc6fd`, unanimous). The item's text awaits his approval (`reserved:design`).

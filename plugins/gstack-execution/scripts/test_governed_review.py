@@ -922,8 +922,10 @@ class RedFirstEvidence(unittest.TestCase):
             # review F1: only runs the gate checked and passed at these heads are offered as red-first evidence
             self.assertEqual([r["run_id"] for r in peer.red_first_runs(self.packet(["r1", "r2"]))], ["r1", "r2"])
             self.assertEqual(peer.red_first_runs(self.packet(["r1", "ok"])), [])           # refused
-            self.assertEqual(peer.red_first_runs(self.packet(["r1"], docs_only=True)), [])  # exempt, never checked
-            self.assertEqual(peer.red_first_runs(self.packet(["r1"], items=("OLD-001",))), [])
+            # XE-056: exempt from requiring one, but a named run is checked and, passing, shown
+            self.assertEqual([r["run_id"] for r in peer.red_first_runs(self.packet(["r1"], docs_only=True))], ["r1"])
+            self.assertEqual([r["run_id"] for r in peer.red_first_runs(self.packet(["r1"], items=("OLD-001",)))], ["r1"])
+            self.assertEqual(peer.red_first_runs(self.packet(["ok"], docs_only=True)), [])  # refused, not shown
         finally:
             peer.REVIEW_DIR = getattr(self, "saved", peer.REVIEW_DIR)
 
@@ -954,6 +956,29 @@ class RedFirstEvidence(unittest.TestCase):
         line = next(l for l in text.splitlines() if f"ledger-{rid}.json" in l)
         self.assertIn("red-first", line); self.assertNotIn("not evidence", line)
         self.assertIn("the test failed", (surf / "evidence" / f"ledger-{rid}.log").read_text())
+
+    def test_a_named_run_is_checked_and_shown_where_no_red_first_run_is_required(self):
+        """XE-056: a doc that hasn't opted in (CKI's) still has the runs a packet names checked by
+        XE-050.5's rules and, when they pass, offered to the reviewer; a bad one refuses by name."""
+        from test_spec_kit_practices import git
+        self.write(self._OLD); self.commit()                       # no legacy file: not opted in
+        self.write(self._OLD, self._GOOD); red = self.commit("tests")
+        (self.repo / "tool.py").write_text("print(1)\n"); green = self.commit("code")
+        git(self.repo, "checkout", "-q", "--orphan", "side"); (self.repo / "s").write_text("s"); side = self.commit("side")
+        git(self.repo, "checkout", "-q", "build/x")
+        try:
+            self.ledger([{"id": "r1", "head": red, "exit_code": 1}, {"id": "g1", "head": green, "exit_code": 0},
+                         {"id": "rs", "head": side, "exit_code": 1}])
+            self.assertIsNone(peer.red_first_gate(self.packet(["r1"])))              # an ancestor red run opens
+            self.assertEqual([r["run_id"] for r in peer.red_first_runs(self.packet(["r1"]))], ["r1"])
+            why = peer.red_first_gate(self.packet(["r1", "rs"]))                      # not an ancestor
+            self.assertIn("red_first_not_ancestor", str(why)); self.assertIn("rs", str(why))
+            why = peer.red_first_gate(self.packet(["forged"]))                        # not on the ledger
+            self.assertIn("red_first_unknown", str(why)); self.assertIn("forged", str(why))
+            self.assertEqual(peer.red_first_runs(self.packet(["r1", "forged"])), [])
+            self.assertIsNone(peer.red_first_gate(self.packet()))                     # names none: exempt as before
+        finally:
+            peer.REVIEW_DIR = getattr(self, "saved", peer.REVIEW_DIR)
 
 if __name__ == "__main__":
     unittest.main()

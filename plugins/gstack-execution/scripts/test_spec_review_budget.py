@@ -705,6 +705,72 @@ class Budget(unittest.TestCase):
                   "https://platform.claude.com/docs/en/about-claude/pricing", "allowance"):
             self.assertIn(s, doc)
 
+    # --- SR-004: a person releases a hold whose run is gone ---
+
+    HELD = {"id": "h", "scope": "FX-001", "doc": "DESIGN.md", "reserved_usd": 30.0, "actual_usd": None,
+            "state": "held", "reserved_at": "2026-12-02T23:24:09+00:00", "settled_at": None}
+
+    def held_ledger(self, *rows, **extra):
+        return self.write_ledger({"schema": "spend-ledger/1", "stop_usd": 100.0, "spent_usd": 10.0,
+                                  "reservations": list(rows or [self.HELD]), **extra})
+
+    def release(self, *args):
+        return self.main("budget", "release", *args, "--ledger", self.ledger)
+
+    def test_release_settles_the_charge_frees_the_rest_and_leaves_the_row_unchanged(self):
+        self.held_ledger()
+        code, out = self.release("h", "--reason", "its run died", "--charged-usd", "4.5")
+        self.assertEqual(code, 0, out)
+        db = self.read()
+        self.assertEqual(db["reservations"], [self.HELD])                 # append-only: the row is untouched
+        (rel,) = db["releases"]
+        self.assertEqual((rel["hold_id"], rel["charged_usd"], rel["released_usd"], rel["reason"]),
+                         ("h", 4.5, 25.5, "its run died"))
+        self.assertTrue(rel["released_at"])
+        self.assertAlmostEqual(db["spent_usd"], 14.5)
+        code, out = self.main("budget", "show", "--ledger", self.ledger)
+        self.assertEqual((code, shown(out)["held_usd"]), (0, 0.0), out)
+        self.assertNotIn("held h ", out)
+        self.assertAlmostEqual(shown(out)["remaining_usd"], 85.5, delta=0.005)
+
+    def test_release_refuses_settled_released_unknown_and_bad_input_writing_nothing(self):
+        settled = {**self.HELD, "id": "s", "actual_usd": 1.0, "state": "settled",
+                   "settled_at": "2026-12-02T23:30:00+00:00"}
+        done = {"hold_id": "h", "charged_usd": 0.0, "released_usd": 30.0, "reason": "x",
+                "released_at": "2026-12-02T23:40:00+00:00"}
+        for name, args, rows, extra in (
+                ("settled", ("s", "--reason", "r", "--charged-usd", "0"), (self.HELD, settled), {}),
+                ("released", ("h", "--reason", "r", "--charged-usd", "0"), (self.HELD,), {"releases": [done]}),
+                ("unknown", ("nope", "--reason", "r", "--charged-usd", "0"), (self.HELD,), {}),
+                ("no charge", ("h", "--reason", "r"), (self.HELD,), {}),
+                ("negative charge", ("h", "--reason", "r", "--charged-usd", "-1"), (self.HELD,), {}),
+                ("nan charge", ("h", "--reason", "r", "--charged-usd", "nan"), (self.HELD,), {}),
+                ("empty reason", ("h", "--reason", " ", "--charged-usd", "0"), (self.HELD,), {})):
+            with self.subTest(case=name):
+                self.held_ledger(*rows, **extra)
+                before = self.ledger.read_bytes()
+                code, out = self.release(*args)
+                self.assertEqual(code, 1, out)
+                self.assertIn("budget_refused", out)
+                self.assertEqual(self.ledger.read_bytes(), before, "a refused release wrote the ledger")
+
+    def test_a_released_hold_no_longer_blocks_a_reservation(self):
+        self.held_ledger({**self.HELD, "reserved_usd": 89.0})
+        self.assertRaises(sr.Refused, sr.reserve, str(self.ledger), "FX-001", "DESIGN.md", 5.0)
+        self.assertEqual(self.release("h", "--reason", "gone", "--charged-usd", "0")[0], 0)
+        self.assertTrue(sr.reserve(str(self.ledger), "FX-001", "DESIGN.md", 5.0))
+
+    def test_a_late_settle_after_a_release_adds_only_the_excess(self):
+        self.held_ledger()
+        self.assertEqual(self.release("h", "--reason", "looked dead", "--charged-usd", "2")[0], 0)
+        m = sr.Metered(None, str(self.ledger), "FX-001", "DESIGN.md", sr.load_prices(self.prices))
+        m.rid = "h"
+        m.responses = [end([it(EX, inp=3_000_000)])]                          # 3.0 USD at the test rates
+        m.settle()
+        db = self.read()
+        self.assertAlmostEqual(db["spent_usd"], 10.0 + 2.0 + 1.0)              # the release's 2, then 1 more
+        self.assertEqual(db["reservations"][0]["state"], "settled")
+
 
 if __name__ == "__main__":
     unittest.main()
