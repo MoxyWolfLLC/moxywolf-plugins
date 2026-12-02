@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "7d168647dfac486882997660feae6e8e",
+  "review_id": "2c50977919124ec2be6150717c41e32b",
   "doc": "DESIGN.md",
   "item": "XE-051",
-  "scope_sha256": "6a12ec70dc8dd921f6d3b51a5b8e6b7024958f769778aa23020a20e07d7e2b86",
-  "reviewed_at": "2026-12-01T23:45:17+00:00",
+  "scope_sha256": "9ebc01afe3a0aa5117e0f49e666a60334fab63ca3f29fd2b14050b7769fe2e93",
+  "reviewed_at": "2026-12-02T00:46:31+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 4103,
+      "output_tokens": 3694,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 8386,
+      "cache_creation_input_tokens": 8440,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8386,
+        "ephemeral_5m_input_tokens": 8440,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 8386,
-      "cache_creation_input_tokens": 4143,
+      "cache_read_input_tokens": 8440,
+      "cache_creation_input_tokens": 3734,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 4143,
+        "ephemeral_5m_input_tokens": 3734,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 14169,
-      "output_tokens": 2379,
+      "input_tokens": 13814,
+      "output_tokens": 3666,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,19 +45,19 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 2867,
-      "cache_read_input_tokens": 12529,
-      "cache_creation_input_tokens": 910,
+      "output_tokens": 1890,
+      "cache_read_input_tokens": 12174,
+      "cache_creation_input_tokens": 869,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 910,
+        "ephemeral_5m_input_tokens": 869,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 20915,
-    "write": 13439
+    "read": 20614,
+    "write": 13043
   },
   "contradictions": [],
   "ambiguities": [
@@ -65,57 +65,39 @@
       "id": "A1",
       "requirements": [
         "XE-051 Spec",
-        "XE-051.1"
+        "XE-051.3"
       ],
-      "question": "Does the table cover every stated preference of Dorian's, as the Spec says, or only the six listed in criterion 1? Which INDEX.md entries count as rules, given that the index may also hold non-rule entries?"
+      "question": "What is 'the record of corrections' that /correct reads, and what counts as Dorian correcting an agent 'for the same thing twice'? Criterion 3 reads only INDEX.md and the linked feedback_*.md files, and nothing decides 'twice'."
     },
     {
       "id": "A2",
       "requirements": [
-        "XE-051 Spec",
-        "XE-051.3"
+        "XE-051.1",
+        "XE-051 Links introduced"
       ],
-      "question": "Is the 'record of corrections' that /correct reads only INDEX.md plus the linked feedback_*.md files, or a separate record of repeated corrections? Criterion 3 reads only the former, so the 'corrected twice' trigger can't be decided."
+      "question": "Where are the stated preferences not in the index (no em dashes, pull back after every push, and the rest) recorded and quoted from? No link or file shape is declared for them, so their 'source (quote and date)' cannot be checked, and /correct cannot propose them."
     },
     {
       "id": "A3",
       "requirements": [
-        "XE-051.1",
-        "XE-051 Links introduced"
+        "XE-051.1"
       ],
-      "question": "How is a source quoted when the quote contains an em dash? The table must write U+2014 and never the character, so the quote can't be both verbatim and character-free."
+      "question": "What distinguishes a 'planned' row from a 'prose-only' row? The criterion gives no rule for choosing between them."
     },
     {
       "id": "A4",
       "requirements": [
-        "XE-051 Spec",
-        "XE-051.1"
+        "XE-051.2"
       ],
-      "question": "Is the em-dash row the only `enforced` row at ship, or may other rows be `enforced` because an existing check already covers them? The Spec says 'the first enforced row'."
+      "question": "'Checks only the new text' is stated as 'editing a document that already holds em dashes elsewhere isn't refused'. Is a Write that rewrites a whole file already holding em dashes denied, since its content contains U+2014?"
     },
     {
       "id": "A5",
       "requirements": [
-        "XE-051.3",
-        "XE-051 Links introduced",
-        "XE-051.1"
-      ],
-      "question": "Does /correct verify that the named check exists and covers the stated scope before proposing or applying a flip to `enforced`? Nothing says so, yet `enforced` is defined as a check running on that scope."
-    },
-    {
-      "id": "A6",
-      "requirements": [
         "XE-051.1",
-        "XE-051.2"
+        "XE-051.3"
       ],
-      "question": "Does the gate's path test (contains /GitHub/Projects/, ends .md) match GitHub/Projects/_shared-memory/*.md, and is that a project workspace within the em-dash row's stated scope?"
-    },
-    {
-      "id": "A7",
-      "requirements": [
-        "XE-051 Links introduced"
-      ],
-      "question": "When /correct moves a row from `enforced` to `planned` or `prose-only`, is the `check` cell cleared, kept or rewritten? The proposal line carries the check part only when the new status is `enforced`."
+      "question": "When an INDEX.md entry is later removed or becomes bundled, how does the 'one row per entry' rule stay true? /correct can only append rows or change a row's status and check cells."
     }
   ]
 }
