@@ -3434,7 +3434,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-053 – Two flaky tests become deterministic: settling is driven by polls, and "nothing is written" ignores git's own bookkeeping
 
-**Status:** planned. Approved by Dorian 2026-12-02 ("Approve (Recommended)", about 8:55 AM PT, on a card marked `reserved:design`). Closes issue #440.
+**Status:** done on merge of #447. Approved by Dorian 2026-12-02 ("Approve (Recommended)", about 8:55 AM PT, on a card marked `reserved:design`). Closes issue #440.
 
 **Spec:** Two tests fail now and then on a loaded CI runner and pass on a rerun, and each failure cost a pull request a rerun or a manual step (moxywolf-plugins #442, #446). The session-record settling tests race a background writer thread against a 50 ms settle window, so a writer that stalls longer than the window ends the capture early. The goal-delivery "nothing is written" tests compare every file under the checkout, git's internal files and their timestamps included, and git may touch its own index or object folders during a read. Both become deterministic without changing what they prove: the settling tests change the file once per poll, so load can't open a gap, and the no-write tests compare what a write would change (working-tree contents, HEAD, branch refs), not git's bookkeeping. No product code changes.
 
