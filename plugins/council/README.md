@@ -133,6 +133,10 @@ A session in lead mode reads, starts and messages background helpers, and talks 
 
 `/lead` runs `true lead-mode on`: the hook writes the marker for that session only and refuses the call with a reason beginning `lead mode on:`, which is the only confirmation (`lead mode not on:` says why it didn't). `/lead off` runs `true lead-mode off`, which deletes the marker. `/session-start ... lead mode` switches it on after the briefing. Helpers end with a summary of at most about 100 words, a proof block, a verified line and `Reserved: <category>: <question>` lines; the lead batches reserved questions per ask, as `commands/lead.md` says. `GSTACK_LEAD_GATE=off` turns the gate off. Known limits: it routes work and doesn't contain it (a lead can start a helper to do anything), it fails open, and MCP reads are judged by name. Test: `scripts/test_lead_gate.py`.
 
+## Crews (DC-007)
+
+A helper a lead starts can hand one build item to a local crew on a Mac: a supervisor and up to five Claude Code workers under awslabs' CLI Agent Orchestrator (CAO, pinned in `crew/CAO_VERSION`). `scripts/crew_setup.sh` installs tmux (Homebrew) and CAO (uv) if missing and installs the two profiles, `crew/mw-supervisor.md` and `crew/mw-developer.md`; it refuses off macOS with exit 2, and a second run changes nothing. `/crew <item-id> <repo> [workers]` refuses more than five workers, gives each worker its own git worktree under `~/gstack-scratch/crew-<item-id>/`, starts `cao-server` only if it isn't answering, runs the supervisor with `--auto-approve` (Dorian, 2026-12-01), names its CAO session `crew-<item-id>` and shuts down only that session (never `--all`), and stops the server only if it started it. Workers hold no GitHub credential and never push: the helper pushes and opens the pull request through `/gstack-build`. Each person runs crews on their own Mac and their own Claude plan. Test: `scripts/test_crew.py`, a full handoff on CAO's mock provider in a temporary HOME, so it spends nothing.
+
 ## How It Works
 
 **Routing:** Before anything runs, the smart router evaluates your query. Simple factual questions go to a single model (~$0.01). Complex decisions, comparisons, and strategy questions go to the full council (~$0.08-0.12). The router starts conservative (deliberate on everything) and learns from outcomes.
@@ -205,6 +209,7 @@ The store is found on the workspace or Google Drive mount, or given with `--stor
 
 ## Version History
 
+- **0.22.0**: DC-007. `/crew`, `scripts/crew_setup.sh` and the `mw-supervisor` and `mw-developer` CAO profiles: one build item on a local crew of up to five Claude Code workers, each in its own worktree. Test: `scripts/test_crew.py`.
 - **0.21.0**: DC-006. Every ledger open in `decider_council.py` goes through one helper, and a refused open (`EDEADLK` or `EIO`, the Cowork mount's DR-094) answers `ledger_unreadable`, exit 6, instead of a traceback. The ask gate's reason runs the council in the Mac's own shell first. Test: `scripts/test_dc006_ledger_mount.py`.
 - **0.20.0**: DC-005. Lead mode: `scripts/lead_gate.py` on every tool call allows a session in lead mode only reading, background helpers and talking to Dorian; `/lead` switches it. Test: `scripts/test_lead_gate.py`.
 - **0.19.0**: XE-050. `design_clarify` joins `OUTCOME_RULES` with the ask gate's rule: design clarifications the council settles count toward its track record.
