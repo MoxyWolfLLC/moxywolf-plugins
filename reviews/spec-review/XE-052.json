@@ -1,0 +1,91 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "986ec9af2f594fdb8145326d85577763",
+  "doc": "DESIGN.md",
+  "item": "XE-052",
+  "scope_sha256": "306e1cc38e59bd371156e656fd35f338d7fb8844e9666a6a3802f6e8f62f35e1",
+  "reviewed_at": "2026-12-02T15:22:49+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 2711,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 7997,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 7997,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 7997,
+      "cache_creation_input_tokens": 2751,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2751,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 12388,
+      "output_tokens": 3157,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1025,
+      "cache_read_input_tokens": 10748,
+      "cache_creation_input_tokens": 638,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 638,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 18745,
+    "write": 11386
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-052.1",
+        "XE-052.4",
+        "Coverage is mandatory",
+        "The agent merges on a clean review, not on words"
+      ],
+      "question": "Does a light-lane change that claims no design item have a review? Coverage is mandatory (amended by XE-049.7) says a light-lane change has none and rests on green tests and a clear check ledger. XE-052.1 and XE-052.4 open a packet, score its coverage as not_applicable and merge 'at the reviewed head'. Decide whether that packet is a review, what 'reviewed head' means, and whether 'The agent never merges on coverage that isn't checked' applies to not_applicable."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-052.1",
+        "XE-052 Links introduced"
+      ],
+      "question": "What does coverage_line return for a light-lane review with empty items when an exception or a coverage report is also supplied? The Spec says an exception makes the lane closed. Does not_applicable or the exception path win?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-052 Links introduced",
+        "Test the boundaries before adding item IDs"
+      ],
+      "question": "Is the new coverage status value not_applicable barred new vocabulary, given XE-052 is not among the exempted items? Or is it a field in the item's own release record, which the rule allows?"
+    }
+  ]
+}
