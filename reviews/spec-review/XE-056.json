@@ -1,0 +1,80 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "33cba52b0887439ea9fc50bf9f0027d7",
+  "doc": "DESIGN.md",
+  "item": "XE-056",
+  "scope_sha256": "c5f7b0ec0ab7296ffded7e9448fbbb90f2365f7c6a4b6c51155ac6ae9db9bee0",
+  "reviewed_at": "2026-12-02T23:41:42+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 1639,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 7810,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 7810,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 7810,
+      "cache_creation_input_tokens": 1679,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 1679,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11129,
+      "output_tokens": 1840,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 572,
+      "cache_read_input_tokens": 9489,
+      "cache_creation_input_tokens": 242,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 242,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 17299,
+    "write": 9731
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-056.1"
+      ],
+      "question": "For exempt packets that are docs-only, goal or legacy, what counts as 'the same command passing at the head' when no run exists at the head? Is the packet refused, or is that run treated as not checkable?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-056.1",
+        "XE-056.3"
+      ],
+      "question": "If a named red-first run is on the ledger of a repository other than the packet's first (looking it up there is excluded by 'Not in this item'), is it refused as red_first_unknown or passed over?"
+    }
+  ]
+}

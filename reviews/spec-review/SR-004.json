@@ -1,0 +1,72 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "eda8c7fba10c4bed88c89e8ca380ac08",
+  "doc": "DESIGN.md",
+  "item": "SR-004",
+  "scope_sha256": "e5028f5f089c286fa5a2f935cd92b2b734877040a29bb82e464f9212ece460dd",
+  "reviewed_at": "2026-12-02T23:42:25+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 2204,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8051,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8051,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8051,
+      "cache_creation_input_tokens": 2244,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2244,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11935,
+      "output_tokens": 1981,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 662,
+      "cache_read_input_tokens": 10295,
+      "cache_creation_input_tokens": 300,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 300,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 18346,
+    "write": 10595
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "SR-004.4"
+      ],
+      "question": "When a run settles after its hold was released and its actual cost is below the release's charged_usd, does it add zero to spent_usd or a negative correction (reducing spent_usd)?"
+    }
+  ]
+}
