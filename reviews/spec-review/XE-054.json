@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "fd5fe2cbf1554709bdb62eff665f5fc6",
+  "review_id": "03cdc9f5a92b4cc181ce0583059a029c",
   "doc": "DESIGN.md",
   "item": "XE-054",
-  "scope_sha256": "d13f5f05a4e448f656d8c37f078c05589326423feec971e70497f44befcc5731",
-  "reviewed_at": "2026-12-02T18:31:09+00:00",
+  "scope_sha256": "c33c8850d3767ea743b26eebda2bb6a59f26173c4732d218e14504057331956b",
+  "reviewed_at": "2026-12-02T18:33:26+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 1689,
+      "output_tokens": 1329,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 7634,
+      "cache_creation_input_tokens": 7621,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 7634,
+        "ephemeral_5m_input_tokens": 7621,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 7634,
-      "cache_creation_input_tokens": 1729,
+      "cache_read_input_tokens": 7621,
+      "cache_creation_input_tokens": 1369,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 1729,
+        "ephemeral_5m_input_tokens": 1369,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 11003,
-      "output_tokens": 1877,
+      "input_tokens": 10630,
+      "output_tokens": 1234,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,29 +45,20 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 481,
-      "cache_read_input_tokens": 9363,
-      "cache_creation_input_tokens": 292,
+      "output_tokens": 354,
+      "cache_read_input_tokens": 8990,
+      "cache_creation_input_tokens": 132,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 292,
+        "ephemeral_5m_input_tokens": 132,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 16997,
-    "write": 9655
+    "read": 16611,
+    "write": 9122
   },
   "contradictions": [],
-  "ambiguities": [
-    {
-      "id": "A1",
-      "requirements": [
-        "XE-054.3",
-        "XE-054 Not in this item"
-      ],
-      "question": "The twelve concurrent suite copies are separate processes, and the item excludes a cross-process lock. Do the copies share one repository? If they do, the in-process lock can't satisfy criterion 3. If each copy uses its own repository, the plan should say so, so the load test is known to exercise the in-process race that criterion 1 locks."
-    }
-  ]
+  "ambiguities": []
 }
