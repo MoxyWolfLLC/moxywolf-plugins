@@ -3381,7 +3381,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### DC-007 – A lead-mode helper can run a crew on the Mac through CAO
 
-**Status:** planned. Approved by Dorian 2026-12-01 ("Approve both (Recommended)", about 3:40 PM PT, on a card marked `reserved:design`). Builds after XE-051. Done on merge of its build pull request; until criterion 4's evidence lands, the handoff lists it as unverified on the user's path, as DC-005.10 does.
+**Status:** done on merge of #443. Approved by Dorian 2026-12-01 ("Approve both (Recommended)", about 3:40 PM PT, on a card marked `reserved:design`). Builds after XE-051. Done on merge of its build pull request; until criterion 4's evidence lands, the handoff lists it as unverified on the user's path, as DC-005.10 does.
 
 **Spec:** On a Mac, a helper that a lead (DC-005) starts can hand one build item to a local crew instead of working alone: a supervisor and up to five Claude Code workers under CAO, each in its own git worktree in a scratch folder outside every repository and off the shared drive. The crew's changes reach GitHub only as a pull request through this loop, and its result comes back in DC-005's report shape. Each person runs it on their own Mac with their own Claude sign-in. A session with no Mac shell never starts a crew and says so in one line.
 
