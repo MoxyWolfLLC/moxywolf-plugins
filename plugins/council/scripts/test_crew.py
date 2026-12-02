@@ -106,13 +106,15 @@ class MockHandoff(unittest.TestCase):
             h = run("cao", "agent", "handoff", "mw-developer", "hello crew", "--working-directory", work,
                     "--timeout", "90", timeout=150)
             self.assertEqual(h.returncode, 0, h.stdout + h.stderr)
-            self.assertIn("MOCK: hello crew", h.stdout)
+            self.assertIn("mock_cli", h.stdout)
+            self.assertIn("output:\nhello crew\n", h.stdout)   # CAO strips the "> MOCK:" prefix
         finally:
             run("cao", "shutdown", "--all")
             server.terminate()
             server.wait(timeout=10)
         left = run("tmux", "ls")
-        self.assertNotEqual(left.returncode, 0, "a tmux session outlived the handoff: " + left.stdout)
+        run("tmux", "kill-server")   # the test's own socket under TMUX_TMPDIR only
+        self.assertEqual(left.stdout.strip(), "", "a tmux session outlived the handoff: " + left.stdout)
 
 
 if __name__ == "__main__":
