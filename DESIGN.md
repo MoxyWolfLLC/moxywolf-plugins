@@ -3351,6 +3351,63 @@ Opened 2026-11-30 on Dorian's decisions of that evening (9:30 PM PT, recorded on
 
 **Known limits, stated:** the copied skills still print upstream's next-step hints naming skills that aren't installed, because they're kept byte for byte; the README is where that's explained. The send guard checks that the gate is written into each send file, not that a session obeys it; DC-004's hook is what stops an unmarked card, and it trusts the marker. Seed-coach reads files from skipped skills (`model.json`, `competitors.json`) and works with what's there.
 
+## Twentieth objective: trust before throughput
+
+Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugins/06 – Engineering/cao-and-pstack-fit-2026-12-01.md`, Projects #29). Lauren Tan's team ships about 11,000 pull requests a month at about 0.5% reverted because trust comes from the codebase and its checks, not from people reading diffs; her pstack plugin (cursor/plugins, MIT) packages the method. awslabs' CLI Agent Orchestrator (CAO, Apache-2.0) runs a supervisor and Claude Code workers on one Mac under tmux; on 2026-12-01 it installed and handed off a task on Dorian's Mac end to end (the worker answered that its Claude login had expired). Her order holds here: checks first, crews second. Two items, XE-051 then DC-007.
+
+### XE-051 – A repeated correction becomes a check, and one table says which check enforces each rule
+
+**Status:** done on merge of #442. Approved by Dorian 2026-12-01 ("Approve both (Recommended)", about 3:40 PM PT, on a card marked `reserved:design`).
+
+**Spec:** When Dorian corrects an agent for the same thing twice, the fix lands in something that runs (a hook, a test, a script's refusal), not another line in a memory file. One table lists every standing rule in the shared-memory index and in Dorian's stated preferences, where it lives as prose, the check that enforces it, and whether that check exists. A command reads the record of corrections and proposes rows; it never builds a check itself. This item ships the table, the command, and the first enforced row: no em dash in prose an agent writes into a project workspace. Method borrowed from pstack's correct command and its encode-lessons-in-structure principle; no file copied.
+
+**Complexity:**
+
+- Future-proofing: none. One table, one command doc, one hook script with one regular expression.
+- Direct use: the hook copies `ask_gate.py`'s shape (hook JSON on stdin, allow by silence, deny through `hookSpecificOutput`, fail open). The em-dash rule is the same character `4d-blog-engine/scripts/prose_lint.py` flags; one character class doesn't need a cross-plugin import.
+- Interfaces: every link below has a declared shape.
+
+**Links introduced:** `docs/corrections.md`, a table with columns `rule`, `source` (quote and date), `prose home` (path), `check` (path and the scope it covers, or empty) and `status` (`enforced`, `planned` or `prose-only`), which a reader assumes has one row per index entry or stated preference, a rule stated in both sharing one row with both sources, and writes the em dash as `U+2014`, never the character; `GitHub/Projects/_shared-memory/INDEX.md`, read for its list lines of the shape `- [<title>](<file>.md) <summary>`, and the `feedback_*.md` files those lines link, read as markdown text; `plugins/gstack-execution/commands/correct.md`, which prints its proposals as lines of the shape `add | <rule> | <source> | <prose home>` or `status | <rule> | <old> -> <new> | <check path and scope>` (the check part only when `<new>` is `enforced`), and after a yes appends new rows to `docs/corrections.md` or changes only a named row's `status` and `check` cells; `plugins/gstack-execution/scripts/emdash_gate.py`, run by a PreToolUse entry with matcher `Write|Edit` in gstack-execution's `hooks/hooks.json`, whose reader assumes a target path containing `/GitHub/Projects/` and ending `.md` is a project-workspace document; the environment switch `GSTACK_EMDASH_GATE=off`.
+
+**Acceptance criteria**
+
+1. `docs/corrections.md` has one row per `_shared-memory/INDEX.md` entry and one per stated preference not already in the index, a rule in both sharing one row with both sources (the stated preferences: no em dashes; pull back after every push; workspace documents committed and pushed; no black or near-black background blocks; a swimlane diagram comes with its Mermaid code; a LinkedIn comment carries witty humor and a question), each with its source quoted. The em-dash row is `enforced`, names `emdash_gate.py` and states its scope (Write and Edit of `.md` files in a project workspace); a row whose rule an existing check already enforces is `enforced` and names that check; every other row is `planned` or `prose-only`. `enforced` means a check runs on the scope named, not that the rule can't be broken elsewhere.
+2. `emdash_gate.py` denies a `Write` whose `content`, or an `Edit` whose `new_string`, contains U+2014 when `file_path` contains `/GitHub/Projects/` and ends `.md`, with a reason naming the rule and suggesting a spaced en dash or a period. It allows every other call, allows everything when `GSTACK_EMDASH_GATE=off`, and allows the call with the error on stderr when its input isn't JSON or it raises. It checks only the new text, so editing a document that already holds em dashes elsewhere isn't refused.
+3. `/correct` reads `INDEX.md` and the `feedback_*.md` files it links, and prints proposed rows and status changes for `docs/corrections.md`. It edits no file but that table, and only after the person running it says yes.
+4. `plugins/gstack-execution/scripts/test_emdash_gate.py` runs the gate as a subprocess and covers: a workspace `.md` Write with an em dash denied; the same text to a `.py` path allowed; an Edit whose `new_string` is clean allowed; the off switch; malformed stdin allowed with stderr written. `run_all_tests.py`, unedited, discovers it.
+5. gstack-execution moves a minor version at its three sites (plugin.json, its marketplace entry, its README Version history) and its README describes the gate, its off switch and `/correct`.
+
+**Not in this item:** checks for the other rows (each its own build when picked); per-product verify skills with a feature map (one item per product); formal verification; installing pstack.
+
+### DC-007 – A lead-mode helper can run a crew on the Mac through CAO
+
+**Status:** planned. Approved by Dorian 2026-12-01 ("Approve both (Recommended)", about 3:40 PM PT, on a card marked `reserved:design`). Builds after XE-051. Done on merge of its build pull request; until criterion 4's evidence lands, the handoff lists it as unverified on the user's path, as DC-005.10 does.
+
+**Spec:** On a Mac, a helper that a lead (DC-005) starts can hand one build item to a local crew instead of working alone: a supervisor and up to five Claude Code workers under CAO, each in its own git worktree in a scratch folder outside every repository and off the shared drive. The crew's changes reach GitHub only as a pull request through this loop, and its result comes back in DC-005's report shape. Each person runs it on their own Mac with their own Claude sign-in. A session with no Mac shell never starts a crew and says so in one line.
+
+**Complexity:**
+
+- Future-proofing: none. One setup script, two profile files, one command doc, one test, one pinned version. Review stays with this loop's peer review, so the crew has no reviewer profile.
+- Direct use: CAO's own `cao agent handoff`, `cao agent assign` and `mock_cli` provider; nothing in this item reimplements orchestration. Runs in the Mac's own shell (Desktop Commander), as DC-006 runs the ledger.
+- Interfaces: every link below has a declared shape.
+
+**Links introduced:** `plugins/council/scripts/crew_setup.sh`, which installs tmux with Homebrew when it's missing, installs CAO from PyPI at the version in `plugins/council/crew/CAO_VERSION` (`2.5.5`), and installs the two profiles with provider `claude_code`; `plugins/council/crew/mw-supervisor.md` and `mw-developer.md`, whose reader (CAO's profile loader) assumes CAO's profile format, each carrying DC-004's reserved list, the pull-request rule and the verification checks text; `/crew` (`plugins/council/commands/crew.md`), which creates one git worktree per worker under `~/gstack-scratch/crew-<item-id>/` and passes it as `--working-directory`, starts `cao-server` if `http://localhost:9889/health` doesn't answer `ok`, runs the crew with `--auto-approve`, and when the crew is done stops every crew tmux session and, if it started the server, the server; `plugins/council/scripts/test_crew.py`, which calls the `cao` CLI in a temporary `HOME` with the profile's provider overridden to `mock_cli`. Workers hold no GitHub credential: the helper that ran `/crew` pushes the crew's branch and opens its pull request through this loop.
+
+**Clarifications:**
+
+- May crew workers run with `--auto-approve`? Yes, "Allow for crews (Recommended)" (Dorian, 2026-12-01, `reserved:design`): their changes still go through a pull request and the reserved list.
+- How many workers per crew? "Up to 5" (Dorian, 2026-12-01, `reserved:design`).
+
+**Acceptance criteria**
+
+1. `crew_setup.sh` refuses on a shell that isn't macOS with one line and exit 2. On macOS it is idempotent: a second run changes nothing and exits 0. It never writes inside a repository.
+2. `/crew` refuses a request for more than five workers. It runs each worker in its own worktree under `~/gstack-scratch/crew-<item-id>/`. After the crew finishes, `tmux ls` shows no crew session, and when `/crew` started the server nothing answers on port 9889; a server that was already running is left running.
+3. `plugins/council/scripts/test_crew.py` calls CAO directly (not `crew_setup.sh`, which is macOS-only), installing `mw-developer.md` with the provider overridden to `mock_cli`, and runs a full handoff in a temporary `HOME`, so CI spends nothing, and skips with a stated reason when CAO isn't installed; a skip isn't counted as a pass.
+4. Release evidence, recorded in a follow-up pull request that only adds the file under `docs/evidence/`: one real crew on Dorian's Mac (a supervisor and two workers on a small item) after the Mac's Claude Code CLI is signed in again.
+5. council moves a minor version at its three sites and its README describes `/crew`, the setup script and the five-worker cap.
+
+**Not in this item:** crews on a Vercel Sandbox (tried 2026-12-01 and refused by the session's permission settings; its own item if wanted); scheduled crews; crews in cloud sessions; providers other than Claude Code.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -3715,3 +3772,7 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-01: DC-006 declared (proposed, awaiting Dorian's approval) from the MW Plugins handoff's open item 2: the decider ledger's `EDEADLK` is the Cowork mount refusing opens (Linux errno 35, so the device VM, not macOS), `gate` takes no lock, and `flock` on the mount doesn't exclude across hosts. Proposed fix: run the council in the Mac's own shell, and turn a refused ledger open into `ledger_unreadable`, exit 6. The failing reproduction is committed with it.
 - 2026-12-01: DC-006 approved by Dorian ("Approve as drafted (Recommended)", about 10:32 AM PT, card marked `reserved:design`) on the text at `ee8bcc7`. Criteria 1 to 4 are built on `build/DC-006-ledger-off-mount`; criterion 5's evidence follows the merge in its own pull request.
 - 2026-12-01: DC-006 amended on Dorian's approval ("Approve the amendment (Recommended)", about 10:47 AM PT, card marked `reserved:design`) to settle spec review C1: the Spec's "never a traceback" is scoped to the mount's refusals of a ledger file (EDEADLK, EIO); criterion 2 names the three variables (`GSTACK_AIGATEWAY_ENV`, `GSTACK_HISTORY_DIR`, `DC`) and says a rerun of `ask` adds no duplicate ledger line.
+- 2026-12-01: Twentieth objective opened with XE-051 and DC-007, approved by Dorian ("Approve both (Recommended)", about 3:40 PM PT, card marked `reserved:design`), with crews allowed `--auto-approve` and capped at five workers. Source: the CAO and pstack assessment, Projects #29.
+- 2026-12-01: XE-051 and DC-007 amended before build to settle their spec reviews: XE-051 C1 (the inputs `/correct` reads are declared, and session records dropped from them) and A2 to A6; DC-007's worktree location, server shutdown, two profiles instead of three, and the test's provider override. Approved by Dorian ("Approve (Recommended)", about 3:52 PM PT, card marked `reserved:design`); both items then passed `spec_review.py check`.
+- 2026-12-01: XE-051.1 amended on Dorian's choice ("One row per INDEX entry (Recommended)", about 4:47 PM PT, card marked `reserved:design`) after review hsgy1l86 F1: the table's grain is one row per index entry, and an entry whose file states several rules is one row marked `(bundle)`.
+- 2026-12-01: XE-051.1 amended again on Dorian's choice ("Drop the marking (Recommended)", about 5:58 PM PT, card marked `reserved:design`): the `(bundle)` marking is dropped, because with the full rule files in view whether an entry holds one rule or several has no fixed answer. The table stays one row per index entry (review ky7azft1 F2).
