@@ -535,8 +535,8 @@ class ReleaseLanes(GovernedReview):
         # XE-052.3
         self._light_table_edit()
         led = subprocess.run([sys.executable, str(SCRIPT.parent / "check_ledger.py"), "run", "--repo", str(self.repo), "--", "false"],
-                             env=self.env, capture_output=True, text=True)
-        self.assertNotEqual(led.returncode, 0)
+                             env=self.env, capture_output=True, text=True, cwd=self.repo)
+        self.assertEqual(led.returncode, 1, led.stdout + led.stderr)   # `false` ran and failed: one open issue
         r = self.call("release", self.rid)
         self.assertIn("release_blocked", r.stderr)
         self.assertIn("open failure", r.stderr)
