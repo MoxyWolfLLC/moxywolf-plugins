@@ -502,6 +502,45 @@ class ReleaseLanes(GovernedReview):
         L = self.lane()
         self.assertEqual((L["lane"], [m["path"] for m in L["matched"]]), ("light", ["README.md"]))
 
+    def _light_table_edit(self, **packet_extra):
+        """XE-052: a /correct-style change, only docs/corrections.md, opened with no coverage report."""
+        self.base = self.head; self.packet["repos"][0]["base"] = self.base
+        self.commit_change("docs/corrections.md", "| rule | source | prose home | check | status |\n")
+        del self.packet["coverage"]
+        self.packet.update(packet_extra)
+        self.open("--accept-narrow-packet")
+        return self.root / "reviews" / self.rid
+
+    def test_a_light_change_with_no_design_item_releases_with_coverage_not_applicable(self):
+        # XE-052.1
+        d = self._light_table_edit()
+        r = self.call("release", self.rid)
+        self.assertIn("awaiting_human_release", r.stdout + r.stderr, r.stderr)
+        self.assertEqual(r.stderr.splitlines()[0], "coverage: not_applicable")
+        rec = json.loads((d / "release.json").read_text())
+        self.assertEqual(rec["coverage"], {"status": "not_applicable", "reason": "light lane, no design item"})
+        self.assertEqual(rec["lane_in_force"], "light")
+
+    def test_a_light_change_that_claims_a_design_item_still_needs_coverage(self):
+        # XE-052.2: the coverage decision itself (a fixture review claiming an item needs a design doc to open)
+        light, contained = {"release_lane": {"lane": "light"}}, {"release_lane": {"lane": "contained"}}
+        for state, packet in ((light, {"items": ["FX-001"]}), (contained, {"items": []}), (contained, {})):
+            with self.assertRaises(peer.ReviewError) as e:
+                peer.coverage_line(state, None, packet)
+            self.assertIn("coverage was not checked", str(e.exception))
+        self.assertEqual(peer.coverage_line(light, None, {"items": []}),
+                         {"status": "not_applicable", "reason": "light lane, no design item"})
+
+    def test_a_light_change_with_no_design_item_still_waits_for_the_ledger(self):
+        # XE-052.3
+        self._light_table_edit()
+        led = subprocess.run([sys.executable, str(SCRIPT.parent / "check_ledger.py"), "run", "--repo", str(self.repo), "--", "false"],
+                             env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(led.returncode, 0)
+        r = self.call("release", self.rid)
+        self.assertIn("release_blocked", r.stderr)
+        self.assertIn("open failure", r.stderr)
+
     def test_a_migration_renamed_out_of_its_folder_is_still_closed(self):
         # F1 (review 20261013-202943): a rename touches its source too
         self.commit_change("db/migrations/0001.sql", "x\n")
