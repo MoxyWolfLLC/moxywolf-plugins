@@ -1365,7 +1365,7 @@ def _packet_repo(repos, ref):
     return next((r for r in repos if ref in (r["path"], Path(r["path"]).name)), None)
 
 
-def fetch_ledger_evidence(repos, ledger_runs, surf):
+def fetch_ledger_evidence(repos, ledger_runs, surf, role=None):
     """EV-014.3-4: each named ledger run, read from the ledger by the dispatcher, its receipt re-hashed
     and checked for secrets, written to evidence/ledger-<id>.json and .log. Nothing here raises: a run
     that can't be read is written as unread with the reason."""
@@ -1377,6 +1377,8 @@ def fetch_ledger_evidence(repos, ledger_runs, surf):
         rid = str(entry.get("run_id"))
         rec = {"origin": "gate_output", "repo": entry.get("repo"), "run_id": rid, "read": False,
                "receipt_verified": False}
+        if role:
+            rec["role"] = role            # XE-055.2: only red_first, only for runs the opening gate checked
         try:
             repo = _packet_repo(repos, entry.get("repo"))
             if repo is None:
@@ -1660,7 +1662,7 @@ def _other_reviews_line(unknowns_open, review_id):
 
 
 def build_surface(repos, root, cap=SURFACE_CAP, prior_findings=(), criteria=(), ci_runs=(), archive_dir=None,
-                  ledger_runs=(),
+                  ledger_runs=(), red_first_runs=(),
                   coverage="not_run", ledger=None, embedded_prior=(), unknowns_open=None, review_id=None, mis_cited=(),
                   release_lane=None):
     """Write the review surface. Returns (path, stats).
@@ -1741,12 +1743,12 @@ def build_surface(repos, root, cap=SURFACE_CAP, prior_findings=(), criteria=(), 
              "criterion_files": named_paths,
              "criterion_dirs": [{"dir": d, "files": n, "binary": b, "withheld": w} for _, d, n, b, w in dirs]}
     ci = fetch_ci_evidence(repos, ci_runs, surf, archive_dir)
-    lr = fetch_ledger_evidence(repos, ledger_runs, surf)
+    lr = fetch_ledger_evidence(repos, ledger_runs, surf) + fetch_ledger_evidence(repos, red_first_runs, surf, "red_first")
     for c in lr:   # EV-014: the record is the dispatcher's reading of the ledger; the receipt is command output
         prov[f"{EVIDENCE_DIR}/ledger-{c['run_id']}.json"] = provenance("fetched")
         if c.get("shown"):
             prov[c["shown"]] = provenance("ledger_receipt")
-    stats["ledger_runs"] = [{k: c.get(k) for k in ("run_id", "read", "head_matches", "exit_code",
+    stats["ledger_runs"] = [{k: c.get(k) for k in ("run_id", "role", "read", "head_matches", "exit_code",
                                                     "receipt_verified", "withheld", "error",
                                                     "repo", "receipt_sha256", "shown")} for c in lr]   # EV-014.9: what a citation binds to
     failed = [j for c in ci for j in c.get("jobs") or () if "log" in j]
@@ -1797,6 +1799,10 @@ def build_surface(repos, root, cap=SURFACE_CAP, prior_findings=(), criteria=(), 
         f"  - `{EVIDENCE_DIR}/ledger-{c['run_id']}.json`: "
         + (f"could not be read ({c.get('error')})" if not c["read"] else
            (("run at the reviewed head" if c.get("head_matches")
+             else f"red-first run at {str(c.get('head'))[:12]}, an earlier commit the reviewed head descends from; "
+                  "the opening gate checked that it failed there and the same command passed at the reviewed "
+                  "head, so it is evidence the tests failed before the change"
+             if c.get("role") == "red_first"
              else f"run at {str(c.get('head'))[:12]}, NOT the reviewed head, so not evidence for it")
             + f", exit {c.get('exit_code')}, command in the record"
             + (f"; output `{c['shown']}`, sha256 verified" if c.get("shown")
@@ -2067,6 +2073,9 @@ def build_prompt(packet, round_no, prior_round, dispositions):
         "builder did not write them. A step with conclusion `success` in a run whose `head_matches` "
         "is true is evidence that the step ran and passed at the reviewed head. A failed job carries "
         "its log, or a receipt whose quotes the dispatcher checked against that log (see `SURFACE.md`). "
+        "A ledger run `SURFACE.md` lists as a red-first run ran at an earlier commit the reviewed head "
+        "descends from; the opening gate checked that it failed there and that the same command passed at "
+        "the reviewed head, so it is evidence a test failed before the change (XE-055). "
         "`SURFACE.md` states what is present and what was withheld. The "
         "repository tree is not here; if a judgement needs a file the surface does not carry, report "
         "that as a finding with severity `separate` naming the file, rather than guessing.",
@@ -3308,10 +3317,38 @@ def red_first_gate(packet):
             need += [r for i in design if i not in legacy and i in spec_review.item_ids(doc.read_text())]
     if not need:
         return None
-    rid = (packet.get("tests") or {}).get("red_first")
-    if not rid:
+    ids = red_first_ids(packet)
+    if not ids:
         return ("red_first_missing: tests.red_first names no check-ledger run that saw the tests fail before "
                 "the change (XE-050.5); commit the tests first and run them through check_ledger.py")
+    for rid in ids:                       # XE-055.1: each one, the first that fails refuses by name
+        why = _red_first_check(rid, need)
+        if why:
+            return why
+    return None
+
+
+def red_first_ids(packet):
+    """XE-055.1: tests.red_first is one check-ledger run id or a list of them."""
+    v = (packet.get("tests") or {}).get("red_first")
+    ids = [v] if isinstance(v, str) else v if isinstance(v, list) else []
+    return [i for i in ids if isinstance(i, str) and i]
+
+
+def red_first_runs(packet):
+    """XE-055.2: each red-first id as {repo, run_id}, on the first packet repository whose ledger holds it."""
+    import check_ledger
+    out = []
+    for rid in red_first_ids(packet):
+        repo = next((r for r in packet.get("repos") or ()
+                     if check_ledger.find_run(r["path"], rid, review_root())[0] is not None),
+                    (packet.get("repos") or [{}])[0])
+        out.append({"repo": repo.get("path"), "run_id": rid})
+    return out
+
+
+def _red_first_check(rid, need):
+    import check_ledger
     for r in {id(x): x for x in need}.values():
         branch = check_ledger.branch_of(r["path"])
         f = check_ledger.ledger_path(r["path"], branch, review_root()) if branch else None
@@ -3860,6 +3897,7 @@ def cmd_round(a):
                                          criteria=packet["acceptance_criteria"],
                                          ci_runs=(packet.get("tests") or {}).get("ci_runs"),
                                          ledger_runs=(packet.get("tests") or {}).get("ledger_runs"),   # EV-014
+                                         red_first_runs=red_first_runs(packet),   # XE-055.2
                                          archive_dir=d / "ci-logs")   # XE-027 F1: outlives the surface
         record["evidence"] = surf_stats.pop("evidence")   # XE-018.6
         record["ci_logs"] = surf_stats.pop("ci_logs")     # XE-027 F1
