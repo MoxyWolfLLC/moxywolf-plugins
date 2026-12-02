@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "986ec9af2f594fdb8145326d85577763",
+  "review_id": "510b5478e2df4326a5b94ad51956a6d3",
   "doc": "DESIGN.md",
   "item": "XE-052",
-  "scope_sha256": "306e1cc38e59bd371156e656fd35f338d7fb8844e9666a6a3802f6e8f62f35e1",
-  "reviewed_at": "2026-12-02T15:22:49+00:00",
+  "scope_sha256": "67f57426045813a0e2494de4d667c38bcb896c8694c7ec2308e3c39377fbf615",
+  "reviewed_at": "2026-12-02T15:35:22+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 2711,
+      "output_tokens": 3831,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 7997,
+      "cache_creation_input_tokens": 7998,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 7997,
+        "ephemeral_5m_input_tokens": 7998,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 7997,
-      "cache_creation_input_tokens": 2751,
+      "cache_read_input_tokens": 7998,
+      "cache_creation_input_tokens": 3871,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 2751,
+        "ephemeral_5m_input_tokens": 3871,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 12388,
-      "output_tokens": 3157,
+      "input_tokens": 13509,
+      "output_tokens": 1873,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,31 +45,29 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1025,
-      "cache_read_input_tokens": 10748,
-      "cache_creation_input_tokens": 638,
+      "output_tokens": 1569,
+      "cache_read_input_tokens": 11869,
+      "cache_creation_input_tokens": 507,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 638,
+        "ephemeral_5m_input_tokens": 507,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 18745,
-    "write": 11386
+    "read": 19867,
+    "write": 12376
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "XE-052.1",
-        "XE-052.4",
-        "Coverage is mandatory",
-        "The agent merges on a clean review, not on words"
+        "XE-052",
+        "Test the boundaries before adding item IDs"
       ],
-      "question": "Does a light-lane change that claims no design item have a review? Coverage is mandatory (amended by XE-049.7) says a light-lane change has none and rests on green tests and a clear check ledger. XE-052.1 and XE-052.4 open a packet, score its coverage as not_applicable and merge 'at the reviewed head'. Decide whether that packet is a review, what 'reviewed head' means, and whether 'The agent never merges on coverage that isn't checked' applies to not_applicable."
+      "question": "Does the new coverage status `not_applicable` count as vocabulary work barred until the boundary tests run? XE-049 has an explicit exemption for its new words and XE-052 does not. Decide whether XE-052 needs a waiver, or whether `not_applicable` falls outside the ban because it is not a `vocabulary.json` entry."
     },
     {
       "id": "A2",
@@ -77,15 +75,23 @@
         "XE-052.1",
         "XE-052 Links introduced"
       ],
-      "question": "What does coverage_line return for a light-lane review with empty items when an exception or a coverage report is also supplied? The Spec says an exception makes the lane closed. Does not_applicable or the exception path win?"
+      "question": "Criterion 1 sets `not_applicable` only when there is no coverage report and no exception. What does `release` write for a light-lane, empty-`items` review when a coverage report or an owner exception is supplied? If the supplied status is kept, is the claim that `not_applicable` appears only for such a review still true, and does a `not_applicable` recorded with a report or exception count?"
     },
     {
       "id": "A3",
       "requirements": [
-        "XE-052 Links introduced",
-        "Test the boundaries before adding item IDs"
+        "XE-052.1",
+        "XE-052.3"
       ],
-      "question": "Is the new coverage status value not_applicable barred new vocabulary, given XE-052 is not among the exempted items? Or is it a field in the item's own release record, which the rule allows?"
+      "question": "Criterion 1 says `release` writes the handoff with `not_applicable` for a light-lane, empty-`items` review and does not mention the check ledger. Criterion 3 refuses the same release while the ledger has an open failure. Is criterion 1 conditioned on a clear ledger, and does a refusal under criterion 3 mean no handoff is written and no `coverage: not_applicable` line is printed?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-052.4",
+        "XE-052.2"
+      ],
+      "question": "Step 4 tells `/correct` to stop 'if `release` reports a lane other than light'. Criterion 2 says a non-light, no-items review refuses with `coverage was not checked`. Does a refused release still report the lane, and if not, what should `/correct` do on that refusal to tell 'edit touched more than the table' from a coverage refusal?"
     }
   ]
 }
