@@ -3456,7 +3456,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-054 – Parallel snapshots stop racing: worktree setup and teardown take turns
 
-**Status:** planned. Approved by Dorian 2026-12-02 ("Approve both (Recommended)", about 10:29 AM PT, on a card marked `reserved:design`). Closes issue #440.
+**Status:** done on merge of #449. Approved by Dorian 2026-12-02 ("Approve both (Recommended)", about 10:29 AM PT, on a card marked `reserved:design`). Closes issue #440.
 
 **Spec:** The task-graph tests fail now and then, a different test each run (issue #440). The cause is in the executor, not the tests: two nodes that run at once each make a detached git worktree of the same repository for their snapshot, and each prunes and removes worktrees when it's done. Git keeps a worktree's bookkeeping in the shared repository, and every snapshot gets the same name, so one node's prune or setup can run in the middle of another's. The second node then fails because git can't read that bookkeeping, and the executor reports it as missing commits, a reason it doesn't retry. Reproduced twice on Dorian's Mac in 36 suite runs under load, both with that same git error. A real task graph with two parallel nodes on one repository can fail the same way, so this is a product fix. Snapshot setup and teardown take turns within one process; the work each node does in its snapshot still runs in parallel.
 
