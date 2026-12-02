@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "2c50977919124ec2be6150717c41e32b",
+  "review_id": "c0944039d43d44aaa54dd6d41aaf1130",
   "doc": "DESIGN.md",
   "item": "XE-051",
-  "scope_sha256": "9ebc01afe3a0aa5117e0f49e666a60334fab63ca3f29fd2b14050b7769fe2e93",
-  "reviewed_at": "2026-12-02T00:46:31+00:00",
+  "scope_sha256": "60a6882a4a2edddf12cde0095fedb13946746b438c664605c29fa0a96c198dd3",
+  "reviewed_at": "2026-12-02T01:51:34+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 3694,
+      "output_tokens": 2728,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 8440,
+      "cache_creation_input_tokens": 8391,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8440,
+        "ephemeral_5m_input_tokens": 8391,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 8440,
-      "cache_creation_input_tokens": 3734,
+      "cache_read_input_tokens": 8391,
+      "cache_creation_input_tokens": 2768,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 3734,
+        "ephemeral_5m_input_tokens": 2768,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 13814,
-      "output_tokens": 3666,
+      "input_tokens": 12799,
+      "output_tokens": 2518,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,19 +45,19 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1890,
-      "cache_read_input_tokens": 12174,
-      "cache_creation_input_tokens": 869,
+      "output_tokens": 1511,
+      "cache_read_input_tokens": 11159,
+      "cache_creation_input_tokens": 891,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 869,
+        "ephemeral_5m_input_tokens": 891,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 20614,
-    "write": 13043
+    "read": 19550,
+    "write": 12050
   },
   "contradictions": [],
   "ambiguities": [
@@ -67,37 +67,21 @@
         "XE-051 Spec",
         "XE-051.3"
       ],
-      "question": "What is 'the record of corrections' that /correct reads, and what counts as Dorian correcting an agent 'for the same thing twice'? Criterion 3 reads only INDEX.md and the linked feedback_*.md files, and nothing decides 'twice'."
+      "question": "What is 'the record of corrections' that /correct reads, and how is a repeat ('the same thing twice') detected? Criterion 3 names only INDEX.md and the feedback_*.md files, and no criterion defines the record or the repeat test."
     },
     {
       "id": "A2",
       "requirements": [
-        "XE-051.1",
-        "XE-051 Links introduced"
+        "XE-051.1"
       ],
-      "question": "Where are the stated preferences not in the index (no em dashes, pull back after every push, and the rest) recorded and quoted from? No link or file shape is declared for them, so their 'source (quote and date)' cannot be checked, and /correct cannot propose them."
+      "question": "What distinguishes `planned` from `prose-only`? A rule with no check could be either, so a row's status can't be decided from the plan's text."
     },
     {
       "id": "A3",
       "requirements": [
         "XE-051.1"
       ],
-      "question": "What distinguishes a 'planned' row from a 'prose-only' row? The criterion gives no rule for choosing between them."
-    },
-    {
-      "id": "A4",
-      "requirements": [
-        "XE-051.2"
-      ],
-      "question": "'Checks only the new text' is stated as 'editing a document that already holds em dashes elsewhere isn't refused'. Is a Write that rewrites a whole file already holding em dashes denied, since its content contains U+2014?"
-    },
-    {
-      "id": "A5",
-      "requirements": [
-        "XE-051.1",
-        "XE-051.3"
-      ],
-      "question": "When an INDEX.md entry is later removed or becomes bundled, how does the 'one row per entry' rule stay true? /correct can only append rows or change a row's status and check cells."
+      "question": "Each row needs its source quoted with a date. Where do the quote and date come from for the six stated preferences, which have no index entry or file? Decide the source of record and what to put when no date exists."
     }
   ]
 }
