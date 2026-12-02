@@ -867,21 +867,30 @@ class SnapshotLock(unittest.TestCase):
         g('init', '-q'); g('config', 'user.email', 't@t'); g('config', 'user.name', 't')
         (repo / 'v').write_text('1'); g('add', '.'); g('commit', '-qm', '1')
         repos = [{'path': str(repo), 'head': g('rev-parse', 'HEAD')}]
-        inside, release, calls = threading.Event(), threading.Event(), []
+        adding, release, calls, errors = threading.Event(), threading.Event(), [], []
         real_git, real_run = peer.git, peer.subprocess.run
-        def held_git(*a, **k):                 # the snapshot's worktree add, held open
-            inside.set(); release.wait(10); return real_git(*a, **k)
+        def held_git(*a, **k):                 # the snapshot's worktree add, held open until released
+            adding.set(); release.wait(10)
+            try: return real_git(*a, **k)
+            finally: adding.clear()
         def watched_run(argv, *a, **k):
-            calls.append((list(argv)[:1], release.is_set())); return real_run(argv, *a, **k)
+            calls.append((threading.current_thread().name, list(argv)[:1], adding.is_set())); return real_run(argv, *a, **k)
+        def guarded(fn, *a):
+            try: fn(*a)
+            except Exception as e: errors.append(repr(e))
         with mock.patch.object(peer, 'git', held_git), mock.patch.object(peer.subprocess, 'run', watched_run):
-            s = threading.Thread(target=peer.snapshot, args=(repos, tmp / 'a')); s.start()
-            self.assertTrue(inside.wait(10))
-            t = threading.Thread(target=peer.teardown, args=(repos, tmp / 'b')); t.start()
-            t.join(0.5)                        # time for an unlocked teardown to run its git
+            s = threading.Thread(target=guarded, args=(peer.snapshot, repos, tmp / 'a')); s.start()
+            self.assertTrue(adding.wait(10), 'the snapshot never reached its worktree add')
+            t = threading.Thread(target=guarded, args=(peer.teardown, repos, tmp / 'b'), name='teardown'); t.start()
+            t.join(0.5)
+            waited = t.is_alive()              # with the lock, teardown is still queued behind the snapshot
             release.set(); s.join(10); t.join(10)
-        git_calls = [after for argv, after in calls if argv == ['git']]
-        self.assertTrue(git_calls, 'teardown ran no git at all')
-        self.assertTrue(all(git_calls), 'teardown ran git while a snapshot was still adding its worktree')
+        self.assertFalse(s.is_alive() or t.is_alive(), 'a thread did not finish')
+        self.assertEqual(errors, [])
+        self.assertTrue(waited, 'teardown finished while a snapshot was still adding its worktree')
+        teardown_git = [during for who, argv, during in calls if who == 'teardown' and argv == ['git']]
+        self.assertTrue(teardown_git, 'teardown ran no git at all')
+        self.assertFalse(any(teardown_git), 'teardown ran git while a snapshot was still adding its worktree')
         peer.teardown(repos, tmp / 'a')
 
 if __name__=='__main__':unittest.main(testRunner=unittest.TextTestRunner(stream=sys.stdout,verbosity=2))   # goal gstack-delivery-through-merge-3 item 1: counts on stdout
