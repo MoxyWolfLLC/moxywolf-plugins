@@ -1,0 +1,73 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "9d597b731b32434a8b5ce0900bb35f85",
+  "doc": "DESIGN.md",
+  "item": "XE-053",
+  "scope_sha256": "da70953944b59616e547e621ff711ac081fb01b603ba5baa44161d0f228cfcef",
+  "reviewed_at": "2026-12-02T16:53:27+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 2538,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 7768,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 7768,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 7768,
+      "cache_creation_input_tokens": 2578,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2578,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11986,
+      "output_tokens": 1948,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 470,
+      "cache_read_input_tokens": 10346,
+      "cache_creation_input_tokens": 288,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 288,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 18114,
+    "write": 10634
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-053.2",
+        "XE-053 Links introduced"
+      ],
+      "question": "The Links paragraph says the snapshot changes only when a working-tree file's content, HEAD or a ref changes. XE-053.2 also records working-tree file paths. Does adding, removing or renaming a file count as a change? Are refs held only in packed-refs part of the snapshot, given 'nothing else under .git'?"
+    }
+  ]
+}
