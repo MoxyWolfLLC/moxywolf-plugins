@@ -19,6 +19,7 @@ import ci_log_receipt as clr
 import goal_spend
 import hashlib
 import shlex
+import threading
 from datetime import datetime, timezone
 import json
 import os
@@ -324,6 +325,14 @@ def resolve_commit(repo, ref):
     return r.stdout.strip()
 
 
+# XE-054: git keeps every worktree's bookkeeping in the shared repository, so one thread's prune or
+# remove landing inside another's worktree add breaks it ("failed to read .git/worktrees/0-repo/commondir",
+# issue #440). snapshot and teardown take turns; the work done inside a snapshot still runs in parallel.
+# ponytail: one lock per process. Two executor processes on one repository can still collide; a file lock
+# on the repository's git dir if that ever happens.
+WORKTREE_LOCK = threading.Lock()
+
+
 def snapshot(repos, root):
     """Detached read-only worktree per repo at its head commit. Returns [(name, path)].
 
@@ -332,6 +341,11 @@ def snapshot(repos, root):
     handing a reviewer something to read. Deleting it as dead code broke them, because that check
     grepped the tests and not the callers.
     """
+    with WORKTREE_LOCK:
+        return _snapshot(repos, root)
+
+
+def _snapshot(repos, root):
     out = []
     for i, r in enumerate(repos):
         name = f"{i}-{Path(r['path']).name}"
@@ -351,6 +365,11 @@ def teardown(repos, root):
 
     cmd_round creates no worktrees any more, but task_graph does, and both call this.
     """
+    with WORKTREE_LOCK:
+        _teardown(repos, root)
+
+
+def _teardown(repos, root):
     for r in repos:
         subprocess.run(["git", "-C", r["path"], "worktree", "prune"], capture_output=True)
     for d in root.iterdir() if root.exists() else []:

@@ -180,6 +180,7 @@ Optional versioned context now complements the existing executable workflows. No
 
 ## Version history
 
+- **0.125.0**: XE-054. Parallel task-graph nodes take turns making and removing their git worktree snapshots, so one node's cleanup can't break another's setup (issue #440, the task-graph test flake). The nodes' work still runs in parallel. Test: `scripts/test_task_graph.py` (SnapshotLock).
 - **0.124.0**: XE-052. A light-lane review that claims no design item releases with coverage recorded as `not_applicable` instead of needing the Release Owner's exception, still gated on a clear check ledger; `/correct` gains step 5, which releases its table edit that way. Test: `scripts/test_governed_review.py` (ReleaseLanes, light_change).
 - **0.123.0**: XE-051. A repeated correction becomes a check: `docs/corrections.md` lists every standing rule and the check that enforces it, `/correct` proposes rows, and `emdash_gate.py` refuses an em dash in a project-workspace document (the first enforced row from Dorian's preferences). Method from Lauren Tan's pstack (`/correct`, encode-lessons-in-structure), no file copied. Test: `scripts/test_emdash_gate.py`.
 - **0.122.1**: XE-050 follow-up. The clarification-marker scan strips only code spans that close on the line they open, so backticks on other lines can't hide a marker (review 95o0_z49 F1, merged open in #429).

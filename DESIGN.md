@@ -3454,6 +3454,28 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** other timing in the suite; retries in the runner; changes to how CI runs.
 
+### XE-054 – Parallel snapshots stop racing: worktree setup and teardown take turns
+
+**Status:** done on merge of #449. Approved by Dorian 2026-12-02 ("Approve both (Recommended)", about 10:29 AM PT, on a card marked `reserved:design`). Closes issue #440.
+
+**Spec:** The task-graph tests fail now and then, a different test each run (issue #440). The cause is in the executor, not the tests: two nodes that run at once each make a detached git worktree of the same repository for their snapshot, and each prunes and removes worktrees when it's done. Git keeps a worktree's bookkeeping in the shared repository, and every snapshot gets the same name, so one node's prune or setup can run in the middle of another's. The second node then fails because git can't read that bookkeeping, and the executor reports it as missing commits, a reason it doesn't retry. Reproduced twice on Dorian's Mac in 36 suite runs under load, both with that same git error. A real task graph with two parallel nodes on one repository can fail the same way, so this is a product fix. Snapshot setup and teardown take turns within one process; the work each node does in its snapshot still runs in parallel.
+
+**Complexity:**
+
+- Future-proofing: none. One lock, held around the two functions every caller goes through.
+- Direct use: `snapshot` and `teardown` in the peer-review script, which the task-graph executor calls for every node.
+- Interfaces: every link below has a declared shape.
+
+**Links introduced:** a module-level lock in `plugins/gstack-execution/scripts/peer_review.py`, which a reader assumes is held for the whole of every `snapshot` and `teardown` call in that process, and only there.
+
+**Acceptance criteria**
+
+1. In `plugins/gstack-execution/scripts/peer_review.py`, `snapshot` and `teardown` each hold one shared lock for their whole run, so a teardown never runs git while a snapshot in another thread is still adding its worktree, and the reverse.
+2. A test in `plugins/gstack-execution/scripts/test_task_graph.py` holds a snapshot inside its `worktree add` (the git call blocks on an event) and starts a teardown in a second thread, then shows the teardown runs no git command until the snapshot finishes. It fails against the old code, before the lock.
+3. Under the same load that reproduced the flake (twelve copies of the task-graph suite at once, three rounds), the suite shows no `commondir` failure. The run's counts go in the review packet.
+
+**Not in this item:** a lock across processes (two separate executor runs on one repository; the ceiling is named in the code); renaming snapshots per node; other timing in the suite.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -3824,3 +3846,4 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-01: XE-051.1 amended again on Dorian's choice ("Drop the marking (Recommended)", about 5:58 PM PT, card marked `reserved:design`): the `(bundle)` marking is dropped, because with the full rule files in view whether an entry holds one rule or several has no fixed answer. The table stays one row per index entry (review ky7azft1 F2).
 - 2026-12-02: XE-052 added to the twentieth objective, writing down as `not_applicable` the coverage that XE-049.7 already says a light-lane change doesn't have (the constraints "Coverage is mandatory" and "The agent merges on a clean review" now name it) on Dorian's approval ("Approve (Recommended)", about 7:25 AM PT, card marked `reserved:design`), after moxywolf-plugins #444 showed a /correct edit has no release path: light-lane reviews that claim no design item record coverage as not applicable.
 - 2026-12-02: XE-053 added to the twentieth objective on Dorian's approval ("Approve (Recommended)", about 8:55 AM PT, card marked `reserved:design`): the two flaky tests seen on #442 and #446 become deterministic, test code only. (The card said these were issue #440; that issue is the task-graph flake, still open.)
+- 2026-12-02: XE-054 added to the twentieth objective on Dorian's approval ("Approve both (Recommended)", about 10:29 AM PT, card marked `reserved:design`): parallel task-graph snapshots take turns at worktree setup and teardown, the root cause of issue #440.
