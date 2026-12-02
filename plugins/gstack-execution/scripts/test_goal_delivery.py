@@ -182,8 +182,27 @@ class SyncCheckout(unittest.TestCase):
         return src, bare, co, spec
 
     def snapshot(self, co):
-        return sorted((str(p.relative_to(co)), p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else b"")
-                      for p in Path(co).rglob("*"))
+        """XE-053: what a write would change: working-tree files, HEAD and the branch refs. Git's own
+        index and object bookkeeping is left out; for-each-ref reads packed refs too."""
+        files = sorted((str(p.relative_to(co)), p.read_bytes()) for p in Path(co).rglob("*")
+                       if p.is_file() and p.relative_to(co).parts[0] != ".git")
+        refs = self.git(co, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/remotes")
+        return files, (Path(co) / ".git" / "HEAD").read_text(), refs
+
+    def test_the_snapshot_ignores_git_bookkeeping_and_sees_refs_and_files(self):
+        """XE-053.2: git may touch its index and object folders during a read; that isn't a write."""
+        src, bare, co, spec = self.fixture()
+        before = self.snapshot(co)
+        for p in (co / ".git" / "index", co / ".git" / "objects"):
+            os.utime(p, ns=(1, 1))
+        (co / ".git" / "objects" / "info" / "stray").write_bytes(b"")
+        self.assertEqual(self.snapshot(co), before)
+        self.git(co, "update-ref", "refs/heads/other", "HEAD")
+        self.assertNotEqual(self.snapshot(co), before)
+        self.git(co, "update-ref", "-d", "refs/heads/other")
+        self.assertEqual(self.snapshot(co), before)
+        (co / "a").write_text("changed\n")
+        self.assertNotEqual(self.snapshot(co), before)
 
     def test_a_merge_not_on_the_remote_yet_is_pending_and_nothing_is_written(self):
         src, bare, co, spec = self.fixture()
