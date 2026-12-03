@@ -1,39 +1,28 @@
 {
   "schema": "spec-review/3",
-  "review_id": "b1a309f2be9940d3b1be7f7a9d632655",
+  "review_id": "dad2c95d4a644064b3cddedf3154d8de",
   "doc": "DESIGN.md",
   "item": "DC-004",
-  "scope_sha256": "d373584d7723ec1d8dd18c755c0b72dd44b62ffa07f97c4d756e3d52ecbb09aa",
-  "reviewed_at": "2026-11-30T16:00:04+00:00",
+  "scope_sha256": "bbd6b3f10ae890b635f88b39dc086b6a4669d8fe7fc018c84e1d4a6889536758",
+  "reviewed_at": "2026-12-03T14:35:12+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 5608,
+      "output_tokens": 188,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 10132,
+      "cache_creation_input_tokens": 12764,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 10132,
+        "ephemeral_5m_input_tokens": 12764,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 4,
-      "output_tokens": 26,
-      "cache_read_input_tokens": 10132,
-      "cache_creation_input_tokens": 5648,
-      "cache_creation": {
-        "ephemeral_5m_input_tokens": 5648,
-        "ephemeral_1h_input_tokens": 0
-      },
-      "type": "message"
-    },
-    {
-      "input_tokens": 17420,
-      "output_tokens": 3023,
+      "input_tokens": 14545,
+      "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,79 +34,52 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 2087,
-      "cache_read_input_tokens": 15780,
-      "cache_creation_input_tokens": 801,
+      "output_tokens": 5961,
+      "cache_read_input_tokens": 12764,
+      "cache_creation_input_tokens": 307,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 801,
+        "ephemeral_5m_input_tokens": 307,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 25912,
-    "write": 16581
+    "read": 12764,
+    "write": 13071
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "DC-004 criterion 6",
-        "DC-004 criterion 3"
+        "DC-004.10",
+        "DC-004.2"
       ],
-      "question": "A non-reserved prose question goes to the council and is not asked in the reply, but escalation works by re-sending a card as `escalated:<line id>`. What does a session do when the council ties on or can't answer a prose question, and how does it reach Dorian?"
+      "question": "Do the approval line's words, which approve a goal or item as a whole, satisfy a rule that needs Dorian's words verbatim for one specific waiver, such as `check_ledger.py retire`? Or does each such waiver still need its own words?"
     },
     {
       "id": "A2",
       "requirements": [
-        "DC-004 criterion 7",
-        "DC-004 criterion 8",
-        "DC-004 criterion 9",
-        "The pre-merge gate is GitHub's, sized to the stakes"
+        "DC-004.10",
+        "Coverage is mandatory"
       ],
-      "question": "The item adds `plugins/council/hooks/hooks.json` and edits `run_all_tests.py`, both `CODEOWNERS` paths. Does the build pull request need Dorian's approving review at the head, and should the item say so, so that 'done on merge of its build pull request' isn't read as an agent merge on a clean cross-vendor review?"
+      "question": "Inside an approved goal, does the owner's coverage exception (a review whose coverage isn't `checked`) fall under `release` or `waiver` and get settled by the approval line? Or is it a `login` stop that only Dorian's own recorded exception can clear?"
     },
     {
       "id": "A3",
       "requirements": [
-        "DC-004 criterion 3",
-        "DC-004 criterion 5"
+        "DC-004.10",
+        "DC-004.2"
       ],
-      "question": "On a multi-question card where one question's majority ties and another's doesn't, is the line escalated and written `{\"escalated\": true}` (leaving the settled question unscored), or is it scored per question? Escalation is per line and scoring is per question."
+      "question": "Which `design` decisions inside a goal does the lead own, and which count as amending a constraint or gate of this document and so stop as `outside`? What test tells a design amendment apart from an amendment to the document's constraints?"
     },
     {
       "id": "A4",
       "requirements": [
-        "DC-004 criterion 3",
-        "DC-004 criterion 2",
-        "DC-004 criterion 7"
+        "DC-004.10"
       ],
-      "question": "`escalated:unrun` has a non-empty id, so it passes criterion 2's allow rule, but no ledger line exists for it. Is `unrun` a distinct valid marker that the criterion 7 tests must cover, or an ordinary `escalated:<line id>` that the hook can't tell apart?"
-    },
-    {
-      "id": "A5",
-      "requirements": [
-        "DC-004 criterion 3",
-        "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
-      ],
-      "question": "The session-written summary goes to three outside vendors and stays on the shared-drive ledger. Does the transcript publish gate apply, given that the summary is session-authored but may paraphrase transcript content? The only check is the instruction that it never holds a secret or pasted transcript."
-    },
-    {
-      "id": "A6",
-      "requirements": [
-        "DC-004 criterion 5",
-        "DC-004 criterion 3"
-      ],
-      "question": "The ledger is reachable only from the device shell in a cloud session. Who writes `reversed: false` and `chosen` at `/session-end` for a cloud session's `ask_gate` lines, and from where?"
-    },
-    {
-      "id": "A7",
-      "requirements": [
-        "DC-004 criterion 9"
-      ],
-      "question": "Why does `project-init`'s `plugin.json` move a minor version when nothing in the item changes `project-init`? Is it a required change, and what is its satisfaction condition?"
+      "question": "What makes the words in the approval line verifiably Dorian's own, given that the first helper writes them from the lead's relay? Does the line count as his approval if no one checked the quote?"
     }
   ]
 }
