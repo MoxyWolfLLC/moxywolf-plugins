@@ -119,6 +119,36 @@ class AskGate(unittest.TestCase):
                                capture_output=True, text=True, input="", timeout=30)
             self.assertEqual(r.returncode, 1)
 
+    def test_approve_goes_through_the_writer_beside_the_log(self):
+        # review F1: record_decision.py's CLI contract (GitHub/Projects/_gate-log, 2026-10-28), copied as a stub:
+        # the same flags and choices; it records its argv so the call is checked, not just the row.
+        stub = '''import argparse, json, os, sys
+p = argparse.ArgumentParser()
+for f in ("--skill", "--action", "--approver"): p.add_argument(f, required=True)
+p.add_argument("--tier", required=True, choices=["high-stakes", "side-effectful-gated"])
+p.add_argument("--decision", required=True, choices=["edited", "overridden", "signed", "stopped"])
+for f in ("--target", "--requested-at", "--outcome", "--note"): p.add_argument(f, default="")
+p.add_argument("--log", required=True)
+a = p.parse_args()
+open(a.log + ".argv", "w").write(json.dumps(sys.argv[1:]))
+row = {"recorded_at": "2026-12-03T14:30:47Z", "requested_at": a.requested_at, "skill": a.skill, "tier": a.tier,
+       "action": a.action, "target": a.target, "decision": a.decision, "approver": a.approver, "outcome": a.outcome, "note": a.note}
+open(a.log, "a").write(json.dumps(row, ensure_ascii=False) + "\\n")
+'''
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "gate-decisions.jsonl"
+            (Path(d) / "record_decision.py").write_text(stub)
+            r = subprocess.run([sys.executable, str(GATE), "approve", "--scope", "DC-004", "--words", "I approve it fully.",
+                                "--said-at", "2026-12-03T06:04:00-08:00", "--log", str(log)],
+                               capture_output=True, text=True, input="", timeout=30)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue((Path(d) / "gate-decisions.jsonl.argv").exists(), "approve didn't call the writer")
+            out = json.loads(r.stdout)
+            line = log.read_text().splitlines()[-1]
+            self.assertEqual(out["line"], hashlib.sha256(line.encode()).hexdigest()[:12])
+            self.assertEqual((out["skill"], out["decision"], out["approver"], out["target"], out["note"]),
+                             ("council:lead", "signed", "Dorian Cougias", "DC-004", "I approve it fully."))
+
     def test_only_a_signed_lead_approval_by_dorian_counts(self):
         with tempfile.TemporaryDirectory() as d:
             log = Path(d) / "gate-decisions.jsonl"
