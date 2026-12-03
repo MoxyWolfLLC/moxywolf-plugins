@@ -1,0 +1,97 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "1c27546dd0584da69a3144a4dae6a3fa",
+  "doc": "DESIGN.md",
+  "item": "GO-030",
+  "scope_sha256": "4c17fd47f8b4feef13de2a5f64feeff6ed5aa3d161b82858513748123c52fa10",
+  "reviewed_at": "2026-12-03T16:56:55+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 7337,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 12714,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 12714,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 21644,
+      "output_tokens": 3586,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1943,
+      "cache_read_input_tokens": 12714,
+      "cache_creation_input_tokens": 8310,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8310,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 12714,
+    "write": 21024
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "GO-030 Clarifications (successor intake)",
+        "A goal delegates item selection, not authority"
+      ],
+      "question": "The clarification says no successor starts and `goal_run.py start` refuses a successor id. The constraint says no successor starts without Dorian's word, which implies one could start with it. Can a successor start with his word? If so, does it need its own intake?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "GO-030.1",
+        "GO-030.6"
+      ],
+      "question": "GO-030.1 says INTAKE.md never changes after he reviews it. GO-030.6 says the goal runs on the drafting Mac, but a run on another Mac reads its sign-in entries again there first. Does that re-read write to the frozen INTAKE.md, and where is the rule enforced, given that `/gstack-goal` is unchanged?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "GO-030.1",
+        "GO-030.4",
+        "GO-030.2",
+        "GO-030.3"
+      ],
+      "question": "The brief check's entries are added as `Q<n>` lines, which must name a settler of `council line <id>` or `Dorian`. Who is the settler for a brief-check finding the lead resolves by editing the brief, and which place do they name?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "GO-030.6",
+        "The pre-merge gate is GitHub's, sized to the stakes"
+      ],
+      "question": "A `merge` entry for a required check that can't pass stays `open` until the agent fixes the plan or the check. Many gating check scripts are `CODEOWNERS` paths. Does fixing the check mean only a non-owned change, or does it fall under the intake's no-`CODEOWNERS` rule?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "GO-030.3",
+        "GO-030.2",
+        "GO-030.6"
+      ],
+      "question": "A `secret` entry for the holdout is always required. What status does it take when the secret is not yet set at intake time: `waiting` (exit 3), or `done`/`clear` after the agent sets it?"
+    }
+  ]
+}
