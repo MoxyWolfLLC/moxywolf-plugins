@@ -32,8 +32,3 @@ jobs:
           echo "env names:"; env | cut -d= -f1 | sort
           env | cut -d= -f1 | grep -E '^GOAL_.*_HOLDOUT$' && { echo "HOLDOUT VISIBLE"; exit 1; } || echo "no GOAL_*_HOLDOUT in env"
 
-  c7-holdout-env:
-    runs-on: ubuntu-latest
-    environment: goal-holdout
-    steps:
-      - run: echo "the goal-holdout environment admitted a pull-request ref"
