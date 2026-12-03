@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "e30bed0d0a274f12a66fb66d868244e7",
+  "review_id": "fb8e590b229a4821bb18a735f14fdbeb",
   "doc": "DESIGN.md",
   "item": "GO-028",
-  "scope_sha256": "d2cf63e36bf76dee261d10bf4a44a96c3a2a8d84278ee6621f5d398e8106a455",
-  "reviewed_at": "2026-12-03T03:04:10+00:00",
+  "scope_sha256": "cc458a0392d3e18b22c5231c60007ad0676e022fa0db6a9ba0aa59b3b4a70dd8",
+  "reviewed_at": "2026-12-03T03:51:16+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 5614,
+      "output_tokens": 4174,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 10199,
+      "cache_creation_input_tokens": 10586,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 10199,
+        "ephemeral_5m_input_tokens": 10586,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 10199,
-      "cache_creation_input_tokens": 5654,
+      "cache_read_input_tokens": 10586,
+      "cache_creation_input_tokens": 4214,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 5654,
+        "ephemeral_5m_input_tokens": 4214,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 17493,
-      "output_tokens": 2347,
+      "input_tokens": 16440,
+      "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,37 +45,61 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1358,
-      "cache_read_input_tokens": 15853,
-      "cache_creation_input_tokens": 386,
+      "output_tokens": 1875,
+      "cache_read_input_tokens": 14800,
+      "cache_creation_input_tokens": 770,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 386,
+        "ephemeral_5m_input_tokens": 770,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 26052,
-    "write": 16239
+    "read": 25386,
+    "write": 15570
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "GO-028 Complexity (Boundary tests)",
-        "GO-028.3",
-        "Test the boundaries before adding item IDs"
+        "GO-028.1"
       ],
-      "question": "Do the Blocked by, frontier and cycle-refusal checks in GO-028.3 count as 'task-graph capability' that needs Dorian's waiver? The Complexity paragraph says no, and the plan itself read the helper cap as graph work. Decide, and record the waiver if the answer is yes."
+      "question": "What decides that a goal 'can't be built in one session'? The plan names no test, so 'rests on a decision nobody has made' and 'brief-check entries that neither the design nor a named tool answers' are left to judgment."
     },
     {
       "id": "A2",
       "requirements": [
-        "GO-028.1"
+        "GO-028.5",
+        "GO-028.2",
+        "GO-028.3"
       ],
-      "question": "What decidable test makes the command run the map stage without --map? 'Outcome rests on a decision nobody has made' and 'entries neither the design nor a named tool's text answers' have no stated check."
+      "question": "When a resolution turns a fog item into a new ticket, is its F<n> line removed from Not yet specified? Fog that stays in the map is deliberate (criterion 5), and a duplicate fog id is refused (criterion 3). The plan doesn't say what happens to the line, so the end state can't be decided."
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "GO-028.7",
+        "GO-028 Complexity (Links introduced)"
+      ],
+      "question": "If MAP.md exists beside the doc but is malformed (missing sections, duplicate ids), does spec_review.py refuse, send a partial <map> block, or skip it? Criterion 7 reads only two sections, while the Links paragraph says it assumes all five."
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "GO-028.7",
+        "GO-028.8"
+      ],
+      "question": "Criterion 7 puts only Decisions so far and Not yet specified into the sha256. Criterion 8 tests that 'an edited MAP.md' makes the record stale. Does an edit to the Tickets, Destination or Out of scope section make the record stale, or only an edit to the two hashed sections? Which edit does the test use?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "GO-028.7",
+        "GO-028.5"
+      ],
+      "question": "Spec review is told a <map> block's decisions are settled, but Dorian's approval of those decisions arrives only with the step 7 brief pull request. On what authority are council-resolved or session-written decisions settled for spec review before that approval, and can they make a finding non-blocking?"
     }
   ]
 }
