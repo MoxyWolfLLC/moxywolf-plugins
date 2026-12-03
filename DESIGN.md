@@ -2709,7 +2709,7 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 - **`merge_group` with a merge queue.** `GITHUB_SHA` is the merge group's commit, which holds the pull request's changes, so the workflow file again comes from the pull request. It needs a merge queue on `main` and on `goal/*`, ruleset work that's Dorian's, and GitHub says Actions checks in a queue need `merge_group` "as an additional trigger" anyway. Not taken: `main`'s copy doesn't judge, and the rulesets change.
 - Not compared: re-allowing `pull_request_target` by policy (Dorian chose against it), and a hosted GitHub App as the judge (a service to run and a ruleset source to change).
 
-**Links introduced:**
+**Links introduced:** the judges' trigger `goal-pr`, `goal_checks.py resolve`'s output, and the four pins in `goal_guard.CHECKS`, each below.
 
 - `.github/workflows/goal-pr.yml`, workflow `name: goal-pr`, named in each judge's `on.workflow_run.workflows`. A judge assumes a run of it means a pull-request event at the event's `workflow_run.head_sha` from `workflow_run.head_repository`. It reads those two fields of the event and nothing from the run itself: no artifact, log, output or cache, because the pull request wrote that run ([securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target): artifacts from other workflows are untrusted).
 - `goal_checks.py resolve`, whose output, the pull request's JSON, every later step reads as the pull request under judgment, as they read `pr.json` today.
