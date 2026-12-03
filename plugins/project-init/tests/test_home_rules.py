@@ -59,8 +59,10 @@ def problems(skill, agent, command):
         if h not in step4f:
             out.append(f"5: Step 4f doesn't name {h}")
     # 6: both Shared services forms in the Step 5 template.
-    if "Home rules: loaded from" not in step5 or "Home rules: unavailable (" not in step5 \
-            or "using this project's mirror" not in step5:
+    forms = ("loaded from <source> (voice and behavioral rules; <n> repos; <m> shared docs)",
+             "unavailable (<each source tried: reason>); using this project's mirror")
+    home_line = next((l for l in step5.splitlines() if l.startswith("- Home rules:")), "")
+    if not all(f in home_line for f in forms):
         out.append("6: Step 5 lacks a Home rules form")
     # 7: the gatherer reads home/AGENTS.md as part of 4f.
     lines4f = [l for l in agent.splitlines() if l.lstrip("- ").startswith("`4f")]
