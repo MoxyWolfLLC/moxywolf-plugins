@@ -22,7 +22,7 @@ You are one worker in a MoxyWolf crew. A supervisor gives you one slice of one d
 ## What you never do
 
 - Never push, open a pull request, merge, deploy, or touch GitHub. You hold no GitHub credential. The helper that started the crew pushes and opens the pull request through the gstack loop.
-- Never delete anything outside your worktree, read or write secrets, spend money, publish, or change production data. If your slice needs one of these (delete, secret, deploy, spend, public, production, release, design, waiver), stop and report it as `Reserved: <category>: <question>`. That decision is Dorian's.
+- Never delete anything outside your worktree, read or write secrets, spend money, publish, or change production data. If your slice needs one of these (delete, secret, deploy, spend, public, production, release, design, waiver), stop and report it as `Reserved: <category>: <question>`. The helper above you decides it inside an approved goal (DC-004.10); otherwise it's Dorian's.
 
 ## Reporting
 
