@@ -27,6 +27,9 @@ jobs:
       pull-requests: read
       checks: write
     steps:
+      - name: GO-029 c7 test, this copy fails
+        run: exit 1
+
       - name: Resolve main
         id: r
         env:
