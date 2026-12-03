@@ -1,28 +1,39 @@
 {
   "schema": "spec-review/3",
-  "review_id": "1c27546dd0584da69a3144a4dae6a3fa",
+  "review_id": "44b48254f9eb434cb053c352dba4512e",
   "doc": "DESIGN.md",
   "item": "GO-030",
-  "scope_sha256": "4c17fd47f8b4feef13de2a5f64feeff6ed5aa3d161b82858513748123c52fa10",
-  "reviewed_at": "2026-12-03T16:56:55+00:00",
+  "scope_sha256": "33acc2eb091e1abf434acbedd80861461f72a82e680794a4902940b99f4468c1",
+  "reviewed_at": "2026-12-03T17:13:20+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 7337,
+      "output_tokens": 8544,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 12714,
+      "cache_creation_input_tokens": 12828,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 12714,
+        "ephemeral_5m_input_tokens": 12828,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 21644,
-      "output_tokens": 3586,
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 12828,
+      "cache_creation_input_tokens": 8584,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8584,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 23052,
+      "output_tokens": 2689,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -34,64 +45,45 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1943,
-      "cache_read_input_tokens": 12714,
-      "cache_creation_input_tokens": 8310,
+      "output_tokens": 2018,
+      "cache_read_input_tokens": 21412,
+      "cache_creation_input_tokens": 807,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8310,
+        "ephemeral_5m_input_tokens": 807,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 12714,
-    "write": 21024
+    "read": 34240,
+    "write": 22219
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "GO-030 Clarifications (successor intake)",
-        "A goal delegates item selection, not authority"
+        "GO-030.7",
+        "The agent merges on a clean review, not on words",
+        "Coverage is mandatory"
       ],
-      "question": "The clarification says no successor starts and `goal_run.py start` refuses a successor id. The constraint says no successor starts without Dorian's word, which implies one could start with it. Can a successor start with his word? If so, does it need its own intake?"
+      "question": "Inside a goal with an intake, when review rounds run out (XE-049.2) or a coverage exception is needed, does the lead park the step with a `Parked:` line or ask Dorian? GO-030.7 parks only a login-only blocker nobody foresaw, while the merge constraint says three blocking rounds escalate to him, and the coverage constraint says the owner makes that merge."
     },
     {
       "id": "A2",
       "requirements": [
-        "GO-030.1",
         "GO-030.6"
       ],
-      "question": "GO-030.1 says INTAKE.md never changes after he reviews it. GO-030.6 says the goal runs on the drafting Mac, but a run on another Mac reads its sign-in entries again there first. Does that re-read write to the frozen INTAKE.md, and where is the rule enforced, given that `/gstack-goal` is unchanged?"
+      "question": "GO-030.6 says a `CODEOWNERS` path and a required check that can't pass are both 'read from the lane table against the plan's Allowed paths'. Which read decides each? The lane table (`.gstack/release-lanes.json`) maps lanes, not `CODEOWNERS` ownership, and the check that can't pass comes from the `rules/branches/<base>` read. Does the lane table carry `CODEOWNERS` paths, or is the `CODEOWNERS` file read too?"
     },
     {
       "id": "A3",
       "requirements": [
-        "GO-030.1",
-        "GO-030.4",
-        "GO-030.2",
-        "GO-030.3"
-      ],
-      "question": "The brief check's entries are added as `Q<n>` lines, which must name a settler of `council line <id>` or `Dorian`. Who is the settler for a brief-check finding the lead resolves by editing the brief, and which place do they name?"
-    },
-    {
-      "id": "A4",
-      "requirements": [
         "GO-030.6",
-        "The pre-merge gate is GitHub's, sized to the stakes"
+        "GO-030 Complexity"
       ],
-      "question": "A `merge` entry for a required check that can't pass stays `open` until the agent fixes the plan or the check. Many gating check scripts are `CODEOWNERS` paths. Does fixing the check mean only a non-owned change, or does it fall under the intake's no-`CODEOWNERS` rule?"
-    },
-    {
-      "id": "A5",
-      "requirements": [
-        "GO-030.3",
-        "GO-030.2",
-        "GO-030.6"
-      ],
-      "question": "A `secret` entry for the holdout is always required. What status does it take when the secret is not yet set at intake time: `waiting` (exit 3), or `done`/`clear` after the agent sets it?"
+      "question": "The Complexity 'Interfaces' paragraph lists the live checks as reads of `rules/branches/<base>` and of the `goal-holdout` environment's secrets. GO-030.6 also reads `.../actions/secrets` and any other named environment's secrets. Is that list exhaustive, or does it cover the extra reads?"
     }
   ]
 }
