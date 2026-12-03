@@ -1,0 +1,81 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "e30bed0d0a274f12a66fb66d868244e7",
+  "doc": "DESIGN.md",
+  "item": "GO-028",
+  "scope_sha256": "d2cf63e36bf76dee261d10bf4a44a96c3a2a8d84278ee6621f5d398e8106a455",
+  "reviewed_at": "2026-12-03T03:04:10+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 5614,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 10199,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 10199,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 10199,
+      "cache_creation_input_tokens": 5654,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 5654,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 17493,
+      "output_tokens": 2347,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1358,
+      "cache_read_input_tokens": 15853,
+      "cache_creation_input_tokens": 386,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 386,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 26052,
+    "write": 16239
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "GO-028 Complexity (Boundary tests)",
+        "GO-028.3",
+        "Test the boundaries before adding item IDs"
+      ],
+      "question": "Do the Blocked by, frontier and cycle-refusal checks in GO-028.3 count as 'task-graph capability' that needs Dorian's waiver? The Complexity paragraph says no, and the plan itself read the helper cap as graph work. Decide, and record the waiver if the answer is yes."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "GO-028.1"
+      ],
+      "question": "What decidable test makes the command run the map stage without --map? 'Outcome rests on a decision nobody has made' and 'entries neither the design nor a named tool's text answers' have no stated check."
+    }
+  ]
+}
