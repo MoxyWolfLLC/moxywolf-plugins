@@ -1,0 +1,143 @@
+{
+  "schema": "spec-review/3",
+  "doc": "DESIGN.md",
+  "item": "CC-002",
+  "scope_sha256": "31e7677c4f9853cba108d8d404d8f4d93b0ff86a1f4a0d8fc2472281d1c2f91a",
+  "reviewed_at": "2026-11-18T05:43:46+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 11527,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 10895,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 10895,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 10895,
+      "cache_creation_input_tokens": 11567,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 11567,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 24102,
+      "output_tokens": 3262,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 2872,
+      "cache_read_input_tokens": 22462,
+      "cache_creation_input_tokens": 693,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 693,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 33357,
+    "write": 23155
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "CC-002.4",
+        "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
+      ],
+      "question": "The constraint calls the Council manifest write-once, but stage drafts it, confirm rewrites it, and publish records the publication time. At which step does the manifest become write-once, and does the second gitleaks pass cover the publication-time edit?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "CC-002.8",
+        "CC-002.10"
+      ],
+      "question": "What exit code does status return when verify fails, for example on a Drive conflict copy? Exit 3 already means not ready, so the plan must say whether the two outcomes are distinguishable."
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "CC-002.4",
+        "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
+      ],
+      "question": "The constraint says the owner confirms the files and audience, but CC-002.4 lets only the person who ran the deliberation confirm. Is that person always the owner, and what happens when it isn't?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "CC-002.10",
+        "Test the boundaries before adding item IDs"
+      ],
+      "question": "Does the status readiness count, with its ready and not-ready score, count as new metrics work that the boundary-test constraint bars until the boundary tests have run?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "CC-002.4"
+      ],
+      "question": "Does publish refuse a restage with a different redaction, and so a different case id, when its source key matches an active case? The refusal list names only excluded, retired and deleted entries."
+    },
+    {
+      "id": "A6",
+      "requirements": [
+        "CC-002.7",
+        "CC-002.10"
+      ],
+      "question": "Can retire be applied to an active_proposal case? If so, its ledger date becomes retirement plus 12 months, which differs from the manifest's 'proposal expires 12 months after publication'. Decide whether retire is held-out-only or which date governs."
+    },
+    {
+      "id": "A7",
+      "requirements": [
+        "CC-002.7",
+        "CC-002.8"
+      ],
+      "question": "Between the person deleting a case folder and running delete-record, the folder is missing for a case that is neither deleted nor has a pending delete-record, so verify fails. Does that failure block publish, apply and status in that window, and is it intended?"
+    },
+    {
+      "id": "A8",
+      "requirements": [
+        "CC-002.7",
+        "CC-002.8"
+      ],
+      "question": "Do due and verify treat a pending exclude request in inbox/ as an exclusion before apply records it, given that every case is in exactly one ledger state?"
+    },
+    {
+      "id": "A9",
+      "requirements": [
+        "CC-002.12",
+        "The pre-merge gate is GitHub's, sized to the stakes"
+      ],
+      "question": "Does the item edit run_all_tests.py, a CODEOWNERS path that needs Dorian's approving review, or does the runner discover test_council_cases.py without an edit?"
+    },
+    {
+      "id": "A10",
+      "requirements": [
+        "CC-002.5",
+        "CC-002.8"
+      ],
+      "question": "When /deliberate or /council-stats runs apply on the writer and verify stops on a conflict copy, does the command fail, or does it only report the failure and carry on?"
+    }
+  ]
+}

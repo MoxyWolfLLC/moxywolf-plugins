@@ -1,0 +1,10 @@
+{
+  "financials": {"cash": 450000, "monthlyBurn": 30000, "runwayMonths": 15},
+  "raise": {
+    "amount": 1500000,
+    "useOfFunds": [
+      {"label": "Product and engineering", "amount": 900000},
+      {"label": "Sales", "amount": 500000}
+    ]
+  }
+}

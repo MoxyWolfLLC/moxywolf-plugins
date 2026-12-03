@@ -1,0 +1,97 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "1d67f2821a974284be93582c629ce3fd",
+  "doc": "DESIGN.md",
+  "item": "XE-050",
+  "scope_sha256": "4b5c47ea9bc622ef80647b214a7b268d25e5c2d184b7bfa1546a0f41489de24e",
+  "reviewed_at": "2026-11-30T22:33:32+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 7729,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 10029,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 10029,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 10029,
+      "cache_creation_input_tokens": 7769,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 7769,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 19438,
+      "output_tokens": 2843,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 2404,
+      "cache_read_input_tokens": 17798,
+      "cache_creation_input_tokens": 671,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 671,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 27827,
+    "write": 18469
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-050.5"
+      ],
+      "question": "When no run on the check ledger passed at the reviewed head, does the argv/working-directory refusal fire, is it skipped, or is the packet refused for another reason? When several passing runs exist, which one must the red run's argv and working directory match?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-050 Spec",
+        "XE-050.6"
+      ],
+      "question": "Is a written /gstack-assess verdict required before a design is drafted for a link-borne idea, or only offered by /session-start? If required, which criterion enforces it?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-050.4",
+        "XE-050 Links introduced"
+      ],
+      "question": "Does the legacy file record the base commit or the commit at write time, and does it hold ids at the base or at write time? Does --regenerate re-add XE-050 itself? The declared shape ('ids the doc held when the file was written, and that commit') and criterion 4 ('items at the base commit, plus XE-050') don't say."
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-050.4",
+        "XE-050.5",
+        "One release path (XE-049.11)"
+      ],
+      "question": "Is the sync-plus-regenerate commit a light-lane delta, so the earlier review carries over, or does it force a re-review? Which head is 'the reviewed head' for the red_first ancestor and same-head checks after a carried-over sync?"
+    }
+  ]
+}

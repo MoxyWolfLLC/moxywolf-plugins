@@ -1,0 +1,41 @@
+frontier-founder includes material from seed-skill
+
+Upstream:   https://github.com/Jakeschincariol/seed-skill
+License:    MIT (the full text is in LICENSE.seed-skill)
+Commit:     fde88957238bd3bc28e80e1fe0b252a64507b108
+Read:       2026-11-30
+Item:       FF-001 in moxywolf-plugins DESIGN.md
+
+Copied (byte for byte, except where noted)
+  skills/seed-terms/        upstream seed-terms/ (tree 649ed8c). SKILL.md is modified: four trigger
+                            phrases cut from its description to fit 1,024 characters, and an HTML
+                            comment under the frontmatter says so.
+  skills/seed-dataroom/     upstream seed-dataroom/ (tree 92621b6)
+  skills/seed-coach/        upstream seed-coach/ (tree 76b8949)
+  skills/seed-investors/    upstream seed-investors/ (tree 09c4cbb), plus one MoxyWolf file,
+                            outreach.md, which is not upstream's
+  skills/tests/             upstream tests/_load.py, test_terms.py, test_dataroom.py, test_coach.py,
+                            test_investors.py and the four matching fixtures/ folders
+  LICENSE.seed-skill        upstream LICENSE
+
+Borrowed as method only (no code copied)
+  seed-closer   the outreach state machine, the daily cap of 20, the opt-out line, three touches at
+                most, none after a reply, and a no, opt-out or bounce ending the thread.
+                Goes to skills/seed-investors/outreach.md, with the MoxyWolf CRM as the record and
+                DC-004's reserved:public card as the only approval. Its typed-reply approval is not
+                taken.
+  seed-deck     the deck lint (35 words a slide body, every number traced to the data JSON, use of
+                funds summing to the raise). Goes to board-deck's board-deck-builder.
+  seed-plan     the check that a number in the deck and in a source file is the same number. Goes
+                to board-deck-builder as its cross-file check.
+  seed-updates  the investor-update format and its runway arithmetic. Goes to board-deck-builder.
+  seed-market   every market-size input carries a source; SOM over SAM or SAM over TAM is refused.
+                Goes to corporate-strategy's market-entry.
+
+Skipped
+  seed-scout, seed-model, and upstream's .claude-plugin/ manifests, README.md and tests/test_repo.py.
+
+Install
+  This set is installed only from this repository, as part of frontier-founder. Never install it with
+  /plugin marketplace add against upstream: that follows upstream's default branch, and upstream's
+  .claude-plugin/plugin.json declares "skills": "./", which loads every folder upstream adds later.

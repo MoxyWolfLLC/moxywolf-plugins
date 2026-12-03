@@ -1,0 +1,135 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "ca849c6bdb454187ab4a5292de92807b",
+  "doc": "DESIGN.md",
+  "item": "FF-001",
+  "scope_sha256": "888283c9669c7d8ba4aaf66df2c5bad550d829fc705e232fe683a5c4f0e7a543",
+  "reviewed_at": "2026-12-01T18:32:59+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 5528,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 10844,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 10844,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 10844,
+      "cache_creation_input_tokens": 5568,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 5568,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 18052,
+      "output_tokens": 3396,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 4048,
+      "cache_read_input_tokens": 16412,
+      "cache_creation_input_tokens": 492,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 492,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 27256,
+    "write": 16904
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "FF-001 Complexity",
+        "FF-001.5",
+        "FF-001.6",
+        "FF-001.7",
+        "FF-001.8"
+      ],
+      "question": "Complexity and the spec name five borrowed methods (deck, market sizing, plan, outreach, update), but criteria 6 to 8, which criterion 5 says NOTICE reports, place only four. Where does the plan method go, or is the cross-file check in criterion 6 the plan method?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "FF-001.11",
+        "FF-001.1"
+      ],
+      "question": "Does 'any time it's put into a prompt it goes inside TB-002's enclosure' cover only the new outreach.md closer method, or also the byte-for-byte seed-investors SKILL.md that fills personal_line from web pages? That file cannot be changed to add the enclosure."
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "FF-001.10",
+        "FF-001.1",
+        "FF-001.9"
+      ],
+      "question": "Which files count as drafting an investor email, update or invite and so must name reserved:public and record_decision.py? Are the unmodified copied seed-investors files exempt? Does 'any file contains parse_batch_yes' exclude the guard test, NOTICE and README, which must name it to prohibit it?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "FF-001.10",
+        "FF-001.6",
+        "FF-001.14"
+      ],
+      "question": "The guard test lives in plugins/frontier-founder/tests/ but must examine the board-deck investor-update section, which sits in another plugin. Is that plugin 'in the set', and how does the test locate it?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "FF-001.13",
+        "FF-001.1"
+      ],
+      "question": "Will run_all_tests.py, unedited, discover test files under plugins/frontier-founder/skills/tests/? Does test_seed_upstream_suites.py duplicate that discovery? What does 'names them in CI' mean without editing .github/, a CODEOWNERS path?"
+    },
+    {
+      "id": "A6",
+      "requirements": [
+        "FF-001.12",
+        "FF-001.1",
+        "FF-001 second clarification"
+      ],
+      "question": "The seed-investors GOVERNANCE row is 'generate', but its folder now holds the send flow in outreach.md, which criterion 12 says is high-stakes. Which tier applies to seed-investors? How does byte-for-byte upstream code obtain the SEC User-Agent from SEC_USER_AGENT or seed/config.json?"
+    },
+    {
+      "id": "A7",
+      "requirements": [
+        "FF-001.9",
+        "FF-001 Complexity (Interfaces)"
+      ],
+      "question": "Complexity says every link has a declared shape. The email and Calendar send mechanism, the gate-log push and the SEC EDGAR request are not in Links introduced. What are their shapes?"
+    },
+    {
+      "id": "A8",
+      "requirements": [
+        "FF-001.14",
+        "FF-001 third clarification"
+      ],
+      "question": "Criterion 14 says the SDR flow's plugin moves a minor version 'once known', but the clarification says it is frontier-founder, covered by 0.3.0. Is that a single bump?"
+    }
+  ]
+}

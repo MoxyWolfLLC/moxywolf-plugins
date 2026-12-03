@@ -12,7 +12,7 @@ A ticket due Thursday, a pull request open eleven days, a post that will publish
 |---|---|
 | `/commitment-calendar [days]` | Builds the rolling window — 14 days by default — as a week grid. Every calendar event, plus every dated commitment found in the inbox, with the five flags. Optional argument overrides the window for that run only. |
 | `/morning-brief` | Today and tomorrow, what arrived overnight, what still needs an answer, close deadlines, today's flags. Same sources, same rules, one day. |
-| `/crm-sync-health` | Read-only check on a CRM sync pipeline in Supabase — stuck runs, budget-exceeded errors, stale sources. One line on a healthy day. Fixes nothing, ever. |
+| `/crm-sync-health` | Daily check on a CRM sync pipeline in Supabase: stuck runs, budget-exceeded errors, dead-lettered and stale sources. Sweeps orphaned runs and releases a dead-lettered task once a day, reported with counts. One line on a healthy day. |
 | `/briefings-setup` | Writes your config into the vault and registers the recurring scheduled tasks. Idempotent — run it again to change a time, add a venue, enable a surface, or mute a noisy sender. |
 
 ## The flags
@@ -106,3 +106,8 @@ plugins/daily-briefings/
 ├── GOVERNANCE.md
 └── README.md
 ```
+
+## Version history
+
+- **0.3.2** (2026-11-15, EV-015): `/crm-sync-health` adds check 5 (runs logged `ok` that still carry errors) and check 6 (the `derive_*` jobs). The scheduled prompt becomes a pointer to the skill, kept in `references/crm-sync-health-scheduled-prompt.md`, and carries no copy of the checks.
+- **0.3.1** (2026-10-06): `/crm-sync-health` never auto-releases a budget overrun.

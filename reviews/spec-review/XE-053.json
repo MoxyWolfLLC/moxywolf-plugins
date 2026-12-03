@@ -1,0 +1,95 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "d6ebc3395a8048fd99fb29a6c44f6391",
+  "doc": "DESIGN.md",
+  "item": "XE-053",
+  "scope_sha256": "71d7a8059063b1a111db72f236cc5585c7c0c495d7b4d028dbd4f28e03dd4ef3",
+  "reviewed_at": "2026-12-02T17:20:04+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 1813,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 7795,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 7795,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 7795,
+      "cache_creation_input_tokens": 1853,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 1853,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11288,
+      "output_tokens": 2271,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1715,
+      "cache_read_input_tokens": 9648,
+      "cache_creation_input_tokens": 533,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 533,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 17443,
+    "write": 10181
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-053.1"
+      ],
+      "question": "How do ten appended parts give `captured_through_source_line` == 11? State what the 11 counts (for example a header line plus ten parts), or correct the number."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-053.1",
+        "Constraints and settled decisions: Other plugins in this repository carry their own objective sections and items"
+      ],
+      "question": "XE-053 edits a test in the project-init plugin, and the constraints say other plugins carry their own objective sections and items. Does XE-053 belong in this plan's gstack objective, or in project-init's?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-053.2"
+      ],
+      "question": "Does 'every ref under refs/heads and refs/remotes with its target' cover refs held only in packed-refs? Does 'HEAD's content' cover a detached or symbolic HEAD? A reader can't tell whether the snapshot changes when git packs refs."
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-053.2",
+        "XE-053 Complexity: Links introduced (snapshot link)"
+      ],
+      "question": "What counts as a 'working-tree file': untracked and gitignored files, empty directories, and file additions, removals or renames? XE-053.2 keys files by path and content, but the link says the snapshot changes only when a file's content changes. Say which set of changes the snapshot must detect."
+    }
+  ]
+}

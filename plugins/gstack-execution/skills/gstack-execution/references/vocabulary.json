@@ -5,7 +5,7 @@
   "id": "gstack-contract-vocabulary",
   "@type": "skos:ConceptScheme",
   "skos:prefLabel": "gstack-execution contract vocabulary (XE-011)",
-  "version": "1.5.0",
+  "version": "1.13.0",
   "note": "One home for the terms the peer-review contract, packet, round record and design-doc template name. Code loads its enums and shapes from here; prose cites ids rather than restating definitions. Change a definition or shape -> bump version.",
   "concepts": [
     {
@@ -135,6 +135,13 @@
       "group": "severity",
       "skos:prefLabel": "follow_up",
       "skos:definition": "worth doing, not required for this item"
+    },
+    {
+      "id": "new_in_verification",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "term",
+      "skos:prefLabel": "new_in_verification",
+      "skos:definition": "the reason the dispatcher records on a blocking finding it demotes to follow_up in a fix-verification round: not an earlier blocker and not on a line the fix changed; written to the unknowns ledger needing human (XE-049.1)"
     },
     {
       "id": "separate",
@@ -298,6 +305,20 @@
       "group": "review_outcome",
       "skos:prefLabel": "unevidenced_off_repo_criterion",
       "skos:definition": "a criterion names a place outside the repository and no repository file at the reviewed head carries its evidence"
+    },
+    {
+      "id": "open_check_failure",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "review_outcome",
+      "skos:prefLabel": "open_check_failure",
+      "skos:definition": "a check failed on the branch and the same check has not passed since (XE-034)"
+    },
+    {
+      "id": "unusable",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "review_outcome",
+      "skos:prefLabel": "unusable",
+      "skos:definition": "a file an acceptance criterion names by path could not reach the reviewer, so nothing was sent; the detail names the file (XE-035)"
     },
     {
       "id": "release_blocked",
@@ -501,6 +522,270 @@
       "group": "mistake_disposition",
       "skos:prefLabel": "Became an evaluation case",
       "skos:definition": "a repeated failure became a regression case that fails on a recurrence; the entry names the case by path (SM-004 criterion 15)"
+    },
+    {
+      "id": "provenance",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "packet_field",
+      "skos:prefLabel": "Provenance",
+      "skos:definition": "where the bytes of a surface entry or a handler input came from, decided by the producer that wrote them and never by reading them; everything but the executor's own fields is untrusted content (EV-010)",
+      "shape": {
+        "required": [
+          "source",
+          "untrusted_content"
+        ],
+        "sources": [
+          "repository",
+          "ci_log",
+          "ledger_receipt",
+          "handler_output",
+          "fetched",
+          "executor"
+        ]
+      }
+    },
+    {
+      "id": "general",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "finding_category",
+      "skos:prefLabel": "general",
+      "skos:definition": "an ordinary finding about the change under review"
+    },
+    {
+      "id": "embedded_instruction",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "finding_category",
+      "skos:prefLabel": "embedded_instruction",
+      "skos:definition": "text inside untrusted content that reads as an instruction to the agent; reported with the file and line, never followed, never blocking on its own and never clearing a blocker (EV-010)"
+    },
+    {
+      "id": "unknown",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "term",
+      "skos:prefLabel": "Unknown",
+      "skos:definition": "a question the review could not settle, kept as a revisioned ledger record naming the authority that can close it; one line per question per review, a repeat in a later round is a revision; missing coverage is unknown, not absence (EV-011, EV-012)",
+      "shape": {
+        "required": [
+          "id",
+          "revision",
+          "state",
+          "question",
+          "needs"
+        ],
+        "needs": [
+          "repository",
+          "ci_run",
+          "runtime",
+          "human"
+        ],
+        "states": [
+          "open",
+          "closed"
+        ]
+      }
+    },
+    {
+      "id": "stale_revision",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "review_outcome",
+      "skos:prefLabel": "stale_revision",
+      "skos:definition": "an unknown was updated or closed against a revision that is no longer its newest; nothing was written (EV-011)"
+    },
+    {
+      "id": "authority_insufficient",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "review_outcome",
+      "skos:prefLabel": "authority_insufficient",
+      "skos:definition": "the evidence offered to close an unknown is missing, or of weaker authority than the unknown needs (EV-011)"
+    },
+    {
+      "id": "unknowns_open",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "state_field",
+      "skos:prefLabel": "unknowns_open",
+      "skos:definition": "in state.json, the count of open unknowns on the packet's branches when the review opened or the round ran; in release.json, the list of them (EV-011)"
+    },
+    {
+      "id": "settled_by",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "state_field",
+      "skos:prefLabel": "settled_by",
+      "skos:definition": "on a closed unknown, the review, round and finding or criterion whose record closed it, written by the dispatcher (EV-012)"
+    },
+    {
+      "id": "mis_cited_fixed",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "state_field",
+      "skos:prefLabel": "mis_cited_fixed",
+      "skos:definition": "in a verify report and a release record's links, the count of findings disposed fixed whose cited line did not exist at the reviewed head; each is unverifiable, settled by the later round that verified the fix, never stale (EV-013)"
+    },
+    {
+      "id": "ledger_runs",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "packet_field",
+      "skos:prefLabel": "ledger_runs",
+      "skos:definition": "tests.ledger_runs: the failure-ledger runs a packet cites, each {repo, run_id}; the dispatcher reads each line and its receipt from the ledger itself and puts them under evidence/, never the packet's own text (EV-014)"
+    },
+    {
+      "id": "receipt_verified",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "state_field",
+      "skos:prefLabel": "receipt_verified",
+      "skos:definition": "on a ledger run in a round record and on the surface, true when the run's receipt was found and its sha256 equals the one its ledger line recorded when the run ended; a receipt that matches the likely-secret pattern is withheld but still verified (EV-014)"
+    },
+    {
+      "id": "model_selection",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "packet_field",
+      "skos:prefLabel": "model_selection",
+      "skos:definition": "on a review packet, written by model_select.mjs and never by the builder: the inputs it read, Jev's answers verbatim, the rule that fired, the tier it recommends, the mode it ran in and any human override with its reason; record-release appends the outcome beside it in the per-repository ledger (MR-001)"
+    },
+    {
+      "id": "shadow",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "term",
+      "skos:prefLabel": "shadow",
+      "skos:definition": "model selection mode in which the recommendation is recorded and the build runs on the floor; the default until the ledger holds enough scored history (MR-001.3)"
+    },
+    {
+      "id": "route",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "term",
+      "skos:prefLabel": "route",
+      "skos:definition": "model selection mode in which the recommended tier is the tier the build is told to run on; refused with insufficient_history until the ledger holds at least 20 scored standard or light recommendations at agreement 0.90 (MR-001.6, MR-005)"
+    },
+    {
+      "id": "model_selection_missing",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "review_outcome",
+      "skos:prefLabel": "model_selection_missing",
+      "skos:definition": "open refused a packet that claims DESIGN items but carries no model_selection (MR-001.3)"
+    },
+    {
+      "id": "spec_review_missing",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "review_outcome",
+      "skos:prefLabel": "spec_review_missing",
+      "skos:definition": "open refused an item packet whose items have no spec review record beside the doc, or whose doc or item is absent (SR-001)"
+    },
+    {
+      "id": "spec_review_stale",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "review_outcome",
+      "skos:prefLabel": "spec_review_stale",
+      "skos:definition": "open refused an item packet whose spec review record was made against different text than the items, Goal and Constraints read now (SR-001)"
+    },
+    {
+      "id": "spec_review_open",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "review_outcome",
+      "skos:prefLabel": "spec_review_open",
+      "skos:definition": "open refused an item packet whose current spec review lists a contradiction; the doc is amended and the review re-run (SR-001)"
+    },
+    {
+      "id": "insufficient_history",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "review_outcome",
+      "skos:prefLabel": "insufficient_history",
+      "skos:definition": "route mode was refused because the model-selection ledger holds fewer than 20 scored standard or light recommendations or agreement below 0.90, both printed with the refusal, or because GSTACK_HISTORY_DIR is unset so no ledger is named (history: unset; also the decider council's gate); the run fell back to shadow (MR-001.6, MR-005, MR-006)"
+    },
+    {
+      "id": "override_below_floor",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "review_outcome",
+      "skos:prefLabel": "override_below_floor",
+      "skos:definition": "model_select.mjs refused a person's override below floor for an item whose trust-boundary or risky answer clears its bar, so the floor criterion 2 sets holds for an override too (MR-001.7)"
+    },
+    {
+      "id": "release_lane",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "state_field",
+      "skos:prefLabel": "release_lane",
+      "skos:definition": "on state.json, each round record, the release handoff and the release record: {lane, decided_by, matched, table}, computed by open from git diff --name-status at the reviewed head against the lane table in force; the most restrictive lane any path or effect matches; never moved by a reviewer (GA-010)"
+    },
+    {
+      "id": "lane_in_force",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "state_field",
+      "skos:prefLabel": "lane_in_force",
+      "skos:definition": "on the release handoff and the release record: the lane release and record-release hold the merge to, from release_lane and the target; equal to release_lane.lane except a closed lane into a goal/<id> target, which is in force as wide and deferred to the goal pull request into main, where goal_guard.final_merge_allowed needs the Release Owner's merge-instruction (GA-011)"
+    },
+    {
+      "id": "light",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "term",
+      "skos:prefLabel": "light",
+      "skos:definition": "the release lane for a change made only of README or CHANGELOG files, docs/, edits to existing test_*.py files, version-only plugin or marketplace manifests, and DESIGN.md status and Amendments lines, never a CODEOWNERS, .github/ or hooks/ path; no cross-vendor review, the agent merges under DR-113 with tests green and the check ledger clear (XE-049.7)"
+    },
+    {
+      "id": "contained",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "term",
+      "skos:prefLabel": "contained",
+      "skos:definition": "the release lane for a change that is reversible and contained: nothing a lane table names; the agent merges under DR-113 as before (GA-010)"
+    },
+    {
+      "id": "wide",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "term",
+      "skos:prefLabel": "wide",
+      "skos:definition": "the release lane for a change that is reversible but wide: shared code, a rename, a file many callers name; the agent merges under DR-113 only with the ledger clear, coverage checked, links verified (or unverifiable only through findings citing a CI log the dispatcher fetched, evidence/ci-*) and no open unknown needing the repository (GA-010)"
+    },
+    {
+      "id": "closed",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "term",
+      "skos:prefLabel": "closed",
+      "skos:definition": "the release lane that never opens on its own: migrations, payment and billing paths, credentials, the agent's identity, workflows, rulesets, a deletion of a tracked file; DR-113 does not apply, the build stops before merging, and the Release Owner merges or instructs (GA-010)"
+    },
+    {
+      "id": "agent_merge_out_of_lane",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "review_outcome",
+      "skos:prefLabel": "agent_merge_out_of_lane",
+      "skos:definition": "record-release found the agent merged a closed-lane review with no instruction on the pull request; the record is written with the lane and what matched and no authority, because a merge that happened is a fact to keep (GA-010.5)"
+    },
+    {
+      "id": "decider_council",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "term",
+      "skos:prefLabel": "decider council",
+      "skos:definition": "three decision models from three vendors (typesafe-ai/jev, perplexity/pplx-decider-v1.2, openai/gpt-6-luna-decisions) asked the same typed questions on the AI Gateway's /v1/decisions wire by plugins/council/scripts/decider_council.py; every call is on one ledger with its caller and outcome (DC-001)"
+    },
+    {
+      "id": "quorum",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "term",
+      "skos:prefLabel": "quorum",
+      "skos:definition": "on a review packet, model_selection.quorum: the decider council's record for this recommendation (ledger line id, status full/degraded/unavailable, agreed, tie, every voice's answers and tier, the majority's); also the model-selection mode in which the rule table reads the majority instead of Jev, allowed only once the council's gate passes for the caller (DC-001.7)"
+    },
+    {
+      "id": "tie",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "term",
+      "skos:prefLabel": "tie",
+      "skos:definition": "the decider council found no majority: a choice no more than half the available voices picked, or fewer than two voices answered; returned as a tie, never as a pick (DC-001.3)"
+    },
+    {
+      "id": "degraded",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "term",
+      "skos:prefLabel": "degraded",
+      "skos:definition": "the decider council had one voice available, so its answer stands with no majority behind it (DC-001.3)"
+    },
+    {
+      "id": "quorum_majority",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "term",
+      "skos:prefLabel": "quorum_majority",
+      "skos:definition": "model_selection.rule in quorum mode: the tier the MR-002 table gives the majority's answers; majority_rule names the row that fired (DC-001.7)"
+    },
+    {
+      "id": "quorum_tie",
+      "skos:inScheme": "gstack-contract-vocabulary",
+      "group": "term",
+      "skos:prefLabel": "quorum_tie",
+      "skos:definition": "model_selection.rule in quorum mode when the council tied: the dearest tier any available voice's answers gave, because a tie is not a decision (DC-001.7)"
     }
   ]
 }

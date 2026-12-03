@@ -48,7 +48,8 @@ prints the source label and path the loader resolved.
 | `/deliberate <question>` | Run a multi-model deliberation (always uses full council) |
 | `/council-config` | View or modify model lineup, router mode, and settings |
 | `/council-stats` | View performance metrics, routing accuracy, and deliberation history |
-| `/council-optimize` | Run the autoresearch loop to self-improve deliberation prompts |
+| `/council-optimize` | Disabled by DR-140 until the case store (CC-002) and a new optimizer exist |
+| `/decide <question>` | Ask the decider council one typed question (predicate, `--choices`, or `--levels`) and see each voice, the majority and the ledger receipt |
 
 ### /deliberate Options
 
@@ -84,14 +85,9 @@ prints the source label and path the loader resolved.
 /council-config templates                         # List available deliberation templates
 ```
 
-### /council-optimize Options
+### /council-optimize
 
-```
-/council-optimize                                 # Run with defaults ($2.00 budget)
-/council-optimize --budget 5.00                   # Larger optimization budget
-/council-optimize --dry-run                       # Preview plan without running
-/council-optimize --variable analyst_role          # Target a specific prompt variable
-```
+Disabled by DR-140. Every run, with any flag, prints the reason and stops.
 
 ## Skills
 
@@ -100,6 +96,46 @@ prints the source label and path the loader resolved.
 | deliberation-engine | 6 (Active) | Core 3-stage pipeline with vault context injection, smart-router gate, MoA deep mode, templates, autoresearch, and post-deliberation vault writes |
 | pattern-memory | 6 (Active) | Persistent learning with vault sync — logs outcomes, tracks value-added, detects self-preference bias, stores optimization experiments, syncs to Obsidian vault every 5th deliberation |
 | smart-router | 5 (Active) | Learned routing — heuristic fallback → data-driven rules after 20+ deliberations |
+
+## The decider council (DC-001)
+
+The deliberation council above puts language models in a room over an open question. The decider council is its sibling for typed questions: yes or no (`predicate`, answered as a probability), pick one (`choice`), or rate against ordered levels (`score`). Three decision models from three vendors answer, so no vendor grades its own work: `typesafe-ai/jev`, `perplexity/pplx-decider-v1.2` and `openai/gpt-6-luna-decisions`, the `DECIDERS` constant in `scripts/decider_council.py` (`GSTACK_DECIDERS` overrides it). One request body is serialized once and sent to each slug on the AI Gateway's OpenAI-compatible `POST /v1/decisions` with only the leading `model` member different, concurrently, each voice bounded by one `DECIDER_TIMEOUT_MS` (8000) deadline covering the connection and the body read. The live probe of 2026-10-18 (`docs/evidence/decision-quorum-probe-2026-10-18.md`) saw all three answer in the documented shape at about $0.00002, $0.000008 and $0.00009 per call.
+
+**Majority wins** (Dorian, 2026-10-18). For a choice, the value more than half the available voices picked; for a predicate or a score, the median. No majority (a three-way split, or fewer than two voices) is returned as `tie`, never as a pick. Availability is a property of answers, not of HTTP: a voice that times out, errors, refuses, or answers out of shape (a malformed envelope included) is `unavailable` for that question and is not counted. `quorum` is `full` when every question has at least two available voices, `degraded` when every question has one, `unavailable` when any question has none. Appends and outcome writes share one file lock, so concurrent callers on one host lose nothing. The lock holds per host only: on the Cowork mount a VM and the Mac don't exclude each other (DC-006).
+
+**Code decides what an answer means.** The script returns probabilities and the majority and carries no bar, tier or policy. The caller's rule table turns answers into an action, and registers the function that scores an outcome in `OUTCOME_RULES` (today: `model_select`, gstack-execution's builder-tier selector, the first caller).
+
+**Every call is on one ledger**, `$GSTACK_HISTORY_DIR/decisions/<YYYYMM>.jsonl` (else `$GSTACK_PEER_REVIEW_DIR/decisions/`, else `~/.gstack/decisions/`; MR-006: `gate` refuses with `insufficient_history` and `history: "unset"` when `GSTACK_HISTORY_DIR` is unset, so it never reads one item's slice of the history): caller, ref, each voice's answer verbatim, the majority, cost, latency, and an `outcome` the caller fills later with `decider_council.py outcome --line <id> --result '<json>'`. `decider_council.py score [--caller <name>]` prints, per caller, calls, lines with an outcome, questions agreed and ties; per voice, calls, answers, unavailable answers, agreement with the majority (n of d), ties (n of answers), mean cost, median latency, and over lines with an outcome how often the voice was right by the caller's rule; and the majority's own right-of-scored. Zeros print as zeros. `decider_council.py gate --caller <name>` exits 0 only when the caller has 20 lines with outcomes in which every question had at least two available voices, and the majority, scored over something, is at least as right as Jev alone; until then callers act on Jev's answer, as they did before. A decider that has not been scored watches before it steers.
+
+```bash
+# from any plugin, by path
+python3 plugins/council/scripts/decider_council.py ask --caller my_plugin --ref item-7 --input facts.txt \
+  --questions '[{"type":"choice","name":"lane","instructions":"Which lane?","choices":[{"value":"closed"},{"value":"narrow"},{"value":"wide"}]}]'
+```
+
+The output is JSON: `id` and `ledger` (the receipt), `voices` (model, status, latency, cost, `unavailable`), `answers` (per question: `majority`, `agreed`, `tie`, `available`, `by_voice`), and `quorum` (`full`, `degraded`, `unavailable`). Tests: `scripts/test_decider_council.py`, against a stub `/v1/decisions` that answers per slug.
+
+**Where to run it (DC-006).** In a cloud session, run `decider_council.py` in the Mac's own shell (Desktop Commander), with the variables set to the Drive paths. Use the device shell only when no Mac shell is available. The Cowork mount can refuse to open a ledger file with `EDEADLK` (DR-094). Then every command prints `{"refused": "ledger_unreadable", "file": ..., "errno": "EDEADLK" | "EIO", "hint": ...}` and exits 6, never a traceback, and there's no retry. Run the same command once in the Mac shell. Test: `scripts/test_dc006_ledger_mount.py`.
+
+## The ask gate (DC-004)
+
+A question card (`AskUserQuestion`) reaches Dorian only when it's his to answer or the council can't settle it. `hooks/hooks.json` runs `scripts/ask_gate.py` before every card. A card passes when its `metadata.source` is `reserved:<category>`, one of `delete`, `secret`, `deploy`, `spend`, `public`, `production`, `release`, `design` and `waiver` (the one list is `RESERVED` in `ask_gate.py`), or `escalated:<line id>`. Every other card is denied, and the deny reason tells the session what to do instead:
+
+1. Put the card's questions to the decider council as `choice` questions, the option labels as the choices, with `decider_council.py ask --caller ask_gate`. In a cloud session that runs in the Mac's own shell (Desktop Commander), the device shell only as a fallback, and once more in the Mac shell on `ledger_unreadable` (DC-006).
+2. Act on Jev's answer until `decider_council.py gate --caller ask_gate` passes, then on the majority, and tell Dorian in one line what was decided and the ledger line id.
+3. Re-send the card as `escalated:<line id>` only when the answer it would act on is a tie or unavailable, or as `escalated:unrun` when `ask` can't run at all, quoting any refusal.
+
+The `ask_gate` outcome is `{"chosen": {...}, "reversed": true|false}`: what was finally done, Dorian's pick when he reversed the council. `/session-end` writes `reversed: false` on the session's open lines and lists the decisions in the handoff. A card mixing reserved and routine questions is sent as two cards. Questions asked in prose follow the same test under the team rule `_shared-memory/feedback_questions_go_to_council.md`. `GSTACK_ASK_GATE=off` turns the gate off. Known limit: the hook trusts the marker, so a routine card marked `reserved:` passes; the handoff's council list and `decider_council.py score --caller ask_gate` are where that shows. Test: `scripts/test_ask_gate.py`.
+
+## Lead mode (DC-005)
+
+A session in lead mode reads, starts and messages background helpers, and talks to Dorian; it makes no changes itself. `hooks/hooks.json` runs `scripts/lead_gate.py` before every tool call (matcher `*`). In a session with a marker at `~/.claude/lead-mode/<session_id>`, a call from the lead (no `agent_id` in the hook input) passes only when its tool is in `ALLOWED` (reading, background helpers, talking to Dorian) or is a read-only MCP tool by name (`get_`, `list_`, `search_`, `read_`, or ending `_read`, with no write word in it). A foreground `Agent` call is refused. Everything else is denied, with a reason that says to hand the work to a helper. Helpers' calls are never stopped.
+
+`/lead` runs `true lead-mode on`: the hook writes the marker for that session only and refuses the call with a reason beginning `lead mode on:`, which is the only confirmation (`lead mode not on:` says why it didn't). `/lead off` runs `true lead-mode off`, which deletes the marker. `/session-start ... lead mode` switches it on after the briefing. Helpers end with a summary of at most about 100 words, a proof block, a verified line and `Reserved: <category>: <question>` lines; the lead batches reserved questions per ask, as `commands/lead.md` says. `GSTACK_LEAD_GATE=off` turns the gate off. Known limits: it routes work and doesn't contain it (a lead can start a helper to do anything), it fails open, and MCP reads are judged by name. Test: `scripts/test_lead_gate.py`.
+
+## Crews (DC-007)
+
+A helper a lead starts can hand one build item to a local crew on a Mac: a supervisor and up to five Claude Code workers under awslabs' CLI Agent Orchestrator (CAO, pinned in `crew/CAO_VERSION`). `scripts/crew_setup.sh` installs tmux (Homebrew) and CAO (uv) if missing and installs the two profiles, `crew/mw-supervisor.md` and `crew/mw-developer.md`; it refuses off macOS with exit 2, and a second run changes nothing. `/crew <item-id> <repo> [workers]` refuses more than five workers, gives each worker its own git worktree under `~/gstack-scratch/crew-<item-id>/`, starts `cao-server` only if it isn't answering, runs the supervisor with `--auto-approve` (Dorian, 2026-12-01), names its CAO session `crew-<item-id>` and shuts down only that session (never `--all`), and stops the server only if it started it. Workers hold no GitHub credential and never push: the helper pushes and opens the pull request through `/gstack-build`. Each person runs crews on their own Mac and their own Claude plan. Test: `scripts/test_crew.py`, a full handoff on CAO's mock provider in a temporary HOME, so it spends nothing.
 
 ## How It Works
 
@@ -115,7 +151,7 @@ prints the source label and path the loader resolved.
 
 **Templates:** Pre-built context wrappers for common scenarios — code review, architecture decisions, writing critique, research synthesis, compliance checks, and business strategy. Each template frames the question and suggests optimal flags.
 
-**Self-Improvement:** After 3+ rated deliberations, `/council-optimize` runs an autoresearch loop that systematically tests prompt modifications against your real usage data and keeps only changes that improve deliberation quality.
+**Self-Improvement:** disabled by DR-140. The legacy `/council-optimize` loop worked from rating fields alone, which aren't replayable cases. A new optimizer will use the CC-002 case store.
 
 ## Cost
 
@@ -157,11 +193,44 @@ Customize via `/council-config set analyst meta-llama/llama-3.3-70b-instruct` or
 - **Phase 5** ✅: Autoresearch — plugin's own prompts self-improve from usage data via `/council-optimize`
 - **Phase 6** ✅ (current): Vault integration — reads organizational context before deliberation, writes decision records to Obsidian vault, syncs model performance and routing intelligence to vault for cross-session learning
 
+## Replay cases (CC-002, DR-140)
+
+A rated deliberation can be saved as a redacted replay case, only by opt-in, for a future optimizer to replay. `scripts/council_cases.py` (stdlib) does all of it:
+
+- **Publish gate.** `stage` redacts (secrets via `session_record.py`'s patterns, emails, phone and account numbers, listed names) into owner-only staging. `scan` runs gitleaks on `case.md`. `confirm` is run by the person who staged the case, on that device, with the store's audience word for word, the `12m-rule` retention and their own words. `publish` checks all of that, scans the final manifest a second time, writes an `add` request, and then copies the case into `council-cases/<project>/<case-id>/`. A missing gitleaks binary refuses; it never passes.
+- **Audience.** Until `init --audience … --approved-by … --words …` records Dorian's approval, no save question is asked and `publish` refuses with `audience not approved`. OpenControls projects (cki, living-lexicon, mwe-ner and any project whose `project-surfaces.json` names OpenControls) are excluded. Access is shared-drive membership; organizers can open even a limited-access folder.
+- **One writer.** Drive has no atomic append, so only the device named in `store.json` runs `apply`. It applies inbox requests in order, and writes the ledger and index to temp files renamed into place. Every other device only drops requests.
+- **Retention.** Proposal cases expire 12 months after publication. Held-out cases have no date until retired, then 12 months. `exclude` takes effect for readers as soon as it's requested. People delete folders; `delete-record` and `cleared` record each remaining copy. The store never deletes.
+- **Readers** go through `lookup <case-id>`, which overlays pending excludes on the index. `init` needs a readable projects root, so every OpenControls project is found, and `--backup` names each backup that must be `cleared` after a deletion. `apply` holds a lock on the writer device.
+- **verify** detects accidental and incomplete changes (hashes, the ledger chain, the writer id, Drive conflict copies). It is not tamper evidence.
+- **Readiness.** `status --project <slug>` exits 0 at 15 eligible proposal and 5 eligible held-out cases, else 3. The thresholds are an operational starting point.
+
+The store is found on the workspace or Google Drive mount, or given with `--store`. There is no Drive API writer.
+
+## Version History
+
+- **0.22.0**: DC-007. `/crew`, `scripts/crew_setup.sh` and the `mw-supervisor` and `mw-developer` CAO profiles: one build item on a local crew of up to five Claude Code workers, each in its own worktree. Test: `scripts/test_crew.py`.
+- **0.21.0**: DC-006. Every ledger open in `decider_council.py` goes through one helper, and a refused open (`EDEADLK` or `EIO`, the Cowork mount's DR-094) answers `ledger_unreadable`, exit 6, instead of a traceback. The ask gate's reason runs the council in the Mac's own shell first. Test: `scripts/test_dc006_ledger_mount.py`.
+- **0.20.0**: DC-005. Lead mode: `scripts/lead_gate.py` on every tool call allows a session in lead mode only reading, background helpers and talking to Dorian; `/lead` switches it. Test: `scripts/test_lead_gate.py`.
+- **0.19.0**: XE-050. `design_clarify` joins `OUTCOME_RULES` with the ask gate's rule: design clarifications the council settles count toward its track record.
+- **0.18.0**: GO-027. `goal_brief` joins `ask_gate` in `OUTCOME_RULES`, scored by the same rule: goal-draft questions the council settles count toward its track record.
+- **0.17.0**: DC-004. The ask gate: a PreToolUse hook on `AskUserQuestion` sends any card not marked `reserved:<category>` to the decider council, and `decider_council.py` scores the `ask_gate` caller against what was finally done. Test: `scripts/test_ask_gate.py`.
+- **0.16.0**: MR-006. The decisions ledger resolves under `GSTACK_HISTORY_DIR` when set, and `gate` refuses with `insufficient_history` and `history: "unset"` without it.
+- **0.15.0**: DC-003. `decider_council.py ask --budget <file> --run <id>` checks a run's budget before each call and spends only through a dedicated, capped AI Gateway key bound to the run; `budget init|show|recover` manage the file. Bounded, not guaranteed: Vercel's budget is a soft cap. Tests: `scripts/test_dc003_*.py`.
+
+- **0.14.0**: CC-002. Opt-in, redacted Council replay cases in the vault by project: `council_cases.py` with the publish gate, approved audience, single writer, retention, `verify` and readiness `status`. `/deliberate` asks for a rating and then, only when allowed, whether to save a case. `/council-stats cases` reports readiness. Test: `scripts/test_council_cases.py`.
+
+- **0.13.1**: CC-001. `/council-optimize` is disabled by DR-140: it stops before any step with every flag, including `--dry-run`, and prints why. `/council-stats optimization` shows `optimizer: disabled (DR-140)`. The legacy loop's references carry a disabled line. It stays off until the case store (CC-002) and a new optimizer item exist.
+
+- **0.13.0**: ME-004. `openrouter_dispatch.py` sends top-level `cache_control` on `anthropic/` jobs (a job's `"cache": false` opts out) and records `cache: {read, write}` from OpenRouter's `usage.prompt_tokens_details` in each result and in `_summary.json`, `null` with a reason when the fields are absent, plus `cache.requested`, so a job that never asked for caching is reported as caching not requested and not as a miss. Kept to measure whether caching pays on one-shot council calls; whether to turn it off is Dorian's call. Test: `scripts/test_openrouter_dispatch.py`.
+
 ## License
 
 MIT — MoxyWolf LLC
 
 The Jev router's choice margin and the calibration figures it cites come from [wuyoscar/jev-skill](https://github.com/wuyoscar/jev-skill) (MIT). The idea and the measurement are credited here; no code was copied.
+
+The router's check that a Jev answer is well formed (an offered label, probabilities in [0, 1] that sum to 1) comes from [browser-use/jev-ultrafast](https://github.com/browser-use/jev-ultrafast) (MIT), re-expressed; no code was copied. The prompt optimizer keeps full experiment traces and reads them before proposing a change, following Meta-Harness (Lee, Nair, Zhang, Lee, Khattab and Finn, [arXiv 2603.28052](https://arxiv.org/abs/2603.28052), 2026, CC BY 4.0). The idea is re-expressed from the paper; no code was copied.
 
 ## Composio fallback
 

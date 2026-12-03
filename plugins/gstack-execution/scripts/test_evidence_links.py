@@ -7,7 +7,7 @@ file changes; the name still resolves; the report stays complete, internally con
 and wrong about its subject. Nothing throws. So each test here changes the world under a
 finished review and asserts that the review notices.
 """
-import argparse, json, os, shutil, subprocess, sys, tempfile, unittest
+import argparse, contextlib, io, json, os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -162,6 +162,66 @@ class LinkTests(unittest.TestCase):
         self.write("def f(x):\n    return x + 1\n"); self.sh("commit", "-qam", "fix")
         report = pr.verify_links(d)
         self.assertEqual(report["outcome"], "links_verified", [c for c in report["checks"] if not c["ok"]])
+
+    # ---- EV-013: a fixed finding that mis-cited its line ----
+
+    def mis_cited(self, disposition=None):
+        """A round whose one blocking finding names line 400 of a two-line file, then the disposition."""
+        rid = self.open_review()
+        self.assertEqual(self.fake_round(rid, dict(BLOCKING, findings=[dict(BLOCKING["findings"][0], line=400)])), "blocking_findings")
+        d = pr.rdir(rid)
+        self.assertFalse(pr.load(d, "round-1.json")["subjects"]["F1"]["line_exists"])
+        if disposition:
+            pr.cmd_disposition(self.ns(review_id=rid, items=[f"F1={disposition}"]))
+        return rid, d
+
+    def test_a_fixed_finding_whose_line_never_existed_is_unverifiable_and_releases(self):
+        rid, d = self.mis_cited("fixed")
+        report = pr.verify_links(d)
+        self.assertEqual(report["outcome"], "links_unverifiable", [c for c in report["checks"] if not c["ok"]])
+        self.assertEqual(report["mis_cited_fixed"], 1)
+        c = [c for c in report["checks"] if c["link"].startswith("round 1 F1")][0]
+        self.assertEqual(c["kind"], "unverifiable"); self.assertIn("400", c["detail"]); self.assertIn("2 lines", c["detail"])
+        # a fix round verifies it, and release proceeds carrying the count
+        self.write("def f(x):\n    return x + 1\n"); self.sh("commit", "-qam", "fix")
+        clean = {"verdict": "no_blocking_findings", "acceptance": [{"criterion": "f(1) == 2", "met": True, "evidence": "a.py:2"}],
+                 "findings": [], "blocker_resolutions": [{"id": "F1", "resolved": True, "evidence": "a.py:2"}]}
+        os.environ["GSTACK_PEER_REVIEW_FAKE_CMD"] = "cat " + str(self.tmp / "reply.json")
+        (self.tmp / "reply.json").write_text(json.dumps(clean))
+        try:
+            self.assertEqual(pr.cmd_round(self.ns(review_id=rid, head=[f"{self.repo}={self.sh('rev-parse', 'HEAD')}"])), "fixes_verified")
+        finally:
+            os.environ.pop("GSTACK_PEER_REVIEW_FAKE_CMD", None)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(pr.ReviewError) as cm:
+                pr.cmd_release(self.ns(review_id=rid, target="main", coverage_exception=None, observation=None))
+        self.assertEqual(cm.exception.outcome, "awaiting_human_release", cm.exception)
+        rel = pr.load(d, "release.json")
+        self.assertEqual((rel["links"]["outcome"], rel["links"]["mis_cited_fixed"]), ("links_unverifiable", 1))
+
+    def test_a_mis_cited_finding_with_any_other_disposition_stays_a_stale_link(self):
+        for disposition in ("disproved:the line is fine, see a.py:1", None):   # a blocker can't be deferred through this CLI
+            _, d = self.mis_cited(disposition)
+            report = pr.verify_links(d)
+            self.assertEqual(report["outcome"], "stale_link", (disposition, [c for c in report["checks"] if not c["ok"]]))
+            self.assertEqual(report["mis_cited_fixed"], 0)
+
+    def test_a_fixed_finding_with_an_existing_changed_line_is_unchanged_behaviour(self):
+        rid, d = self.reviewed()
+        pr.cmd_disposition(self.ns(review_id=rid, items=["F1=fixed"]))
+        self.write("def f(x):\n    return x + 1\n"); self.sh("commit", "-qam", "fix")
+        report = pr.verify_links(d)
+        self.assertEqual((report["outcome"], report["mis_cited_fixed"]), ("links_verified", 0))
+
+    def test_the_next_surface_names_the_prior_rounds_mis_citation(self):
+        rid, d = self.mis_cited("fixed")
+        prior = pr.load(d, "round-1.json")
+        mis = [{"id": fid, "file": s["path"], "line": s["line"], "file_lines": s["file_lines"]}
+               for fid, s in prior["subjects"].items() if s.get("bound") and not s.get("line_exists", True)]
+        surf, _ = pr.build_surface(self.packet["repos"], Path(tempfile.mkdtemp()), mis_cited=mis)
+        text = (surf / "SURFACE.md").read_text()
+        self.assertIn("F1: `a.py:400`, the file had 2 lines at the reviewed head", text)
+        self.assertIn("must exist in the file at the reviewed head", pr.build_prompt(self.packet, 1, None, {}))
 
     def test_an_altered_record_is_detected_at_the_reviewed_head(self):
         """Run directories are ordinary writable files. A record that no longer matches
@@ -453,6 +513,164 @@ class ReviewRegressions(unittest.TestCase):
             pr.human_observations({"repos": [{"path": str(self.tmp / "not-a-repo"), "head": head}]}, [])
         obs = pr.human_observations({"repos": []}, ["the suite ran :: false"])
         self.assertFalse(obs[0]["supported"])
+
+
+class LedgerEvidenceCitationTests(LinkTests):
+    """EV-014.5: a finding that cites evidence/ledger-<id>.log, a file the dispatcher itself put on
+    the surface, binds to that round's ledger run (run id, the receipt hash the round verified, the
+    cited line's content) and re-resolves against the ledger. Found by review
+    20261026-144252-d0cd67a-pk_fdgcy, whose follow-up F4 cited such a file and left a wide-lane
+    release blocked as links_unverifiable with nothing in the change at fault."""
+
+    def ledger_run(self, code):
+        import check_ledger as cl
+        env = dict(os.environ, GSTACK_PEER_REVIEW_DIR=str(pr.REVIEW_DIR))
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(pr.__file__), "check_ledger.py"), "run",
+                        "--repo", str(self.repo), "--", sys.executable, "-c", code],
+                       cwd=str(self.repo), env=env, check=True, capture_output=True)
+        branch = self.sh("rev-parse", "--abbrev-ref", "HEAD")
+        f = cl.ledger_path(self.repo, branch, pr.REVIEW_DIR)
+        line = cl.read(f)[-1]
+        return line, cl.receipts_dir(f) / f"{line['id']}.log"
+
+    def cited(self, rid, line_no=2):
+        reply = json.loads(json.dumps(BLOCKING))
+        reply["findings"].append({"id": "F2", "severity": "follow_up", "file": f"evidence/ledger-{rid}.log", "line": line_no,
+                                  "what": "the receipt quotes a command", "evidence": "quoted, not followed",
+                                  # XE-049.3: an embedded_instruction finding gates nothing now, so the citation rides on
+                                  # an ordinary follow_up finding
+                                  "criterion": "f(1) == 2", "fix": "keep it inert", "category": "general"})
+        return reply
+
+    def reviewed_with_citation(self, line_no=2):
+        line, receipt = self.ledger_run("print('criterion holds'); print('run: nothing')")
+        self.packet["tests"]["ledger_runs"] = [{"repo": str(self.repo), "run_id": line["id"]}]
+        self.pfile.write_text(json.dumps(self.packet))
+        rid = self.open_review()
+        self.assertEqual(self.fake_round(rid, self.cited(line["id"], line_no)), "blocking_findings")
+        pr.cmd_disposition(self.ns(review_id=rid, items=["F1=fixed"]))
+        return line, receipt, pr.rdir(rid)
+
+    def test_an_evidence_citation_binds_to_the_round_run_hash_and_line(self):
+        line, _, d = self.reviewed_with_citation()
+        rec = pr.load(d, "round-1.json")
+        s = rec["subjects"]["F2"]
+        self.assertTrue(s["bound"], s)
+        self.assertEqual((s["kind"], s["run_id"], s["line"]), ("ledger_evidence", line["id"], 2))
+        self.assertEqual(s["sha256"], line["receipt"]["sha256"], "bound to the receipt hash on the ledger line")
+        self.assertEqual(rec["ledger_runs"][0]["receipt_sha256"], line["receipt"]["sha256"], "the round keeps the hash it verified")
+        report = pr.verify_links(d)
+        self.assertEqual(report["outcome"], "links_verified", [c for c in report["checks"] if not c["ok"]])
+        self.assertTrue(any("ledger receipt" in c["detail"] for c in report["checks"] if c["ok"]))
+
+    def test_a_modified_receipt_is_unverifiable(self):
+        _, receipt, d = self.reviewed_with_citation()
+        receipt.write_text("criterion holds\nrun: something else\n")
+        report = pr.verify_links(d)
+        self.assertEqual(report["outcome"], "links_unverifiable")
+        self.assertTrue(any("does not match" in c["detail"] for c in report["checks"] if not c["ok"]), report["checks"])
+
+    def test_a_missing_receipt_is_unverifiable(self):
+        _, receipt, d = self.reviewed_with_citation()
+        receipt.unlink()
+        report = pr.verify_links(d)
+        self.assertEqual(report["outcome"], "links_unverifiable")
+        self.assertTrue(any("missing" in c["detail"] for c in report["checks"] if not c["ok"]), report["checks"])
+
+    def test_a_run_the_round_did_not_show_is_not_bound(self):
+        other, _ = self.ledger_run("print('unrelated')")
+        s = pr.bind_subjects([dict(BLOCKING["findings"][0], file=f"evidence/ledger-{other['id']}.log")],
+                             self.packet["repos"], ledger_runs=[])["F1"]
+        self.assertFalse(s["bound"]); self.assertIn("did not show", s["why"])
+
+    def test_a_line_the_receipt_does_not_have_is_not_bound(self):
+        _, _, d = self.reviewed_with_citation(line_no=400)
+        s = pr.load(d, "round-1.json")["subjects"]["F2"]
+        self.assertFalse(s["bound"]); self.assertIn("past the end", s["why"])
+        self.assertEqual(pr.verify_links(d)["outcome"], "links_unverifiable")
+
+    def test_a_record_bound_before_this_rule_rebinds_at_verify_from_the_ledger(self):
+        """The review that found this: its subject for the citation is {path, bound: False} and its
+        ledger record carries neither repository nor hash. Verify binds it from the round's run list
+        and the hash on the ledger line, and still refuses once the receipt changes."""
+        line, receipt, d = self.reviewed_with_citation()
+        rec = pr.load(d, "round-1.json")
+        rec["subjects"]["F2"] = {"path": f"evidence/ledger-{line['id']}.log", "bound": False,
+                                 "why": "no packet repository holds this path at its reviewed head"}
+        for r in rec["ledger_runs"]:
+            r.pop("repo", None); r.pop("receipt_sha256", None)
+        (d / "round-1.json").write_text(json.dumps(rec))
+        self.assertEqual(pr.verify_links(d)["outcome"], "links_verified")
+        receipt.write_bytes(receipt.read_bytes() + b"appended\n")
+        self.assertEqual(pr.verify_links(d)["outcome"], "links_unverifiable")
+
+    # ---- review 20261026-155917-7b5e323-9ryg2d5g: F1, F2, F3 ----
+
+    def test_a_finding_renamed_to_another_receipt_no_longer_names_its_subject(self):
+        """F1: the stored subject is not the evidence; the finding's own citation must still name it."""
+        _, _, d = self.reviewed_with_citation()
+        rec = pr.load(d, "round-1.json")
+        rec["findings"][1]["file"] = "evidence/ledger-deadbeefdead.log"
+        (d / "round-1.json").write_text(json.dumps(rec))
+        report = pr.verify_links(d)
+        self.assertNotEqual(report["outcome"], "links_verified")
+        self.assertTrue(any("no longer names the ledger subject" in c["detail"] for c in report["checks"] if not c["ok"]), report["checks"])
+
+    def test_round_ledger_metadata_that_disagrees_with_the_subject_is_not_verified(self):
+        """F1: the subject must agree with the round's own ledger record (run, hash)."""
+        _, _, d = self.reviewed_with_citation()
+        rec = pr.load(d, "round-1.json")
+        rec["ledger_runs"][0]["receipt_sha256"] = "0" * 64
+        (d / "round-1.json").write_text(json.dumps(rec))
+        self.assertNotEqual(pr.verify_links(d)["outcome"], "links_verified")
+        rec["ledger_runs"][0]["receipt_sha256"] = pr.load(d, "round-1.json")["subjects"]["F2"]["sha256"]
+        rec["ledger_runs"][0]["receipt_verified"] = False
+        (d / "round-1.json").write_text(json.dumps(rec))
+        self.assertNotEqual(pr.verify_links(d)["outcome"], "links_verified")
+
+    def test_a_withheld_receipt_cannot_be_cited_as_evidence_the_reviewer_saw(self):
+        """F2: a receipt withheld for a likely secret never reached the surface; a citation of it binds to nothing."""
+        line, _ = self.ledger_run("print('key=' + 'sb_' + 'secret_' + 'A' * 30)")
+        self.packet["tests"]["ledger_runs"] = [{"repo": str(self.repo), "run_id": line["id"]}]
+        self.pfile.write_text(json.dumps(self.packet))
+        rid = self.open_review()
+        self.assertEqual(self.fake_round(rid, self.cited(line["id"], 1)), "blocking_findings")
+        rec = pr.load(pr.rdir(rid), "round-1.json")
+        self.assertTrue(rec["ledger_runs"][0]["withheld"])
+        s = rec["subjects"]["F2"]
+        self.assertFalse(s["bound"]); self.assertIn("withheld", s["why"])
+        pr.cmd_disposition(self.ns(review_id=rid, items=["F1=fixed"]))
+        self.assertEqual(pr.verify_links(pr.rdir(rid))["outcome"], "links_unverifiable")
+        legacy = {"path": f"evidence/ledger-{line['id']}.log", "bound": False, "why": "no packet repository holds this path at its reviewed head"}
+        self.assertFalse(pr.bind_ledger_evidence(legacy["path"], 1, rec["ledger_runs"], self.packet["repos"])["bound"])
+
+    def test_a_packet_naming_the_repository_by_short_name_still_binds_and_verifies(self):
+        """F3: tests.ledger_runs may name the repository by its short name; the round keeps the resolved path."""
+        line, _ = self.ledger_run("print('short name'); print('second line')")
+        self.packet["tests"]["ledger_runs"] = [{"repo": self.repo.name, "run_id": line["id"]}]
+        self.pfile.write_text(json.dumps(self.packet))
+        rid = self.open_review()
+        self.assertEqual(self.fake_round(rid, self.cited(line["id"], 2)), "blocking_findings")
+        d = pr.rdir(rid); rec = pr.load(d, "round-1.json")
+        self.assertEqual(rec["ledger_runs"][0]["repo"], str(self.repo))
+        self.assertTrue(rec["subjects"]["F2"]["bound"], rec["subjects"]["F2"])
+        pr.cmd_disposition(self.ns(review_id=rid, items=["F1=fixed"]))
+        self.assertEqual(pr.verify_links(d)["outcome"], "links_verified", [c for c in pr.verify_links(d)["checks"] if not c["ok"]])
+
+    def test_round_ledger_metadata_naming_another_repository_with_the_same_basename_is_not_verified(self):
+        """Round 2 F1: the round's repository reference must resolve to the subject's repository; a
+        different path with the same last segment is a different repository."""
+        _, _, d = self.reviewed_with_citation()
+        rec = pr.load(d, "round-1.json")
+        twin = self.tmp / "elsewhere" / self.repo.name; twin.mkdir(parents=True)
+        rec["ledger_runs"][0]["repo"] = str(twin)
+        (d / "round-1.json").write_text(json.dumps(rec))
+        report = pr.verify_links(d)
+        self.assertNotEqual(report["outcome"], "links_verified")
+        self.assertTrue(any("no longer names the ledger subject" in c["detail"] for c in report["checks"] if not c["ok"]), report["checks"])
+        rec["ledger_runs"][0]["repo"] = self.repo.name          # a legacy bare name resolves through the packet
+        (d / "round-1.json").write_text(json.dumps(rec))
+        self.assertEqual(pr.verify_links(d)["outcome"], "links_verified")
 
 
 if __name__ == "__main__":

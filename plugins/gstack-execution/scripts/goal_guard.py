@@ -17,16 +17,52 @@ import goal_brief as gb
 import goal_envelope as ge
 import governance as gov
 
-# The repository's checks and the goal checks, pinned to the content reviewed as checks and nothing
-# else. A file name proves nothing about what a workflow does; a changed check is a new workflow
-# until this pin moves with it, in a change Dorian approves (this file is a CODEOWNERS path), and
-# test_goal_guard fails CI while a pin and its workflow disagree.
-CHECKS = {
-    "tests.yml": "3d665e3dca8e37afacf7775e278eef9692f5d67896c29946b90eb73191a256b2",
-    "goal-envelope.yml": "03c4d6e7e6ee8a5aca467cbea7899b22f1a00b1cae72d36b0d65bbfe412823d5",
-    "goal-tests.yml": "27bfd7ad9b61ee9cb491ee5abee6b9b8899af7a616ea851da7c92004900460a5",
-    "goal-holdout.yml": "76ab3029baef7a5b42911dcd9eb0071992260c79fe71a328ba926a2e1192f21b",
+# The goal checks are the same three files in every governed repository, plus goal-pr.yml, the
+# trigger they run on (GO-029), so all four are pinned here.
+# The repository's own checks (its `tests` workflow and anything else that runs on a push or pull
+# request) differ per repository, so they're pinned in PIN_FILE on that repository's main, a
+# CODEOWNERS path (GO-005.5 as amended 2026-10-05). A file name proves nothing about what a workflow
+# does: a changed check is a new workflow until its pin moves with it, in a change Dorian approves,
+# and test_goal_guard fails CI while a pin and its workflow disagree.
+GOAL_WORKFLOWS = {
+    "goal-envelope.yml": "077e566f0a6464ea9f32626941ec92e1c39641072425e2127ab6eb4eb8178176",
+    "goal-tests.yml": "a7512f0c29c34c8db1eeff7a46de5860830da201d25292c76dbd45ce5fc8163a",
+    "goal-holdout.yml": "c3c10ba827bb774f5d0185ee96e1a4a2e6997735097691772d2c71c893e0931f",
+    "goal-pr.yml": "a98daaac5ac46434c6e68e3a134d1b610fcbfeba30d470ffb6302a03427fd3ac",
 }
+PIN_FILE = ".github/goal-checks.json"
+TRIGGER = "goal-pr.yml"   # GO-029: pinned like a check, but it posts no check of its own
+SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def own_pins(text):
+    """The repository's own pins from PIN_FILE's text, `{"checks": {"tests.yml": "<sha256>"}}`. Raises
+    ValueError, naming the defect, for a file that doesn't parse, pins a goal check, pins anything but
+    a workflow file name to a lowercase sha256, or doesn't pin tests.yml, the `tests` check."""
+    try:
+        own = json.loads(text)["checks"]
+    except (ValueError, KeyError, TypeError) as e:
+        raise ValueError(f"{PIN_FILE} doesn't parse as {{\"checks\": {{...}}}}: {e}")
+    if not isinstance(own, dict):
+        raise ValueError(f"{PIN_FILE}: checks must be an object")
+    bad = [k for k, v in own.items() if k in GOAL_WORKFLOWS or not re.fullmatch(r"[\w.-]+\.ya?ml", str(k))
+           or not isinstance(v, str) or not SHA256.fullmatch(v)]
+    if bad:
+        raise ValueError(f"{PIN_FILE} pins {bad}: each must be a workflow file other than a goal check, "
+                         "pinned to a lowercase sha256")
+    if "tests.yml" not in own:
+        raise ValueError(f"{PIN_FILE} doesn't pin tests.yml, the workflow behind the required `tests` check")
+    return own
+
+
+def checks(repo, ref):
+    """{workflow file: sha256} of every check a goal may set off on ref: the goal checks pinned above
+    and the repository's own checks pinned in PIN_FILE (own_pins). Raises ValueError for a defective
+    pin file. No pin file pins no own checks, so the repository's workflows each read as unpinned."""
+    text = ge.at(repo, ref, PIN_FILE)
+    return {**(own_pins(text) if text is not None else {}), **GOAL_WORKFLOWS}
+
+
 CHECK_ENVS = {"goal-holdout"}
 # Any of these anywhere in a workflow counts as a trigger. ponytail: `git push` in a step counts
 # too, which refuses on the safe side; a real parse is the upgrade if that ever bites.
@@ -62,7 +98,6 @@ def open_ledger(path, goal_id, pr, builder):
     item merge into goal/<id> rests on DR-113 (merge_allowed), not on the ledger."""
     who = f"Dorian, approving goal {goal_id} in PR #{pr}"
     rows = [("vcs.push", f"goal/{goal_id}", "project"), ("vcs.push", "build/*", "project"),
-            ("vcs.push", f"goal-finalize/{goal_id}", "project"),
             ("pr.open", f"goal/{goal_id}<-*", "project"), ("pr.open", f"main<-goal/{goal_id}", "once")]
     for tool, model, _, hosts in reviewers(builder):
         rows += [("review.send_code", tool, "project"), ("external.model_call", model, "project")]
@@ -114,10 +149,18 @@ def merge_allowed(branch, target, head, review, checks, pr):
     it now ({number, head, base_ref, base}). The goal checks count only when their newest run was
     reached for this pull request into the goal branch at its current base, so a 'not a goal pull
     request' pass, another pull request's pass or one from before a retarget doesn't."""
-    import goal_checks
     if target != branch:
         raise Refused(f"an item merges into {branch}, not {target}; the merge into main is the goal pull "
-                      f"request's, with Dorian's approval (GO-003.7)")
+                      f"request's, after propose (GO-011.2)")
+    reviewed_merge_allowed(target, head, review, checks, pr)
+
+
+def reviewed_merge_allowed(target, head, review, checks, pr):
+    """DR-113's conditions for one pull request into `target`, pinned to `head`: a clean cross-vendor
+    review whose last head is `head` with coverage checked, and the checks green at that head for this
+    pull request. Shared by the item gate (into the goal branch) and the companion gate (GO-012.2: the
+    declared release companion's own pull request into main, which is not the goal pull request and
+    so not release_relationship's)."""
     problems = [m for ok, m in [
         (review.get("outcome") in {"no_blocking_findings", "fixes_verified"},
          f"the review ended {review.get('outcome')}, not clean"),
@@ -145,6 +188,80 @@ def checks_green(target, head, checks, pr):
     problems += [f"{c} at {head[:12]} was reached for {(checks.get(c) or (None, None))[1] or 'nothing named'}, not {bound}"
                  for c in GOAL_CHECKS if checks.get(c) and checks[c][0] == "success" and checks[c][1] != bound]
     return problems
+
+
+FINAL_CHECKS = ("goal-holdout",)
+
+
+def release_relationship(state, head, pr, pinned, scope_problems=()):
+    """GO-012.3: the ONE home of the relationship between a goal pull request's merged head and its
+    whole-goal review. The pull request is the run's recorded goal pull request; its head is the
+    finalized head the run recorded (the tested head plus the run record); the review is pinned to
+    the tested head without its holdout (`pinned`, goal_run.final_review_pinned's reading) and covers
+    the whole goal (`scope_problems`, goal_run.final_review_scope's, empty when it does). Both are
+    passed in because this module can't import goal_run. Every caller that decides a merge, plans a
+    delivery, records a release or ends a run reads this and keeps no comparison of its own."""
+    final_pr, finalized = state.get("final_pr"), state.get("finalized_head")
+    tested = (state.get("results") or [{}])[-1].get("head")
+    number = (pr or {}).get("number")
+    problems = [m for ok, m in [
+        (final_pr is not None and number == final_pr, f"#{number} isn't the recorded goal pull request #{final_pr}"),
+        (finalized is not None and head == finalized, f"{str(head)[:12]} isn't the recorded goal head {str(finalized)[:12]}"),
+        (bool(pinned), f"the review isn't pinned to the tested head {str(tested)[:12]} without its holdout"),
+    ] if not ok] + list(scope_problems)
+    return {"ok": not problems, "finalized_head": finalized, "tested_head": tested, "pr": final_pr, "problems": problems}
+
+
+def closed_lane_instructed(review, pr, comments):
+    """GA-011: the whole-goal review decided its lane over main..goal head, so a goal that carries a
+    migration (or any closed path or effect) is closed here, where its items' closed lanes were
+    deferred. It merges as the bot only on a merge-instruction the agent posted on this pull request,
+    quoting the review's Release Owner and covering this pull request. `comments` is the pull
+    request's issue comments as GitHub has them; None means they couldn't be read. Returns the
+    problem, or None when the lane isn't closed or an instruction covers it."""
+    lane = (review.get("release_lane") or {}).get("lane")
+    if lane != "closed":
+        return None
+    matched = "; ".join(m.get("effect") or m.get("path") or "?" for m in (review.get("release_lane") or {}).get("matched") or ())
+    if comments is None:
+        return f"the goal's lane is closed ({matched}) and the pull request's comments couldn't be read for a merge-instruction"
+    import peer_review                                  # the one parser of the one producer (XE-008)
+    owner = str(review.get("release_owner") or "").casefold()
+    for c in comments:
+        p = peer_review.parse_merge_instruction(c.get("body"))
+        if (p and pr.get("number") in p["covers"] and owner and str(p.get("instructed_by", "")).casefold() == owner
+                and (c.get("user") or {}).get("login") == peer_review.AGENT_LOGIN):
+            return None
+    return (f"the goal's lane is closed ({matched}): it merges into main only on {review.get('release_owner')}'s "
+            f"merge-instruction on PR #{pr.get('number')} (GA-011)")
+
+
+def final_merge_allowed(relation, review, checks, pr, comments=None):
+    """GO-011.2: the goal pull request into main merges as the bot when release_relationship holds
+    (recorded goal pull request, finalized head, whole-goal review pinned to the tested head without
+    its holdout), the review is clean with coverage covered, and tests, goal-envelope, goal-tests and
+    goal-holdout are green at that head for this pull request into main. GA-011: a closed lane also
+    needs the Release Owner's merge-instruction on the pull request."""
+    head = relation.get("finalized_head") or ""
+    problems = list(relation.get("problems") or ())
+    closed = closed_lane_instructed(review, pr, comments)
+    if closed:
+        problems.append(closed)
+    problems += [m for ok, m in [
+        (review.get("outcome") in {"no_blocking_findings", "fixes_verified"},
+         f"the review ended {review.get('outcome')}, not clean"),
+        (review.get("coverage_checked") is True and review.get("coverage_status") == "covered"
+         and not review.get("coverage_overridden"), "the review's coverage wasn't checked and covered"),
+    ] if not ok]
+    problems += checks_green("main", head, checks, pr)
+    problems += [f"{c} at {head[:12]} is {(checks.get(c) or ('missing',))[0] or 'missing'}, not success"
+                 for c in FINAL_CHECKS if (checks.get(c) or (None,))[0] != "success"]
+    import goal_checks                                  # review F6: the holdout reached for this pull request
+    bound = goal_checks.provenance({"pr": pr.get("number"), "base_ref": "main", "base": pr.get("base")})
+    problems += [f"{c} at {head[:12]} was reached for {checks[c][1] or 'nothing named'}, not {bound}"
+                 for c in FINAL_CHECKS if checks.get(c) and checks[c][0] == "success" and checks[c][1] != bound]
+    if problems:
+        raise Refused("; ".join(problems))
 
 
 def sync_allowed(branch, target, head, checks, pr, changed):
@@ -197,22 +314,29 @@ def assess(repo, ref, brief, environments):
     everything that triggers, so any change to it mid-run is seen."""
     stops = gb.sections(brief).get("Stop conditions", "")
     problems, seen = [], {}
+    try:
+        pins = checks(repo, ref)
+        pin_state = pins
+    except ValueError as e:
+        problems.append(str(e))
+        pins, pin_state = dict(GOAL_WORKFLOWS), f"defective: {e}"
     for name, text in sorted(workflows(repo, ref).items()):
         events = set(EVENTS.findall(text))
         if not events:
             continue                                     # schedule or manual only
         seen[name] = hashlib.sha256(text.encode()).hexdigest()
         envs = sorted(set(ENV_USE.findall(text)) - CHECK_ENVS)
-        if CHECKS.get(name) == seen[name]:
+        if pins.get(name) == seen[name]:
             continue
         if main_only(text, events) and name in stops:
             continue
         problems.append(f".github/workflows/{name} runs on {', '.join(sorted(events))}"
                         + (f" with environment {', '.join(envs)}" if envs else "")
-                        + (" and its content isn't the check pinned in goal_guard.CHECKS" if name in CHECKS
+                        + (f" and its content isn't the check pinned in {PIN_FILE if name not in GOAL_WORKFLOWS else 'goal_guard'}"
+                           if name in pins
                            else " and isn't one of the repository's checks"))
     for env in sorted(set(environments) - CHECK_ENVS):
         if env not in stops:
             problems.append(f"deployment environment {env} isn't named in the brief's Stop conditions")
-    fingerprint = hashlib.sha256(json.dumps([seen, sorted(environments)], sort_keys=True).encode()).hexdigest()
+    fingerprint = hashlib.sha256(json.dumps([seen, sorted(environments), pin_state], sort_keys=True).encode()).hexdigest()
     return problems, fingerprint

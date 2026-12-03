@@ -739,6 +739,7 @@ CLASSES = {"check", "rule", "skill", "tooling", "policy", "one_off", "evaluation
 STATUSES = {"verified", "not_found", "mismatch", "ambiguous", "resolver_unavailable", "resolver_error", "observed_unverified"}
 PROMPT_VERSION = "sm004-review-1"
 NO_PROMOTION = "No promotion: this review changes no rule, skill, prompt, memory or policy; every proposal waits for Dorian."
+CONSENT_ITEM = re.compile(r"[A-Z]{2,4}-\d{3}")      # SM-009: an item id, never free text
 PROPOSAL_FIELDS = ("proposal_id", "evidence_event_ids", "classification", "scope", "expected_benefit", "risk", "reversibility", "owner")
 EVENT_REF = re.compile(r"\bev:([0-9a-f]{12,64})\b")
 
@@ -1119,6 +1120,9 @@ def cmd_publish(a):
         raise Refused(f"{dest} is inside a Git working tree; publishing there is refused")
     if not LOGIN.match(a.confirmed_by or ""):
         raise Refused("--confirmed-by must be a GitHub login")
+    standing = getattr(a, "standing_consent", None)
+    if standing is not None and not CONSENT_ITEM.fullmatch(standing):
+        raise Refused("--standing-consent must name the DESIGN.md item that records the instruction, e.g. SM-009")
     if a.confirm != approval_digest(env) or a.confirm != env.get("approval_digest"):
         raise Refused("the confirmed digest isn't the one prepare showed for these files, audience and exceptions")
     if digest(cand)[0] != env["content_sha256"]:
@@ -1127,7 +1131,9 @@ def cmd_publish(a):
     if {"name": "gitleaks", "version": version, "config_sha256": GITLEAKS_CONFIG_SHA256} != env["scanner"]:
         raise Refused("the scanner isn't the one the owner confirmed")
     confirmed = {"confirmed_by": a.confirmed_by, "confirmed_at": now(), "confirmation_scope": "storage-and-audience",
-                 "candidate_content_sha256": env["content_sha256"], "approval_digest": a.confirm, "audience": env["audience"]}
+                 "candidate_content_sha256": env["content_sha256"], "approval_digest": a.confirm, "audience": env["audience"],
+                 # SM-009: a standing instruction stands in for the per-session question; the digest still binds the bytes
+                 "consent": "standing" if standing else "per-session", "consent_ref": standing}
     write_private(cand / "confirmation-attestation.json", json.dumps(confirmed, indent=2) + "\n")
     write_private(cand / "scan-attestation.json", json.dumps(env["scanner"], indent=2) + "\n")
     receipt = {**confirmed, "confirmed_files": env["files"], "binary_exceptions": env["binary_exceptions"],
@@ -1183,6 +1189,77 @@ def cmd_publish(a):
     return target
 
 
+# ---------------------------------------------------------------- read (goal cloud-review-survives)
+
+GENERATED = ("confirmation-attestation.json", "scan-attestation.json", "publish-receipt.json", "hashes.sha256")
+
+
+def published(d):
+    """A published folder, wherever it was copied (the vault, after a cloud session ends), checked
+    against its own hashes and receipt: its header fields and review, or Refused. Writes nothing."""
+    d = Path(d)
+    try:
+        if not d.is_dir() or not (d / "hashes.sha256").is_file() or not (d / "publish-receipt.json").is_file():
+            raise Refused(f"{d} isn't a published folder: it needs hashes.sha256 and publish-receipt.json")
+        if d.is_symlink() or any(x.is_symlink() for x in d.rglob("*")):
+            raise Refused(f"{d} contains a symlink")
+        verify_hashes(d)
+        receipt = json.loads((d / "publish-receipt.json").read_text())
+        manifest = json.loads((d / "capture" / "manifest.json").read_text())
+        pid, who = receipt.get("publication_id"), receipt.get("confirmed_by")
+        sid, audience = manifest.get("session_id"), receipt.get("audience")      # review F1: every header field is checked
+        if not SAFE_ID.fullmatch(str(sid or "")) or not BOUNDED.fullmatch(str(audience or "")):   # fullmatch: $ allows a final newline
+            raise Refused("the capture manifest doesn't name a session, or the receipt doesn't name an audience")
+        if not re.fullmatch(r"\d{8}-\d{6}-[0-9a-f]{6}", str(pid)) or not LOGIN.fullmatch(str(who or "")):
+            raise Refused("the receipt doesn't name a publication and the person who confirmed it")
+        files = sorted(n for n in (str(x.relative_to(d)) for x in d.rglob("*") if x.is_file()) if n not in GENERATED)
+        if sorted(receipt.get("confirmed_files") or []) != files:
+            raise Refused("the folder's files aren't the ones the receipt says were confirmed")
+        review = (d / "review" / "review.md").read_text()
+    except (OSError, ValueError, AttributeError, TypeError) as e:      # a damaged copy is refused, never a traceback
+        raise Refused(f"{d} can't be read as a published folder: {type(e).__name__}: {e}")
+    consent = receipt.get("consent", "per-session")
+    ref = receipt.get("consent_ref")
+    if consent not in ("standing", "per-session") or (consent == "standing" and not CONSENT_ITEM.fullmatch(str(ref or ""))):
+        raise Refused("the receipt's consent fields aren't standing with an item id, or per-session")
+    return {"session": sid, "publication": pid, "audience": audience, "confirmed_by": who,
+            "confirmed_at": receipt.get("confirmed_at"), "review": review,
+            "consent": f"standing consent {ref}" if consent == "standing" else "per-session consent"}
+
+
+def cmd_read(a):
+    """Print a published folder's review once published() has checked it. Needs no staging."""
+    p = published(a.publication)
+    print(f"session {p['session']}\npublication {p['publication']}\naudience {p['audience']}\n"
+          f"confirmed by {p['confirmed_by']} at {p['confirmed_at']} ({p['consent']})\n"
+          f"verified: every file matches hashes.sha256 and the receipt\n")
+    print(p["review"], end="" if p["review"].endswith("\n") else "\n")
+
+
+def cmd_list(a):
+    """Goal vault-review-list: every folder directly inside <folder> (the vault's session-records),
+    checked as `read` checks it, one line each. 0 when every one verified, 1 when any was refused."""
+    root = Path(a.folder)
+    if not root.is_dir():
+        raise Refused(f"{root} isn't a folder")
+    kids = sorted(k for k in root.iterdir() if k.is_dir())
+    if not kids:          # vault-review-list's holdout: a caller reading the listing must see this too
+        print(f"examined 0 folders: {root} holds no folders, so there is nothing to list")
+        return 2
+    good = 0
+    flat = lambda s: "".join(c if c.isprintable() else "\\u%04x" % ord(c) for c in str(s))   # review F1: one line per folder, Unicode separators too
+    for k in kids:
+        try:
+            p = published(k)
+        except Refused as e:
+            print(f"refused  {flat(k.name)}  {flat(e)}")
+            continue
+        good += 1
+        print(f"verified  {flat(k.name)}  publication {flat(p['publication'])}  session {flat(p['session'])}  confirmed by {flat(p['confirmed_by'])}  ({p['consent']})")
+    print(f"examined {len(kids)} folder(s): {good} verified, {len(kids) - good} refused")
+    return 0 if good == len(kids) else 1
+
+
 # ---------------------------------------------------------------- command line
 
 def main(argv=None):
@@ -1205,6 +1282,9 @@ def main(argv=None):
     pp.add_argument("--audience", required=True); pp.add_argument("--allow-binary", action="append", default=[], metavar="SHA256:NAME")
     pu = sub.add_parser("publish"); pu.add_argument("--publication", required=True); pu.add_argument("--confirm", required=True)
     pu.add_argument("--confirmed-by", required=True); pu.add_argument("--dest", required=True)
+    pu.add_argument("--standing-consent", metavar="ITEM", help="SM-009: the DESIGN.md item recording a standing instruction to publish")
+    rd = sub.add_parser("read"); rd.add_argument("publication")
+    ls = sub.add_parser("list"); ls.add_argument("folder")
     a = ap.parse_args(argv)
     try:
         if a.cmd in ("hook-expansion", "hook-stop"):
@@ -1214,9 +1294,10 @@ def main(argv=None):
             except Exception as e:     # a hook never blocks the session it watches; exit 2 would
                 print(f"session_record {a.cmd}: {type(e).__name__}: {e}", file=sys.stderr)
             return 0                   # stop a Stop hook from letting the turn end
-        {"capture": cmd_capture, "review-prompt": cmd_review_prompt, "review-finalize": cmd_review_finalize,
-         "examine": cmd_examine, "publish-prepare": cmd_publish_prepare, "publish": cmd_publish}[a.cmd](a)
-        return 0
+        rc = {"capture": cmd_capture, "review-prompt": cmd_review_prompt, "review-finalize": cmd_review_finalize,
+              "examine": cmd_examine, "publish-prepare": cmd_publish_prepare, "publish": cmd_publish, "read": cmd_read,
+              "list": cmd_list}[a.cmd](a)
+        return rc if a.cmd == "list" else 0
     except Refused as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2

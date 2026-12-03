@@ -105,6 +105,18 @@ class ScorerRuns(unittest.TestCase):
         self.assertEqual(cov["credential_source"], "env AI_GATEWAY_API_KEY")
         self.assertEqual(Stub.seen[0]["path"], "/evaluation-model")
 
+    def test_one_letter_ids_and_en_dash_headings_are_read(self):
+        """XE-037: cki's `I-087` under an en dash is an item like `XX-NNN` under an em dash. XE-044: four letters (prfaq's `PIPE-002`) are read; five are outside the grammar."""
+        (self.tmp / "DESIGN.md").write_text("# D\n\n### I-087 \u2013 A one-letter item\n\n**Status:** done.\n\n1. First.\n2. Second.\n\n### CSO-001 \u2014 A three-letter item\n\n1. Only.\n\n### PIPE-002 \u2014 A four-letter item\n\n1. Whole.\n2. Loud.\n")
+        self.packet.write_text(json.dumps({"items": ["I-087", "CSO-001", "PIPE-002"], "acceptance_criteria": ["First.", "Second.", "Only.", "Whole.", "Loud."]}))
+        r, cov = self.run_scorer(AI_GATEWAY_API_KEY="k-env", JEV_ENDPOINT=self.endpoint)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(sorted((c["item"], c["criterion_no"]) for c in cov["criteria"]), [("CSO-001", 1), ("I-087", 1), ("I-087", 2), ("PIPE-002", 1), ("PIPE-002", 2)])
+        (self.tmp / "DESIGN.md").write_text("# D\n\n### ABCDE-087 \u2013 Five letters is not an id\n\n1. First.\n")
+        self.packet.write_text(json.dumps({"items": ["ABCDE-087"], "acceptance_criteria": ["First."]}))
+        r, cov = self.run_scorer(AI_GATEWAY_API_KEY="k-env", JEV_ENDPOINT=self.endpoint)
+        self.assertNotEqual(r.returncode, 0, "an id outside the grammar is not scored")
+
     def test_a_goal_plan_is_scored_by_item(self):
         """B-e: a goal item's criteria are in goals/<id>/PLAN.md; items are <goal>/<n>."""
         plan = self.tmp / "goals" / "g1" / "PLAN.md"; plan.parent.mkdir(parents=True)
@@ -141,6 +153,38 @@ class ScorerRuns(unittest.TestCase):
         self.assertEqual(cov["status"], "broken", r.stderr)
         self.assertIn("ai", cov["why"])
         self.assertNamesWhatItConsulted(cov)
+
+    def installed_copy(self):
+        """The plugin as a sync installs it: scripts and its package files, no node_modules."""
+        plug = self.tmp / "plugin copy"; (plug / "scripts").mkdir(parents=True)   # review F5: a space in the path
+        shutil.copy(SCRIPT, plug / "scripts" / SCRIPT.name)
+        for f in ("package.json", "package-lock.json"):
+            shutil.copy(PLUGIN / f, plug / f)
+        return plug / "scripts" / SCRIPT.name
+
+    def test_an_installed_copy_installs_ai_into_the_cache_once_and_scores(self):  # XE-014 amendment
+        script, cache = self.installed_copy(), self.tmp / "gstack"
+        r, cov = self.run_scorer(script=script, GSTACK_HOME=str(cache), AI_GATEWAY_API_KEY="k", JEV_ENDPOINT=self.endpoint)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(cov["status"], "checked")
+        installed = [d for d in (cache / "scorer").iterdir()]
+        self.assertEqual(len(installed), 1); self.assertTrue((installed[0] / "node_modules" / "ai").is_dir())
+        stamp = installed[0].stat().st_mtime_ns
+        r, cov = self.run_scorer(script=script, GSTACK_HOME=str(cache), AI_GATEWAY_API_KEY="k", JEV_ENDPOINT=self.endpoint)
+        self.assertEqual((r.returncode, cov["status"]), (0, "checked"), r.stderr)
+        self.assertEqual(installed[0].stat().st_mtime_ns, stamp)            # reused, not reinstalled
+
+    def test_an_install_that_fails_is_broken_naming_npm_and_the_cache(self):  # XE-014 amendment
+        script, cache = self.installed_copy(), self.tmp / "gstack"
+        r, cov = self.run_scorer(script=script, GSTACK_HOME=str(cache), AI_GATEWAY_API_KEY="k",
+                                 npm_config_registry="http://127.0.0.1:9/", npm_config_cache=str(self.tmp / "npm-cache"),
+                                 npm_config_fetch_retries="0", npm_config_fetch_timeout="2000", npm_config_offline="false")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(cov["status"], "broken", r.stderr)
+        self.assertIn("npm ci", cov["why"])
+        self.assertRegex(cov["why"], r"npm (error|ERR)|ECONNREFUSED|fetch")   # review 105211 F3: npm's own reason
+        self.assertTrue(any("scorer cache" in c for c in cov["consulted"]), cov["consulted"])
+        self.assertEqual([d.name for d in (cache / "scorer").iterdir()], [])   # nothing half-installed left behind
 
     def test_no_credential_on_any_path_is_unavailable_and_exits_zero(self):
         r, cov = self.run_scorer()

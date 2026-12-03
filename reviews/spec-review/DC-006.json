@@ -1,0 +1,100 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "268a0b5462124cb3a83bab0b1912b560",
+  "doc": "DESIGN.md",
+  "item": "DC-006",
+  "scope_sha256": "c3fdce6631508023c7447fb88516565f6e34a05ad1fef15f3f53fffef2926a47",
+  "reviewed_at": "2026-12-01T18:46:41+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 3108,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9226,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9226,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9226,
+      "cache_creation_input_tokens": 3148,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3148,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 14014,
+      "output_tokens": 2269,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1407,
+      "cache_read_input_tokens": 12374,
+      "cache_creation_input_tokens": 465,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 465,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 21600,
+    "write": 12839
+  },
+  "contradictions": [
+    {
+      "id": "C1",
+      "requirements": [
+        "DC-006.1",
+        "DC-006.2"
+      ],
+      "scope": "item",
+      "scenario": "In `cmd_ask` the first append succeeds and writes the ledger line. The second append is refused with EDEADLK, so the command exits 6 with `ledger_unreadable`. Criterion 2 then tells the session to rerun the same command in the Mac shell, claiming the refused `ask` wrote no line. The rerun writes a duplicate ledger line, which breaks 'A rerun adds no duplicate ledger line'.",
+      "smallest_change": "Either drop the claim that a refusal always precedes the write and state that a failure at the second append can leave a partial or duplicate line. Or make `cmd_ask` check the second path is openable before the first append, so a refusal at either leaves no line. Then add a test for a refusal on the second append."
+    }
+  ],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "DC-006.1",
+        "DC-006 Links introduced"
+      ],
+      "question": "Does `_ledger_open`, the 'only place a ledger path is opened', also cover `_lines()` directory listing and `os.replace` in `cmd_outcome`, which are not opens? Or is it limited to `open()` calls?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "DC-006.1",
+        "DC-006 Complexity"
+      ],
+      "question": "Complexity says the refusal 'reuses `refuse()`'s JSON shape'. Criterion 1 prints `file`, `errno` and `hint` on stdout and exits 6. Does `refuse()` already print to stdout with those fields, and is exit 6 unused? Or is this a new shape and exit code?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "DC-006.2",
+        "DC-006.3"
+      ],
+      "question": "Criterion 2 says the command text in the deny reason is what the item tests. Criterion 3 only checks that the reason names the Mac shell before `device_bash` and names `ledger_unreadable`. Does the test have to assert the full command text (the three variables set to Drive paths, and the single Mac-shell rerun)?"
+    }
+  ]
+}

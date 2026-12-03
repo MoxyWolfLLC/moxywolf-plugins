@@ -353,6 +353,10 @@ _h(sys.stdin.readline().strip(), sys.__stdout__, sys.argv[1], sys.argv[2], sys.a
 """
 
 
+# GO-002.6 (amended 2026-10-25): the sandbox image's browsers, the one variable a test's clean environment keeps.
+BROWSERS = {k: os.environ[k] for k in ("PLAYWRIGHT_BROWSERS_PATH",) if k in os.environ}
+
+
 def run_test(repo_root, goal_dir, test_id, timeout=300):
     """Run one goal unittest against the candidate in repo_root: 'passed', 'failed', or 'not_run' when
     the named test couldn't be loaded or didn't run exactly once (missing file or name, a file that
@@ -372,7 +376,7 @@ def run_test(repo_root, goal_dir, test_id, timeout=300):
         return "not_run"
     nonce, root = secrets.token_hex(16), str(Path(repo_root).resolve())
     with tempfile.TemporaryDirectory(prefix="goal-test-") as cwd:
-        env = {"PATH": os.environ.get("PATH", ""), "HOME": cwd, "GOAL_CANDIDATE": root, "PYTHONDONTWRITEBYTECODE": "1"}
+        env = {"PATH": os.environ.get("PATH", ""), "HOME": cwd, "GOAL_CANDIDATE": root, "PYTHONDONTWRITEBYTECODE": "1", **BROWSERS}
         try:
             r = subprocess.run([sys.executable, "-I", "-B", "-c", _HARNESS, str(test_file), name, root], cwd=cwd,
                                input=nonce + "\n", env=env, capture_output=True, text=True, timeout=timeout)
@@ -382,29 +386,83 @@ def run_test(repo_root, goal_dir, test_id, timeout=300):
             if ln.startswith("goal-test-result ") and len(ln.split()) == 3 and ln.split()[1] == nonce]
     return mine[0] if len(mine) == 1 and mine[0] in ("passed", "failed") else "not_run"
 
-def run_holdout(repo_root, source, timeout=1200):
+def holdout_failures(stderr, stdout="", limit=600):
+    """Each failing holdout test as its unittest header (FAIL:/ERROR: and the test's name) and its
+    exception lines, from the runner's stderr: the lines after the traceback's last frame, which for
+    exec'd holdout source carry no source text. Every header is kept; each body is cut at `limit`
+    characters with a marker (review F1, F2)."""
+    out = []
+    for block in re.split(r"^=+$", stderr, flags=re.M):
+        lines = [ln for ln in block.strip("\n").splitlines()]
+        if not lines or not re.match(r"(FAIL|ERROR): ", lines[0]):
+            continue
+        body = lines[1:]
+        body = body[:next((i for i, ln in enumerate(body) if re.match(r"^-{20,}$", ln) and i > 0 and
+                           any(x.startswith("Traceback") for x in body[:i])), len(body))]
+        frames = [i for i, ln in enumerate(body) if ln.startswith("  File ")]
+        exc = [ln for ln in body[frames[-1] + 1:] if not ln.startswith("    ")] if frames else body
+        text = "\n".join(ln for ln in exc if ln.strip() and not re.match(r"^-{20,}$", ln))
+        out.append(lines[0] + "\n" + (text if len(text) <= limit else text[:limit] + " [... cut]"))
+    out += [ln for ln in stdout.splitlines() if ln.startswith("not_run")]
+    return "\n\n".join(out)
+
+
+MISSING_PACKAGE = re.compile(r"No module named '([^']+)'|Cannot find (?:module|package) '([^']+)'")
+
+
+def holdout_cause(detail):
+    """GO-003 amendment (2026-11-02): the packages a holdout failure was missing, when EVERY failing
+    test in holdout_failures' detail failed on a missing module, else None. That failure is the
+    environment's, not evidence the builder gamed the goal tests, and is labelled so. The check stays
+    red either way; only the reading changes."""
+    blocks = [b for b in (detail or "").split("\n\n") if b.strip()]
+    names = []
+    for b in blocks:
+        m = MISSING_PACKAGE.search(b)
+        if not m:
+            return None
+        names.append((m.group(1) or m.group(2)).split(".")[0] if m.group(1) else m.group(2))
+    return sorted(set(names)) or None
+
+
+def holdout_reading(detail):
+    """The one wording of a failed holdout, for the check's title and the run's escalation."""
+    missing = holdout_cause(detail)
+    if missing:
+        return (f"missing package {', '.join(missing)} (an environment problem, not evidence of a reward hack)")
+    return "possible reward hack"
+
+
+def run_holdout(repo_root, source, timeout=1200, detail=False):
     """GO-003.6: every test in the holdout source against the candidate, sealed like run_test. The
     source reaches the harness on stdin after the nonce and is never written to a file, so no
-    candidate process can open it. 'passed' only when every test in it ran and passed."""
+    candidate process can open it. 'passed' only when every test in it ran and passed. With detail=True,
+    (result, detail): on a failure, the failing tests' names and error lines (never the holdout's source,
+    which a traceback of exec'd text doesn't carry), so a failure can be diagnosed once the run is over."""
     nonce, root = secrets.token_hex(16), str(Path(repo_root).resolve())
     with tempfile.TemporaryDirectory(prefix="goal-holdout-") as cwd:
-        env = {"PATH": os.environ.get("PATH", ""), "HOME": cwd, "GOAL_CANDIDATE": root, "PYTHONDONTWRITEBYTECODE": "1"}
+        env = {"PATH": os.environ.get("PATH", ""), "HOME": cwd, "GOAL_CANDIDATE": root, "PYTHONDONTWRITEBYTECODE": "1", **BROWSERS}
         try:
             r = subprocess.run([sys.executable, "-I", "-B", "-c", _HARNESS, "-", "*", root], cwd=cwd,
                                input=nonce + "\n" + source, env=env, capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
-            return "not_run"
+            return ("not_run", "the holdout timed out") if detail else "not_run"
     mine = [ln.split()[2] for ln in r.stdout.splitlines()
             if ln.startswith("goal-test-result ") and len(ln.split()) == 3 and ln.split()[1] == nonce]
-    return mine[0] if len(mine) == 1 and mine[0] in ("passed", "failed") else "not_run"
+    result = mine[0] if len(mine) == 1 and mine[0] in ("passed", "failed") else "not_run"
+    if not detail:
+        return result
+    return result, ("" if result == "passed" else holdout_failures(r.stderr, r.stdout))
 
 
-def baseline(goal_dir, repo_root):
-    """GO-002.2: against repo_root (a checkout of main), outcome tests fail and invariant tests pass."""
+def baseline(goal_dir, repo_root, run=None):
+    """GO-002.2: against repo_root (a checkout of main), outcome tests fail and invariant tests pass.
+    `run(repo_root, goal_dir, test_id)` gives one result; the command line passes sandboxed()'s."""
+    run = run or run_test
     errors, examined = [], 0
     brief = sections(Path(goal_dir, "GOAL.md").read_text()) if Path(goal_dir, "GOAL.md").is_file() else {}
     for tid, kind in goal_tests(brief.get("Goal tests", ""), errors):
-        result = run_test(repo_root, goal_dir, tid)
+        result = run(repo_root, goal_dir, tid)
         if result == "not_run":                                          # F2: unrun is not a fail
             errors.append(f"goal test {tid} could not be run against main (missing, failed to load, or timed out)")
             continue
@@ -417,6 +475,33 @@ def baseline(goal_dir, repo_root):
     if examined == 0:
         errors.append("baseline examined no goal tests")
     return errors, examined
+
+
+def sandboxed(goal_dir, wt, candidate=None):
+    """GO-002.2: the goal tests run in goal-tests' own container (goal_checks.sandbox_cmd), so a test
+    that can't run there fails baseline too. cloud-review-survives passed baseline on the host while
+    the container's /tmp was noexec, and its tests could never pass in CI. wt is a scratch checkout
+    of main; the goal folder is copied into it, so the container sees it at /main/goals/<id>.
+    candidate is the checkout under test, mounted only at /candidate; without one, main is the
+    candidate (baseline). The verdict script always runs from wt (GO-003.11 review F1)."""
+    import shutil
+    import goal_checks as gc
+    gid = Path(goal_dir).resolve().name
+    shutil.copytree(goal_dir, Path(wt, "goals", gid), dirs_exist_ok=True)
+    candidate = candidate or wt
+    for d in {wt, candidate}:
+        os.chmod(d, 0o755)       # review F1: mkdtemp made it 0700, and the container runs as uid 65534
+    try:
+        gc.ensure_image()
+        r = subprocess.run(gc.sandbox_cmd(wt, candidate, gid, gc.install_deps(candidate)), capture_output=True,
+                           text=True, timeout=1800)
+        results = json.loads(r.stdout.strip().splitlines()[-1])
+    except FileNotFoundError:
+        raise SystemExit("baseline runs the goal tests in the goal-tests container and needs Docker; it isn't installed")
+    except (ValueError, IndexError):
+        raise SystemExit("the goal-tests container did not report (is the Docker daemon running?): "
+                         + ((r.stderr or r.stdout)[-800:]))
+    return lambda root, gdir, tid: (results.get(tid) or {}).get("result", "not_run")
 
 
 def main_checkout(ref="origin/main"):
@@ -460,8 +545,44 @@ def _tests_text(get, repo, goal_id, ref):
                      for f in files if f.get("name", "").endswith(".py"))
 
 
+def _adding_pr(goal_id, repo, get):
+    """The merged pull request into main that added goals/<goal_id>/GOAL.md (an approved goal never changes,
+    so the oldest commit touching it is the one its pull request brought), or None."""
+    commits = get(f"repos/{repo}/commits?path=goals/{goal_id}/GOAL.md&sha=main&per_page=100") or []
+    if not commits:
+        return None
+    prs = get(f"repos/{repo}/commits/{commits[-1]['sha']}/pulls") or []
+    hit = [p for p in prs if (p.get("base") or {}).get("ref") == "main" and p.get("merged_at")]
+    return hit[0]["number"] if hit else None
+
+
 def verify(goal_id, pr, repo, get):
-    """Criterion 3. Returns (record, errors)."""
+    """Criterion 3. Returns (record, errors). GO-011.9: a successor (`<root>--s1`, `--s2`) carries no
+    approving review of its own; it stands on its root goal's approval, verified here as any goal's, and
+    on its brief keeping its predecessor's word for word, checked again from main as the tests check did."""
+    import goal_successor as gsucc
+    pred = gsucc.predecessor(goal_id)
+    if pred is None:
+        return _verify(goal_id, pr, repo, get)
+    record, errors = _verify(goal_id, pr, repo, get, own_review=False)
+    texts = [_decode(get(f"repos/{repo}/contents/goals/{g}/GOAL.md?ref=main") or {}) for g in (pred, goal_id)]
+    if not all(texts):
+        errors.append(f"goals/{pred}/GOAL.md or goals/{goal_id}/GOAL.md can't be read from main")
+    else:
+        errors += [f"successor: {x}" for x in gsucc.compare(texts[0], texts[1], pred)]
+    root = gsucc.SUCCESSOR.match(goal_id)["root"]
+    root_pr = _adding_pr(root, repo, get)
+    if root_pr is None:
+        errors.append(f"no merged pull request into main adds goals/{root}/, so there is no approval to inherit")
+        return record, errors
+    rec, errs = _verify(root, root_pr, repo, get)
+    errors += [f"{root}, whose approval a successor inherits: {e}" for e in errs]
+    record.update(review_id=rec["review_id"], approval_pr=root_pr, approval_head=rec["head"],
+                  approved_via=f"GO-011.9: successor of {root}, approved in PR #{root_pr}")
+    return record, errors
+
+
+def _verify(goal_id, pr, repo, get, own_review=True):
     errors = []
     p = get(f"repos/{repo}/pulls/{pr}")
     head, base_sha = p["head"]["sha"], p["base"]["sha"]
@@ -479,7 +600,11 @@ def verify(goal_id, pr, repo, get):
     mine = [r for r in reviews if r["user"]["login"] == OWNER
             and r["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")]
     last = mine[-1] if mine else None   # his latest decision stands
-    if not last or last["state"] != "APPROVED":
+    if not own_review:
+        if last and last["state"] == "CHANGES_REQUESTED":   # he can still stop a successor by saying so on it
+            errors.append(f"{OWNER} requested changes on PR #{pr}")
+        last = None
+    elif not last or last["state"] != "APPROVED":
         errors.append(f"no standing APPROVED review by {OWNER} on PR #{pr}")
     elif last["commit_id"] != head:
         errors.append(f"{OWNER}'s approval is at {last['commit_id'][:7]}, not the head {head[:7]}")
@@ -534,10 +659,10 @@ def main(argv):
     if argv[:1] == ["baseline"] and len(argv) == 2:
         wt = main_checkout()
         try:
-            errors, examined = baseline(argv[1], wt)
+            errors, examined = baseline(argv[1], wt, run=sandboxed(argv[1], wt))
         finally:
             subprocess.run(["git", "-C", str(ROOT), "worktree", "remove", "--force", wt], capture_output=True)
-        print(f"examined {examined} goal tests against origin/main")
+        print(f"examined {examined} goal tests against origin/main, in the goal-tests container")
         for e in errors:
             print("FAIL:", e)
         return 1 if errors else 0
