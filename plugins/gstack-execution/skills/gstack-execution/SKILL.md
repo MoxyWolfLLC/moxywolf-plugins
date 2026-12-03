@@ -19,7 +19,7 @@ Software development execution adapted from [gstack](https://github.com/garrytan
 
 ## Core Principle
 
-**All coding goes through `/gstack-build`** (Dorian, 2026-09-11; canonical rule in `Taskade/_Shared Files/_shared-memory/feedback_all_coding_via_gstack_build.md`). A request to write or change code starts by reading the repo's `DESIGN.md`; if the ask is not covered, the doc is amended with approval before any code; every push is verified on the remote and pulled back into the local clone; nothing is done until the other tool has reviewed it clean.
+**All coding goes through `/gstack-build`** (Dorian, 2026-09-11; canonical rule in `GitHub/Projects/_shared-memory/feedback_all_coding_via_gstack_build.md`). A request to write or change code starts by reading the repo's `DESIGN.md`; if the ask is not covered, the doc is amended with approval before any code; every push is verified on the remote and pulled back into the local clone; nothing is done until the other tool has reviewed it clean.
 
 Product Orchestrator is the board of directors. This plugin is the factory floor. It doesn't debate what to build. It builds, reviews, tests, and ships what the board decided.
 
@@ -27,8 +27,11 @@ Product Orchestrator is the board of directors. This plugin is the factory floor
 
 | Command | What It Does | Cowork Compatibility |
 |---------|-------------|---------------------|
-| `/gstack-design-doc` | Create or refresh a repo's `DESIGN.md` as an editable artifact; on approval, written to the repo (canonical) and Taskade `06 – Engineering` (mirror), committed, pushed, verified, pulled back; asks for either directory if it is not mounted | Full — Artifact tool + git |
-| `/gstack-build` | **The coding loop.** Design doc first (`DESIGN.md`, canonical in the repo, mirrored to Taskade), build one item against its acceptance criteria or amend the doc with approval first, feature branch → push → verify → pull back, `/gstack-peer-review` until clean, human release handoff, record merge before marking done | Full — git + the other tool's CLI for the review |
+| `/gstack-design-doc` | Create or refresh a repo's `DESIGN.md` as an editable artifact; on approval, written to the repo (canonical) and the project workspace's `06 – Engineering` (mirror), committed, pushed, verified, pulled back; asks for either directory if it is not mounted | Full — Artifact tool + git |
+| `/gstack-build` | **The coding loop.** Design doc first (`DESIGN.md`, canonical in the repo, mirrored to the project workspace), build one item against its acceptance criteria or amend the doc with approval first, feature branch → push → verify → pull back, `/gstack-peer-review` until clean, human release handoff, record merge before marking done | Full — git + the other tool's CLI for the review |
+| `/gstack-goal-new` | Draft a goal (GO-007): brief and plan by the agent, goal tests and holdout by the gpt family, the plain-English reading by the gemini family; opens the goal pull request for Dorian's approval | Git + `codex` CLI + OpenRouter |
+| `/gstack-goal` | Run an approved goal (GO-003): each plan item through `/gstack-build` onto `goal/<id>`, then one goal pull request into `main` | Git + the other tool's CLI for the reviews |
+| `/gstack-usability` | Dorian's usability test of a merged goal (GO-011): a guided task sheet on the Preview, his answers triaged into small fixes or the next goal, Production asked once after he signs off | Artifact page with a shared store + the host's Preview |
 | `/gstack-review` | Pre-landing code review with structural checklist | Full — git + grep |
 | `/gstack-plan-review` | Pre-code plan-hardening loop over PLAN.md — bounded rounds, deadlock surfaced; real Codex when present, fresh-context Claude critic fallback | Full — git + grep (real Codex needs `codex` CLI on host) |
 | `/gstack-peer-review` | Bounded cross-tool review at an implementation checkpoint: the other tool (Codex ↔ Claude Code) reviews pinned commits against a fixed contract; one review + two fix-verification passes; explicit outcomes, never a same-tool substitute | Needs the *other* tool's CLI on PATH (`codex` or `claude`), else `review_unavailable` |
@@ -65,6 +68,11 @@ Every Vercel-deployed repo carries `.github/workflows/endform-e2e.yml` (template
 ## Model floors
 
 When a command in this plugin shells out to a CLI: Codex runs **Astra (`gpt-6-astra`) or higher** (`-m gpt-6-astra`), Claude Code runs **Opus 5 or higher** (`--model opus`, which resolves to `claude-opus-5`; Fable qualifies). `scripts/peer_review.py` enforces this and reports `model_below_floor`; the plan-review protocol carries the flags in its commands. Set by Dorian 2026-09-11.
+
+Two more lines on models, from the 2026-10-13 fit note (`diagram-and-advisor-fit-2026-10-13.md`):
+
+- **Agents by what they do, not one model for all.** A read-only exploration agent (map the repo, find call sites, pull a reference) runs on Haiku with no Bash, because an agent that can loop on `grep | head` is a check that examines everything and reports nothing. A builder runs on the floor above. A reviewer is cross-vendor. This plugin ships two such agents, `explore` (Read, Glob, Grep) and `docs` (WebFetch, WebSearch, Read), both `model: haiku`, both without a shell, both returning locations and quotes rather than judgements. Commands here delegate their reading to them. The department agents stay on the session's model: they produce judgements, which is the part that needs it.
+- **The advisor is the loop's three gates inside one session.** Claude Code's advisor tool consults a stronger model before a plan locks, when the same error recurs, and before "done": the gates this plugin runs as design approval, the XE-034 failure ledger and peer review. For a build session on Sonnet, `"advisorModel": "opus"` (or `fable` with access) in settings is the recommended line. It does not replace the review: same vendor, same transcript, nothing on disk. Whether Cowork honors `advisorModel` is unverified.
 
 ## Environment Requirements
 

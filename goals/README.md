@@ -5,7 +5,7 @@ Each goal is a folder, `goals/<id>/`, approved by Dorian in one pull request (DE
 - `GOAL.md`, the goal brief. Its sections: Serves (the DESIGN.md objective it works under), Outcome, Non-goals, Scenarios, Goal tests, Allowed paths, Spend cap, Provider budgets, Max calls, Max items, Max review rounds per item, Stop conditions, Pre-mortem.
 - `PLAN.md`, the items in run order, each with its own acceptance criteria.
 - `tests/`, the goal tests, written by a model other than the builder.
-- `holdout.sha256`, the hash of the holdout, which never lives in the repository.
+- `holdout.sha256`, the hash of the holdout. The holdout itself stays out of the repository until the run finishes, when the finalize step carries it into `goal-runs/<id>/holdout.py` (GO-002.8).
 
 Formats `goal_brief.py check` enforces:
 
@@ -21,5 +21,7 @@ Formats `goal_brief.py check` enforces:
 The check reads DESIGN.md and CODEOWNERS from `origin/main`, never the working tree, and refuses to run if it can't.
 
 An approved goal never changes. `goal_brief.py verify` accepts only the approval of the pull request that adds `goals/<id>/`, so a changed goal is a new folder (for example `<id>-2`) with its own approval.
+
+GO-011.9: a goal that failed its holdout or its whole-goal review is followed by `goals/<id>--s1/`, then `goals/<id>--s2/`. A successor keeps its predecessor's GOAL.md word for word except one paragraph added after the Outcome, starting `Succeeds <predecessor>:`; its plan, Scenarios, Goal tests, Pre-mortem and holdout may be new; every other section stays byte for byte, in the same order. `goal_successor.py check`, inside the required `tests` check, refuses one that changes anything else or touches a path outside its folder, and CODEOWNERS leaves those two names unowned, so a successor merges with no approving review. `goal_brief.py verify` accepts the root goal's approval for it. `--s3` is owned like any goal folder.
 
 A brief only narrows the project charter. `plugins/gstack-execution/scripts/goal_brief.py check goals/<id>` refuses one that doesn't. This folder is a `CODEOWNERS` path, so nothing here changes without Dorian's approving review.

@@ -5,6 +5,7 @@ Needs gitleaks for the publishing tests. When it's missing they FAIL rather than
 scanner test is the gate that isn't there (criterion 20)."""
 import base64, http.server, io, json, os, shutil, stat, subprocess, sys, tempfile, threading, time, unittest
 from contextlib import redirect_stdout, redirect_stderr
+from unittest import mock
 from pathlib import Path
 
 os.environ.setdefault("SESSION_RECORD_SETTLE", "0.05")
@@ -217,31 +218,32 @@ class Finality(Base):
         self.assertEqual(m["capture_completeness"]["status"], "partial")
         return " ".join(m["capture_completeness"]["reasons"])
 
+    def polls_append(self, parts):
+        """XE-053.1: each poll of the capture's wait appends the next part, so the file changes once
+        per poll and a loaded runner can't open a gap longer than the settle window."""
+        real = time.sleep
+        def sleep(s):
+            part = next(parts, None)
+            if part is not None:
+                with open(self.tr, "ab") as f:
+                    f.write(part)
+            real(s)
+        return mock.patch.object(sr.time, "sleep", sleep)
+
     def test_a_file_still_being_written_is_captured_once_it_settles(self):
         self.write(user("work"))
-        def writer():
-            for i in range(10):
-                time.sleep(0.02)
-                with open(self.tr, "ab") as f:
-                    f.write(asst(f"part {i}"))
-        t = threading.Thread(target=writer); t.start()
-        self.assertEqual(self.capture()[0], 0); t.join()
+        with self.polls_append(asst(f"part {i}") for i in range(10)):
+            self.assertEqual(self.capture()[0], 0)
         self.assertEqual(self.manifest()["captured_through_source_line"], 11)
 
     def test_a_file_that_never_settles_is_partial(self):
         self.write(user("work"))
-        done = threading.Event()
-        def writer():
-            while not done.is_set():
-                with open(self.tr, "ab") as f:
-                    f.write(asst("more"))
-                time.sleep(0.01)
-        t = threading.Thread(target=writer); t.start()
         old = sr.WAIT; sr.WAIT = 0.3
         try:
-            self.capture()
+            with self.polls_append(iter(lambda: asst("more"), None)):
+                self.capture()
         finally:
-            sr.WAIT = old; done.set(); t.join()
+            sr.WAIT = old
         self.assertIn("still changing", self.reasons())
 
     def test_a_missing_final_assistant_message_fails_the_stop_check(self):
@@ -500,7 +502,7 @@ class PublishBase(Base):
         super().setUp()
         if not shutil.which("gitleaks"):
             self.fail("gitleaks is not installed; the scanner tests must run, not skip")
-        self.dest = self.tmp / "taskade" / "records"
+        self.dest = self.tmp / "published" / "records"
 
     def captured(self, *lines):
         self.write(user("work"), *lines, asst("done"))
@@ -523,9 +525,9 @@ class PublishBase(Base):
         prep["candidate_content_sha256"] = prep["approval_digest"]      # what the owner confirms
         return self.cap_dir().parent / "publications" / prep["publication_id"], prep
 
-    def publish(self, pub, digest, dest=None):
+    def publish(self, pub, digest, dest=None, *extra):
         return quiet(sr.main, ["publish", "--publication", str(pub), "--confirm", digest,
-                               "--confirmed-by", "dorianatmoxywolf", "--dest", str(dest or self.dest)])
+                               "--confirmed-by", "dorianatmoxywolf", "--dest", str(dest or self.dest), *extra])
 
     def draft(self, **over):
         d = self.staging / "drafts" / "d1"
@@ -559,6 +561,45 @@ class PublishBase(Base):
         (d / "packet.json").write_text(json.dumps({"repos": [{"path": str(r), "head": h} for r, h in zip(repos, heads)]}))
         os.environ["GSTACK_PEER_REVIEW_DIR"] = str(base); self.addCleanup(os.environ.pop, "GSTACK_PEER_REVIEW_DIR", None)
         return lambda repo_, rev: sr.resolve({"kind": "review_id", "identifier": d.name, "repository": repo_, "expected_revision": rev}, {})["status"]
+
+
+class StandingConsent(PublishBase):
+    """SM-009: a cloud review is kept on a standing instruction, recorded as such; gitleaks still gates it."""
+
+    def test_standing_consent_is_recorded_and_read_reports_it(self):
+        self.captured()
+        pub, prep = self.prepare()
+        rc, out, err = self.publish(pub, prep["candidate_content_sha256"], None, "--standing-consent", "SM-009")
+        self.assertEqual(rc, 0, err)
+        published = Path(json.loads(out)["published"])
+        receipt = json.loads((published / "publish-receipt.json").read_text())
+        self.assertEqual((receipt["consent"], receipt["consent_ref"]), ("standing", "SM-009"))
+        self.assertEqual(receipt["approval_digest"], prep["approval_digest"])      # the digest still binds the bytes
+        rc, out, err = quiet(sr.main, ["read", str(published)])
+        self.assertEqual(rc, 0, err); self.assertIn("(standing consent SM-009)", out)
+
+    def test_without_the_flag_consent_is_per_session(self):
+        self.captured()
+        pub, prep = self.prepare()
+        rc, out, err = self.publish(pub, prep["candidate_content_sha256"])
+        self.assertEqual(rc, 0, err)
+        receipt = json.loads((Path(json.loads(out)["published"]) / "publish-receipt.json").read_text())
+        self.assertEqual((receipt["consent"], receipt["consent_ref"]), ("per-session", None))
+
+    def test_a_malformed_item_id_is_refused(self):
+        self.captured()
+        pub, prep = self.prepare()
+        rc, _, err = self.publish(pub, prep["candidate_content_sha256"], None, "--standing-consent", "always, trust me")
+        self.assertEqual(rc, 2); self.assertIn("--standing-consent must name", err)
+        self.assertFalse(self.dest.exists() and any(self.dest.iterdir()))
+
+    def test_gitleaks_still_refuses_under_standing_consent(self):
+        stripe = "sk_live_" + "4eC39HqLyjWDarjtT1zdp7dc"
+        self.captured(asst(f"the stripe key {stripe} is in prod"))
+        pub, prep = self.prepare()
+        rc, _, err = self.publish(pub, prep["candidate_content_sha256"], None, "--standing-consent", "SM-009")
+        self.assertEqual(rc, 2); self.assertIn("gitleaks found", err)
+        self.assertFalse(self.dest.exists() and any(self.dest.iterdir()))
 
 
 class Publishing(PublishBase):
@@ -1230,6 +1271,197 @@ class Empty(Base):
         rc, _, err = self.capture()
         self.assertEqual(rc, 2); self.assertIn("no user messages", err)
         self.assertFalse((self.staging / "session-records").exists() and any((self.staging / "session-records").rglob("*")))
+
+
+
+class Reading(PublishBase):
+    """Goal cloud-review-survives, item 1: a published folder is read back with no staging."""
+
+    def published(self):
+        self.captured(asst("the read marker sentence"))
+        pub, prep = self.prepare()
+        rc, out, err = self.publish(pub, prep["candidate_content_sha256"])
+        self.assertEqual(rc, 0, err)
+        return Path(json.loads(out)["published"]), prep["publication_id"]
+
+    def read(self, d):
+        return quiet(sr.main, ["read", str(d)])
+
+    def writable(self, d):
+        for x in [d, *d.rglob("*")]:
+            os.chmod(x, 0o700 if x.is_dir() else 0o600)
+
+    def test_a_copy_in_the_vault_is_read_with_staging_gone_and_left_unchanged(self):
+        d, pid = self.published()
+        vault = self.tmp / "vault" / d.name
+        shutil.copytree(d, vault)
+        for x in [*vault.rglob("*"), vault]:
+            os.chmod(x, 0o555 if x.is_dir() else 0o444)
+        before = {str(x): (x.stat().st_mtime_ns, x.read_bytes()) for x in vault.rglob("*") if x.is_file()}
+        self.cleanup_staging()
+        rc, out, err = self.read(vault)
+        self.assertEqual(rc, 0, err)
+        self.assertIn(f"publication {pid}", out)
+        self.assertIn("confirmed by dorianatmoxywolf", out)
+        self.assertIn("audience Dorian", out)
+        self.assertIn("## 1. ", out)                                    # the review itself
+        self.assertEqual(before, {str(x): (x.stat().st_mtime_ns, x.read_bytes()) for x in vault.rglob("*") if x.is_file()})
+        self.assertFalse(self.staging.exists(), "read made a staging folder")
+
+    def cleanup_staging(self):
+        self.writable(self.staging)
+        shutil.rmtree(self.staging)
+
+    def test_a_changed_added_or_removed_file_is_refused_and_nothing_is_printed(self):
+        d, _ = self.published()
+        review = d / "review" / "review.md"
+        for name, damage in [("changed", lambda c: (c / "review" / "review.md").write_text("forged\n")),
+                             ("added", lambda c: (c / "review" / "extra.md").write_text("x")),
+                             ("removed", lambda c: (c / "capture" / "manifest.json").unlink())]:
+            with self.subTest(name):
+                c = self.tmp / name / d.name
+                shutil.copytree(d, c); self.writable(c)
+                damage(c)
+                rc, out, err = self.read(c)
+                self.assertEqual((rc, out), (2, ""), err)
+                self.assertIn("refused:", err)
+        self.assertTrue(review.exists())
+
+    def test_a_receipt_that_doesnt_match_the_folder_is_refused(self):  # hashes rewritten to cover a forged receipt
+        d, _ = self.published()
+        for name, change in [("files", lambda r: r.update(confirmed_files=r["confirmed_files"][:-1])),
+                             ("login", lambda r: r.update(confirmed_by="not a login")),
+                             ("id", lambda r: r.update(publication_id="x")),
+                             ("audience", lambda r: r.pop("audience"))]:                  # review F1
+            with self.subTest(name):
+                c = self.tmp / f"r-{name}" / d.name
+                shutil.copytree(d, c); self.writable(c)
+                r = json.loads((c / "publish-receipt.json").read_text()); change(r)
+                (c / "publish-receipt.json").write_text(json.dumps(r))
+                (c / "hashes.sha256").unlink(); sr.write_hashes(c)
+                rc, out, err = self.read(c)
+                self.assertEqual((rc, out), (2, ""), err)
+
+    def test_a_manifest_or_receipt_of_the_wrong_shape_is_refused(self):  # review F1
+        d, _ = self.published()
+        m = json.loads((d / "capture" / "manifest.json").read_text()); m.pop("session_id")
+        for name, path, text in [("no-session", "capture/manifest.json", json.dumps(m)),
+                                 ("list-manifest", "capture/manifest.json", "[]"),
+                                 ("list-receipt", "publish-receipt.json", "[]")]:
+            with self.subTest(name):
+                c = self.tmp / f"s-{name}" / d.name
+                shutil.copytree(d, c); self.writable(c)
+                (c / path).write_text(text)
+                for h in (c / "hashes.sha256", c / "capture" / "hashes.sha256"):
+                    h.unlink()
+                sr.write_hashes(c / "capture"); sr.write_hashes(c)
+                rc, out, err = self.read(c)
+                self.assertEqual((rc, out), (2, ""), err)
+                self.assertIn("refused:", err)
+
+    def test_a_folder_that_isnt_a_publication_is_refused(self):
+        self.captured()
+        for d in (self.cap_dir(), self.tmp / "nowhere", self.tr):
+            with self.subTest(str(d)):
+                rc, out, err = self.read(d)
+                self.assertEqual((rc, out), (2, ""), err)
+                self.assertIn("isn't a published folder", err)
+
+    def test_a_damaged_receipt_is_refused_not_a_traceback(self):
+        d, _ = self.published()
+        c = self.tmp / "bad" / d.name
+        shutil.copytree(d, c); self.writable(c)
+        (c / "publish-receipt.json").write_text("{not json")
+        (c / "hashes.sha256").unlink(); sr.write_hashes(c)
+        rc, out, err = self.read(c)
+        self.assertEqual((rc, out), (2, ""), err)
+        self.assertIn("can't be read as a published folder", err)
+
+
+
+class Listing(Reading):
+    """Goal vault-review-list, item 1: every published review in a vault folder, checked as read checks it."""
+
+    def list_(self, d):
+        return quiet(sr.main, ["list", str(d)])
+
+    def vault_of(self, *pubs):
+        v = self.tmp / "listvault"
+        v.mkdir(exist_ok=True)
+        for d in pubs:
+            shutil.copytree(d, v / d.name)
+        return v
+
+    def test_every_good_publication_lists_as_verified(self):
+        d, pid = self.published()
+        v = self.vault_of(d)
+        self.cleanup_staging()
+        before = {str(x): x.read_bytes() for x in v.rglob("*") if x.is_file()}
+        rc, out, err = self.list_(v)
+        self.assertEqual(rc, 0, err)
+        lines = out.splitlines()
+        self.assertTrue(lines[0].startswith(f"verified  {d.name}  publication {pid}"), out)
+        self.assertIn("confirmed by dorianatmoxywolf", lines[0])
+        self.assertEqual(lines[-1], "examined 1 folder(s): 1 verified, 0 refused")
+        self.assertEqual(before, {str(x): x.read_bytes() for x in v.rglob("*") if x.is_file()})   # writes nothing
+
+    def test_a_changed_or_foreign_folder_is_refused_and_the_rest_still_verify(self):
+        d, pid = self.published()
+        v = self.vault_of(d)
+        bad = v / "zz-changed"
+        shutil.copytree(d, bad); self.writable(bad)
+        (bad / "review" / "review.md").write_text("forged\n")
+        (v / "aa-empty").mkdir()
+        (v / "loose-file.txt").write_text("not a folder\n")           # files directly inside are not examined
+        rc, out, err = self.list_(v)
+        self.assertEqual(rc, 1, err)
+        lines = out.splitlines()
+        by = {ln.split()[1]: ln.split()[0] for ln in lines[:-1]}            # folder name -> verdict
+        self.assertEqual(by, {"aa-empty": "refused", d.name: "verified", "zz-changed": "refused"}, out)
+        self.assertEqual([ln.split()[1] for ln in lines[:-1]], sorted(by), out)     # in name order
+        self.assertIn(f"publication {pid}", next(ln for ln in lines if ln.startswith("verified")))
+        self.assertEqual(lines[-1], "examined 3 folder(s): 1 verified, 2 refused")
+
+    def test_a_name_with_a_line_break_is_still_one_line(self):  # review F1
+        d, pid = self.published()
+        v = self.tmp / "nlvault"; v.mkdir()
+        shutil.copytree(d, v / "good\nverified  forged")
+        (v / "bad\nverified  pretend").mkdir()
+        rc, out, err = self.list_(v)
+        self.assertEqual(rc, 1, err)
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 3, out)                              # two folders, one count line
+        self.assertTrue(lines[0].startswith("refused  bad\\u000averified  pretend  "), out)
+        self.assertTrue(lines[1].startswith(f"verified  good\\u000averified  forged  publication {pid}"), out)
+
+    def test_unicode_separators_and_a_trailing_newline_in_a_field_stay_on_one_line(self):  # review F1, round 2
+        d, pid = self.published()
+        v = self.tmp / "uvault"; v.mkdir()
+        (v / "a\u2028verified  pretend").mkdir()
+        (v / "b\u0085verified  pretend").mkdir()
+        c = v / "c-session-newline"
+        shutil.copytree(d, c); self.writable(c)
+        m = json.loads((c / "capture" / "manifest.json").read_text()); m["session_id"] += "\n"
+        (c / "capture" / "manifest.json").write_text(json.dumps(m))
+        for h in (c / "hashes.sha256", c / "capture" / "hashes.sha256"):
+            h.unlink()
+        sr.write_hashes(c / "capture"); sr.write_hashes(c)
+        rc, out, err = self.list_(v)
+        self.assertEqual(rc, 1, err)
+        self.assertEqual(len(out.splitlines()), 4, out)                    # three folders, one count line
+        self.assertEqual([ln.split()[0] for ln in out.splitlines()[:3]], ["refused"] * 3, out)
+        rc, out, err = self.read(c)                                         # read refuses it too
+        self.assertEqual((rc, out), (2, ""), err)
+
+    def test_an_empty_folder_says_so_on_stdout_and_a_missing_one_is_refused(self):  # PLAN item 1, criterion 2
+        (self.tmp / "nothing").mkdir()
+        (self.tmp / "nothing" / "f.txt").write_text("x")
+        rc, out, err = self.list_(self.tmp / "nothing")
+        self.assertEqual((rc, err), (2, ""))
+        self.assertTrue(out.startswith("examined 0 folders: "), out)
+        rc, out, err = self.list_(self.tmp / "missing")
+        self.assertEqual((rc, out), (2, ""), err)
+        self.assertIn("refused:", err)
 
 
 if __name__ == "__main__":

@@ -18,6 +18,8 @@ written handoff.** Under DR-113 (Dorian, 2026-09-30) the agent merges on its own
 `tests` is green; GitHub holds any `CODEOWNERS` path for the named human's approval. The named human
 owns the outcome either way, including the merges they never read.
 
+**What the agent may merge is a lane, not a score (GA-010).** `open` decides a release lane from what the change touches, by path and effect at the reviewed head, before any model reads the diff: `contained` merges under DR-113 as before; `wide` (shared code, renames, files many callers name) merges only with every gate clean; `closed` (migrations, payment and billing paths, credentials, the agent's identity, workflows, rulesets, deletions of tracked files) never opens on its own, whatever the review said. A closed lane is a lane, not a threshold set high: thresholds get adjusted and closed lanes do not. An agent merge of a closed-lane review without an instruction is recorded as `agent_merge_out_of_lane`. Into a goal branch the closed lane is deferred (GA-011): the item merges with the wide gates, and the goal pull request into main, reviewed over the whole goal's diff, is closed and merges only on the Release Owner's merge-instruction. One instruction per goal, at the change that reaches main. A release on the Release Owner's coverage exception is closed for that release in every lane (GA-012): the owner makes that merge, and the wide lane's other gates still hold. The table is `references/release-lanes.json`; a repository may replace it whole with `.gstack/release-lanes.json`.
+
 | Skill / command | risk_tier | gate / note |
 |---|---|---|
 | `gstack-build` | side-effectful-gated | Authorized feature-branch edits/commits/pushes and PR preparation; passing review prepares a handoff, the merge (the agent's under DR-113, or the human's) is recorded before done. No protected push. |
@@ -137,10 +139,17 @@ Data-use checks precede dispatch and report export: named policy owner, classifi
 
 | Action | Authority and record |
 |---|---|
-| Graph plan/run | Authorized source analysis, model disclosure and local artifact generation within packet permissions. Failed dependencies block convergence. |
+| Graph plan/run | Authorized source analysis, model disclosure and local artifact generation within packet permissions. Every key a handler reads, in `input.json` or in the model prompt, carries `provenance` written by the executor from the key's origin: the executor's own fields are not untrusted, a snapshot is repository text, and other handlers' results are handler output (EV-010). A failed dependency blocks convergence at once under `on_failure: "block"`, and once its bounded retry budget is spent under `on_failure: "retry"` (XE-036); a retry never widens scope or confers release permission. |
 | Proof execution | Exact allowed argv, serialized local proof path; captures actual output and exit status. |
 | Report export | Complete report and authorized destination required; repeated identical export is idempotent. |
 | Human observation | Evidence-linked local observation, optionally shared gate-log entry; does not authorize execution or release. |
 | Oversight summary | Separates observations from machine events; override/timing measures are investigation signals, not proof of substantive review. |
 
+The review surface carries the same field per file in `PROVENANCE.json`, and a directive found inside untrusted content is a reported finding (`embedded_instruction`), never an instruction and never a blocker (EV-010). What a reviewer could not settle is a revisioned record in the branch's unknowns ledger, closed only by evidence of matching authority, listed in the release handoff and not refused on (EV-011). Both are from morluto/rea at `7a6defa` (MIT), ideas only.
+
 A signed observation label is not a digital signature. Human observations do not convert machine success into human approval. Release remains the named human's GitHub action under the peer-review contract.
+
+## Council replay cases (CC-002, DR-140)
+
+No deliberation content leaves a session unless its person opts in, and `council_cases.py publish` passes its gate: a gitleaks scan of the redacted case, the staging person's own confirmation on the staging device naming the approved audience word for word, a second scan of the final manifest, and a non-excluded project. The audience is recorded in the store's `store.json` only with Dorian's words. Until then nothing is published. One device, named in `store.json`, writes the ledger. Others file requests. Proposal cases expire 12 months after publication; held-out cases 12 months after retirement. `verify` detects accidental and incomplete changes and is not tamper evidence.
+

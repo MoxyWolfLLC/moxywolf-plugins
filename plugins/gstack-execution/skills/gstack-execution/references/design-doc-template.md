@@ -1,6 +1,6 @@
 # Design: <repo name>
 
-_Canonical copy: `DESIGN.md` at the repo root. Mirror: `Taskade/<project>/06 – Engineering/DESIGN-<repo>.md`. Every change to this file is its own commit (`design: …`) and lands before the code it governs._
+_Canonical copy: `DESIGN.md` at the repo root. Mirror: `<workspace>/06 – Engineering/DESIGN-<repo>.md`, where `<workspace>` is the project's workspace from its instructions (`GitHub/Projects/<name>` org-shared, `MoxyWolf Vault/Projects/<name>` vault-only). Every change to this file is its own commit (`design: …`) and lands before the code it governs._
 
 ## Goal
 
@@ -24,6 +24,26 @@ THIS change actually introduces, before anything built on it starts producing re
 that look complete. An item that introduces state and declares no links is not ready.
 
 One row per unit of work. An item is buildable when its acceptance criteria are checkable statements, not intentions. For a web item, a criterion names the Playwright spec that proves it (`e2e/<area>.spec.ts: <test title>`); Endform runs it against the preview deployment on every push (`.github/workflows/endform-e2e.yml`, added by `/gstack-build` if missing). Status is one of `planned`, `building`, `review`, `done`, `dropped`.
+
+A new item is written as a section, in this order (XE-050, from github/spec-kit's practices; ideas only), whether or not the doc has opted in to the check that enforces it:
+
+```
+### <ID> – <title>
+
+**Status:** planned. <who approved it, when>
+
+**Spec:** <who it's for, what changes for them, why>
+
+**Complexity:** <the three answers>
+
+**Links introduced:** <each link and what its reader assumes>
+
+**Acceptance criteria**
+
+1. <checkable statement>
+```
+
+Each new item carries the two paragraphs. **Spec:** who it's for, what changes for them and why, with no file path or command in it; the acceptance criteria are the plan. **Complexity:** three answers, one line each: does it build anything no criterion needs; does it wrap or rebuild something the codebase, the standard library or an installed dependency already does (name it); does every link it introduces have a declared shape. Any "yes" to the first two, or "no" to the third, goes under `Complexity tracking:` with its reason. A question the design can't answer yet is written in the item as `[NEEDS CLARIFICATION: <question>]`; `spec_review.py check` blocks the item until it's settled. Items a doc held when it opted in (`spec_review.py legacy`) are exempt from the two paragraphs.
 
 | ID | Item | Acceptance criteria | Links this item introduces | Status | Review ID / merge |
 |---|---|---|---|---|---|

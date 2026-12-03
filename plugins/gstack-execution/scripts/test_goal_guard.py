@@ -16,6 +16,43 @@ GREEN = {"tests": ("success", None), "goal-envelope": ("success", BOUND), "goal-
 CLEAN = {"outcome": "fixes_verified", "coverage_checked": True, "coverage_status": "covered", "heads": [["a" * 40], ["b" * 40]]}
 
 
+class ClosedGoalLane(unittest.TestCase):
+    """GA-011: a closed lane deferred from the goal's items holds at the goal pull request into main."""
+    PR = {"number": 45, "head": "f" * 40, "base_ref": "main", "base": "e" * 40}
+    REVIEW = {"release_owner": "dorianatmoxywolf",
+              "release_lane": {"lane": "closed", "matched": [{"lane": "closed", "path": "supabase/migrations/0061.sql"}]}}
+
+    def comment(self, covers=(45,), owner="dorianatmoxywolf", login="moxywolf-agent[bot]"):
+        import peer_review
+        return {"user": {"login": login}, "body": peer_review.merge_instruction_body("merge it", "2026-11-02T17:00:00Z", covers, owner)}
+
+    def test_an_open_lane_needs_nothing_more(self):
+        for lane in ("contained", "wide"):
+            self.assertIsNone(gguard.closed_lane_instructed({"release_lane": {"lane": lane}}, self.PR, None))
+
+    def test_a_closed_lane_without_an_instruction_is_refused_naming_what_closed_it(self):
+        problem = gguard.closed_lane_instructed(self.REVIEW, self.PR, [])
+        self.assertIn("supabase/migrations/0061.sql", problem)
+        self.assertIn("merge-instruction on PR #45", problem)
+
+    def test_unreadable_comments_are_a_refusal_not_a_pass(self):
+        self.assertIn("couldn't be read", gguard.closed_lane_instructed(self.REVIEW, self.PR, None))
+
+    def test_only_the_owners_instruction_for_this_pr_posted_by_the_agent_counts(self):
+        for name, c in {"another PR": self.comment(covers=(46,)), "another owner": self.comment(owner="someone"),
+                        "posted by a person": self.comment(login="dorianatmoxywolf")}.items():
+            with self.subTest(name):
+                self.assertIsNotNone(gguard.closed_lane_instructed(self.REVIEW, self.PR, [c]))
+        self.assertIsNone(gguard.closed_lane_instructed(self.REVIEW, self.PR, [self.comment()]))
+
+    def test_final_merge_allowed_carries_the_refusal(self):
+        relation = {"finalized_head": self.PR["head"], "problems": []}
+        with self.assertRaises(gguard.Refused) as e:
+            gguard.final_merge_allowed(relation, dict(self.REVIEW, outcome="fixes_verified", coverage_checked=True,
+                                                      coverage_status="covered"), {}, self.PR, [])
+        self.assertIn("GA-011", str(e.exception))
+
+
 class Triggers(tgr.RunnerFixture):
     def refused_start(self, workflow, envs=("goal-holdout",)):
         if workflow:
@@ -42,15 +79,36 @@ class Triggers(tgr.RunnerFixture):
 
     def test_a_check_named_workflow_that_deploys_without_an_environment_isnt_a_check(self):
         self.commit("wf", {".github/workflows/tests.yml": "on: push\njobs:\n  t:\n    runs-on: ubuntu-latest\n"
-                                                          "    steps:\n      - run: python3 run_all_tests.py\n      - run: ./deploy\n"})
+                                                          "    steps:\n      - run: python3 run_all_tests.py\n      - run: ./deploy\n",
+                           ".github/goal-checks.json": '{"checks": {"tests.yml": "' + "0" * 64 + '"}}'})
         with self.assertRaises(gr.Refused) as e:
             self.start()
-        self.assertIn("tests.yml runs on push and its content isn't the check pinned", str(e.exception))
+        self.assertIn("tests.yml runs on push and its content isn't the check pinned in .github/goal-checks.json", str(e.exception))
+
+    def test_a_check_pinned_in_the_repositorys_pin_file_is_a_check(self):
+        import hashlib
+        wf = "on: push\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm test\n"
+        self.commit("wf", {".github/workflows/tests.yml": wf,
+                           ".github/goal-checks.json": '{"checks": {"tests.yml": "%s"}}' % hashlib.sha256(wf.encode()).hexdigest()})
+        problems, _ = gguard.assess(self.repo, "main", tgr.BRIEF, ["goal-holdout"])
+        self.assertEqual(problems, [])
+
+    def test_an_unpinned_check_or_a_bad_pin_file_is_a_problem(self):
+        wf = "on: push\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm test\n"
+        self.commit("wf", {".github/workflows/tests.yml": wf})
+        problems, _ = gguard.assess(self.repo, "main", tgr.BRIEF, ["goal-holdout"])
+        self.assertTrue(any("isn't one of the repository's checks" in p for p in problems), problems)
+        for bad in ("not json", '{"checks": []}', '{"checks": {"goal-holdout.yml": "%s"}}' % ("a" * 64),
+                    '{"checks": {"tests.yml": "ABC"}}', '{"checks": {"../x.yml": "%s"}}' % ("a" * 64),
+                    '{"checks": {"ci.yml": "%s"}}' % ("a" * 64)):
+            self.commit("pins", {".github/goal-checks.json": bad})
+            problems, _ = gguard.assess(self.repo, "main", tgr.BRIEF, ["goal-holdout"])
+            self.assertTrue(any(".github/goal-checks.json" in p for p in problems), (bad, problems))
 
     def test_start_reads_current_main_not_a_stale_copy(self):
         bare = Path(self.tmp.name, "remote.git")
         subprocess.run(["git", "clone", "-q", "--bare", str(self.repo), str(bare)], check=True)
-        self.git("remote", "add", "origin", str(bare)); self.git("fetch", "-q", "origin")
+        self.git("remote", "set-url", "origin", str(bare)); self.git("fetch", "-q", "origin")
         self.git("switch", "-q", "-c", "elsewhere")
         self.commit("deploy on main", {".github/workflows/deploy.yml": "on: push\n" + DEPLOY})
         stale = self.git("rev-parse", "origin/main")
@@ -109,6 +167,13 @@ class Triggers(tgr.RunnerFixture):
         self.assertEqual(gr.load("g1")["outcome"], "stopped")
         self.assertIn("changed since the run started", gr.load("g1")["reason"])
 
+    def test_a_pin_file_broken_after_the_start_stops_the_next_push(self):
+        self.start()
+        self.commit("pins", {".github/goal-checks.json": "not json"})
+        with self.assertRaises(gr.Refused):
+            gr.act(self.repo, "g1", "vcs.push", "build/GX-1-a", self.envs, base="main")
+        self.assertEqual(gr.load("g1")["outcome"], "stopped")
+
     def test_a_new_deployment_environment_stops_the_next_pull_request(self):
         self.start()
         with self.assertRaises(gr.Refused):
@@ -117,13 +182,20 @@ class Triggers(tgr.RunnerFixture):
 
 
 class Pins(unittest.TestCase):
+    def test_the_trigger_is_pinned_with_the_three_judges(self):  # GO-029.8
+        self.assertEqual(sorted(gguard.GOAL_WORKFLOWS),
+                         ["goal-envelope.yml", "goal-holdout.yml", "goal-pr.yml", "goal-tests.yml"])
+
     def test_every_pinned_check_is_the_workflow_in_this_repository(self):
-        import hashlib
-        root = Path(__file__).resolve().parents[3] / ".github" / "workflows"
-        for name, pin in gguard.CHECKS.items():
+        import hashlib, json
+        gh = Path(__file__).resolve().parents[3] / ".github"
+        own = json.loads((gh / "goal-checks.json").read_text())["checks"]
+        self.assertIn("tests.yml", own)
+        for name, pin in {**own, **gguard.GOAL_WORKFLOWS}.items():
             with self.subTest(name=name):
-                self.assertEqual(hashlib.sha256((root / name).read_bytes()).hexdigest(), pin,
-                                 f"{name} changed: re-review it as a check and move its pin in goal_guard.CHECKS")
+                self.assertEqual(hashlib.sha256((gh / "workflows" / name).read_bytes()).hexdigest(), pin,
+                                 f"{name} changed: re-review it as a check and move its pin "
+                                 f"({'goal_guard.GOAL_WORKFLOWS' if name in gguard.GOAL_WORKFLOWS else '.github/goal-checks.json'})")
 
 
 class Ledger(tgr.RunnerFixture):
@@ -133,6 +205,68 @@ class Ledger(tgr.RunnerFixture):
         for m in gr.held(gr.load("g1")):
             gr.acknowledge("g1", m["n"], "seen")
         return gr.act(self.repo, "g1", klass, resource, self.envs, base="main", **kw)
+
+    def test_a_malformed_may_call_is_a_usage_error_and_escalates_nothing(self):  # GO-013
+        import contextlib, io, json
+        self.start()
+        before = json.dumps(gr.load("g1"), sort_keys=True)
+        for argv in (["--action", "push", "--resource", "goal/g1"],
+                     ["--action", "pr.open", "--resource", "goal/g1"],
+                     ["--action", "vcs.push", "--resource", "goal/g1..x"],
+                     ["--action", "merge", "--resource", "goal/g1", "--pr", "3"],
+                     ["--action", "vcs.push", "--resource", "goal/g1", "--pr", "3"],
+                     ["--action", "pr.open", "--resource", "main<-"],              # review F2
+                     ["--action", "pr.open", "--resource", "goal/g1<-build/*"],
+                     ["--action", "vcs.push", "--resource", ".hidden"],
+                     ["--action", "vcs.push", "--resource", "goal/.bar"],
+                     ["--action", "vcs.push", "--resource", "goal/g1", "--pr"],    # a dangling option
+                     ["--action", "vcs.push", "--resource", "-topic"],              # review 095221 round 2 F2
+                     ["--action", "vcs.push", "--resource", "topic.lock/child"],
+                     ["--action", "vcs.push", "--resource", "topic\n"],
+                     ["--action", "pr.open", "--resource", "goal/g1<--x"]):
+            err = io.StringIO()
+            with self.subTest(argv=argv), contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(gr.main(["may", "g1", *argv], repo=self.repo), 2)
+                self.assertIn("usage:", err.getvalue())
+        self.assertEqual(json.dumps(gr.load("g1"), sort_keys=True), before)   # no escalation, nothing written
+        self.assertIsNone(gr.may_usage({"--action": "pr.open", "--resource": "goal/g1<-build/GX-1-a"}))
+
+    def test_every_comment_page_is_read_and_an_unreadable_page_fails_closed(self):  # GA-011, review 105211 F1
+        import inspect
+        page = lambda n, k: [{"id": n * 100 + i, "body": ""} for i in range(k)]
+        pages = {1: page(1, 100), 2: page(2, 7)}
+        got = gr.pr_comments(lambda p: pages[int(p.rsplit("page=", 1)[1])], "o/r", 45)
+        self.assertEqual(len(got), 107)
+        self.assertIsNone(gr.pr_comments(lambda p: page(1, 100) if p.endswith("page=1") else None, "o/r", 45))
+        full = lambda p: page(int(p.rsplit("page=", 1)[1]), 100 if int(p.rsplit("page=", 1)[1]) <= 20 else 0)
+        got = gr.pr_comments(full, "o/r", 45)                                       # exactly 2,000: page 21 is empty
+        self.assertEqual((len(got), got[0]["id"]), (2000, 100))
+        later = lambda p: page(int(p.rsplit("page=", 1)[1]), 100 if int(p.rsplit("page=", 1)[1]) <= 25 else 3)
+        self.assertEqual(len(gr.pr_comments(later, "o/r", 45)), 2503)                 # past the old cap
+        import peer_review
+        mark = {"user": {"login": "moxywolf-agent[bot]"},
+                "body": peer_review.merge_instruction_body("merge it", "2026-11-02T18:44:00Z", [45], "dorianatmoxywolf")}
+        late = lambda p: (page(1, 100) if p.endswith("page=1") else page(2, 49) + [mark])   # the instruction is comment 150
+        review = {"release_owner": "dorianatmoxywolf", "release_lane": {"lane": "closed", "matched": []}}
+        self.assertIsNone(gguard.closed_lane_instructed(review, {"number": 45}, gr.pr_comments(late, "o/r", 45)))
+        src = inspect.getsource(gr)
+        self.assertEqual((src.count('pr_comments(get, name, prd["number"])'), src.count('pr_comments(get, name, pr["number"])')), (1, 1))   # resume and may
+        self.assertNotIn("comments?per_page=100\")", src)
+
+    def test_a_malformed_may_call_leaves_a_pending_escalation_undelivered(self):  # GO-013, review F3
+        import contextlib, io
+        self.start()
+        st = gr.load("g1"); gr.escalate(st, "dorian_call", "a pending question"); gr.save(st)
+        self.assertTrue(any(not m["delivered"] for m in gr.load("g1")["messages"]))
+        f = gr.run_dir("g1") / "state.json"
+        before = f.read_bytes()
+        out = io.StringIO()
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(out):
+            for argv in (["--action", "push", "--resource", "goal/g1"], ["--action", "vcs.push", "--resource", "-topic"],
+                         ["--action", "vcs.push", "--resource", "topic.lock/child"]):
+                self.assertEqual(gr.main(["may", "g1", *argv], repo=self.repo), 2)
+        self.assertEqual(f.read_bytes(), before)
+        self.assertNotIn("a pending question", out.getvalue())
 
     def test_an_item_merge_into_the_goal_branch_after_a_clean_review_is_allowed_and_into_main_refused(self):
         self.start()
@@ -205,6 +339,53 @@ class Ledger(tgr.RunnerFixture):
         for head in (detour, off_goal):
             with self.subTest(head=head), self.assertRaisesRegex(gr.Refused, "one empty commit on main's tip"):
                 self.act("merge", "goal/g1", head=head, checks=GREEN, pr=dict(PR, head=head), sync=True)
+
+    def test_the_goal_pull_request_merges_into_main_as_the_bot_after_a_clean_whole_goal_review(self):  # GO-011.2
+        self.start()
+        tested = self.git("rev-parse", "goal/g1")
+        self.git("switch", "-q", "goal/g1")
+        final = self.commit("finalize", {"goal-runs/g1/RESULT.md": "r\n", gr.holdout_path("g1"): "h\n"})
+        self.git("switch", "-q", "-c", "stripped", final)
+        self.git("rm", "-q", gr.holdout_path("g1")); self.git("commit", "-q", "-m", "review surface")
+        stripped = self.git("rev-parse", "HEAD")
+        self.git("switch", "-q", "-c", "sneaky", final)                  # strips the holdout and slips in a change
+        self.git("rm", "-q", gr.holdout_path("g1"))
+        sneaky = self.commit("more", {"helper.py": "x = 1\n"})
+        self.git("switch", "-q", "main")
+        s = gr.load("g1"); s["results"].append({"head": tested}); s.update(final_pr=50, finalized_head=final); gr.save(s)
+        main = self.git("rev-parse", "main")
+        bound = f"pr=50;base_ref=main;base={main}"
+        mpr = {"number": 50, "head": final, "base_ref": "main", "base": main}
+        meet = self.git("merge-base", "main", final)
+        whole = {"items": ["g1/1", "g1/2", "g1/3"], "repos": [{"path": str(self.repo), "base": meet, "head": tested}]}
+        green = {"tests": ("success", None), "goal-envelope": ("success", bound), "goal-tests": ("success", bound),
+                 "goal-holdout": ("success", bound)}
+        at = lambda h, packet=whole: dict(CLEAN, heads=[[h]], packet=packet)
+        self.assertEqual(self.act("merge", "main", head=final, review=at(tested), checks=green, pr=mpr)["by"], "GO-011.2")
+        fix_round = dict(whole, repos=[dict(whole["repos"][0], base="e" * 40, review_base=meet)])   # review F8
+        self.assertEqual(self.act("merge", "main", head=final, review=at(tested, fix_round), checks=green, pr=mpr)["by"], "GO-011.2")
+        for review, checks, pr, why in (
+                (at(final), green, mpr, "isn't pinned"),                                  # the holdout in the surface
+                (dict(at(tested), outcome="blocking_findings"), green, mpr, "not clean"),
+                (at(tested), {**green, "goal-holdout": ("failure", bound)}, mpr, "goal-holdout at .* is failure"),
+                (at(tested), {**green, "goal-holdout": ("success", None)}, mpr, "goal-holdout .* reached for nothing named"),
+                (at(tested), {**green, "goal-holdout": ("success", f"pr=60;base_ref=main;base={main}")}, mpr,
+                 "goal-holdout .* reached for pr=60"),                                    # another PR's no-op pass
+                (at(tested), {**green, "goal-holdout": ("success", "pr=50;base_ref=main;base=" + "d" * 40)}, mpr,
+                 "goal-holdout .* reached for pr=50;base_ref=main;base=dddd"),            # an older main
+                (at(tested, dict(whole, items=["g1/3"])), green, mpr, r"doesn't name every item .*g1/1"),  # review F1: one item's review
+                (at(tested, dict(whole, repos=[dict(whole["repos"][0], base="e" * 40)])), green, mpr, "base isn't"),
+                (at(tested, None), green, mpr, "doesn't name every item"),
+                (at(tested, dict(whole, repos=[dict(whole["repos"][0], base=meet, review_base="e" * 40)])), green, mpr, "base isn't"),
+                (at(tested), green, dict(mpr, number=51), "#51 isn't the recorded goal pull request #50")):   # GO-012.3
+            with self.subTest(why=why), self.assertRaisesRegex(gr.Refused, why):
+                self.act("merge", "main", head=final, review=review, checks=checks, pr=pr)
+        s = gr.load("g1"); s["resyncs"] = [{"from": tested, "to": final}]; gr.save(s)   # review F2: a sync after the review
+        with self.assertRaisesRegex(gr.Refused, "isn't pinned"):
+            self.act("merge", "main", head=final, review=at(tested), checks=green, pr=mpr)
+        with self.assertRaisesRegex(gr.Refused, "isn't pinned"):
+            self.act("merge", "main", head=final, review=at(sneaky), checks=green, pr=mpr)
+        self.assertEqual(self.act("merge", "main", head=final, review=at(stripped), checks=green, pr=mpr)["by"], "GO-011.2")
 
     def test_the_final_pull_request_into_main_is_granted_once(self):
         self.start()

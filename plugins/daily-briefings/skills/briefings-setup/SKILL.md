@@ -112,7 +112,7 @@ Use `mcp__claude-code-remote__create_trigger`. Never `CronCreate` — that sched
 - `notifications`: `schedule.notifications`
 - prompt:
 
-  > Run the `/crm-sync-health` skill from the `daily-briefings` plugin. This is an unattended scheduled run: work autonomously and do not ask clarifying questions. Read the `crmHealth` block of the owner config at `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/briefings.config.json` for the project id, schema, pipeline sources, thresholds, known issues and baseline. Read-only: do not fix anything, do not re-run any sync, do not change secrets or data. Run the three checks, read each against the baseline, and report. If checks 1 and 2 are clean and check 3 shows only known issues, reply in one line. Otherwise lead with the source name and check number, quote error_detail verbatim, and state plainly whether it is a known issue or something new. If the database could not be reached, say the pipeline state is unknown — never report an unreachable database as a healthy one.
+  the text in `${CLAUDE_PLUGIN_ROOT}/references/crm-sync-health-scheduled-prompt.md`, word for word. It points at the skill and carries no copy of its checks or repairs (EV-015), so the task can't drift from the skill. An existing task with an older prompt gets this one through `update_trigger`.
 
 **Idempotence.** If a task with that name already exists, `mcp__claude-code-remote__update_trigger` it — same id, same run history — rather than creating a second one. Two scheduled tasks writing the same file is a bug that presents as a mystery.
 

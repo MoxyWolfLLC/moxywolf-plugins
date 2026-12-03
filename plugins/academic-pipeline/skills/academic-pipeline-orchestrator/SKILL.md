@@ -31,9 +31,13 @@ BibTeX input
     |
 [7] bibliography-generator                   -> <target-slug>.md
     |
+    prose_lint.py  (blocking on D/F)          -> pipeline/prose_lint.md, .json
+    |
 [8] professor                                -> critique_report.md, improvement_plan.md
     |
 [9] release_gate.py                          -> five named checks, blocking
+    |
+[10] zenodo-deposit              (optional)   -> one Zenodo record and DOI per artifact; DOI written back, gate rerun
 ```
 
 `* HITL` = a human checkpoint. Three of them, twelve questions total.
@@ -130,6 +134,15 @@ Invoke each stage's skill in order, passing the run folder. Read the prior stage
 
 ### Stage 8 — Professor critique
 
+**Prose lint, before Stage 8 (BP-003).** Run the plugin's own copy of the BP-002 lint on the article, in long-form, passing the signature devices the standing voice profile names (Stage 3's `voice_context.json`; Dorian's profile names `contrast-framing,three-beat-reveal`):
+
+```bash
+python3 ${CLAUDE_PLUGIN_ROOT}/scripts/prose_lint.py <target-slug>.md --report --longform \
+  --signature-devices <devices from the voice profile> --out pipeline/prose_lint.md
+```
+
+It writes `pipeline/prose_lint.md` and `pipeline/prose_lint.json` on every grade, then exits 1 on a D or F grade and 0 otherwise. On exit 1, stop before Stage 8: say the grade, point at `pipeline/prose_lint.md`, and revise the draft before re-running the lint. On exit 0, hand `pipeline/prose_lint.md` to the professor with the paper, so the critique's AI-detection phase reads its findings, including those of an A to C grade. The script is a byte-identical copy of `4d-blog-engine/scripts/prose_lint.py`, and `scripts/test_prose_lint_copy.py` fails the moment the two differ.
+
 **Skill:** `professor`. Runs the 10-phase review (AI-detection first, then integrity, citations, logic, methodology, literature, evidence, writing, contribution) on `<target-slug>.md`. Outputs: `critique_report.md`, `improvement_plan.md`.
 
 ## HITL behavior
@@ -152,13 +165,17 @@ Five checks, each named with its result: `em_dashes` (zero), `forbidden_phrases`
 
 The gate is mechanical and therefore narrow. It cannot tell whether an argument holds, whether a citation supports the claim resting on it, or whether the paper is any good. Stage 8's critique does that, and the gate does not replace it.
 
+## Stage 10 — Deposit artifacts on Zenodo (optional)
+
+Runs after the gate passes, when the run produced or names an executable or data artifact (a reference implementation, fixtures, a dataset). With none, report `Stage 10: SKIP (no artifact)`. Use the **`zenodo-deposit`** skill: lay the artifact out in the artifact repository (`<kind>/<slug>/`, self-contained, with its expected output), create a Zenodo draft, publish only on the user's explicit "publish", put the reserved DOI into the artifact before publishing, then write the DOI into the repository index, the Stage 7 BibTeX file and `pipeline/draft_document.md` (including the Data Availability Statement), and **rerun Stages 7 and 9**, because the new citation shifts the numbering. One record per artifact; Zenodo's GitHub integration stays off for the artifact repository.
+
 ## On completion
 
 When all stages finish:
 
 1. Present `<target-slug>.md` as the main deliverable, with a `computer://` link.
 2. Present `critique_report.md` and `improvement_plan.md`, and surface the professor's headline verdict and grade in chat.
-3. List the run folder and the nine (or ten, with Stage 0) artifacts.
+3. List the run folder and its artifacts, plus the Zenodo record and DOI for each artifact Stage 10 deposited.
 4. Offer next steps: review the critique, apply the improvement plan and re-run Stage 8, or render `<target-slug>.md` as a formatted `.docx`/PDF via the `academia-formatting` skill plus the `docx`/`pdf` skills.
 
 ## Artifact summary
@@ -176,6 +193,7 @@ When all stages finish:
 | 7 | `<target-slug>.md` | run folder — **main deliverable** |
 | 8 | `critique_report.md`, `improvement_plan.md` | run folder |
 | 9 | gate result (five named checks) | reported in chat, blocking |
+| 10 | artifact folder, Zenodo record and DOI (optional) | artifact repository; DOI in the Stage 7 BibTeX file and `pipeline/draft_document.md`, then the rebuilt paper |
 
 ## Notes
 

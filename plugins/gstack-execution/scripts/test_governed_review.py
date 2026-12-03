@@ -19,6 +19,13 @@ def load_pr():
     mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
     return mod
 
+
+def table_with_closed(*extra):
+    """GA-013.4: a valid repository table: the default, whole, with closed paths added."""
+    t = json.loads((Path(__file__).resolve().parents[1] / "skills/gstack-execution/references/release-lanes.json").read_text())
+    t["lanes"]["closed"]["paths"] += list(extra)
+    return json.dumps(t)
+
 class GovernedReview(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -68,9 +75,9 @@ class GovernedReview(unittest.TestCase):
     def call(self, *args):
         return subprocess.run([sys.executable, str(SCRIPT), *args], env=self.env, capture_output=True, text=True)
 
-    def open(self):
+    def open(self, *extra):
         self.packet_file.write_text(json.dumps(self.packet))
-        r = self.call("open", "--builder", "claude", "--packet", str(self.packet_file))
+        r = self.call("open", "--builder", "claude", "--packet", str(self.packet_file), *extra)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.rid = json.loads(r.stdout)["review_id"]
 
@@ -194,7 +201,7 @@ class GovernedReview(unittest.TestCase):
         """XE-014.12: an open review with no coverage record releases only on an exception in the
         Release Owner's words, kept verbatim with its time, and the handoff leads with the status."""
         del self.packet["coverage"]
-        self.open(); self.response(); self.round()
+        self.open("--accept-narrow-packet"); self.response(); self.round()   # review-packet-ready-3: a packet about no coverage opens narrow
         r = self.call("release", self.rid)
         self.assertIn("release_blocked", r.stderr)
         self.assertIn("status: not_run", r.stderr)
@@ -258,7 +265,8 @@ class GovernedReview(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
 
     def install_github_response(self, **changes):
-        self.git("remote", "add", "origin", "https://github.com/example/project.git")
+        if subprocess.run(["git", "-C", str(self.repo), "remote", "get-url", "origin"], capture_output=True).returncode:
+            self.git("remote", "add", "origin", "https://github.com/example/project.git")
         record = {"merged": True, "head": {"sha": self.head}, "base": {"ref": "main", "repo": {"full_name": "example/project"}},
                   "merged_by": {"login": "dorianatmoxywolf", "type": "User"}, "merge_commit_sha": "a"*40,
                   "merged_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "html_url": "https://github.com/example/project/pull/1"}
@@ -413,6 +421,444 @@ class GovernedReview(unittest.TestCase):
                 self.assertNotEqual(r.returncode, 0)
 
 
+class ReleaseLanes(GovernedReview):
+    """GA-010: the lane is decided by what the change touches, by code, at the reviewed head."""
+
+    def commit_change(self, rel, text="x\n", delete=False, rename_to=None):
+        """One more commit on top of the fixture head, returning the new head; the packet follows."""
+        p = self.repo / rel
+        if delete:
+            self.git("rm", "-q", rel)
+        elif rename_to:
+            (self.repo / rename_to).parent.mkdir(parents=True, exist_ok=True)
+            self.git("mv", rel, rename_to)
+        else:
+            p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text); self.git("add", rel)
+        self.git("commit", "-qm", f"touch {rel}")
+        self.head = self.git("rev-parse", "HEAD")
+        self.packet["repos"][0]["head"] = self.head
+        return self.head
+
+    def lane(self):
+        return peer.release_lane(self.packet["repos"])
+
+    def test_the_fixture_change_is_contained(self):
+        L = self.lane()
+        self.assertEqual((L["lane"], L["decided_by"], L["matched"], L["table"]), ("contained", ["none"], [], "default"))
+
+    def test_a_migration_path_is_closed_by_path(self):
+        self.commit_change("db/migrations/0001_init.sql", "create table t(x int);\n")
+        L = self.lane()
+        self.assertEqual((L["lane"], L["decided_by"]), ("closed", ["path"]))
+        self.assertEqual([m["path"] for m in L["matched"]], ["db/migrations/0001_init.sql"])
+
+    def test_a_deleted_tracked_file_is_closed_by_effect(self):
+        self.commit_change("value.txt", delete=True)
+        L = self.lane()
+        self.assertEqual((L["lane"], L["decided_by"]), ("closed", ["effect"]))
+        self.assertEqual(L["matched"][0]["effect"], "deletes_tracked_file")
+
+    def test_a_shared_script_is_wide_and_a_rename_is_wide(self):
+        self.commit_change("scripts/helper.py", "def h(): pass\n")
+        self.assertEqual(self.lane()["lane"], "wide")
+        self.base = self.head; self.packet["repos"][0]["base"] = self.base   # the rename is base..head, not a later add
+        self.commit_change("scripts/helper.py", rename_to="scripts/helper2.py")
+        L = self.lane()
+        self.assertEqual(L["lane"], "wide")
+        self.assertIn("renames_tracked_file", [m.get("effect") for m in L["matched"]])
+
+    def test_a_file_many_callers_name_is_wide_by_effect(self):
+        for i in range(6):
+            (self.repo / f"caller{i}.py").write_text("import widget\n")
+        self.git("add", "."); self.git("commit", "-qm", "callers")
+        self.base = self.git("rev-parse", "HEAD"); self.packet["repos"][0]["base"] = self.base
+        self.commit_change("widget.py", "VALUE = 2\n")
+        L = self.lane()
+        self.assertEqual(L["lane"], "wide")
+        self.assertEqual([m["effect"] for m in L["matched"]], ["many_callers"])
+        (self.repo / "caller5.py").unlink(); self.git("add", "."); self.git("commit", "-qm", "five callers")
+        self.base = self.git("rev-parse", "HEAD"); self.packet["repos"][0]["base"] = self.base
+        self.commit_change("widget.py", "VALUE = 3\n")
+        self.assertEqual(self.lane()["lane"], "contained")   # exactly five is not more than five
+
+    def test_the_most_restrictive_lane_wins(self):
+        self.commit_change("scripts/helper.py", "x = 1\n")
+        self.commit_change("db/migrations/0002.sql", "alter table t add y int;\n")
+        self.assertEqual(self.lane()["lane"], "closed")
+
+    def test_a_repository_table_replaces_the_default_whole(self):
+        # GA-013.4: a repository table keeps every default closed path; it may add its own
+        self.commit_change(".gstack/release-lanes.json", table_with_closed("docs/**"))
+        self.base = self.head; self.packet["repos"][0]["base"] = self.base
+        self.commit_change("docs/a.md", "# a\n")             # closed by this table, light by the default
+        L = self.lane()
+        self.assertEqual((L["lane"], [m["path"] for m in L["matched"]]), ("closed", ["docs/a.md"]))
+        self.assertTrue(L["table"].endswith(".gstack/release-lanes.json@" + self.head[:7]), L["table"])
+
+    def test_a_readme_only_change_is_light(self):
+        # XE-049.7: a README-only change was contained; it is now the light lane
+        self.base = self.head; self.packet["repos"][0]["base"] = self.base
+        self.commit_change("README.md", "# fixture\n")
+        L = self.lane()
+        self.assertEqual((L["lane"], [m["path"] for m in L["matched"]]), ("light", ["README.md"]))
+
+    def _light_table_edit(self, **packet_extra):
+        """XE-052: a /correct-style change, only docs/corrections.md, opened with no coverage report."""
+        self.base = self.head; self.packet["repos"][0]["base"] = self.base
+        self.commit_change("docs/corrections.md", "| rule | source | prose home | check | status |\n")
+        del self.packet["coverage"]
+        self.packet.update(packet_extra)
+        self.open("--accept-narrow-packet")
+        return self.root / "reviews" / self.rid
+
+    def test_a_light_change_with_no_design_item_releases_with_coverage_not_applicable(self):
+        # XE-052.1
+        d = self._light_table_edit()
+        r = self.call("release", self.rid)
+        self.assertIn("awaiting_human_release", r.stdout + r.stderr, r.stderr)
+        self.assertEqual(r.stderr.splitlines()[0], "coverage: not_applicable")
+        rec = json.loads((d / "release.json").read_text())
+        self.assertEqual(rec["coverage"], {"status": "not_applicable", "reason": "light lane, no design item"})
+        self.assertEqual(rec["lane_in_force"], "light")
+
+    def test_a_light_change_that_claims_a_design_item_still_needs_coverage(self):
+        # XE-052.2: the coverage decision itself (a fixture review claiming an item needs a design doc to open)
+        light, contained = {"release_lane": {"lane": "light"}}, {"release_lane": {"lane": "contained"}}
+        for state, packet in ((light, {"items": ["FX-001"]}), (contained, {"items": []}), (contained, {})):
+            with self.assertRaises(peer.ReviewError) as e:
+                peer.coverage_line(state, None, packet)
+            self.assertIn("coverage was not checked", str(e.exception))
+        self.assertEqual(peer.coverage_line(light, None, {"items": []}),
+                         {"status": "not_applicable", "reason": "light lane, no design item"})
+
+    def test_a_light_change_with_no_design_item_still_waits_for_the_ledger(self):
+        # XE-052.3
+        self._light_table_edit()
+        led = subprocess.run([sys.executable, str(SCRIPT.parent / "check_ledger.py"), "run", "--repo", str(self.repo), "--", "false"],
+                             env=self.env, capture_output=True, text=True, cwd=self.repo)
+        self.assertEqual(led.returncode, 1, led.stdout + led.stderr)   # `false` ran and failed: one open issue
+        r = self.call("release", self.rid)
+        self.assertIn("release_blocked", r.stderr)
+        self.assertIn("open failure", r.stderr)
+
+    def test_a_migration_renamed_out_of_its_folder_is_still_closed(self):
+        # F1 (review 20261013-202943): a rename touches its source too
+        self.commit_change("db/migrations/0001.sql", "x\n")
+        self.base = self.head; self.packet["repos"][0]["base"] = self.base
+        self.commit_change("db/migrations/0001.sql", rename_to="archive/0001.sql")
+        L = self.lane()
+        self.assertEqual(L["lane"], "closed")
+        self.assertIn("db/migrations/0001.sql", [m["path"] for m in L["matched"]])
+
+    def test_each_repository_is_judged_by_its_own_table(self):
+        # F3 (review 20261013-202943): A's permissive table must not cover B's docs change
+        other = self.root / "other"; other.mkdir()
+        g = lambda *a: subprocess.run(["git", "-C", str(other), *a], check=True, capture_output=True, text=True).stdout.strip()
+        g("init", "-q"); g("config", "user.name", "F"); g("config", "user.email", "f@x"); g("config", "core.hooksPath", "/dev/null")
+        (other / ".gstack").mkdir(); (other / ".gstack" / "release-lanes.json").write_text(table_with_closed("docs/**"))
+        (other / "a.txt").write_text("a"); g("add", "."); g("commit", "-qm", "base"); obase = g("rev-parse", "HEAD")
+        (other / "docs").mkdir(); (other / "docs" / "x.md").write_text("x"); g("add", "."); g("commit", "-qm", "docs"); ohead = g("rev-parse", "HEAD")
+        self.commit_change(".gstack/release-lanes.json", table_with_closed())
+        self.base = self.head; self.packet["repos"][0]["base"] = self.base
+        self.commit_change("docs/y.md", "y\n")                    # this repository's table doesn't close docs
+        self.packet["repos"].append({"path": str(other), "base": obase, "head": ohead})
+        L = self.lane()
+        self.assertEqual(L["lane"], "closed")
+        self.assertEqual([(m["repo"], m["path"]) for m in L["matched"]], [("other", "docs/x.md")])
+        self.assertEqual(len(L["table"]), 2)
+        self.packet["repos"].reverse()
+        self.assertEqual(self.lane()["lane"], "closed")           # order does not change the lane
+
+    def test_an_error_round_still_carries_the_lane(self):
+        # F5 (review 20261013-202943)
+        self.commit_change("db/migrations/0010.sql", "x\n")
+        self.open()
+        self.env["REVIEW_RESPONSE"] = "not json at all"
+        r, out = self.round()
+        self.assertNotEqual(r.returncode, 0)
+        rec = json.loads((self.root / "reviews" / self.rid / "round-1.json").read_text())
+        self.assertEqual(rec["release_lane"]["lane"], "closed")
+
+    def test_a_wide_release_is_refused_when_its_gates_do_not_hold(self):
+        # F2 (review 20261013-202943, then 20261013-204622): the wide instruction is earned, not
+        # claimed, and the ledger is read at release time: a check that fails after open counts
+        self.commit_change("scripts/helper.py", "x = 1\n")
+        self.open(); self.response(); self.round()
+        ledger = Path(__file__).with_name("check_ledger.py")
+        check = [sys.executable, str(ledger), "run", "--repo", str(self.repo), "--", "test", "-f", "ok"]   # same check fails, then passes
+        r = subprocess.run(check, env=self.env, capture_output=True, text=True, cwd=str(self.repo))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        r = self.call("release", self.rid)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("release_blocked", r.stdout + r.stderr); self.assertIn("open failure", r.stdout + r.stderr)
+        self.assertFalse((self.root / "reviews" / self.rid / "release.json").exists())
+        # the same check passing clears it, and the release goes through
+        (self.repo / "ok").write_text("")
+        r = subprocess.run(check, env=self.env, capture_output=True, text=True, cwd=str(self.repo))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        (self.repo / "ok").unlink()                       # release wants a clean worktree
+        r = self.call("release", self.rid)
+        self.assertTrue((self.root / "reviews" / self.rid / "release.json").exists(), r.stdout + r.stderr)
+
+    def test_a_quoted_pathname_still_matches_its_closed_glob(self):
+        # F1 (review 20261013-204622): a non-ASCII workflow name is quoted by git without -z
+        self.commit_change(".github/workflows/d\u00e9ploiement.yml", "on: push\n")
+        L = self.lane()
+        self.assertEqual(L["lane"], "closed")
+        self.assertEqual([m["path"] for m in L["matched"]], [".github/workflows/d\u00e9ploiement.yml"])
+
+    def test_an_unreadable_diff_is_refused_not_contained(self):
+        self.packet["repos"][0]["head"] = "0" * 40
+        with self.assertRaises(peer.ReviewError) as cm:
+            self.lane()
+        self.assertEqual(cm.exception.outcome, "malformed_packet")
+
+    def test_open_records_the_lane_and_the_reviewer_cannot_move_it(self):
+        self.commit_change("db/migrations/0004.sql", "x\n")
+        self.open()
+        state = json.loads((self.root / "reviews" / self.rid / "state.json").read_text())
+        self.assertEqual(state["release_lane"]["lane"], "closed")
+        self.response(release_lane={"lane": "contained"})      # a reviewer key, whatever validate does with it
+        r, out = self.round()
+        state = json.loads((self.root / "reviews" / self.rid / "state.json").read_text())
+        self.assertEqual(state["release_lane"]["lane"], "closed")
+        if r.returncode != 0:                                     # the key was refused as malformed; a clean round follows
+            self.response(); r, out = self.round()
+            self.assertEqual(r.returncode, 0, r.stderr)
+        rounds = sorted((self.root / "reviews" / self.rid).glob("round-*.json"))
+        rec = json.loads(rounds[-1].read_text())
+        self.assertEqual(rec["release_lane"]["lane"], "closed")
+
+    def test_release_on_a_closed_lane_says_dr113_does_not_apply(self):
+        self.commit_change("db/migrations/0005.sql", "x\n")
+        self.open(); self.response(); self.round()
+        r = self.call("release", self.rid)
+        rec = json.loads((self.root / "reviews" / self.rid / "release.json").read_text())
+        self.assertEqual(rec["outcome"], "awaiting_human_release")
+        self.assertEqual(rec["release_lane"]["lane"], "closed")
+        self.assertIn("DR-113 does not apply", rec["instruction"])
+        self.assertIn("does not merge", rec["instruction"])
+        self.assertIn("closed by repo: db/migrations/0005.sql", rec["instruction"])   # F6: names what matched
+
+    def test_release_on_a_wide_lane_names_its_gates(self):
+        self.commit_change("scripts/helper.py", "x = 1\n")
+        self.open(); self.response(); self.round()
+        self.call("release", self.rid)
+        rec = json.loads((self.root / "reviews" / self.rid / "release.json").read_text())
+        self.assertEqual(rec["release_lane"]["lane"], "wide")
+        self.assertIn("lane is wide", rec["instruction"])
+
+    def test_an_autonomous_agent_merge_of_a_closed_lane_is_recorded_out_of_lane(self):
+        self.commit_change("db/migrations/0006.sql", "x\n")
+        r = self.bot_merge([])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rec = json.loads(r.stdout)
+        self.assertEqual(rec["outcome"], "agent_merge_out_of_lane")
+        self.assertEqual(rec["lane"], "closed")
+        self.assertEqual([m["path"] for m in rec["matched"]], ["db/migrations/0006.sql"])
+        self.assertNotIn("authority", rec); self.assertNotIn("authorized_by", rec)
+        self.assertEqual(rec["release_lane"]["lane"], "closed")
+
+    def test_an_instructed_agent_merge_of_a_closed_lane_is_on_instruction_and_carries_the_lane(self):
+        self.commit_change("db/migrations/0007.sql", "x\n")
+        r = self.bot_merge([self.instruction_comment()])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rec = json.loads(r.stdout)
+        self.assertEqual((rec["outcome"], rec["release_lane"]["lane"]), ("agent_merge_on_instruction", "closed"))
+
+    def test_the_wide_link_gate_takes_ci_log_findings_and_nothing_else_unverifiable(self):  # 2026-10-30 extra
+        ci = {"ok": False, "kind": "unverifiable", "link": "round 1 F2 -> evidence/ci-123-job-9.summary.txt:14"}
+        ok = {"ok": True, "kind": "link", "link": "round 1 F1 -> value.txt:1"}
+        shown = {"evidence/ci-123-job-9.summary.txt"}
+        self.assertTrue(peer.wide_links_hold({"outcome": "links_verified", "checks": [ok]}))
+        self.assertTrue(peer.wide_links_hold({"outcome": "links_unverifiable", "checks": [ok, ci]}, shown))
+        self.assertFalse(peer.wide_links_hold({"outcome": "links_unverifiable", "checks": [ok, ci]}))   # review F7: never shown
+        made_up = dict(ci, link="round 1 F2 -> evidence/ci-does-not-exist.log:1")
+        self.assertFalse(peer.wide_links_hold({"outcome": "links_unverifiable", "checks": [made_up]}, shown))
+        unseen = {"ok": False, "kind": "unverifiable", "link": "round 1 F3 -> src/a.py:0"}
+        self.assertFalse(peer.wide_links_hold({"outcome": "links_unverifiable", "checks": [ci, unseen]}, shown))
+        self.assertFalse(peer.wide_links_hold({"outcome": "stale_link", "checks": [ci]}, shown))
+        self.assertFalse(peer.wide_links_hold({"outcome": "links_unverifiable", "checks": []}, shown))
+        d = self.root / "rd"; d.mkdir()
+        (d / "round-1.json").write_text(json.dumps({"ci_logs": [{"shown": "evidence/ci-123-job-9.summary.txt"}, {"shown": "x"}]}))
+        self.assertEqual(peer.ci_shown(d), shown)
+        # XE-042: the run record of a run the round read counts; one the round did not read doesn't
+        (d / "round-2.json").write_text(json.dumps({"ci_runs": [{"run_id": 123, "read": True}, {"run_id": 456, "read": False}]}))
+        shown2 = peer.ci_shown(d)
+        self.assertEqual(shown2, shown | {"evidence/ci-123.json"})
+        # XE-043: a bundle a round recorded writing counts; one no round wrote, or one beside another
+        # unverifiable check, doesn't
+        (d / "round-3.json").write_text(json.dumps({"repos": [{"path": "/work/repo"}],
+                                                    "surface": {"criterion_dirs": [{"dir": "tests", "files": 2}]}}))
+        dirs = peer.dirs_shown(d)
+        self.assertEqual(dirs, {"dirs/0-repo/0.txt"})
+        bundle = {"ok": False, "kind": "unverifiable", "link": "round 1 F4 -> dirs/0-repo/0.txt:288"}
+        self.assertTrue(peer.wide_links_hold({"outcome": "links_unverifiable", "checks": [ok, bundle]}, dirs))
+        self.assertFalse(peer.wide_links_hold({"outcome": "links_unverifiable", "checks": [ok, bundle]}))
+        for other in ("dirs/0-repo/1.txt:3", "dirs/1-repo/0.txt:3", "dirs/0-other/0.txt:3"):
+            unwritten = dict(bundle, link=f"round 1 F4 -> {other}")
+            self.assertFalse(peer.wide_links_hold({"outcome": "links_unverifiable", "checks": [unwritten]}, dirs))
+        self.assertFalse(peer.wide_links_hold({"outcome": "links_unverifiable", "checks": [bundle, unseen]}, dirs))
+        self.assertFalse(peer.wide_links_hold({"outcome": "stale_link", "checks": [bundle]}, dirs))
+        # review 20261110-103104 F1: a repository directory named with a space or a colon is still matched
+        for odd in ("my repo", "a:b"):
+            (d / "round-3.json").write_text(json.dumps({"repos": [{"path": f"/work/{odd}"}],
+                                                        "surface": {"criterion_dirs": [{"dir": "tests", "files": 2}]}}))
+            spaced = dict(bundle, link=f"round 1 F4 -> dirs/0-{odd}/0.txt:288")
+            self.assertEqual(peer.dirs_shown(d), {f"dirs/0-{odd}/0.txt"})
+            self.assertTrue(peer.wide_links_hold({"outcome": "links_unverifiable", "checks": [ok, spaced]}, peer.dirs_shown(d)))
+            self.assertFalse(peer.wide_links_hold({"outcome": "links_unverifiable", "checks": [ok, spaced]}, dirs))
+        # review 20261110-094624 F1: in a two-repository round a bundle belongs to the repository that holds
+        # its directory at the recorded head; the other repository can't borrow the number
+        beta = self.root / "beta"; (beta / "tests").mkdir(parents=True)
+        (beta / "tests" / "t.txt").write_text("x")
+
+        def in_beta(*args):
+            return subprocess.run(["git", "-C", str(beta), *args], capture_output=True, text=True, check=True).stdout.strip()
+        in_beta("init", "-q"); in_beta("config", "user.name", "Fixture"); in_beta("config", "user.email", "fixture@example.invalid")
+        in_beta("config", "core.hooksPath", "/dev/null"); in_beta("add", "."); in_beta("commit", "-qm", "base")
+        two = self.root / "two"; two.mkdir()
+
+        def round_of(beta_head):
+            (two / "round-1.json").write_text(json.dumps({
+                "repos": [{"path": str(self.repo), "head": self.head}, {"path": str(beta), "head": beta_head}],
+                "surface": {"criterion_dirs": [{"dir": "tests", "files": 1}]}}))
+            return peer.dirs_shown(two)
+        self.assertEqual(round_of(in_beta("rev-parse", "HEAD")), {"dirs/1-beta/0.txt"})
+        borrowed = dict(bundle, link="round 1 F4 -> dirs/0-repo/0.txt:3")
+        self.assertFalse(peer.wide_links_hold({"outcome": "links_unverifiable", "checks": [borrowed]}, peer.dirs_shown(two)))
+        self.assertEqual(round_of("0" * 40), set())   # a head that doesn't resolve establishes nothing
+        record = {"ok": False, "kind": "unverifiable", "link": "round 2 F10 -> evidence/ci-123.json:79"}
+        self.assertTrue(peer.wide_links_hold({"outcome": "links_unverifiable", "checks": [ok, record]}, shown2))
+        unread = dict(record, link="round 2 F10 -> evidence/ci-456.json:79")
+        self.assertFalse(peer.wide_links_hold({"outcome": "links_unverifiable", "checks": [ok, unread]}, shown2))
+
+    # GA-011: into a goal branch the closed lane is deferred to the goal pull request into main
+    def test_release_of_a_closed_lane_into_a_goal_branch_is_held_to_the_wide_gates(self):
+        self.commit_change("db/migrations/0011.sql", "x\n")
+        self.open(); self.response(); self.round()
+        self.call("release", self.rid, "--target", "goal/g1")
+        rec = json.loads((self.root / "reviews" / self.rid / "release.json").read_text())
+        self.assertEqual((rec["release_lane"]["lane"], rec["lane_in_force"]), ("closed", "wide"))   # the lane never moves
+        self.assertIn("deferred to the goal pull request into main", rec["instruction"])
+        self.assertIn("closed by repo: db/migrations/0011.sql", rec["instruction"])
+        self.assertNotIn("does not merge", rec["instruction"])
+
+    def test_a_deferred_closed_lane_still_refuses_when_the_wide_gates_do_not_hold(self):
+        self.commit_change("db/migrations/0012.sql", "x\n")
+        self.open(); self.response(); self.round()
+        ledger = Path(__file__).with_name("check_ledger.py")
+        subprocess.run([sys.executable, str(ledger), "run", "--repo", str(self.repo), "--", "test", "-f", "ok"],
+                       env=self.env, capture_output=True, text=True, cwd=str(self.repo))
+        r = self.call("release", self.rid, "--target", "goal/g1")
+        self.assertIn("release_blocked", r.stdout + r.stderr)
+        self.assertFalse((self.root / "reviews" / self.rid / "release.json").exists())
+
+    def test_a_closed_lane_into_main_is_still_closed(self):
+        self.commit_change("db/migrations/0013.sql", "x\n")
+        self.open(); self.response(); self.round()
+        self.call("release", self.rid, "--target", "main")
+        rec = json.loads((self.root / "reviews" / self.rid / "release.json").read_text())
+        self.assertEqual(rec["lane_in_force"], "closed")
+        self.assertIn("DR-113 does not apply", rec["instruction"])
+
+    def test_an_agent_merge_of_a_closed_lane_into_a_goal_branch_is_autonomous(self):
+        self.commit_change("db/migrations/0014.sql", "x\n")
+        self.open(); self.response(); self.round()
+        self.call("release", self.rid, "--target", "goal/g1")
+        self.install_github_response(merged_by=self.BOT, base={"ref": "goal/g1", "repo": {"full_name": "example/project"}})
+        self.env["GITHUB_COMMENTS"] = "[]"
+        r = self.call("record-release", self.rid, "--repo", str(self.repo), "--pr", "1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rec = json.loads(r.stdout)
+        self.assertEqual((rec["outcome"], rec["release_lane"]["lane"], rec["lane_in_force"]),
+                         ("agent_merge_autonomous", "closed", "wide"))
+
+    def test_an_autonomous_merge_of_a_contained_lane_is_still_autonomous(self):
+        r = self.bot_merge([])
+        rec = json.loads(r.stdout)
+        self.assertEqual((rec["outcome"], rec["release_lane"]["lane"]), ("agent_merge_autonomous", "contained"))
+
+
+    # GA-012: a coverage exception hands the merge to the Release Owner in every lane
+    def exception_release(self, *extra):
+        del self.packet["coverage"]
+        self.open("--accept-narrow-packet"); self.response(); self.round()
+        return self.call("release", self.rid, "--coverage-exception", "Release without coverage", *extra)
+
+    def test_a_wide_lane_release_on_an_exception_writes_a_closed_handoff(self):
+        self.commit_change("scripts/helper2.py", "x = 2\n")
+        r = self.exception_release()
+        self.assertIn("awaiting_human_release", r.stdout + r.stderr)
+        rec = json.loads((self.root / "reviews" / self.rid / "release.json").read_text())
+        self.assertEqual((rec["release_lane"]["lane"], rec["lane_in_force"]), ("wide", "closed"))   # the lane never moves
+        self.assertEqual(rec["coverage"]["exception"]["words"], "Release without coverage")
+        self.assertIn('"Release without coverage"', rec["instruction"])
+        self.assertIn("DR-113 does not apply", rec["instruction"]); self.assertIn("does not merge", rec["instruction"])
+
+    def test_an_exception_does_not_answer_an_open_ledger_failure_in_the_wide_lane(self):
+        self.commit_change("scripts/helper3.py", "x = 3\n")
+        del self.packet["coverage"]
+        self.open("--accept-narrow-packet"); self.response(); self.round()
+        ledger = Path(__file__).with_name("check_ledger.py")
+        subprocess.run([sys.executable, str(ledger), "run", "--repo", str(self.repo), "--", "test", "-f", "ok"],
+                       env=self.env, capture_output=True, text=True, cwd=str(self.repo))
+        r = self.call("release", self.rid, "--coverage-exception", "Release without coverage")
+        self.assertIn("release_blocked", r.stdout + r.stderr); self.assertIn("open failure", r.stdout + r.stderr)
+        self.assertNotIn("coverage was not checked", r.stdout + r.stderr)
+        self.assertFalse((self.root / "reviews" / self.rid / "release.json").exists())
+
+    def test_a_contained_lane_release_on_an_exception_is_closed(self):
+        self.exception_release()
+        rec = json.loads((self.root / "reviews" / self.rid / "release.json").read_text())
+        self.assertEqual((rec["release_lane"]["lane"], rec["lane_in_force"]), ("contained", "closed"))
+
+    def test_a_deferred_closed_lane_on_an_exception_is_closed(self):
+        self.commit_change("db/migrations/0015.sql", "x\n")
+        self.exception_release("--target", "goal/g1")
+        rec = json.loads((self.root / "reviews" / self.rid / "release.json").read_text())
+        self.assertEqual(rec["lane_in_force"], "closed")
+        self.assertNotIn("deferred", rec["instruction"])
+
+    def test_a_wide_lane_release_without_an_exception_still_refuses_on_coverage(self):
+        self.commit_change("scripts/helper4.py", "x = 4\n")
+        del self.packet["coverage"]
+        self.open("--accept-narrow-packet"); self.response(); self.round()
+        r = self.call("release", self.rid)
+        self.assertIn("release_blocked", r.stdout + r.stderr)
+        self.assertFalse((self.root / "reviews" / self.rid / "release.json").exists())
+
+    def test_the_owners_merge_of_an_exception_handoff_is_recorded(self):
+        self.commit_change("scripts/helper5.py", "x = 5\n")
+        self.exception_release()
+        self.install_github_response()                    # merged by the Release Owner, a User
+        r = self.call("record-release", self.rid, "--repo", str(self.repo), "--pr", "1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rec = json.loads(r.stdout)
+        self.assertEqual((rec["outcome"], rec["lane_in_force"]), ("human_merge_recorded", "closed"))
+        self.assertEqual(rec["coverage"]["exception"]["words"], "Release without coverage")
+
+    def test_an_agent_merge_of_an_exception_handoff_is_out_of_lane_instructed_or_not(self):
+        other = {"login": "some-other-app[bot]", "type": "Bot"}   # review 20261117-164556-b59197b F1: any bot
+        for bot, comments in ((self.BOT, []), (self.BOT, [self.instruction_comment()]),
+                              (other, []), (other, [self.instruction_comment(by=other)])):
+            with self.subTest(bot=bot["login"], instructed=bool(comments)):
+                self.setUp()
+                self.commit_change("scripts/helper6.py", "x = 6\n")
+                self.exception_release()
+                self.install_github_response(merged_by=bot)
+                self.env["GITHUB_COMMENTS"] = json.dumps(comments)
+                r = self.call("record-release", self.rid, "--repo", str(self.repo), "--pr", "1")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                rec = json.loads(r.stdout)
+                self.assertEqual((rec["outcome"], rec["lane"]), ("agent_merge_out_of_lane", "closed"))
+                self.assertNotIn("authority", rec); self.assertNotIn("instruction", rec)
+
+# ReleaseLanes borrows GovernedReview's fixture, not its tests
+for _name in [n for n in vars(GovernedReview) if n.startswith("test_")]:
+    setattr(ReleaseLanes, _name, None)
+
+
 class ReviewRootIsDeclared(unittest.TestCase):
     """EV-009. The old default wrote records to a session-local home, so the record was
     gone and the review ID in the design document still read like evidence."""
@@ -446,6 +892,68 @@ class ReviewRootIsDeclared(unittest.TestCase):
         src = SCRIPT.read_text()
         self.assertNotIn('Path.home() / ".gstack"', src)
         self.assertNotIn("Path.home()/'.gstack'", src)
+
+
+class RedFirstEvidence(unittest.TestCase):
+    """XE-055: tests.red_first names one run or several, the gate checks each, and the reviewer is
+    shown each one as gate-checked evidence that the tests failed before the change."""
+    from test_spec_kit_practices import Practices as _P, OLD as _OLD, GOOD as _GOOD
+    setUp, tearDown, write, commit, packet, ledger = (_P.setUp, _P.tearDown, _P.write, _P.commit,
+                                                     _P.packet, _P.ledger)
+
+    def staged(self):
+        import spec_review as sr
+        self.write(self._OLD); self.commit(); sr.cmd_legacy(self.doc)
+        self.write(self._OLD, self._GOOD.replace("1. `tool", "2. the test\n1. `tool")); red = self.commit("tests")
+        (self.repo / "tool.py").write_text("print(1)\n"); green = self.commit("code")
+        return red, green
+
+    def test_two_red_first_runs_open_and_one_bad_run_refuses_by_name(self):
+        red, green = self.staged()
+        try:
+            self.ledger([{"id": "r1", "head": red, "exit_code": 1}, {"id": "r2", "head": red, "exit_code": 1, "argv": ["u"]},
+                         {"id": "g1", "head": green, "exit_code": 0}, {"id": "g2", "head": green, "exit_code": 0, "argv": ["u"]},
+                         {"id": "ok", "head": red, "exit_code": 0}])
+            self.assertIsNone(peer.red_first_gate(self.packet(["r1", "r2"])))
+            self.assertIsNone(peer.red_first_gate(self.packet("r1")))          # a single id still works
+            why = peer.red_first_gate(self.packet(["r1", "ok"]))
+            self.assertIn("red_first_not_red", str(why)); self.assertIn("ok", str(why))
+            self.assertIn("red_first_missing", str(peer.red_first_gate(self.packet([]))))
+            # review F1: only runs the gate checked and passed at these heads are offered as red-first evidence
+            self.assertEqual([r["run_id"] for r in peer.red_first_runs(self.packet(["r1", "r2"]))], ["r1", "r2"])
+            self.assertEqual(peer.red_first_runs(self.packet(["r1", "ok"])), [])           # refused
+            self.assertEqual(peer.red_first_runs(self.packet(["r1"], docs_only=True)), [])  # exempt, never checked
+            self.assertEqual(peer.red_first_runs(self.packet(["r1"], items=("OLD-001",))), [])
+        finally:
+            peer.REVIEW_DIR = getattr(self, "saved", peer.REVIEW_DIR)
+
+    def test_the_surface_shows_a_red_first_run_as_red_first_evidence(self):
+        import check_ledger
+        red, green = self.staged()
+        root = self.repo / "review-root"
+        (self.repo / ".git" / "info" / "exclude").write_text("review-root/\n")
+        from test_spec_kit_practices import git
+        env = dict(os.environ, GSTACK_PEER_REVIEW_DIR=str(root))
+        ledger_cli = Path(__file__).with_name("check_ledger.py")
+        git(self.repo, "reset", "-q", "--hard", red)          # the tests, before the code
+        subprocess.run([sys.executable, str(ledger_cli), "run", "--repo", str(self.repo), "--", sys.executable, "-c",
+                        "import sys; print('the test failed'); sys.exit(1)"], cwd=self.repo, env=env, capture_output=True)
+        git(self.repo, "reset", "-q", "--hard", green)
+        f = check_ledger.ledger_path(str(self.repo), "build/x", root)
+        rid = [x for x in check_ledger.read(f)][-1]["id"]
+        saved = peer.REVIEW_DIR
+        peer.REVIEW_DIR = type(saved)(root) if saved is not None else root
+        try:
+            surf, stats = peer.build_surface([{"path": str(self.repo), "base": red, "head": green}],
+                                             Path(tempfile.mkdtemp()), red_first_runs=[{"repo": str(self.repo), "run_id": rid}])
+        finally:
+            peer.REVIEW_DIR = saved
+        rec = json.loads((surf / "evidence" / f"ledger-{rid}.json").read_text())
+        self.assertEqual((rec["role"], rec["receipt_verified"], rec["head"]), ("red_first", True, red))
+        text = (surf / "SURFACE.md").read_text()
+        line = next(l for l in text.splitlines() if f"ledger-{rid}.json" in l)
+        self.assertIn("red-first", line); self.assertNotIn("not evidence", line)
+        self.assertIn("the test failed", (surf / "evidence" / f"ledger-{rid}.log").read_text())
 
 if __name__ == "__main__":
     unittest.main()

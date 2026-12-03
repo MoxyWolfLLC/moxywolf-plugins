@@ -18,20 +18,13 @@ GATE = [
     "plugins/gstack-execution/package.json",
     "plugins/gstack-execution/package-lock.json",
     "plugins/gstack-execution/scripts/agent_token.py",
-    "plugins/gstack-execution/scripts/peer_review.py",
     "plugins/gstack-execution/scripts/governance.py",
-    "plugins/gstack-execution/scripts/packet_coverage.mjs",
-    "plugins/gstack-execution/scripts/repo_gates.py",
     "plugins/gstack-execution/scripts/run_all_tests.py",
-    "plugins/gstack-execution/scripts/version_bump.py",
-    "plugins/gstack-execution/scripts/vocab_check.py",
-    "plugins/gstack-execution/scripts/goal_brief.py",
     "plugins/gstack-execution/scripts/goal_envelope.py",
     "plugins/gstack-execution/scripts/goal_spend.py",
-    "plugins/gstack-execution/scripts/goal_run.py",
     "plugins/gstack-execution/scripts/goal_checks.py",
-    "plugins/gstack-execution/scripts/goal_calls.py",
     "plugins/gstack-execution/scripts/goal_guard.py",
+    "plugins/gstack-execution/scripts/goal_successor.py",
     "goals/README.md",
     "goal-runs/README.md",
 ]
@@ -83,7 +76,12 @@ def check(rs, root):
     for path in UNOWNED:
         if owners(rs, path):
             errors.append(f"non-gate path is owned, so it needs manual approval: {path}")
-    return errors, len(GATE) + len(hooks) + len(UNOWNED)
+    # GO-011.9: a goal and its third successor stay his; the first two successors are held by goal_successor.py
+    for path, owned in (("goals/x/GOAL.md", True), ("goals/x--s1/GOAL.md", False), ("goals/x--s2/tests/t.py", False),
+                        ("goals/x--s3/GOAL.md", True), ("goals/x--s1x/GOAL.md", True)):
+        if (OWNER in owners(rs, path)) != owned:
+            errors.append(f"{path} should {'be' if owned else 'not be'} owned by {OWNER} (GO-011.9)")
+    return errors, len(GATE) + len(hooks) + len(UNOWNED) + 5
 
 
 def selftest():
@@ -104,6 +102,12 @@ if __name__ == "__main__":
     print(f"examined {examined} paths")
     if examined == 0:
         errs.append("examined nothing")
+    # GA-013.2: CODEOWNERS is generated from the lane table's owned list; a hand edit fails here
+    gen = subprocess.run([sys.executable, str(ROOT / "plugins/gstack-execution/scripts/codeowners.py"), "check",
+                          "--repo", str(ROOT)], capture_output=True, text=True)
+    print(gen.stdout.strip() or gen.stderr.strip())
+    if gen.returncode:
+        errs.append("CODEOWNERS differs from the lane table's owned list: " + gen.stderr.strip())
     for e in errs:
         print("FAIL:", e)
     sys.exit(1 if errs else 0)

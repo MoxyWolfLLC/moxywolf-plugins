@@ -1,0 +1,170 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "f97d586210464b2f9f75d40f55ae931f",
+  "doc": "DESIGN.md",
+  "item": "DC-007",
+  "scope_sha256": "f4657cb512a86a6f38df874b15e887ad49bc6bef8237f244b4a7529f89a28ea9",
+  "reviewed_at": "2026-12-01T23:41:13+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 4280,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8163,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8163,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8163,
+      "cache_creation_input_tokens": 4320,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 4320,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 14123,
+      "output_tokens": 2932,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 3655,
+      "cache_read_input_tokens": 12483,
+      "cache_creation_input_tokens": 832,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 832,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 20646,
+    "write": 13315
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "DC-007 Spec",
+        "Constraints and settled decisions: Start with static workflows. No autonomous topology expansion."
+      ],
+      "question": "Does a supervisor that assigns work to up to five workers count as autonomous topology expansion? Is the worker count fixed by the /crew request, or chosen by the supervisor at run time?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "DC-007 Clarifications (--auto-approve)",
+        "Constraints and settled decisions: Classify individual actions within commands; assess the effects of pushes and merges"
+      ],
+      "question": "With --auto-approve, the only controls are the reserved list and the pull request rule, both written as profile text. Is that enough to meet per-action classification, and who or what enforces the reserved list on a worker's commands?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "DC-007 criterion 3",
+        "Constraints and settled decisions: pre-merge gate requires the tests check"
+      ],
+      "question": "CI will usually not have CAO installed, so test_crew.py skips there. How does the required `tests` check treat a skip? 'A skip isn't counted as a pass' has no stated effect on the check result or on the merge."
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "DC-007 criterion 4",
+        "Constraints and settled decisions: One release path, checked by code"
+      ],
+      "question": "Release evidence arrives in a later pull request, after a sign-in outside the build's control. Can the item reach `released` or `done` before criterion 4 is met, and does criterion 4 gate the item's status?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "DC-007 criterion 5"
+      ],
+      "question": "Which three sites does 'council moves a minor version at its three sites' mean? The plan doesn't name them."
+    },
+    {
+      "id": "A6",
+      "requirements": [
+        "DC-007 criterion 4",
+        "Constraints and settled decisions: The pre-merge gate is GitHub's; XE-049.7 light lane"
+      ],
+      "question": "Does the evidence-only follow-up pull request merge on the `light` lane (green `tests`, no review) or need a cross-vendor review? The plan doesn't say whether adding a file under docs/evidence/ is a `light`-lane change."
+    },
+    {
+      "id": "A7",
+      "requirements": [
+        "DC-007 criterion 4",
+        "Constraints and settled decisions: Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
+      ],
+      "question": "If the evidence file from a real crew run is built from Claude session files or transcripts, it must go through the publish gate (gitleaks, owner confirmation, manifest) before it is committed. Does criterion 4's evidence file fall under that gate?"
+    },
+    {
+      "id": "A8",
+      "requirements": [
+        "DC-007 criterion 2",
+        "DC-007 Links introduced (/crew stops every crew tmux session)"
+      ],
+      "question": "With two crews on one Mac and one server, does 'every crew tmux session' mean this crew's sessions or all crews' sessions? The teardown wording and 'tmux ls shows no crew session' give different results."
+    },
+    {
+      "id": "A9",
+      "requirements": [
+        "DC-007 Links introduced (Workers hold no GitHub credential)",
+        "DC-007 Clarifications (--auto-approve)",
+        "DC-007 Complexity (Direct use: runs in the Mac's own shell)"
+      ],
+      "question": "Workers run in the person's own shell with --auto-approve. How is 'no GitHub credential' guaranteed or checked, given the Mac's own gh or keychain credentials, and which criterion verifies it?"
+    },
+    {
+      "id": "A10",
+      "requirements": [
+        "DC-007 criterion 3",
+        "DC-007 Links introduced (test_crew.py)"
+      ],
+      "question": "Criterion 3 says 'a full handoff' but installs only mw-developer.md. What initiates the handoff, and is the supervisor profile covered by any test?"
+    },
+    {
+      "id": "A11",
+      "requirements": [
+        "DC-007 Spec (no Mac shell: never starts a crew and says so in one line)",
+        "DC-007 criteria 1-5"
+      ],
+      "question": "Criterion 1 covers the refusal only for crew_setup.sh. No criterion decides the 'no Mac shell' behaviour of /crew, so it can't be checked."
+    },
+    {
+      "id": "A12",
+      "requirements": [
+        "DC-007 Spec (result comes back in DC-005's report shape)",
+        "DC-007 criteria 1-5",
+        "DC-007 Complexity (Interfaces)"
+      ],
+      "question": "No criterion checks the DC-005 report shape, and the plan doesn't say which of the links produces it. How is it verified?"
+    },
+    {
+      "id": "A13",
+      "requirements": [
+        "DC-007 Spec (parallel workers)",
+        "Goal: enforce authority and evidence completeness before introducing parallel execution"
+      ],
+      "question": "Does the Goal's ordering (governance before parallel execution) make DC-007 wait on the Governed Autonomy items, or is it outside that ordering as a council-plugin item?"
+    }
+  ]
+}
