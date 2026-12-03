@@ -632,6 +632,25 @@ class Selector(unittest.TestCase):
         self.assertIs(ms["council_budget"]["ceiling_exceeded"], True)
         self.assertIn("ceiling_exceeded", {v["budget_state"] for v in ms["council_budget"]["voices"]})
 
+    def test_dc008_an_overrun_is_exit_6_on_every_path_after_the_council(self):
+        # review t7720omy F1: Jev down while Luna is charged over its reservation
+        b = self.council_budget()
+        Stub.cost = "0.2"; Stub.down = {V[0]}
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={"docs_only": 1}, **b)
+        self.assertEqual((r.returncode, ms["status"]), (6, "unusable"), r.stderr)
+        self.assertIn("council budget overrun", r.stderr)
+        self.assertIs(ms["council_budget"]["ceiling_exceeded"], True)
+        # an override refused below the floor still records the budget and exits 6
+        Stub.down = set()
+        pk = json.loads(self.pfile.read_text()); pk["model_selection"] = {"override": {"tier": "light", "reason": "cheaper"}}
+        self.pfile.write_text(json.dumps(pk))
+        b = self.council_budget()
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={"risky": 1}, **b)
+        self.assertEqual(r.returncode, 6, r.stderr)
+        self.assertIn("override_below_floor", r.stderr); self.assertIn("council budget overrun", r.stderr)
+        self.assertIs(ms["council_budget"]["ceiling_exceeded"], True)
+        self.assertEqual(ms["override"], {"tier": "light", "reason": "cheaper"})
+
     def write_council_history(self, n):
         """n scored council lines for model_select where the majority and Jev both said a cheap tier and the item cleared."""
         d = self.root / "reviews" / "decisions"; d.mkdir(parents=True, exist_ok=True)
