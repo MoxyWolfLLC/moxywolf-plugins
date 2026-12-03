@@ -397,7 +397,7 @@ class GoalIntake(unittest.TestCase):
         import json
         rc, out, err = self.run_intake(INTAKE)
         self.assertEqual(rc, 0, out + err)
-        self.assertEqual(json.loads(out), {"grill": 2, "entries": 4, "status": {"clear": 2, "done": 1, "pre-approved": 1}})
+        self.assertEqual(json.loads(out), {"grill": 2, "entries": 4, "status": {"clear": 2, "done": 1, "pre-approved": 1}, "waiting": []})
 
     def test_no_open_question_is_one_none_line(self):
         rc, out, err = self.run_intake(INTAKE.replace(INTAKE[INTAKE.index("- Q1"):INTAKE.index("## Swimlane")],
@@ -420,6 +420,16 @@ class GoalIntake(unittest.TestCase):
 
     def test_an_open_entry_is_refused(self):
         self.refused(INTAKE.replace("returned GOAL_G1_HOLDOUT. Status: done.", "returned nothing. Status: open."), "open")
+
+    def test_a_waiting_entry_exits_3_and_is_listed(self):
+        # run 5, C1: a secret only Dorian can set waits; the check lists it instead of refusing it
+        import json
+        rc, out, err = self.run_intake(INTAKE.replace("returned GOAL_G1_HOLDOUT. Status: done.", "returned no such secret. Status: waiting."))
+        self.assertEqual(rc, 3, out + err)
+        self.assertEqual(json.loads(out)["waiting"], ["E3"])
+
+    def test_a_none_line_beside_questions_is_refused(self):
+        self.refused(INTAKE.replace("- Q1:", "- none: nothing open\n- Q1:"), "none")
 
     def test_a_pre_approved_secret_is_refused(self):
         # run 4, A3: a secret nobody set can't pass as pre-approved; only a merge entry may be
