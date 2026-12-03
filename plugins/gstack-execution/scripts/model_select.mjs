@@ -105,14 +105,21 @@ export function councilQuestions() {
 export const DEAREST = (tiers) => TIERS.find(t => tiers.includes(t)) ?? null;   // floor over standard over light
 
 // Ask the council. Returns the parsed output of `decider_council.py ask`, or {error}.
-export function askCouncil(inputs, env = process.env, ref = 'packet') {
+// DC-008: with a budget ({file, run, pricing}) the council reserves before it sends (DC-003); its exit 5
+// (a charge above its reservation) comes back as `exit5` on the answers it printed.
+export function askCouncil(inputs, env = process.env, ref = 'packet', budget = null) {
   const args = [DECIDER, 'ask', '--caller', CALLER, '--ref', ref, '--input', '-', '--questions', JSON.stringify(councilQuestions()), '--compact'];
+  if (budget) {
+    args.push('--budget', budget.file, '--run', budget.run);
+    if (budget.pricing) args.push('--pricing', budget.pricing);
+  }
   let out;
   try {
     out = execFileSync('python3', args, { input: JSON.stringify(inputs), encoding: 'utf8', env, maxBuffer: 16 << 20, stdio: ['pipe', 'pipe', 'pipe'] });
   } catch (e) {
-    // exit 1 is the council's own "every voice unavailable"; its stdout is still the record
-    if (e.stdout) { try { return JSON.parse(e.stdout); } catch { /* fall through */ } }
+    // exit 1 is the council's own "every voice unavailable"; its stdout is still the record. So is exit 5's,
+    // and a refusal's {"refused": reason}.
+    if (e.stdout) { try { const o = JSON.parse(e.stdout); if (e.status === 5) o.exit5 = true; return o; } catch { /* fall through */ } }
     return { error: `${e.code ?? ''} ${(e.stderr || e.message || '').toString().trim()}`.trim() };
   }
   try { return JSON.parse(out); } catch (e) { return { error: `council output was not JSON: ${e.message}` }; }
@@ -292,6 +299,11 @@ function printScore(s, file, skipped) {
 }
 
 async function recommend(packetPath, designPath) {
+  // DC-008: the run's council budget, read here and checked before any credential, gate or council call
+  const budgetFile = process.env.GSTACK_COUNCIL_BUDGET || '';
+  const budgetRun = process.env.GSTACK_COUNCIL_RUN || '';
+  const budgetRequired = process.env.GSTACK_COUNCIL_BUDGET_REQUIRED === '1';
+  const budgetPricing = process.env.GSTACK_COUNCIL_PRICING || '';
   // F2 (review 20261013-182804): without the design file the item's "Links introduced" is never read,
   // and a recommendation over fewer inputs than the contract names is not a recommendation.
   if (!designPath || !fs.existsSync(designPath)) {
@@ -324,13 +336,32 @@ async function recommend(packetPath, designPath) {
     fs.writeFileSync(packetPath, JSON.stringify(packet, null, 2) + '\n');
   };
 
-  const cred = resolveCredential();
-  if (!cred.key) {
-    write({ status: cred.status, mode: wanted === 'route' ? 'shadow' : wanted, why: cred.why, consulted: cred.consulted });
-    console.error(`model selection ${cred.status}: ${cred.why}`);
-    process.exit(cred.status === 'unavailable' ? 0 : 4);
+  // DC-008.3 and .4: half a budget is never a budget, and a required one that isn't named sends nothing
+  const refuseBudget = (why) => {
+    write({ status: 'unusable', mode: wanted === 'route' ? 'shadow' : wanted, why });
+    console.error(`model selection unusable: ${why}`);
+    process.exit(4);
+  };
+  if (!budgetFile !== !budgetRun) refuseBudget('council_budget_incomplete');
+  if (budgetRequired && !budgetFile) refuseBudget('council_budget_required');
+  const budget = budgetFile ? { file: budgetFile, run: budgetRun, pricing: budgetPricing || null } : null;
+
+  let cred, env;
+  if (budget) {
+    // DC-008.5: the council's own key rule (DC-003.2) decides the key; no uncapped key reaches the child
+    cred = { source: 'council_budget' };
+    env = { ...process.env };
+    delete env.AI_GATEWAY_API_KEY;
+    delete env.GSTACK_AIGATEWAY_ENV;
+  } else {
+    cred = resolveCredential();
+    if (!cred.key) {
+      write({ status: cred.status, mode: wanted === 'route' ? 'shadow' : wanted, why: cred.why, consulted: cred.consulted });
+      console.error(`model selection ${cred.status}: ${cred.why}`);
+      process.exit(cred.status === 'unavailable' ? 0 : 4);
+    }
+    env = { ...process.env, AI_GATEWAY_API_KEY: cred.key };
   }
-  const env = { ...process.env, AI_GATEWAY_API_KEY: cred.key };
 
   // MR-001.6: route only on a scored history. Checked before the model is asked, so a refusal costs nothing.
   // DC-001.6: quorum only once the council's gate passes for this caller; otherwise the table reads Jev.
@@ -363,7 +394,26 @@ async function recommend(packetPath, designPath) {
     console.error(`model selection broken: ${DECIDER} is missing (the council plugin ships it)`);
     process.exit(3);
   }
-  const council = askCouncil(inputs, env, (packet.items ?? []).join(',') + '@' + (packet.repos?.[0]?.head ?? '').slice(0, 7));
+  const council = askCouncil(inputs, env, (packet.items ?? []).join(',') + '@' + (packet.repos?.[0]?.head ?? '').slice(0, 7), budget);
+  if (council.refused) {
+    // DC-008.6: a refusal is typed and never retried
+    write({ status: 'unusable', mode, why: `council refused: ${council.refused}`, credential_source: cred.source,
+            council_budget: { run: budget?.run ?? null, refused: council.refused } });
+    console.error(`model selection unusable: council refused: ${council.refused}`);
+    process.exit(4);
+  }
+  // DC-008.8: copied from the council's output, never computed here
+  const council_budget = budget ? {
+    run: budget.run, budget_file: budget.file, left_usd: council.budget?.left_usd ?? null,
+    voices: (council.voices ?? []).filter(v => v.budget_state)
+      .map(v => ({ model: v.model, reserved_usd: v.reserved_usd, settled_usd: v.settled_usd, budget_state: v.budget_state })),
+    ...(council.exit5 ? { ceiling_exceeded: true } : {}) } : null;
+  const withBudget = council_budget ? { council_budget } : {};
+  // DC-008.7 (review t7720omy F1): every exit after the council answered keeps an overrun's diagnostic and exit 6
+  const leave = (code) => {
+    if (council_budget?.ceiling_exceeded) { console.error('council budget overrun'); process.exit(6); }
+    process.exit(code);
+  };
   if (council.error) {
     write({ status: 'unusable', mode, why: `the decider council failed: ${council.error}`, credential_source: cred.source });
     console.error(`model selection unusable: ${council.error}`);
@@ -386,10 +436,10 @@ async function recommend(packetPath, designPath) {
   if (!jevAnswers && mode !== 'quorum') {
     // DC-001.3: Jev unavailable is `unusable` as before; the other voices are still on the record
     const why = council.answers ? (Object.values(council.answers).map(q => q.by_voice?.[MODEL]?.unavailable).find(Boolean) ?? 'no answer') : 'no answers';
-    write({ status: 'unusable', mode, why: `${MODEL} was unavailable: ${why}`, credential_source: cred.source, quorum,
+    write({ status: 'unusable', mode, why: `${MODEL} was unavailable: ${why}`, credential_source: cred.source, quorum, ...withBudget,
             ...(route_refused ? { route_refused } : {}), ...(quorum_refused ? { quorum_refused } : {}) });
     console.error(`model selection unusable: ${MODEL} ${why}`);
-    process.exit(4);
+    leave(4);
   }
 
   let d, source;
@@ -398,8 +448,8 @@ async function recommend(packetPath, designPath) {
     if (tie || !majorityAnswers) {
       // DC-001.7: a tie is not a decision; it falls to the dearer tier any voice gave (Dorian's one exception to majority)
       if (!tiers.length) {
-        write({ status: 'unusable', mode, why: 'no voice answered', credential_source: cred.source, quorum, quorum_refused });
-        console.error('model selection unusable: no voice answered'); process.exit(4);
+        write({ status: 'unusable', mode, why: 'no voice answered', credential_source: cred.source, quorum, quorum_refused, ...withBudget });
+        console.error('model selection unusable: no voice answered'); leave(4);
       }
       d = { tier: DEAREST(tiers), rule: 'quorum_tie', booleans: null, thresholds: THRESHOLDS };
       source = 'quorum_tie';
@@ -418,22 +468,25 @@ async function recommend(packetPath, designPath) {
   const protectedBy = d.booleans ? floorBars(d.booleans)
     : voices.map(v => voiceAnswers(council, v.model)).filter(Boolean).map(a => floorBars(decide(a).booleans)).find(Boolean) ?? null;
   if (override && override.tier !== 'floor' && protectedBy) {
-    console.error(`override_below_floor: this item's ${protectedBy} answer clears its bar, so it runs on the floor; an override to ${override.tier} is refused (MR-001.7)`);
-    process.exit(2);
+    const why = `override_below_floor: this item's ${protectedBy} answer clears its bar, so it runs on the floor; an override to ${override.tier} is refused (MR-001.7)`;
+    // a budgeted call was paid for: its record is kept (without a budget the packet is left as before)
+    if (council_budget) write({ status: 'unusable', mode, why, credential_source: cred.source, quorum, ...withBudget });
+    console.error(why);
+    leave(2);
   }
   const applied = override ? override.tier : d.tier;
   write({ status: 'checked', mode, answers: mode === 'quorum' ? (majorityAnswers ?? jevAnswers) : jevAnswers, answers_from: source,
           booleans: d.booleans, rule: d.rule, ...(d.majority_rule ? { majority_rule: d.majority_rule } : {}), tier: d.tier, thresholds: d.thresholds,
           applied_tier: applied, credential_source: cred.source,
           input_tokens: (council.voices ?? []).reduce((n, v) => n + (v.input_tokens ?? 0), 0),
-          quorum, jev_tier: jevAnswers ? decide(jevAnswers).tier : null,
+          quorum, jev_tier: jevAnswers ? decide(jevAnswers).tier : null, ...withBudget,
           ...(route_refused ? { route_refused } : {}), ...(quorum_refused ? { quorum_refused } : {}) });
   console.log(`model selection (${mode}): tier ${d.tier} by rule ${d.rule}` +
               (override ? `; override to ${override.tier}: ${override.reason}` : '') +
               `\n  council ${council.quorum}, ${agreed ? 'answers agreed' : 'answers split'}: ` + voices.map(v => `${v.model} ${v.tier ?? 'unavailable'}`).join(', ') +
               (d.booleans ? `\n  ${Object.entries(d.booleans).map(([k, v]) => `${k}=${v}`).join('  ')}` : '') +
               `\n  bars: risky ${RISKY_BAR}, upgrade ${UPGRADE_BAR}, downgrade ${DOWNGRADE_BAR}, has_tests ${HAS_TESTS_BAR}`);
-  process.exit(route_refused || quorum_refused ? 5 : 0);
+  leave(route_refused || quorum_refused ? 5 : 0);   // DC-008.7: on an overrun the answers stand and the exit is 6
 }
 
 async function main() {
