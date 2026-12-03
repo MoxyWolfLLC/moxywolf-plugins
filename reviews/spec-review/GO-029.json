@@ -1,28 +1,39 @@
 {
   "schema": "spec-review/3",
-  "review_id": "8305a6ca452b42be8b74397855fd5d3a",
+  "review_id": "e5f15230e90c4b639a5ce61f7e1623a0",
   "doc": "DESIGN.md",
   "item": "GO-029",
-  "scope_sha256": "ffbad5c8a53576b1a61b0c85c4d0877e5635c67337f65a7645ca11897dfda099",
-  "reviewed_at": "2026-12-03T14:05:34+00:00",
+  "scope_sha256": "79ca32033f87fa049619d8811eed05004b3c0a2da50b6ee6cef3df903526acbb",
+  "reviewed_at": "2026-12-03T16:29:05+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 10094,
+      "output_tokens": 8433,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 12908,
+      "cache_creation_input_tokens": 12967,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 12908,
+        "ephemeral_5m_input_tokens": 12967,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 24595,
-      "output_tokens": 3045,
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 12967,
+      "cache_creation_input_tokens": 8473,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8473,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 23080,
+      "output_tokens": 3651,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -34,68 +45,73 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 2082,
-      "cache_read_input_tokens": 12908,
-      "cache_creation_input_tokens": 10788,
+      "output_tokens": 1694,
+      "cache_read_input_tokens": 21440,
+      "cache_creation_input_tokens": 776,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 10788,
+        "ephemeral_5m_input_tokens": 776,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 12908,
-    "write": 23696
+    "read": 34407,
+    "write": 22216
   },
-  "contradictions": [],
+  "contradictions": [
+    {
+      "id": "C1",
+      "requirements": [
+        "GO-029 Complexity (Interfaces)",
+        "GO-029.3"
+      ],
+      "scenario": "A pull request into a goal/** branch now triggers goal-holdout on workflow_run. The judge must special-case the base and exit 0. That is new holdout behavior, although Complexity says the judges keep holdout as it is and that only the trigger and resolve are new.",
+      "scope": "item",
+      "smallest_change": "Put the base filter in the goal-holdout workflow's job condition or in resolve, and list it under Interfaces as new behavior. Alternatively, amend the Complexity text to say goal-holdout gains a base check."
+    }
+  ],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "GO-029.3",
-        "GO-029.4"
+        "GO-029.7",
+        "GO-029.8"
       ],
-      "question": "For a goal/** base, does the goal-holdout `holdout` job enter environment goal-holdout (exposing the secret) before `resolve` exits 0, or is the job skipped before entry?"
+      "question": "The test pull requests that edit or delete pinned workflows make a pin disagree with its workflow. Which check fails on the pin, and does that change what goal-tests or goal-envelope post for a non-goal pull request?"
     },
     {
       "id": "A2",
       "requirements": [
-        "GO-029.1",
-        "GO-029.2"
+        "GO-029 Options compared (pull_request with scripts fetched from base)",
+        "GO-029 How it's built",
+        "GO-029 Known limits"
       ],
-      "question": "With `edited` among the trigger types and concurrency keyed on workflow and head_sha, are in-progress judge runs cancelled, and which run's verdict stands when two trigger runs share a head?"
+      "question": "Does the agent token lack the workflows permission (Options) or hold workflows: write (How it's built, Known limits)? Which barrier actually stands in the way of the agent's own pushes?"
     },
     {
       "id": "A3",
       "requirements": [
-        "GO-029.6",
-        "GO-029.7"
+        "GO-029.3",
+        "GO-029.4"
       ],
-      "question": "If the scratch repository is private, where is the Actions event-policy reading for workflow_run first taken, given criterion 6 says it is read first from the public scratch repository?"
+      "question": "For a goal/** base, does the holdout job enter environment: goal-holdout before exiting 0, or is the exit decided before the job (or the environment) starts?"
     },
     {
       "id": "A4",
       "requirements": [
-        "GO-029 Options compared",
-        "GO-029 How it's built"
+        "GO-029.7",
+        "GO-029.3"
       ],
-      "question": "Does 'the agent token's missing workflows permission' in the rejected option mean only the goal-run token, given the installation holds workflows: write since 2026-12-02?"
+      "question": "What does goal-holdout post for a non-goal pull request into main, given that main-gate requires it? The first bullet of criterion 7 names only goal-envelope and goal-tests."
     },
     {
       "id": "A5",
       "requirements": [
-        "GO-029 Complexity"
+        "GO-029.3",
+        "GO-029 Complexity (Links introduced)"
       ],
-      "question": "Which status line does 'as the status line says' refer to, since the item carries none to check the boundary-test claim against?"
-    },
-    {
-      "id": "A6",
-      "requirements": [
-        "GO-029.7",
-        "GO-029 How it's built"
-      ],
-      "question": "Does a revert of GO-029 merge under Dorian's own login, since it restores the dead pull_request_target checks that can't pass?"
+      "question": "Does resolve post anything? Criterion 3 says it posts nothing on failure and re-reads the pull request before posting, but publish is the poster."
     }
   ]
 }
