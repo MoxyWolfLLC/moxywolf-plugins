@@ -1,7 +1,8 @@
 # GO-029: the trigger for the goal checks. It holds no permissions, checks out nothing and runs only
 # `true`. goal-envelope, goal-tests and goal-holdout run on workflow_run of this workflow, so GitHub
-# runs them from the default branch: a pull request can edit this file, but then no judge fires, the
-# required checks stay missing and the merge stays blocked.
+# runs them from the default branch and they never read this run. A pull request that deletes or
+# renames this workflow, or edits it so no goal-pr run is requested, fires no judge: the required
+# checks stay missing and the merge stays blocked. Any other edit still starts main's judges.
 name: goal-pr
 
 on:

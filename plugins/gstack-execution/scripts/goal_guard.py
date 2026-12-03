@@ -28,7 +28,7 @@ GOAL_WORKFLOWS = {
     "goal-envelope.yml": "077e566f0a6464ea9f32626941ec92e1c39641072425e2127ab6eb4eb8178176",
     "goal-tests.yml": "a7512f0c29c34c8db1eeff7a46de5860830da201d25292c76dbd45ce5fc8163a",
     "goal-holdout.yml": "c3c10ba827bb774f5d0185ee96e1a4a2e6997735097691772d2c71c893e0931f",
-    "goal-pr.yml": "f0472b634c5afb15ae4c5fc5a61f0b8aecc8a1e08f376a17910bf992c9978202",
+    "goal-pr.yml": "a98daaac5ac46434c6e68e3a134d1b610fcbfeba30d470ffb6302a03427fd3ac",
 }
 PIN_FILE = ".github/goal-checks.json"
 TRIGGER = "goal-pr.yml"   # GO-029: pinned like a check, but it posts no check of its own
