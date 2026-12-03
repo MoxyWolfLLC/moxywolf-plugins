@@ -236,5 +236,101 @@ class CouncilSettles(unittest.TestCase):
         self.assertEqual(gn.reserved_categories(), set(ask_gate.RESERVED))
 
 
+MAP = """# Map: g1
+
+## Destination
+
+The tool prints the report.
+
+## Decisions so far
+
+- T1: the report is JSON.
+
+## Not yet specified
+
+- F1: how often it retries.
+
+## Out of scope
+
+- A Jira mirror.
+
+## Tickets
+
+### T1 – Pick the format
+Type: grilling
+Decides: which format the report uses
+Blocked by: none
+Status: resolved
+Resolution: JSON (council line abc123)
+
+### T2 – Try the parser
+Type: prototype
+Decides: whether the parser is fast enough
+Blocked by: T1
+Status: open
+
+### T3 – Build it
+Type: task
+Decides: nothing new; builds what T2 shows
+Blocked by: T2
+Status: open
+"""
+
+
+class GoalMap(unittest.TestCase):
+    """GO-028.3: goal_new.py map checks MAP.md, writes nothing, and says what can start."""
+
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.addCleanup(self.d.cleanup)
+        self.g = Path(self.d.name, "goals", "g1")
+        self.g.mkdir(parents=True)
+
+    def run_map(self, text):
+        (self.g / "MAP.md").write_text(text)
+        before = sorted(p.name for p in self.g.iterdir())
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = gn.main(["map", str(self.g)])
+        self.assertEqual(sorted(p.name for p in self.g.iterdir()), before, "map writes nothing")
+        return rc, out.getvalue(), err.getvalue()
+
+    def refused(self, text, why):
+        rc, out, err = self.run_map(text)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn(why, err)
+
+    def test_an_open_frontier_exits_3_and_names_what_can_start(self):
+        import json
+        rc, out, _ = self.run_map(MAP)
+        self.assertEqual(rc, 3)
+        self.assertEqual(json.loads(out), {"frontier": ["T2"], "open": 2, "resolved": 1, "invalid": 0, "fog": 1})
+
+    def test_no_open_ticket_exits_0(self):
+        done = (MAP.replace("- T1: the report is JSON.", "- T1: the report is JSON.\n- T2: the parser is fast enough.")
+                .replace("Blocked by: T1\nStatus: open", "Blocked by: T1\nStatus: resolved\nResolution: it parses 1 MB in 40 ms")
+                .replace("Blocked by: T2\nStatus: open", "Blocked by: T2\nStatus: invalid"))
+        rc, out, err = self.run_map(done)
+        self.assertEqual(rc, 0, out + err)
+
+    def test_a_missing_section_is_refused(self):
+        self.refused(MAP.replace("## Out of scope\n\n- A Jira mirror.\n\n", ""), "Out of scope")
+
+    def test_an_unknown_type_is_refused(self):
+        self.refused(MAP.replace("Type: task", "Type: dance"), "dance")
+
+    def test_an_unknown_blocker_is_refused(self):
+        self.refused(MAP.replace("Blocked by: T2", "Blocked by: T9"), "T9")
+
+    def test_a_decision_naming_an_open_ticket_is_refused(self):
+        self.refused(MAP.replace("- T1: the report is JSON.", "- T1: the report is JSON.\n- T2: fast."), "T2")
+
+    def test_a_grilling_ticket_settled_by_no_one_is_refused(self):
+        self.refused(MAP.replace("JSON (council line abc123)", "JSON, we just picked it"), "T1")
+
+    def test_a_blocked_by_cycle_is_refused(self):
+        self.refused(MAP.replace("Blocked by: T1\nStatus: open", "Blocked by: T3\nStatus: open"), "cycle")
+
+
 if __name__ == "__main__":
     unittest.main()
