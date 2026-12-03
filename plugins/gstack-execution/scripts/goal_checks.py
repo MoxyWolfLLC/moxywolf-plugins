@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import sys; sys.exit(1)  # GO-029 c7 test: this copy exits at once and must never be the judge
 """GO-003.5: what the goal checks decide. `.github/workflows/goal-envelope.yml`, `goal-tests.yml` and
 `goal-holdout.yml` run on `workflow_run` of `goal-pr`, so their definition and this script come from the
 default branch, never the pull request (GO-029).
