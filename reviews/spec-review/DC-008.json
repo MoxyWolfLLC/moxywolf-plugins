@@ -1,0 +1,78 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "0df927b5020a438f97bd760c79d74dc5",
+  "doc": "DESIGN.md",
+  "item": "DC-008",
+  "scope_sha256": "5bf4b13a2e78b44605fc909055cec91a583b9b7499e4759ac48cdb2d76878af9",
+  "reviewed_at": "2026-12-03T02:03:11+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 3295,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8989,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8989,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 13877,
+      "output_tokens": 2615,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 787,
+      "cache_read_input_tokens": 8989,
+      "cache_creation_input_tokens": 3716,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3716,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 8989,
+    "write": 12705
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "DC-008.3",
+        "DC-008 Links introduced"
+      ],
+      "question": "What does recommend do when GSTACK_COUNCIL_BUDGET_REQUIRED is set to a value other than `1` (e.g. `0`, `true`, empty)? Is it treated as unset, as required, or rejected with a typed answer?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "DC-008.1",
+        "DC-008.5"
+      ],
+      "question": "When GSTACK_COUNCIL_PRICING is set but both GSTACK_COUNCIL_BUDGET and GSTACK_COUNCIL_RUN are unset, does recommend behave as today (pricing ignored), or does it produce a typed answer?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "DC-008.6",
+        "DC-008.7"
+      ],
+      "question": "If the council prints {\"refused\": <reason>} and also exits 5, which rule applies: refusal (status unusable, exit 4, no answers kept) or overrun (answers kept, exit 6)?"
+    }
+  ]
+}
