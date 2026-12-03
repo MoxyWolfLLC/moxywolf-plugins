@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "2b0dfd700c4646d79f1d5feadf5cb2da",
+  "review_id": "756c3a8c5bb24822a5d747d0417111ef",
   "doc": "DESIGN.md",
   "item": "GO-029",
-  "scope_sha256": "bc185ff03274134ca3f65efb42afe45efd1a89961c2b10fd9e232c998d11eda3",
-  "reviewed_at": "2026-12-03T13:39:21+00:00",
+  "scope_sha256": "a0e10c62813f897a6e9193b10d70f7d93398d09f904c5dcfe38dd713c9fcbc8f",
+  "reviewed_at": "2026-12-03T14:00:45+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 6484,
+      "output_tokens": 6789,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 12581,
+      "cache_creation_input_tokens": 12631,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 12581,
+        "ephemeral_5m_input_tokens": 12631,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 12581,
-      "cache_creation_input_tokens": 6524,
+      "cache_read_input_tokens": 12631,
+      "cache_creation_input_tokens": 6829,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 6524,
+        "ephemeral_5m_input_tokens": 6829,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 20745,
-      "output_tokens": 2561,
+      "input_tokens": 21100,
+      "output_tokens": 3663,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,44 +45,37 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 2168,
-      "cache_read_input_tokens": 19105,
-      "cache_creation_input_tokens": 651,
+      "output_tokens": 1504,
+      "cache_read_input_tokens": 19460,
+      "cache_creation_input_tokens": 569,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 651,
+        "ephemeral_5m_input_tokens": 569,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 31686,
-    "write": 19756
+    "read": 32091,
+    "write": 20029
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "GO-029.5"
+        "GO-029 How it's built",
+        "Constraints: The pre-merge gate is GitHub's, sized to the stakes"
       ],
-      "question": "What does the `external_id` binding GO-005 reads bind to (run id, head SHA, PR number, other)? The check is now created by a `workflow_run` run, so is the binding really unchanged, and where does its value come from?"
+      "question": "GO-029 reaches main only through a merge Dorian 'makes or allows' while the three goal checks are dead. May the agent use its always-mode bypass to merge it on Dorian's instruction, or must Dorian merge it himself? The constraint says the agent never uses its bypass to merge, but also that it merges 'on Dorian's instruction'."
     },
     {
       "id": "A2",
       "requirements": [
-        "GO-029 Complexity (Interfaces)",
-        "GO-029.3"
+        "GO-029.3",
+        "GO-029.7"
       ],
-      "question": "Where does the new 'goal-holdout posts nothing and exits 0 for a goal/** base' behaviour live: in `holdout` (which Interfaces says is kept as is), in `resolve`, or in the workflow? Today the judge never runs on goal/** bases, so 'as today' names no existing behaviour."
-    },
-    {
-      "id": "A3",
-      "requirements": [
-        "GO-029 Known limits",
-        "Pre-merge gate constraint"
-      ],
-      "question": "Does 'the agent uses neither [bypass] on a ruleset or setting' also forbid the agent using its `always` bypass to merge a pull request that touches `.github/`, `goal_checks.py` or `goal_guard.py`? Known limits relies on code-owner review being the barrier for the agent's own pushes, but the bypass would skip it."
+      "question": "For a non-goal pull request into main, what does goal-holdout post? main-gate requires goal-holdout, and GO-029.3 only says it posts nothing for a goal/** base, while GO-029.7 bullet 1 names only goal-envelope and goal-tests as passing. Must goal-holdout post a passing check for non-goal pull requests, and should that bullet's test include it?"
     }
   ]
 }
