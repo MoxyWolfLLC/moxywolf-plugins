@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""GO-003.5: what the goal checks decide. `.github/workflows/goal-envelope.yml` and `goal-tests.yml`
-run this from main's copy, never the pull request's, on `pull_request_target`.
+"""GO-003.5: what the goal checks decide. `.github/workflows/goal-envelope.yml`, `goal-tests.yml` and
+`goal-holdout.yml` run on `workflow_run` of `goal-pr`, so their definition and this script come from the
+default branch, never the pull request (GO-029).
 
+  goal_checks.py resolve --sha <head sha> --head-repo <owner/name> --repo <owner/name> --out <pr.json> [--base main]
+                        needs GITHUB_TOKEN; prints pr=<n> and skip=true|false for $GITHUB_OUTPUT
   goal_checks.py classify --pr <pr.json>                prints kind=item|goal|none for $GITHUB_OUTPUT
   goal_checks.py envelope --pr <event.json> --repo <main checkout> --main <sha> --candidate <sha> --out <verdict.json>
   goal_checks.py tests --pr <pr.json> --repo <main checkout> --main <sha> --candidate-dir <dir> --out <verdict.json>
@@ -10,6 +13,12 @@ run this from main's copy, never the pull request's, on `pull_request_target`.
   goal_checks.py publish --name <check> --verdict <verdict.json> --repo owner/name     needs GITHUB_TOKEN
   goal_checks.py sandbox-run <id> --goal <dir> --candidate <dir>      inside the sandbox only
   goal_checks.py holdout-run --candidate <dir>                       inside the sandbox only; source on stdin
+
+`resolve` finds the pull request a `goal-pr` run was for from the event's head SHA and head repository,
+never from the event's pull_requests list, which is empty for a fork: the one open pull request into
+main or a goal/** branch with that head. None or more than one, and it writes nothing and exits
+non-zero, so the required check stays missing. With --base main, a pull request into any other base
+prints skip=true: goal-holdout judges only pull requests into main.
 
 A pull request into goal/<id> is an item (or a sync); one from goal/<id> into main is the goal pull
 request; anything else isn't a goal pull request and passes. The pull request is read from the API when
@@ -347,6 +356,24 @@ def api(token, method, path, data=None):
         return json.load(r)
 
 
+def resolve(sha, head_repo, repo_name, call, base=None):
+    """GO-029.3: (the pull request, skip) for a goal-pr run at sha from head_repo. Raises SystemExit,
+    naming the SHA, unless exactly one open pull request into main or goal/** has that head."""
+    found, page = [], 1
+    while True:
+        batch = call("GET", f"repos/{repo_name}/pulls?state=open&per_page=100&page={page}")
+        found += [p for p in batch if p["head"]["sha"] == sha
+                  and (p["head"].get("repo") or {}).get("full_name") == head_repo
+                  and (p["base"]["ref"] == "main" or p["base"]["ref"].startswith("goal/"))]
+        if len(batch) < 100:
+            break
+        page += 1
+    if len(found) != 1:
+        raise SystemExit(f"{len(found)} open pull requests into main or goal/** have head {sha} from {head_repo}; "
+                         "need exactly one, so nothing is judged or posted")
+    return found[0], base is not None and found[0]["base"]["ref"] != base
+
+
 def provenance(v):
     """What a published verdict was reached for, in its check run's external_id, so a reader can
     refuse a success reached for another pull request, another base or none at all (GO-005.4)."""
@@ -391,6 +418,15 @@ def main(argv):
              else holdout(pr, o["--repo"], o["--main"], o.get("--candidate-dir", ""), os.environ.get("GOAL_HOLDOUT", "")))
         Path(o["--out"]).write_text(json.dumps(v))
         print(f"{v['conclusion']}: {v['title']}\n{v['summary']}")
+        return 0
+    if cmd == "resolve" and {"--sha", "--head-repo", "--repo", "--out"} <= set(o) <= {"--sha", "--head-repo", "--repo", "--out", "--base"}:
+        token = os.environ.get("GITHUB_TOKEN")
+        if not token:
+            print("resolve needs GITHUB_TOKEN")
+            return 2
+        pr, skip = resolve(o["--sha"], o["--head-repo"], o["--repo"], lambda m, p, d=None: api(token, m, p, d), o.get("--base"))
+        Path(o["--out"]).write_text(json.dumps(pr))
+        print(f"pr={pr['number']}\nskip={str(skip).lower()}")
         return 0
     if cmd == "publish" and {"--name", "--verdict", "--repo"} <= set(o):
         token = os.environ.get("GITHUB_TOKEN")

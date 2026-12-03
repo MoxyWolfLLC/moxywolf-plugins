@@ -1,0 +1,86 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "672f57d88528428b8af3726b8cda52bf",
+  "doc": "DESIGN.md",
+  "item": "GO-029",
+  "scope_sha256": "da4a926e8df8f1705ef9d0030673801cbda6313e442003de7c790069e2775db8",
+  "reviewed_at": "2026-12-03T05:21:29+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 6120,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 12428,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 12428,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 20141,
+      "output_tokens": 4055,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1209,
+      "cache_read_input_tokens": 12428,
+      "cache_creation_input_tokens": 6849,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 6849,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 12428,
+    "write": 19277
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "GO-029 Complexity (Interfaces)",
+        "GO-029.3"
+      ],
+      "question": "Which subcommand carries the goal/**-base 'post nothing, exit 0' for goal-holdout, given the Complexity paragraph says holdout and publish stay as they are and only resolve is new, and given that resolve's none-or-many case exits non-zero? Today goal-holdout never runs for those bases."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "GO-029.1",
+        "GO-029.2"
+      ],
+      "question": "The trigger fires on 'edited' and the judges' concurrency keys on workflow and head_sha. Does a same-head re-run cancel the earlier judge, queue behind it, or double-post the check?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "GO-029.7",
+        "How it's built"
+      ],
+      "question": "What is 'the same route it landed by' for a revert, when the revert also can't satisfy the three required checks and How it's built says only 'a merge Dorian makes or allows'?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "GO-029.6",
+        "Clarifications A3"
+      ],
+      "question": "Who creates the scratch repository's ruleset? A3 covers only the workflow files."
+    }
+  ]
+}
