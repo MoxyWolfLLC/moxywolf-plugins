@@ -23,6 +23,10 @@ Commands
                               constraints.json. While that record is clean, an item's contradiction
                               scoped `constraints` (no requirement names the item) is listed by
                               check and doesn't fail the item.
+  GO-028: a goal's MAP.md beside the doc puts its Decisions so far and Not yet specified sections in
+                              a <map> block at the end of every scope but constraints; a contradiction the model
+                              marks duplicate_of a ticket or fog id in that block is filed under `duplicates`,
+                              which check lists and doesn't block on.
   --selftest                  stubbed transport; no network.
 
 The record is the evidence, not the exit code: `check` recomputes the scope, never reads a verdict.
@@ -74,7 +78,9 @@ End your reply with exactly one fenced ```json block, nothing after it, of the s
 {"contradictions": [{"id": "C1", "requirements": ["<id>", "<id>"], "scope": "item", "scenario": "<what triggers it>", "smallest_change": "<the fix>"}],
  "ambiguities": [{"id": "A1", "requirements": ["<id>"], "question": "<what must be decided>"}]}
 "scope" is "constraints" when every requirement in the contradiction is a constraint and none belongs to an item under review; otherwise it is "item". When unsure, say "item".
-Empty lists are fine. The prose above the block is for the human; the block is what the gate reads."""
+Empty lists are fine. The prose above the block is for the human; the block is what the gate reads.
+
+When the plan ends with a <map> block, its "Decisions so far" are settled: don't re-open them. A contradiction that only restates an item under "Not yet specified" or re-opens a settled decision gets "duplicate_of": "<that T or F id>". Leave duplicate_of out of any other finding."""
 
 # The advisor docs: Sonnet 5.5 executors reject a forced tool_choice, so the lever is one reminder.
 REMINDER = ("You have not consulted the advisor yet. Call advisor now, then give your findings again, "
@@ -226,6 +232,28 @@ def effective_scope(entry, item):
     # review F1: `-` continues an id (ME-004-extra is its own item, as _heading_id reads it); `.` starts a criterion
     named = re.compile(r"(?<![A-Za-z0-9-])" + re.escape(item) + r"(?![A-Za-z0-9-])")
     return "item" if any(named.search(str(r)) for r in entry.get("requirements") or ()) else "constraints"
+
+
+def with_map(doc, name, sent):
+    """GO-028.7: (sent, ids). A MAP.md beside the doc adds its decisions and fog to every scope but constraints,
+    so the scope's sha256 covers them; ids are the ticket and fog ids a duplicate_of may name. No map, no change."""
+    m = Path(doc).parent / "MAP.md"
+    if name == "constraints" or not m.is_file():
+        return sent, set()
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import goal_new   # the map's one parser (GO-028.3)
+    try:
+        parsed = goal_new.parse_map(m.read_text())
+    except SystemExit as e:
+        raise Refused(f"{m}: {e.code}")
+    block = "\n".join(["## Decisions so far", *parsed["decisions"].values(), "", "## Not yet specified", *parsed["fog"].values()])
+    return sent + f"<map>\n{block}\n</map>\n", set(parsed["decisions"]) | set(parsed["fog"])
+
+
+def scoped(doc, text, item=None, constraints=False):
+    """(name, sent, map ids): the scope run, check and dispose all hash."""
+    name, sent = scope_constraints(text) if constraints else scope(text, item)
+    return (name, *with_map(doc, name, sent))
 
 
 # ---------- SR-003: spend ledger, prices and the worst-case bound ----------
@@ -534,18 +562,23 @@ def malformed(f):
     return None
 
 
-def _review_scope(doc, name, sent, transport, constraints):
+def _review_scope(doc, name, sent, transport, constraints, map_ids=frozenset()):
     """One scope's review and record; returns its contradiction count."""
     reply, iterations, calls, cache = review(sent, transport)
     if calls < 1:   # SR-001.2: "Fable reviewed this" stays true
         raise Refused(f"{name}: the executor finished without consulting the advisor, after a reminder; no record written, re-run")
     f = findings(reply)
+    # GO-028.7: only a label naming an id in the map that was sent files a finding as a duplicate
+    dups = [c for c in f["contradictions"] if c.get("duplicate_of") in map_ids]
+    f["contradictions"] = [c for c in f["contradictions"] if c not in dups]
     rec = {"schema": "spec-review/3", "review_id": uuid.uuid4().hex, "doc": doc.name, "item": None if name == "all" or constraints else name,
            "scope_sha256": hashlib.sha256(sent.encode()).hexdigest(),
            "reviewed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
            "executor": EXECUTOR, "advisor": ADVISOR, "advisor_calls": calls, "usage": iterations,
            "cache": cache if isinstance(cache, dict) else None,
            "contradictions": f["contradictions"], "ambiguities": f["ambiguities"]}
+    if map_ids:
+        rec["duplicates"] = dups
     if not isinstance(cache, dict):
         rec["cache_reason"] = cache
     rp = record_path(doc, name)
@@ -554,7 +587,8 @@ def _review_scope(doc, name, sent, transport, constraints):
     rp.with_suffix(".md").write_text(f"# Spec review: {doc.name} {name}\n\n_{rec['reviewed_at']} · "
                                      f"{EXECUTOR} with {ADVISOR} advisor ({calls} calls)_\n\n{reply}\n")
     n = len(f["contradictions"])
-    print(f"spec_review {name}: {n} contradiction(s), {len(f['ambiguities'])} ambiguit(ies); "
+    print(f"spec_review {name}: {n} contradiction(s), {len(f['ambiguities'])} ambiguit(ies)"
+          + (f", {len(dups)} duplicate(s) of the map" if map_ids else "") + "; "
           f"advisor called {calls}x; wrote {rp}")
     return n
 
@@ -567,7 +601,7 @@ def cmd_run(doc, items=None, post=post, constraints=False, ledger=None, prices=N
     if constraints and items:
         raise Refused("--constraints reviews the constraints alone; it takes no --items")
     # refuses an unknown item before any request
-    scopes = [scope_constraints(text)] if constraints else [scope(text, i) for i in (items or [None])]
+    scopes = [scoped(doc, text, constraints=True)] if constraints else [scoped(doc, text, i) for i in (items or [None])]
     worst = 0
     real = post is globals()["post"]   # SR-003.2: the real transport always spends against a ledger
     metered = real or ledger is not None
@@ -577,10 +611,10 @@ def cmd_run(doc, items=None, post=post, constraints=False, ledger=None, prices=N
         _rates(prices, EXECUTOR), _rates(prices, ADVISOR)
         if not ledger_path(ledger).exists():
             raise Refused(f"budget_refused: no spend ledger at {ledger_path(ledger)}; a person creates one with `budget init`")
-    for name, sent in scopes:
+    for name, sent, map_ids in scopes:
         meter = Metered(post, ledger, name, doc.name, prices) if metered else None
         try:   # SR-003.4: whatever ends the scope, including a failed record write, settles it once
-            n = _review_scope(doc, name, sent, meter or post, constraints)
+            n = _review_scope(doc, name, sent, meter or post, constraints, map_ids)
         except BaseException:
             if meter:
                 meter.settle()
@@ -768,17 +802,18 @@ def check(doc, items=None, constraints=False):
         return False, f"spec_review_missing: {doc} does not exist"
     if constraints and items:
         return False, "spec_review_missing: --constraints takes no --items"
-    text, names, asks, noted, cleared = doc.read_text(), [], [], [], []
+    text, names, asks, noted, cleared, dups = doc.read_text(), [], [], [], [], []
 
     def no(reason):   # review F1: a failing check still lists the constraints findings it set aside
         return False, reason + (f"; also {len(noted)} contradiction(s) among the constraints, not blocking under the "
                                 "clean constraints record:" + "".join(noted) if noted else "") + (
-            f"; {len(cleared)} contradiction(s) set aside by disposition (SR-003):" + "".join(cleared) if cleared else "")
+            f"; {len(cleared)} contradiction(s) set aside by disposition (SR-003):" + "".join(cleared) if cleared else "") + (
+            f"; {len(dups)} duplicate(s) of the map, not blocking (GO-028):" + "".join(dups) if dups else "")
 
     for item in (items or [None]):
         hint = f"run `spec_review.py run {doc}{' --constraints' if constraints else ' --items ' + item if item else ''}`"
         try:
-            name, sent = scope_constraints(text) if constraints else scope(text, item)
+            name, sent, _ = scoped(doc, text, item, constraints)
         except Refused as e:
             return no(f"spec_review_missing: {e}")
         if item and not constraints:
@@ -807,6 +842,8 @@ def check(doc, items=None, constraints=False):
         if (rec.get("advisor_calls") or 0) < 1:
             return no(f"spec_review_missing: {rp.name} records no advisor call; {hint}")
         open_ = rec.get("contradictions") or []
+        # review x7byekp7 F1: listed before anything can fail, so a failing check still shows them
+        dups += [f"\n  {name} {c.get('id', '?')} duplicate of {c.get('duplicate_of')}: {c.get('scenario')}" for c in rec.get("duplicates") or []]
         gone = disposed(rp, rec, hashlib.sha256(raw).hexdigest())   # SR-003.7: only entries naming this record file as it is now
         if gone:
             open_ = [c for c in open_ if c.get("id") not in gone]
@@ -833,6 +870,8 @@ def check(doc, items=None, constraints=False):
         tail += f"; {len(noted)} contradiction(s) among the constraints, not blocking under the clean constraints record:" + "".join(noted)
     if cleared:
         tail += f"; {len(cleared)} contradiction(s) set aside by disposition (SR-003):" + "".join(cleared)
+    if dups:
+        tail += f"; {len(dups)} duplicate(s) of the map, not blocking (GO-028):" + "".join(dups)
     return True, f"spec_review_ok: {', '.join(names)} in {doc.name} match their records, no open contradictions{tail}"
 
 
@@ -873,7 +912,7 @@ def dispose(doc, cid, by, evidence, items=None, constraints=False, disposition="
     if not doc.exists():
         raise Refused(f"{doc} does not exist")
     text = doc.read_text()
-    name, sent = scope_constraints(text) if constraints else scope(text, items[0] if items else None)
+    name, sent, _ = scoped(doc, text, items[0] if items else None, constraints)
     rp = record_path(doc, name)
     if not rp.exists():
         raise Refused(f"spec_review_missing: no {rp.name} beside {doc.name}")
