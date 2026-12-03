@@ -3408,6 +3408,37 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** crews on a Vercel Sandbox (tried 2026-12-01 and refused by the session's permission settings; its own item if wanted); scheduled crews; crews in cloud sessions; providers other than Claude Code.
 
+### DC-008 – Model selection spends only through the run's council budget, and a release can require it
+
+**Status:** proposed. Approved by Dorian on 2026-12-02 at 17:44 PT in place of a `reserved:design` card: "just build the fucking thing ... get this fucking done." Declared on his decision of 17:01 PT ("Go with 1"), a limited exception to the park on review-tool changes that covers this change to `model_select.mjs` only. It merges and is installed before any CKI v1.15 model selection runs.
+
+**Spec:** Model selection asks the decider council five questions for every item. Today it asks the council without a budget, so a release that caps every other paid call can't cap this one. With this item, model selection passes the run's council budget (DC-003) when one is named, and a release can require one: a required budget that isn't named means nothing is sent. A refusal, a missing budget or an overrun is a typed answer, never a silent fallback to the uncapped key.
+
+**Complexity:**
+
+- Future-proofing: none. Four environment variables read in one place, three arguments passed through, one new output field.
+- Direct use: DC-003's `--budget`, `--run` and `--pricing` and its refusal and exit codes, unchanged. Nothing in this item reserves, prices or settles; the council does.
+- Interfaces: every link below has a declared shape.
+
+**Acceptance criteria**
+
+1. With `GSTACK_COUNCIL_BUDGET`, `GSTACK_COUNCIL_RUN` and `GSTACK_COUNCIL_BUDGET_REQUIRED` all unset, `recommend` behaves as today, and the existing tests in `plugins/gstack-execution/scripts/test_model_select.py` pass with no change to their expectations.
+2. `recommend` reads `GSTACK_COUNCIL_BUDGET`, `GSTACK_COUNCIL_RUN`, `GSTACK_COUNCIL_BUDGET_REQUIRED` and the optional `GSTACK_COUNCIL_PRICING` at its top. The two checks below run before `resolveCredential()`, before the route and quorum gates and before the check that the council script exists.
+3. Required: when `GSTACK_COUNCIL_BUDGET_REQUIRED` is `1` and neither the budget nor the run is set, `recommend` writes `model_selection` with `status: unusable` and `why: council_budget_required`, starts no council process, sends no request and exits 4.
+4. Incomplete: when exactly one of the budget and the run is set, required or not, `recommend` writes `status: unusable` with `why: council_budget_incomplete`, sends nothing and exits 4.
+5. Budgeted: when both are set, `resolveCredential()` is not called. The council's child environment holds neither `AI_GATEWAY_API_KEY` nor `GSTACK_AIGATEWAY_ENV`, so the key comes only from `GSTACK_COUNCIL_AIGATEWAY_ENV` under DC-003.2. `askCouncil()` appends `--budget <file> --run <id>` and, when `GSTACK_COUNCIL_PRICING` is set, `--pricing <file>`. The packet records `credential_source: council_budget`.
+6. Refused: when the council prints `{"refused": <reason>}`, `recommend` writes `status: unusable`, `why: council refused: <reason>` and `council_budget: {run, refused: <reason>}`, exits 4 and does not retry.
+7. Overrun: when the council exits 5, its answers are kept and recorded as on success, `model_selection.council_budget.ceiling_exceeded` is `true`, `council budget overrun` is printed to stderr, and `recommend` exits 6.
+8. Success: `model_selection.council_budget` is `{run, budget_file, left_usd, voices: [{model, reserved_usd, settled_usd, budget_state}]}`, copied from the council's output and never computed here.
+9. Tests in `plugins/gstack-execution/scripts/test_model_select.py` cover criteria 1 to 8 with a stub gateway, a fixture council key file, a saved pricing file and a temporary budget made with `decider_council.py budget init`. In criteria 3, 4 and 6 the stub receives no request. They are run through `check_ledger.py run` and seen failing before the change, and the run ids are recorded as `tests.red_first` (XE-055).
+10. The README, the `commands/gstack-build.md` Step 3 paragraph and `skills/gstack-execution/references/peer-review-contract.md` name the four variables, the reasons `council_budget_required`, `council_budget_incomplete` and `council refused: <reason>`, exit 6 and the `council_budget` field.
+11. gstack-execution moves one minor version with a changelog line, and `python3 plugins/gstack-execution/scripts/run_all_tests.py` passes.
+12. Release evidence on Dorian's Mac: the canary, `env -u GSTACK_COUNCIL_BUDGET -u GSTACK_COUNCIL_RUN node <model_select.mjs> recommend <a scratch copy of a packet> <design file>` with `GSTACK_COUNCIL_BUDGET_REQUIRED=1`, exits 4 with `council_budget_required` and sends nothing, first from the build branch and again from the installed plugin after merge.
+
+**Links introduced:** the environment variables `GSTACK_COUNCIL_BUDGET` (path of a DC-003 budget file), `GSTACK_COUNCIL_RUN` (its run id), `GSTACK_COUNCIL_BUDGET_REQUIRED` (`1` or unset) and `GSTACK_COUNCIL_PRICING` (path of a saved `/v1/models` response), whose reader is `model_select.mjs recommend`; the packet field `model_selection.council_budget: {run, budget_file, left_usd, voices: [{model, reserved_usd, settled_usd, budget_state}], refused?, ceiling_exceeded?}`, whose reader (a person, and the release record) assumes every voice it lists was reserved before it was sent; `credential_source: council_budget`; reasons `council_budget_required`, `council_budget_incomplete` and `council refused: <reason>`; exit 6 of `recommend` with stderr `council budget overrun`. The reasons and exit codes are output fields of `model_select.mjs`, not entries in `vocabulary.json`.
+
+**Not in this item:** the coverage scorer's spend (`packet_coverage.mjs`, capped only by the key's Vercel budget), the ask gate's unbudgeted suggestion, and any other review tool. Each stays parked.
+
 ### XE-052 – A light-lane change that claims no design item releases without a coverage report, and /correct uses that path
 
 **Status:** done on merge of #445. Approved by Dorian 2026-12-02 ("Approve (Recommended)", about 7:25 AM PT, on a card marked `reserved:design`).
@@ -3871,3 +3902,4 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-02: XE-053 added to the twentieth objective on Dorian's approval ("Approve (Recommended)", about 8:55 AM PT, card marked `reserved:design`): the two flaky tests seen on #442 and #446 become deterministic, test code only. (The card said these were issue #440; that issue is the task-graph flake, still open.)
 - 2026-12-02: XE-054 added to the twentieth objective on Dorian's approval ("Approve both (Recommended)", about 10:29 AM PT, card marked `reserved:design`): parallel task-graph snapshots take turns at worktree setup and teardown, the root cause of issue #440.
 - 2026-12-02: XE-055 added to the twentieth objective on Dorian's approval ("Approve both (Recommended)", about 10:29 AM PT, card marked `reserved:design`): the reviewer reads the runs that saw a change's tests fail first, which the opening gate already checks.
+- 2026-12-02: DC-008 added to the twentieth objective on Dorian's decision of 17:01 PT ("Go with 1") and approved at 17:44 PT in place of a `reserved:design` card ("just build the fucking thing ... get this fucking done."): model selection passes the run's council budget (DC-003), and a release can require one, so nothing is sent without it. A limited exception to the park on review-tool changes, covering `model_select.mjs` only (CKI v1.15).
