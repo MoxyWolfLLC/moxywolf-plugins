@@ -37,6 +37,14 @@ CASES = [(c, True) for c in CRIT2_DENY] + [
     ("git -C /tmp/x add $HOME/mnt/GitHub/Projects/f", True),                              # 2: path argument
     ("cd $HOME/mnt/GitHub/Projects\ngit commit -m x", True),                              # 2: newline separates
     ("echo hi; git status", False),                                                       # no path of its own
+    # review 20261202-184711-54eac70-i9ezqnf0, round 1
+    ("git -C/sessions/abc/mnt/GitHub/home fetch", True),                                  # F1: attached -C
+    ("git 2>/dev/null -C /sessions/abc/mnt/GitHub/home fetch", True),                     # F2: redirection mid-command
+    ("printf '%s\\n' ';' git -C /sessions/abc/mnt/GitHub/home status", False),            # F2: a quoted ; isn't a separator
+    ("cd /sessions/abc && git -C ./mnt/GitHub/home fetch", True),                         # F3: dot component
+    ("cd /sessions/abc/x && git -C ../mnt/GitHub/home fetch", True),                      # F3: leaving and entering
+    ("git -C /tmp/x commit -m '$HOME/mnt/GitHub/Projects'", False),                       # F4: a message, not a path
+    ("git -C /tmp/x commit --message=$HOME/mnt/GitHub/Projects", False),                  # F4: attached message
 ]
 
 

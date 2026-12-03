@@ -9,19 +9,20 @@ else that cd) or one of its path arguments is a mount path: $HOME/mnt/, ~/mnt/ o
 GSTACK_VM_GIT_GUARD=off allows everything. Input that isn't JSON, or any exception, allows the call
 and writes the error to stderr: a broken guard must not stop a session.
 
-ponytail: shlex tokens and a linear scan of each segment; a git reached through a variable, a
+ponytail: a quote-aware tokenizer and a linear scan of each simple command; a git reached through a variable, a
 script or a symlink passes (DESIGN.md XE-057, Not in this item).
 """
 import json
 import os
 import posixpath
 import re
-import shlex
 import sys
 
 MOUNT = re.compile(r"^(?:\$HOME|~|/sessions/[^/]+)/mnt(?:/|$)")
 READ_ONLY = {"status", "log", "show", "diff", "ls-files", "rev-parse", "cat-file"}
 GIT_OPTS_WITH_ARG = {"-c", "--exec-path", "--namespace", "--config-env"}
+# ponytail: options whose value is text, never a path; add one when a real command trips over it.
+VALUE_OPTS = {"-m", "--message", "--author", "--grep", "-e", "--format", "--pretty", "-S", "-G"}
 REASON = (
     "XE-057: git on a mounted folder doesn't run in the VM; it can leave the clone with no index "
     "and a lock nobody clears. Run git on the Mac's own shell through Desktop Commander's "
@@ -32,7 +33,7 @@ REASON = (
 
 
 def is_mount(path):
-    return bool(path) and bool(MOUNT.match(path))
+    return bool(path) and bool(MOUNT.match(posixpath.normpath(path)))
 
 
 def resolve(cwd, path):
@@ -41,17 +42,69 @@ def resolve(cwd, path):
     return posixpath.join(cwd, path)
 
 
+def tokens(command):
+    """(text, kind) pairs, kind "word", "op" (a separator) or "redir". Quotes are removed from a
+    word, so a quoted `;` is a word, never a separator (review F2)."""
+    out, i, n = [], 0, len(command)
+    while i < n:
+        c = command[i]
+        if c in " \t":
+            i += 1
+        elif c == "&" and command[i + 1:i + 2] == ">" or c in "<>":
+            j = i + 1
+            while j < n and command[j] in "<>&":
+                j += 1
+            out.append((command[i:j], "redir"))
+            i = j
+        elif c in "\n;|&()":
+            j = i + 1
+            while j < n and c in "|&" and command[j] == c:
+                j += 1
+            out.append((command[i:j], "op"))
+            i = j
+        else:
+            w = []
+            while i < n and command[i] not in " \t\n;|&()<>":
+                ch = command[i]
+                if ch == "'":
+                    j = command.find("'", i + 1)
+                    j = n if j < 0 else j
+                    w.append(command[i + 1:j])
+                    i = j + 1
+                elif ch == '"':
+                    i += 1
+                    while i < n and command[i] != '"':
+                        if command[i] == "\\" and i + 1 < n:
+                            i += 1
+                        w.append(command[i])
+                        i += 1
+                    i += 1
+                elif ch == "\\" and i + 1 < n:
+                    w.append(command[i + 1])
+                    i += 2
+                else:
+                    w.append(ch)
+                    i += 1
+            word = "".join(w)
+            if not (word.isdigit() and i < n and command[i] in "<>"):   # 2>/dev/null: the fd isn't a word
+                out.append((word, "word"))
+    return out
+
+
 def segments(command):
-    lex = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=True)
-    lex.whitespace_split = True
-    seg = []
-    for tok in lex:
-        if tok and all(ch in "();<>|&" for ch in tok):
+    """Simple commands: words up to a separator, with each redirection and its target dropped."""
+    seg, skip = [], False
+    for text, kind in tokens(command):
+        if kind == "op":
             if seg:
                 yield seg
-            seg = []
+            seg, skip = [], False
+        elif kind == "redir":
+            skip = True
+        elif skip:
+            skip = False
         else:
-            seg.append(tok)
+            seg.append(text)
     if seg:
         yield seg
 
@@ -66,10 +119,12 @@ def git_denied(words, cwd):
             target = resolve(target, words[i + 1])
             i += 2
             continue
-        if w in GIT_OPTS_WITH_ARG:
+        if w.startswith("-C") and len(w) > 2:   # attached form, -C<path> (review F1)
+            target = resolve(target, w[2:])
+        elif w in GIT_OPTS_WITH_ARG:
             i += 2
             continue
-        if w == "--no-optional-locks":
+        elif w == "--no-optional-locks":
             no_locks = True
         elif w.startswith(("--git-dir=", "--work-tree=")):
             paths.append(w.split("=", 1)[1])
@@ -77,8 +132,16 @@ def git_denied(words, cwd):
             sub = w
             break
         i += 1
-    for a in words[i + 1:] if sub else []:
-        paths.append(a.split("=", 1)[1] if a.startswith("-") and "=" in a else a)
+    rest = words[i + 1:] if sub else []
+    for k, a in enumerate(rest):
+        if k and rest[k - 1] in VALUE_OPTS:
+            continue   # a message or pattern, not a path (review F4)
+        if a.startswith("-"):
+            opt, eq, val = a.partition("=")
+            if eq and opt not in VALUE_OPTS:
+                paths.append(val)
+        else:
+            paths.append(a)
     if not (is_mount(target) or any(is_mount(p) for p in paths)):
         return False
     return not (no_locks and sub in READ_ONLY)
