@@ -330,5 +330,130 @@ class GoalMap(unittest.TestCase):
         self.refused(MAP.replace("JSON (council line abc123)", "JSON, we just picked it"), "T1")
 
 
+INTAKE = """# Intake: g1
+
+## Grill
+
+- Q1: Which format does the report use? Answer: JSON (council line abc123, DESIGN.md GO-099)
+- Q2: Who may delete the old files? Answer: the lead, after the run (Dorian, DR-140)
+
+## Swimlane
+
+```mermaid
+flowchart LR
+  subgraph dorian [Dorian]
+    A[Approves the goal]
+  end
+  subgraph lead [Lead]
+    B[Runs the plan]
+  end
+  subgraph helpers [Helpers]
+    C[Build items]
+  end
+  subgraph council [Council]
+    D[Settles questions]
+  end
+  subgraph ci [GitHub/CI]
+    E[Required checks]
+  end
+  A --> B --> C --> E
+  B --> D
+```
+
+## Dorian's entries
+
+- E1 (permission): the app can push and open pull requests. Checked: `agent_token.py permissions --repo o/r` returned contents write, pull_requests write. Status: clear.
+- E2 (ruleset): main requires tests and goal-holdout, no agent bypass. Checked: `agent_token.py api GET repos/o/r/rules/branches/main` returned 4 required checks, no bypass. Status: clear.
+- E3 (secret): GOAL_G1_HOLDOUT is set. Checked: `agent_token.py api GET repos/o/r/environments/goal-holdout/secrets` returned GOAL_G1_HOLDOUT. Status: done.
+- E4 (merge): the goal pull request touches no CODEOWNERS path. Checked: `codeowners.py check` returned no owned path. Status: pre-approved.
+"""
+
+
+class GoalIntake(unittest.TestCase):
+    """GO-030.3: goal_new.py intake checks INTAKE.md, writes nothing, and refuses an unchecked entry or no swimlane."""
+
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.addCleanup(self.d.cleanup)
+        self.g = Path(self.d.name, "goals", "g1")
+        self.g.mkdir(parents=True)
+
+    def run_intake(self, text):
+        if text is not None:
+            (self.g / "INTAKE.md").write_text(text)
+        before = sorted(p.name for p in self.g.iterdir())
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = gn.main(["intake", str(self.g)])
+        self.assertEqual(sorted(p.name for p in self.g.iterdir()), before, "intake writes nothing")
+        return rc, out.getvalue(), err.getvalue()
+
+    def refused(self, text, why):
+        rc, out, err = self.run_intake(text)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn(why, err)
+
+    def test_a_settled_intake_exits_0_with_counts(self):
+        import json
+        rc, out, err = self.run_intake(INTAKE)
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(json.loads(out), {"grill": 2, "entries": 4, "status": {"clear": 2, "done": 1, "pre-approved": 1}, "waiting": []})
+
+    def test_no_open_question_is_one_none_line(self):
+        rc, out, err = self.run_intake(INTAKE.replace(INTAKE[INTAKE.index("- Q1"):INTAKE.index("## Swimlane")],
+                                                      "- none: the brief check returned no entries\n\n"))
+        self.assertEqual(rc, 0, out + err)
+
+    def test_no_intake_file_is_refused(self):
+        self.refused(None, "INTAKE.md")
+
+    def test_no_swimlane_is_refused(self):
+        start, end = INTAKE.index("```mermaid"), INTAKE.index("## Dorian's entries")
+        self.refused(INTAKE[:start] + "Drawn later.\n\n" + INTAKE[end:], "mermaid")
+
+    def test_a_missing_lane_is_refused(self):
+        self.refused(INTAKE.replace("  subgraph council [Council]\n    D[Settles questions]\n  end\n", ""), "Council")
+
+    def test_an_unchecked_entry_is_refused(self):
+        self.refused(INTAKE.replace("Checked: `agent_token.py permissions --repo o/r` returned contents write, pull_requests write. ", ""),
+                     "E1")
+
+    def test_a_blank_checked_command_is_refused(self):
+        # review 2u0_valc F1: a command of spaces is no command to run again
+        self.refused(INTAKE.replace("`agent_token.py permissions --repo o/r`", "`   `"), "E1")
+
+    def test_one_subgraph_naming_every_lane_is_refused(self):
+        # review 2u0_valc F2: five names in one subgraph are one lane, not five
+        start, end = INTAKE.index("  subgraph dorian"), INTAKE.index("  A --> B")
+        one = "  subgraph everyone [Dorian Lead Helpers Council GitHub/CI]\n    A[All of it]\n  end\n"
+        self.refused(INTAKE[:start] + one + INTAKE[end:], "Swimlane")
+
+    def test_an_open_entry_is_refused(self):
+        self.refused(INTAKE.replace("returned GOAL_G1_HOLDOUT. Status: done.", "returned nothing. Status: open."), "open")
+
+    def test_a_waiting_entry_exits_3_and_is_listed(self):
+        # run 5, C1: a secret only Dorian can set waits; the check lists it instead of refusing it
+        import json
+        rc, out, err = self.run_intake(INTAKE.replace("returned GOAL_G1_HOLDOUT. Status: done.", "returned no such secret. Status: waiting."))
+        self.assertEqual(rc, 3, out + err)
+        self.assertEqual(json.loads(out)["waiting"], ["E3"])
+
+    def test_a_none_line_beside_questions_is_refused(self):
+        self.refused(INTAKE.replace("- Q1:", "- none: nothing open\n- Q1:"), "none")
+
+    def test_a_pre_approved_secret_is_refused(self):
+        # run 4, A3: a secret nobody set can't pass as pre-approved; only a merge entry may be
+        self.refused(INTAKE.replace("returned GOAL_G1_HOLDOUT. Status: done.", "returned nothing. Status: pre-approved."), "E3")
+
+    def test_no_ruleset_entry_is_refused(self):
+        self.refused(INTAKE.replace("- E2 (ruleset)", "- E2 (merge)"), "ruleset")
+
+    def test_no_holdout_secret_entry_is_refused(self):
+        self.refused(INTAKE.replace("GOAL_G1_HOLDOUT", "SOME_OTHER_SECRET"), "GOAL_G1_HOLDOUT")
+
+    def test_a_grill_line_settled_by_no_one_is_refused(self):
+        self.refused(INTAKE.replace("(council line abc123, DESIGN.md GO-099)", "(we picked it, DESIGN.md GO-099)"), "Q1")
+
+
 if __name__ == "__main__":
     unittest.main()
