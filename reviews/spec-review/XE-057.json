@@ -1,0 +1,98 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "9feae84dc855463dace35a321a27884f",
+  "doc": "DESIGN.md",
+  "item": "XE-057",
+  "scope_sha256": "950d9cc8181888f0b8fe81e094ee4b5655f2722e490733a0eaa07f0d0c259f5e",
+  "reviewed_at": "2026-12-03T02:28:58+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 6776,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 10174,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 10174,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 10174,
+      "cache_creation_input_tokens": 6816,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 6816,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 18630,
+      "output_tokens": 2342,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1520,
+      "cache_read_input_tokens": 16990,
+      "cache_creation_input_tokens": 379,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 379,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 27164,
+    "write": 17369
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-057 Clarifications",
+        "XE-057.7",
+        "One release path"
+      ],
+      "question": "Because the item never carries the `done on merge of #<pr>` line, `record-release` cannot record its build merge. Which state is the item in after the merge: `released`, `merged_unreviewed`, or still `review`? What exact condition moves it to `done` once the refusal is recorded, and who records that?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-057 Complexity (Links introduced)",
+        "XE-057.5"
+      ],
+      "question": "A payload with no `tool_input.command` string is said to be allowed 'as criterion 5's broken input is', but criterion 5 covers only non-JSON input and exceptions. Is the missing-command case required, and which test covers it?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-057.7",
+        "Coverage is mandatory"
+      ],
+      "question": "The pre-merge review covers criteria 1 to 6 and 8 and leaves 7 out. Does that review's coverage count as `checked`, or does the merge need the owner's recorded exception?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-057.2",
+        "XE-057.3"
+      ],
+      "question": "For `git -C /tmp/x add $HOME/mnt/GitHub/Projects/f`, the git's -C target is outside the mounts but a path argument is inside. Criterion 2 says a path argument in a mount shape counts, so it is denied. Criterion 3 says git on a path outside the mounts is allowed. Which governs?"
+    }
+  ]
+}
