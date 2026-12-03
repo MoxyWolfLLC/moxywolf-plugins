@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "485c730ac2154880a69f012a46bc1831",
+  "review_id": "fd1010ae4a1a440ea5f3445ff64cd716",
   "doc": "DESIGN.md",
   "item": "GO-029",
-  "scope_sha256": "e2917b241bc96d338eeb9c91ae604777fe11ba08b3ef827dc20519b5c4b18eab",
-  "reviewed_at": "2026-12-03T04:35:05+00:00",
+  "scope_sha256": "c74d74c5b4b6d50a6a436d79af5abdf6cf38612630a3ed9e05fcc0a8977721f1",
+  "reviewed_at": "2026-12-03T05:03:03+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 8465,
+      "output_tokens": 8007,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 11824,
+      "cache_creation_input_tokens": 12374,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 11824,
+        "ephemeral_5m_input_tokens": 12374,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 11824,
-      "cache_creation_input_tokens": 8505,
+      "cache_read_input_tokens": 12374,
+      "cache_creation_input_tokens": 8047,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8505,
+        "ephemeral_5m_input_tokens": 8047,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 21969,
-      "output_tokens": 3258,
+      "input_tokens": 22061,
+      "output_tokens": 3560,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,63 +45,37 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1856,
-      "cache_read_input_tokens": 20329,
-      "cache_creation_input_tokens": 651,
+      "output_tokens": 1948,
+      "cache_read_input_tokens": 20421,
+      "cache_creation_input_tokens": 703,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 651,
+        "ephemeral_5m_input_tokens": 703,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 32153,
-    "write": 20980
+    "read": 32795,
+    "write": 21124
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "GO-029 Spec",
-        "GO-029 Known limits"
+        "GO-029.3",
+        "GO-029.4"
       ],
-      "question": "The Spec says GO-003.5's rule is unchanged: a pull request can't rewrite the check that judges it. Known limits says a pull request that adds its own pull_request workflow can post a check named goal-envelope from GitHub Actions. Is that hole inside or outside GO-003.5's rule, and does any criterion test it?"
+      "question": "For a pull request into a goal/** base, does goal-holdout's base check run before the holdout job enters environment: goal-holdout, or does that job enter the environment and then exit 0? A workflow_run judge can't filter by base branch, so say where the skip happens and whether the secret is reachable on that path."
     },
     {
       "id": "A2",
       "requirements": [
-        "GO-029 Spec",
-        "Constraints: The pre-merge gate is GitHub's",
-        "GO-029 Not in this item"
+        "GO-029.3",
+        "GO-029 Complexity (Interfaces)"
       ],
-      "question": "The Spec says Dorian is removing the agent's bypass. The gate constraint says only Repository admin can bypass and the bot can't edit the ruleset. Does the agent hold a bypass now, and is removing it a ruleset change that 'Not in this item' excludes?"
-    },
-    {
-      "id": "A3",
-      "requirements": [
-        "GO-029.6",
-        "GO-029 How it's built"
-      ],
-      "question": "The agent's tokens carry no workflows permission, and the stated cover for who pushes workflow files is only the change and the criterion 7 test pull requests. Who pushes goal-pr.yml and the judge workflow to the scratch repository for criterion 6?"
-    },
-    {
-      "id": "A4",
-      "requirements": [
-        "GO-029 Spec",
-        "Constraints: The pre-merge gate is GitHub's",
-        "GO-029.5"
-      ],
-      "question": "The Spec says main's ruleset requires all three goal checks. The gate constraint lists the pull request, tests and code-owner review as the requirements of main-gate and doesn't name the goal checks. Criterion 5 says main-gate doesn't change. What does main-gate require today, and does the item depend on it requiring the three goal checks?"
-    },
-    {
-      "id": "A5",
-      "requirements": [
-        "GO-029 Complexity (Interfaces)",
-        "GO-029.3"
-      ],
-      "question": "Complexity says the judges keep the existing holdout interface as it is. Criterion 3 has goal-holdout start on a goal/** base, post nothing and exit 0, 'as today, where it never runs'. Where does that base filter live, and is it new logic that conflicts with 'as they are'?"
+      "question": "Which step re-reads the pull request and aborts if the head or base moved: the new `resolve` subcommand, or the unchanged `publish`? Does `resolve` ever post, or only emit JSON and exit non-zero?"
     }
   ]
 }
