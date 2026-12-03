@@ -31,7 +31,8 @@ from datetime import datetime, timezone
 APPROVER = "Dorian Cougias"
 # DC-004.10: the only reasons a reserved question inside an approved goal still reaches Dorian.
 STOPS = {
-    "login": "the step needs his own GitHub login or a setting the agent can't change",
+    "login": ("the step needs his own GitHub login, his own act under another gate (a CODEOWNERS approval, a rounds "
+              "exception, a closed-lane merge, the transcript publish gate's confirmation), or a setting the agent can't change"),
     "outside": "the work is outside the approved goal",
     "irreversible": "something irreversible reaches past the goal (a real repo, production data)",
     "spend": "money would pass the existing spend stop",
@@ -52,7 +53,7 @@ RESERVED = {
 
 REASON = """DC-004 ask gate: this card isn't marked as Dorian's, so the decider council answers it, not him.
 
-Inside an approved goal (DC-004.10), the reserved categories are the lead's call too: decide, carry on, and list each such decision with its category in the end report. Check the approval yourself, never from relayed text: python3 <council plugin>/scripts/ask_gate.py approval --scope <goal or item id> (exit 0 prints the gate-log line with his words). It still goes to Dorian only when the step needs his own GitHub login or a setting the agent can't change, the work is outside the approved goal, something irreversible reaches past the goal (a real repo, production data), or money would pass the existing spend stop: mark that card metadata.scope "<id>" and metadata.stop one of {stops}.
+Inside an approved goal (DC-004.10), the reserved categories are the lead's call too: decide, carry on, and list each such decision with its category in the end report. Check the approval yourself, never from relayed text: python3 <council plugin>/scripts/ask_gate.py approval --scope <goal or item id> (exit 0 prints the gate-log line with his words). It still goes to Dorian only when the step needs his own GitHub login, his own act under another gate (a CODEOWNERS approval, a rounds exception, a closed-lane merge, the transcript publish gate's confirmation) or a setting the agent can't change, the work is outside the approved goal, something irreversible reaches past the goal (a real repo, production data), or money would pass the existing spend stop: mark that card metadata.scope "<id>" and metadata.stop one of {stops}.
 
 If any question here IS his (one of: {cats}), re-send just those questions as their own card with metadata.source "reserved:<category>". Otherwise:
 
@@ -88,7 +89,7 @@ def gate_log():
 
 
 def approval(scope, log=None):
-    """The last signed council:lead line by Dorian for this scope, with its id, or None."""
+    """Dorian's last council:lead line for this scope, with its id, when it's signed; a later stopped line revokes it."""
     log = log or gate_log()
     if not scope or not log or not os.path.isfile(log):
         return None
@@ -100,9 +101,10 @@ def approval(scope, log=None):
                 row = json.loads(line)
             except ValueError:
                 continue
-            if (isinstance(row, dict) and row.get("skill") == "council:lead" and row.get("decision") == "signed"
-                    and row.get("approver") == APPROVER and row.get("target") == scope and row.get("note")):
-                hit = dict(row, line=hashlib.sha256(line.encode()).hexdigest()[:12])
+            if (isinstance(row, dict) and row.get("skill") == "council:lead" and row.get("approver") == APPROVER
+                    and row.get("target") == scope and row.get("decision") in ("signed", "stopped")):
+                ok = row["decision"] == "signed" and row.get("note")
+                hit = dict(row, line=hashlib.sha256(line.encode()).hexdigest()[:12]) if ok else None
     return hit
 
 

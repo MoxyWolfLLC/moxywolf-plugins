@@ -130,6 +130,19 @@ class AskGate(unittest.TestCase):
             inside["tool_input"]["metadata"]["scope"] = "GO-099"
             self.assertAllowed(run(json.dumps(inside), GSTACK_GATE_LOG=str(log)))
 
+    def test_a_later_stopped_line_revokes_the_approval(self):
+        # spec review A1: Dorian's last council:lead line for the scope decides
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "gate-decisions.jsonl"
+            row = {"skill": "council:lead", "approver": "Dorian Cougias", "target": "GO-099"}
+            log.write_text(json.dumps(dict(row, decision="signed", note="go")) + "\n")
+            inside = card("reserved:delete")
+            inside["tool_input"]["metadata"]["scope"] = "GO-099"
+            self.assertDenied(run(json.dumps(inside), GSTACK_GATE_LOG=str(log)))
+            with log.open("a") as f:
+                f.write(json.dumps(dict(row, decision="stopped", note="hold on")) + "\n")
+            self.assertAllowed(run(json.dumps(inside), GSTACK_GATE_LOG=str(log)))
+
     def test_an_unknown_category_is_denied(self):
         self.assertDenied(run(json.dumps(card("reserved:convenience"))))
         self.assertDenied(run(json.dumps(card("reserved:"))))
