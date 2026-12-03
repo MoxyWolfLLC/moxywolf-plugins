@@ -50,6 +50,16 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "mcp__remote-devices__device_bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/vm_git_guard.py\"",
+            "timeout": 5
+          }
+        ]
       }
     ]
   }

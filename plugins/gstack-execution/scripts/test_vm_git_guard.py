@@ -40,6 +40,11 @@ CASES = [(c, True) for c in CRIT2_DENY] + [
 ]
 
 
+def read(*parts):
+    with open(os.path.join(*parts)) as f:
+        return f.read()
+
+
 def run(stdin, env_extra=None, guard=GUARD):
     env = {k: v for k, v in os.environ.items() if k != "GSTACK_VM_GIT_GUARD"}
     env.update(env_extra or {})
@@ -63,13 +68,13 @@ def failures(guard):
 
 class VmGitGuard(unittest.TestCase):
     def test_hooks_json_entry(self):                                    # criterion 1
-        hooks = json.load(open(os.path.join(PLUGIN, "hooks", "hooks.json")))["hooks"]["PreToolUse"]
+        hooks = json.loads(read(PLUGIN, "hooks", "hooks.json"))["hooks"]["PreToolUse"]
         entry = [h for h in hooks if h.get("matcher") == MATCHER]
         self.assertEqual(len(entry), 1, "one PreToolUse entry for device_bash")
         cmd = entry[0]["hooks"][0]
         self.assertEqual(cmd["command"], 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/vm_git_guard.py"')
         self.assertEqual(cmd["timeout"], 5)
-        manifest = json.load(open(os.path.join(PLUGIN, ".claude-plugin", "plugin.json")))
+        manifest = json.loads(read(PLUGIN, ".claude-plugin", "plugin.json"))
         self.assertNotIn("hooks", manifest, "DR-089: plugin.json doesn't re-declare hooks/hooks.json")
 
     def test_cases(self):                                               # criteria 2 and 3
@@ -101,7 +106,8 @@ class VmGitGuard(unittest.TestCase):
     def test_positive_control(self):                                    # criterion 6
         with tempfile.TemporaryDirectory() as d:
             stub = os.path.join(d, "allow_all.py")
-            open(stub, "w").write("import sys; sys.stdin.read()\n")
+            with open(stub, "w") as f:
+                f.write("import sys; sys.stdin.read()\n")
             wrong = {c for c, _ in failures(stub)}
         print(f"positive control: the allow-all stub got {len(wrong)} of {len(CASES)} cases wrong")
         for c in CRIT2_DENY:
