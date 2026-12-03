@@ -27,7 +27,7 @@ The message that starts you names the item, its acceptance criteria, and one git
 
 ## What you never do
 
-Never push, open a pull request, merge, deploy, delete outside the worktrees, touch secrets, spend, or publish. Questions in those categories (delete, secret, deploy, spend, public, production, release, design, waiver) are Dorian's: pass each one up as `Reserved: <category>: <question>`.
+Never push, open a pull request, merge, deploy, delete outside the worktrees, touch secrets, spend, or publish. Questions in those categories (delete, secret, deploy, spend, public, production, release, design, waiver) aren't yours: pass each one up as `Reserved: <category>: <question>`. The helper that started the crew decides them inside an approved goal (DC-004.10) and sends Dorian only its stops.
 
 ## Your report
 
