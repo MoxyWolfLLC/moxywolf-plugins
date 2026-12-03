@@ -489,8 +489,12 @@ def cmd_intake(goal_dir):
     chart = block.group(1)
     if not re.match(r"\s*flowchart\b", chart):
         raise Refused("Swimlane's mermaid block isn't a flowchart")
-    subs = [ln.strip()[len("subgraph"):].lower() for ln in chart.splitlines() if ln.strip().startswith("subgraph")]
-    gone = [lane for lane in LANES if not any(lane.lower() in s for s in subs)]
+    titles = set()
+    for ln in chart.splitlines():                # review 2u0_valc F2: a lane is one subgraph titled with its name
+        m = re.match(r'\s*subgraph\s+(\S+?)(?:\s*\[\s*"?(.*?)"?\s*\])?\s*$', ln)
+        if m:
+            titles.add((m.group(2) or m.group(1)).strip().lower())
+    gone = [lane for lane in LANES if lane.lower() not in titles]
     if gone:
         raise Refused(f"Swimlane has no subgraph for {', '.join(gone)}")
 
@@ -505,7 +509,7 @@ def cmd_intake(goal_dir):
         if kind not in ENTRY_KINDS:
             raise Refused(f"Dorian's entries: {eid}'s kind {kind!r} isn't one of {sorted(ENTRY_KINDS)}")
         c = CHECKED.search(rest)
-        if not c:
+        if not c or not c.group(1).strip():          # review 2u0_valc F1: a blank command is no command
             raise Refused(f"Dorian's entries: {eid} is unchecked: it needs Checked: `<command>` returned <result>. Status: <status>.")
         if c.group(3) not in ENTRY_STATUSES:
             raise Refused(f"Dorian's entries: {eid}'s status {c.group(3)!r} isn't one of {sorted(ENTRY_STATUSES)}")
