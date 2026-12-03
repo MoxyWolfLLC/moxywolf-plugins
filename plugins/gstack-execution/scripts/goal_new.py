@@ -19,8 +19,8 @@ them (GO-002, GO-003.3):
                                   `escalated: <council line id>` (with votes) or `escalated: unrun|not_choice`
                                   (with a reason), so a question the council can settle never reaches him
   goal_new.py map <goal dir>      GO-028: check goals/<id>/MAP.md, write nothing, print
-                                  {frontier, open, resolved, invalid, fog}; exit 0 no open ticket, 3 open
-                                  tickets, 1 refused. The map is local markdown only (no Jira or GitHub sync)
+                                  {open: [ticket ids], resolved, invalid, fog}; exit 0 no open ticket, 3 open
+                                  tickets, 1 refused. No dependency graph. Local markdown only (no Jira or GitHub sync)
   goal_new.py successor ...       refused: GO-011.9's successors are retired (XE-049.6); a failed goal's
                                   next goal is drafted with Dorian and approved like any goal
 
@@ -364,7 +364,7 @@ def cmd_brief_check(goal_dir, dorian=None, call=None, council=None):
 MAP_SECTIONS = ("Destination", "Decisions so far", "Not yet specified", "Out of scope", "Tickets")
 TICKET_TYPES = {"research", "prototype", "grilling", "task"}
 TICKET_STATUSES = {"open", "resolved", "invalid"}
-TICKET_FIELDS = ("Type", "Decides", "Blocked by", "Status")
+TICKET_FIELDS = ("Type", "Decides", "Status")   # no Blocked by: Dorian ruled it graph work (2026-12-02)
 POINTER = re.compile(r"^-\s+(T\d+):\s*\S")
 FOG = re.compile(r"^-\s+(F\d+):\s*\S")
 SETTLED_BY = re.compile(r"council line \S+|\bDorian\b")
@@ -400,7 +400,7 @@ def parse_map(text):
             if cur in tickets:
                 raise Refused(f"ticket {cur} is used twice")
             tickets[cur] = {}
-        elif cur and (f := re.match(r"^(Type|Decides|Blocked by|Status|Resolution):\s*(.*?)\s*$", ln)):
+        elif cur and (f := re.match(r"^(Type|Decides|Status|Resolution):\s*(.*?)\s*$", ln)):
             tickets[cur][f.group(1)] = f.group(2)
     for tid, f in tickets.items():
         gone = [k for k in TICKET_FIELDS if not f.get(k)]
@@ -410,10 +410,6 @@ def parse_map(text):
             raise Refused(f"ticket {tid}: type {f['Type']!r} isn't one of {sorted(TICKET_TYPES)}")
         if f["Status"] not in TICKET_STATUSES:
             raise Refused(f"ticket {tid}: status {f['Status']!r} isn't one of {sorted(TICKET_STATUSES)}")
-        f["blockers"] = [] if f["Blocked by"] == "none" else [b.strip() for b in f["Blocked by"].split(",")]
-        unknown = [b for b in f["blockers"] if b not in tickets]
-        if unknown:
-            raise Refused(f"ticket {tid} is blocked by {', '.join(unknown)}, which the map doesn't hold")
         if f["Status"] == "resolved":
             if not f.get("Resolution"):
                 raise Refused(f"ticket {tid} is resolved with no Resolution")
@@ -424,33 +420,18 @@ def parse_map(text):
     for tid in decisions:
         if tickets.get(tid, {}).get("Status") != "resolved":
             raise Refused(f"Decisions so far names {tid}, which isn't a resolved ticket")
-    seen, done = set(), set()
-
-    def walk(tid, path):   # any Blocked by cycle is refused, wherever it sits
-        if tid in done:
-            return
-        if tid in seen:
-            raise Refused(f"Blocked by cycle: {' -> '.join(path + [tid])}")
-        seen.add(tid)
-        for b in tickets[tid]["blockers"]:
-            walk(b, path + [tid])
-        done.add(tid)
-    for tid in tickets:
-        walk(tid, [])
     return {"decisions": decisions, "fog": fog, "tickets": tickets}
 
 
 def cmd_map(goal_dir):
-    """GO-028.3: exit 0 when no ticket is open, 3 when one is; prints what can start. Writes nothing."""
+    """GO-028.3: exit 0 when no ticket is open, 3 when one is, listing the open tickets. Writes nothing."""
     p = Path(goal_dir) / "MAP.md"
     if not p.is_file():
         raise Refused(f"no MAP.md in {goal_dir}")
     m = parse_map(p.read_text())
     t = m["tickets"]
     count = {s: sum(1 for f in t.values() if f["Status"] == s) for s in TICKET_STATUSES}
-    frontier = [k for k, f in t.items() if f["Status"] == "open"
-                and all(t[b]["Status"] in ("resolved", "invalid") for b in f["blockers"])]
-    print(json.dumps({"frontier": frontier, "open": count["open"], "resolved": count["resolved"],
+    print(json.dumps({"open": [k for k, f in t.items() if f["Status"] == "open"], "resolved": count["resolved"],
                       "invalid": count["invalid"], "fog": len(m["fog"])}))
     return 3 if count["open"] else 0
 
