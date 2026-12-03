@@ -25,7 +25,7 @@ import test_codeowners as co  # noqa: E402  goal_brief put .github on the path; 
 ROOT = Path(__file__).resolve().parents[3]
 OWNER = "@dorianatmoxywolf"
 SCRIPTS = "plugins/gstack-execution/scripts/"
-CHECKS = ["tests"] + [w[:-4] for w in goal_guard.GOAL_WORKFLOWS]
+CHECKS = ["tests"] + [w[:-4] for w in goal_guard.GOAL_WORKFLOWS if w != goal_guard.TRIGGER]
 
 
 class Unknown(Exception):

@@ -1,19 +1,21 @@
 # GO-003.5 / GO-004.1: every changed file in a goal's pull request is inside the brief's Allowed
-# paths and outside CODEOWNERS. pull_request_target runs this file from the base branch, and the job
-# checks out main by SHA, so a pull request can't change the check that judges it. It never runs the
-# candidate's code. The verdict is a check run named goal-envelope on the pull request's head,
-# posted with this workflow's own token, so its source is GitHub Actions.
+# paths and outside CODEOWNERS. It runs on workflow_run of goal-pr, so its definition comes from the
+# default branch, and the job checks out main by SHA, so a pull request can't change the check that
+# judges it (GO-029). It reads only the event's head SHA and head repository, never the trigger run's
+# artifacts, logs or outputs, and never runs the candidate's code. The verdict is a check run named
+# goal-envelope on the pull request's head, posted with this workflow's own token, so its source is
+# GitHub Actions.
 name: goal-envelope
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, edited]
-    branches: [main, 'goal/**']
+  workflow_run:
+    workflows: [goal-pr]
+    types: [requested]
 
 permissions: {}
 
 concurrency:
-  group: goal-envelope-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: true
 
 jobs:
@@ -25,16 +27,12 @@ jobs:
       pull-requests: read
       checks: write
     steps:
-      - name: Resolve main and the merge candidate
+      - name: Resolve main
         id: r
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          echo "main=$(gh api "repos/$REPO/commits/main" --jq .sha)" >> "$GITHUB_OUTPUT"
-          gh api "repos/$REPO/pulls/$PR" > "$RUNNER_TEMP/pr.json"
-          jq -r '"head=\(.head.sha)\nbase=\(.base.sha)"' "$RUNNER_TEMP/pr.json" >> "$GITHUB_OUTPUT"
+        run: echo "main=$(gh api "repos/$REPO/commits/main" --jq .sha)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
         with:
@@ -42,6 +40,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           path: main
+
+      - name: Find the pull request from the event's head
+        id: p
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+        run: |
+          python3 main/plugins/gstack-execution/scripts/goal_checks.py resolve --sha "$HEAD_SHA" --head-repo "$HEAD_REPO" --repo "$REPO" --out "$RUNNER_TEMP/pr.json" >> "$GITHUB_OUTPUT"
+          jq -r '"head=\(.head.sha)\nbase=\(.base.sha)"' "$RUNNER_TEMP/pr.json" >> "$GITHUB_OUTPUT"
 
       - name: Is this a goal pull request?
         id: k
@@ -53,9 +62,9 @@ jobs:
         working-directory: main
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          HEAD: ${{ steps.r.outputs.head }}
-          BASE: ${{ steps.r.outputs.base }}
+          PR: ${{ steps.p.outputs.pr }}
+          HEAD: ${{ steps.p.outputs.head }}
+          BASE: ${{ steps.p.outputs.base }}
         run: |
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c http.extraheader="$auth" fetch --no-tags origin "+refs/pull/$PR/merge:refs/candidate" "+refs/pull/$PR/head:refs/prhead"

@@ -17,18 +17,21 @@ import goal_brief as gb
 import goal_envelope as ge
 import governance as gov
 
-# The goal checks are the same three files in every governed repository, so they're pinned here.
+# The goal checks are the same three files in every governed repository, plus goal-pr.yml, the
+# trigger they run on (GO-029), so all four are pinned here.
 # The repository's own checks (its `tests` workflow and anything else that runs on a push or pull
 # request) differ per repository, so they're pinned in PIN_FILE on that repository's main, a
 # CODEOWNERS path (GO-005.5 as amended 2026-10-05). A file name proves nothing about what a workflow
 # does: a changed check is a new workflow until its pin moves with it, in a change Dorian approves,
 # and test_goal_guard fails CI while a pin and its workflow disagree.
 GOAL_WORKFLOWS = {
-    "goal-envelope.yml": "03c4d6e7e6ee8a5aca467cbea7899b22f1a00b1cae72d36b0d65bbfe412823d5",
-    "goal-tests.yml": "27bfd7ad9b61ee9cb491ee5abee6b9b8899af7a616ea851da7c92004900460a5",
-    "goal-holdout.yml": "76ab3029baef7a5b42911dcd9eb0071992260c79fe71a328ba926a2e1192f21b",
+    "goal-envelope.yml": "077e566f0a6464ea9f32626941ec92e1c39641072425e2127ab6eb4eb8178176",
+    "goal-tests.yml": "a7512f0c29c34c8db1eeff7a46de5860830da201d25292c76dbd45ce5fc8163a",
+    "goal-holdout.yml": "c3c10ba827bb774f5d0185ee96e1a4a2e6997735097691772d2c71c893e0931f",
+    "goal-pr.yml": "a98daaac5ac46434c6e68e3a134d1b610fcbfeba30d470ffb6302a03427fd3ac",
 }
 PIN_FILE = ".github/goal-checks.json"
+TRIGGER = "goal-pr.yml"   # GO-029: pinned like a check, but it posts no check of its own
 SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
