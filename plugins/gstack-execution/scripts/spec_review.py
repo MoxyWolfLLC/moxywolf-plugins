@@ -807,7 +807,8 @@ def check(doc, items=None, constraints=False):
     def no(reason):   # review F1: a failing check still lists the constraints findings it set aside
         return False, reason + (f"; also {len(noted)} contradiction(s) among the constraints, not blocking under the "
                                 "clean constraints record:" + "".join(noted) if noted else "") + (
-            f"; {len(cleared)} contradiction(s) set aside by disposition (SR-003):" + "".join(cleared) if cleared else "")
+            f"; {len(cleared)} contradiction(s) set aside by disposition (SR-003):" + "".join(cleared) if cleared else "") + (
+            f"; {len(dups)} duplicate(s) of the map, not blocking (GO-028):" + "".join(dups) if dups else "")
 
     for item in (items or [None]):
         hint = f"run `spec_review.py run {doc}{' --constraints' if constraints else ' --items ' + item if item else ''}`"
@@ -841,6 +842,8 @@ def check(doc, items=None, constraints=False):
         if (rec.get("advisor_calls") or 0) < 1:
             return no(f"spec_review_missing: {rp.name} records no advisor call; {hint}")
         open_ = rec.get("contradictions") or []
+        # review x7byekp7 F1: listed before anything can fail, so a failing check still shows them
+        dups += [f"\n  {name} {c.get('id', '?')} duplicate of {c.get('duplicate_of')}: {c.get('scenario')}" for c in rec.get("duplicates") or []]
         gone = disposed(rp, rec, hashlib.sha256(raw).hexdigest())   # SR-003.7: only entries naming this record file as it is now
         if gone:
             open_ = [c for c in open_ if c.get("id") not in gone]
@@ -862,7 +865,6 @@ def check(doc, items=None, constraints=False):
             return no(f"spec_review_open: {name} has {len(open_)} open contradiction(s) ({ids}); amend {doc.name}, then re-run")
         names.append(name)
         asks += [f"\n  {name} {a['id']} ({', '.join(map(str, a['requirements']))}): {a['question']}" for a in rec["ambiguities"]]
-        dups += [f"\n  {name} {c.get('id', '?')} duplicate of {c.get('duplicate_of')}: {c.get('scenario')}" for c in rec.get("duplicates") or []]
     tail = f"; {len(asks)} open ambiguit{'y' if len(asks) == 1 else 'ies'}, not blocking:" + "".join(asks) if asks else ""
     if noted:
         tail += f"; {len(noted)} contradiction(s) among the constraints, not blocking under the clean constraints record:" + "".join(noted)

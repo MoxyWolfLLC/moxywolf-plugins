@@ -68,6 +68,18 @@ class SpecReviewReadsTheMap(unittest.TestCase):
         self.assertFalse(ok)
         self.assertTrue(why.startswith("spec_review_open"), why)
 
+    def test_a_failing_check_still_lists_the_duplicates(self):
+        # review x7byekp7 F1: a duplicate beside an open contradiction is still listed
+        body = finding("T1")
+        body["contradictions"].append({"id": "C2", "requirements": ["1"], "scenario": "a real clash",
+                                       "smallest_change": "fix it"})
+        rc, _ = self.run_review(body)
+        self.assertEqual(rc, 2)
+        ok, why = sr.check(self.plan)
+        self.assertFalse(ok)
+        self.assertIn("C2", why)
+        self.assertIn("C1 duplicate of T1", why)
+
     def test_an_edited_map_makes_the_record_stale(self):
         self.run_review({"contradictions": [], "ambiguities": []})
         self.assertTrue(sr.check(self.plan)[0])
