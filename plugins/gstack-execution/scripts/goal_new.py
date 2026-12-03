@@ -507,6 +507,9 @@ def cmd_intake(goal_dir):
             raise Refused(f"Dorian's entries: {eid} is unchecked: it needs Checked: `<command>` returned <result>. Status: <status>.")
         if c.group(3) not in ENTRY_STATUSES:
             raise Refused(f"Dorian's entries: {eid}'s status {c.group(3)!r} isn't one of {sorted(ENTRY_STATUSES)}")
+        if c.group(3) == "pre-approved" and kind != "merge":
+            raise Refused(f"Dorian's entries: {eid} is a {kind} entry marked pre-approved; only a merge entry may be, "
+                          "the rest are done or clear before approval")
         entries[eid] = kind
         kinds.add(kind)
         status[c.group(3)] = status.get(c.group(3), 0) + 1
