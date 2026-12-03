@@ -1,28 +1,39 @@
 {
   "schema": "spec-review/3",
-  "review_id": "672f57d88528428b8af3726b8cda52bf",
+  "review_id": "2b0dfd700c4646d79f1d5feadf5cb2da",
   "doc": "DESIGN.md",
   "item": "GO-029",
-  "scope_sha256": "da4a926e8df8f1705ef9d0030673801cbda6313e442003de7c790069e2775db8",
-  "reviewed_at": "2026-12-03T05:21:29+00:00",
+  "scope_sha256": "bc185ff03274134ca3f65efb42afe45efd1a89961c2b10fd9e232c998d11eda3",
+  "reviewed_at": "2026-12-03T13:39:21+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 6120,
+      "output_tokens": 6484,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 12428,
+      "cache_creation_input_tokens": 12581,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 12428,
+        "ephemeral_5m_input_tokens": 12581,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 20141,
-      "output_tokens": 4055,
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 12581,
+      "cache_creation_input_tokens": 6524,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 6524,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 20745,
+      "output_tokens": 2561,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -34,53 +45,44 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1209,
-      "cache_read_input_tokens": 12428,
-      "cache_creation_input_tokens": 6849,
+      "output_tokens": 2168,
+      "cache_read_input_tokens": 19105,
+      "cache_creation_input_tokens": 651,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 6849,
+        "ephemeral_5m_input_tokens": 651,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 12428,
-    "write": 19277
+    "read": 31686,
+    "write": 19756
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "GO-029 Complexity (Interfaces)",
-        "GO-029.3"
+        "GO-029.5"
       ],
-      "question": "Which subcommand carries the goal/**-base 'post nothing, exit 0' for goal-holdout, given the Complexity paragraph says holdout and publish stay as they are and only resolve is new, and given that resolve's none-or-many case exits non-zero? Today goal-holdout never runs for those bases."
+      "question": "What does the `external_id` binding GO-005 reads bind to (run id, head SHA, PR number, other)? The check is now created by a `workflow_run` run, so is the binding really unchanged, and where does its value come from?"
     },
     {
       "id": "A2",
       "requirements": [
-        "GO-029.1",
-        "GO-029.2"
+        "GO-029 Complexity (Interfaces)",
+        "GO-029.3"
       ],
-      "question": "The trigger fires on 'edited' and the judges' concurrency keys on workflow and head_sha. Does a same-head re-run cancel the earlier judge, queue behind it, or double-post the check?"
+      "question": "Where does the new 'goal-holdout posts nothing and exits 0 for a goal/** base' behaviour live: in `holdout` (which Interfaces says is kept as is), in `resolve`, or in the workflow? Today the judge never runs on goal/** bases, so 'as today' names no existing behaviour."
     },
     {
       "id": "A3",
       "requirements": [
-        "GO-029.7",
-        "How it's built"
+        "GO-029 Known limits",
+        "Pre-merge gate constraint"
       ],
-      "question": "What is 'the same route it landed by' for a revert, when the revert also can't satisfy the three required checks and How it's built says only 'a merge Dorian makes or allows'?"
-    },
-    {
-      "id": "A4",
-      "requirements": [
-        "GO-029.6",
-        "Clarifications A3"
-      ],
-      "question": "Who creates the scratch repository's ruleset? A3 covers only the workflow files."
+      "question": "Does 'the agent uses neither [bypass] on a ruleset or setting' also forbid the agent using its `always` bypass to merge a pull request that touches `.github/`, `goal_checks.py` or `goal_guard.py`? Known limits relies on code-owner review being the barrier for the agent's own pushes, but the bypass would skip it."
     }
   ]
 }
