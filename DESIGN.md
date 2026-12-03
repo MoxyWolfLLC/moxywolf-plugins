@@ -1535,7 +1535,7 @@ Taskade is retired (Dorian, 2026-11-24). SM-012 took it out of project-init; thi
 
 ### SM-014 — Session start reads the Home Repo's rules from their master copy
 
-**Status:** building. Asked for by Dorian on 2026-12-02 at 5:07 PM PT; approved by him at about 5:20 PM PT ("Approve as drafted", card marked `reserved:design`).
+**Status:** done on merge of #453. Asked for by Dorian on 2026-12-02 at 5:07 PM PT; approved by him at about 5:20 PM PT ("Approve as drafted", card marked `reserved:design`).
 
 **Spec:** for anyone on the team who starts a session on an org-shared project. Today a session gets the voice and behavioral rules from a copy pasted into its project's instructions, and there are eleven such copies, each edited by hand. Once they drift, two projects follow two versions of one rule and nobody is told. After this item, every session that can reach the Home Repo follows the master copy, knows where the other repos and shared docs live, and says in its briefing where it got them. A session that can't reach Home falls back to its project's copy and says so.
 
