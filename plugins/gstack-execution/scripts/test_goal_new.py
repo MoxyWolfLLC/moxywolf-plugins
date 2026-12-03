@@ -259,26 +259,23 @@ The tool prints the report.
 ### T1 – Pick the format
 Type: grilling
 Decides: which format the report uses
-Blocked by: none
 Status: resolved
 Resolution: JSON (council line abc123)
 
 ### T2 – Try the parser
 Type: prototype
 Decides: whether the parser is fast enough
-Blocked by: T1
 Status: open
 
 ### T3 – Build it
 Type: task
 Decides: nothing new; builds what T2 shows
-Blocked by: T2
 Status: open
 """
 
 
 class GoalMap(unittest.TestCase):
-    """GO-028.3: goal_new.py map checks MAP.md, writes nothing, and says what can start."""
+    """GO-028.3: goal_new.py map checks MAP.md, writes nothing, and lists the open tickets."""
 
     def setUp(self):
         self.d = tempfile.TemporaryDirectory()
@@ -300,18 +297,25 @@ class GoalMap(unittest.TestCase):
         self.assertEqual(rc, 1, out + err)
         self.assertIn(why, err)
 
-    def test_an_open_frontier_exits_3_and_names_what_can_start(self):
+    def test_open_tickets_exit_3_and_are_listed(self):
         import json
         rc, out, _ = self.run_map(MAP)
         self.assertEqual(rc, 3)
-        self.assertEqual(json.loads(out), {"frontier": ["T2"], "open": 2, "resolved": 1, "invalid": 0, "fog": 1})
+        self.assertEqual(json.loads(out), {"open": ["T2", "T3"], "resolved": 1, "invalid": 0, "fog": 1})
 
     def test_no_open_ticket_exits_0(self):
         done = (MAP.replace("- T1: the report is JSON.", "- T1: the report is JSON.\n- T2: the parser is fast enough.")
-                .replace("Blocked by: T1\nStatus: open", "Blocked by: T1\nStatus: resolved\nResolution: it parses 1 MB in 40 ms")
-                .replace("Blocked by: T2\nStatus: open", "Blocked by: T2\nStatus: invalid"))
+                .replace("is fast enough\nStatus: open", "is fast enough\nStatus: resolved\nResolution: it parses 1 MB in 40 ms")
+                .replace("T2 shows\nStatus: open", "T2 shows\nStatus: invalid"))
         rc, out, err = self.run_map(done)
         self.assertEqual(rc, 0, out + err)
+
+    def test_the_map_has_no_dependency_graph(self):
+        # Dorian's card, 2026-12-02: Blocked by, the frontier and the cycle check came out. A stray line isn't read.
+        import json
+        rc, out, err = self.run_map(MAP.replace("Type: task\n", "Type: task\nBlocked by: T9, T3\n"))
+        self.assertEqual(rc, 3, out + err)
+        self.assertNotIn("frontier", json.loads(out))
 
     def test_a_missing_section_is_refused(self):
         self.refused(MAP.replace("## Out of scope\n\n- A Jira mirror.\n\n", ""), "Out of scope")
@@ -319,17 +323,11 @@ class GoalMap(unittest.TestCase):
     def test_an_unknown_type_is_refused(self):
         self.refused(MAP.replace("Type: task", "Type: dance"), "dance")
 
-    def test_an_unknown_blocker_is_refused(self):
-        self.refused(MAP.replace("Blocked by: T2", "Blocked by: T9"), "T9")
-
     def test_a_decision_naming_an_open_ticket_is_refused(self):
         self.refused(MAP.replace("- T1: the report is JSON.", "- T1: the report is JSON.\n- T2: fast."), "T2")
 
     def test_a_grilling_ticket_settled_by_no_one_is_refused(self):
         self.refused(MAP.replace("JSON (council line abc123)", "JSON, we just picked it"), "T1")
-
-    def test_a_blocked_by_cycle_is_refused(self):
-        self.refused(MAP.replace("Blocked by: T1\nStatus: open", "Blocked by: T3\nStatus: open"), "cycle")
 
 
 if __name__ == "__main__":
