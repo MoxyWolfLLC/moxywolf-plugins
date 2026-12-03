@@ -121,9 +121,9 @@ Record each root in the briefing as "already available", "newly mounted (auto-re
 
 ### Step 3b: Bring local clones up to date
 
-**Every project type fast-forwards `GitHub/Projects`**, because the team-shared rules live there (SM-007): run the steps below on that clone alone for a vault-only project, before Step 4f reads the INDEX. A clone that can't be fast-forwarded is reported and read as it is. **Org-shared projects also update every listed repo.** Every session on an org-shared project starts from current clones, because teammates push to the same repos. Do this before Step 4, so the handoff, backlog and DRs are read from the latest commit.
+**Every project type fast-forwards `GitHub/Projects` and `GitHub/home`**, because the team-shared rules live in the first (SM-007) and the master copy of the voice and behavioral rules lives in the second, `home/AGENTS.md` (SM-014; its upstream is `MoxyWolfLLC/home` main): run the steps below on those two clones alone for a vault-only project, before Step 4f reads them. A clone that can't be fast-forwarded is reported and read as it is. **Org-shared projects also update every listed repo.** Every session on an org-shared project starts from current clones, because teammates push to the same repos. Do this before Step 4, so the handoff, backlog and DRs are read from the latest commit.
 
-The clones to update are `GitHub/Projects` (the workspace repo, always) plus every active GitHub repo listed in the instructions. For each, on the user's Mac itself: Desktop Commander's `start_process` (`zsh -lc`, at the clone's absolute path) online, plain bash on-computer. **Don't run git in `device_bash`.** It's a Linux VM with the folders mounted, not the Mac, and it has no GitHub login, so a fetch or pull there fails with `could not read Username` and a commit there strands `.git/index.lock` (SM-011, 2026-11-10). Use `device_bash` for git only when Desktop Commander isn't present, and report an authentication failure there as `skipped: no GitHub login in device_bash`, not as a problem with the clone:
+The clones to update are `GitHub/Projects` (the workspace repo, always), `GitHub/home` (always) plus every active GitHub repo listed in the instructions. For each, on the user's Mac itself: Desktop Commander's `start_process` (`zsh -lc`, at the clone's absolute path) online, plain bash on-computer. **Don't run git in `device_bash`.** It's a Linux VM with the folders mounted, not the Mac, and it has no GitHub login, so a fetch or pull there fails with `could not read Username` and a commit there strands `.git/index.lock` (SM-011, 2026-11-10). Use `device_bash` for git only when Desktop Commander isn't present, and report an authentication failure there as `skipped: no GitHub login in device_bash`, not as a problem with the clone:
 
 1. `git fetch`, then check the state: current branch, upstream, `git status --porcelain`, and ahead/behind counts.
 2. **Clean, on a branch with an upstream, and only behind:** `git pull --ff-only`. Use the same auth as pushes, `agent_token.py exec -- git pull --ff-only` (GA-005), when plain git can't authenticate.
@@ -132,7 +132,7 @@ The clones to update are `GitHub/Projects` (the workspace repo, always) plus eve
 
 If git fails with `Operation not permitted` on a `.lock` file, the GitHub folder hasn't been allowed deletes yet. Ask once with `device_request_delete_permission` for the GitHub root, then retry. If declined, report the clones as not updated and carry on.
 
-Record one line per clone for the briefing: `updated <old>..<new> (N commits)`, `already current`, or `skipped: <reason>`. This step never blocks the session.
+Record one line per clone for the briefing: `updated <old>..<new> (N commits)`, `already current`, or `skipped: <reason>` (with no Mac to run git on, as in a cloud session with no Desktop Commander, that's `skipped: no Mac shell`). This step never blocks the session.
 
 ### Step 3c: Hand the Step 4 reads to Haiku (ME-002)
 
@@ -219,6 +219,13 @@ f. **Team-shared behavioral memory (authoritative rules)** — Read `GitHub/Proj
 
    If the INDEX file is missing entirely at the expected path, capture that as a critical anomaly in the briefing's Shared services line and treat the project's procedural-reminder situation as undefined — but still proceed with the rest of the briefing.
 
+   **Then read the Home Repo's rules (SM-014).** The master copy of the voice and behavioral rules is `home/AGENTS.md`, at `<github>/home/AGENTS.md`, where `<github>` is the GitHub root `drive_roots.py` returned (the same lookup that finds the INDEX above). Read it through the Reader order, the one the INDEX read uses, stopping at the first source that works: Desktop Commander at that absolute path; the mounted GitHub root; the GitHub connector's `get_file_contents` on `MoxyWolfLLC/home` at `AGENTS.md`; the claude.ai Project copy via `project_read`, when one exists. A source works only when the file has all three headings, `## Voice and behavioral rules`, `## Shared docs` and `## Other Repos`; one that opens without them counts as failed, naming the missing heading, and the read goes on to the next. If every source fails, use the voice and behavioral rules mirror in the project's own instructions, already read at Step 2 (or, for a project with none, say there's no mirror), and never apply Home's rules in part.
+
+   - Apply `## Voice and behavioral rules` for the rest of the run. Where a rule there and the project's mirror differ, Home's wording wins.
+   - Use `## Other Repos` to find a repo's local path and clone URL, and `## Shared docs` to find a shared doc's path. They're used, not printed: the briefing gives their counts, not their lists.
+   - Read each Home rule against the INDEX entries above. Where one contradicts an INDEX entry, the INDEX wins, for the rest of the run, and the briefing flags it under **Team-shared rules in effect**, naming the Home rule and the INDEX file. Don't settle the conflict any other way.
+   - Report one line in Shared services (Step 5): `Home rules: loaded from <source> (...)` or `Home rules: unavailable (...); using this project's mirror`. A clone Step 3b left alone is read as it is and can still say `loaded`; the Clones block already says why it wasn't updated.
+
 g. **Behavioural hook liveness** — Some plugins inject a ruleset at session start rather than waiting to be invoked: gstack-execution's verification discipline, and ponytail's restraint layer. They are the rules most likely to fail *silently*, because a hook that does not fire looks exactly like one that fired and had nothing to say.
 
    This probe costs nothing — it reads what is already in this session's context, not the disk:
@@ -264,9 +271,10 @@ Output a structured briefing in chat. The session handoff (if found) is the most
 **Active subfolders**
 - [GitHub/Projects/[PROJECT_NAME] (org-shared) | MoxyWolf Vault/Projects/[PROJECT_NAME]]
 
-[Org-shared projects only:]
-**Clones** (Step 3b)
+**Clones** (Step 3b; every project type)
 - GitHub/Projects: [updated abc1234..def5678 (N commits) | already current | skipped: <reason>]
+- GitHub/home: [same]
+[Org-shared projects only, the listed repos:]
 - GitHub/[repo-1]: [same]
 - GitHub/[repo-1] — [description]
 - GitHub/[repo-2] — [description]   (if applicable)
@@ -320,6 +328,7 @@ Output a structured briefing in chat. The session handoff (if found) is the most
 **Team-shared rules in effect** (from `GitHub/Projects/_shared-memory/INDEX.md`)
 - [Rule title from INDEX] ([filename]) — [the INDEX entry's one-line summary]
 - ...
+- ⚠ Home conflict: [Home rule, quoted] contradicts [INDEX file]; the INDEX wins   (one per conflict Step 4f found; omit when none)
 [If the file at the canonical path is missing, write: "⚠ Team-shared memory INDEX not found at expected path — procedural-rule situation is undefined for this session." and skip the rules list.]
 
 **Procedural reminders from handoff** (cross-checked against team-shared memory)
@@ -334,6 +343,7 @@ Output a structured briefing in chat. The session handoff (if found) is the most
 - Verification discipline: [✓ active | ⚠ NOT LOADED — gstack-execution [version] — [remedy]]   ·   Ponytail: [✓ active | ⚠ not loaded]
 - Model economy: [✓ sonnet main + [advisor] advisor | ⚠ NOT SET (main=[x], advisor=[y]), remedy on the next line][, advisor off: [env var] is set]
 - Gathering: [Haiku (session-gatherer) | inline ([reason])]
+- Home rules: [loaded from <source> (voice and behavioral rules; <n> repos; <m> shared docs) | unavailable (<each source tried: reason>); using this project's mirror]
 ```
 
 Keep each line tight. This is a briefing, not a report.
@@ -394,7 +404,7 @@ If no handoff was found, options pull from the project-scoped task board only:
 
 - This skill complements `/init-project` and `/session-end`. `/init-project` configures a project once; `/session-end` writes the per-session handoff at the end of each session; `/session-start` reads that handoff to brief next-session Claude in one step.
 - The briefing is intentionally short. Detailed exploration is a follow-up task within the session.
-- The skill reads but does not write, with one exception: Step 3b fast-forwards the local `GitHub/Projects` clone for every project type, because the team rules live there (SM-007), and an org-shared project's listed repos as well, and only when that can't touch local work. It does not modify the kanban, the project instructions, the session handoff, or any decision records. End-of-session writing is `/session-end`'s job (project-scoped handoff) and `/obsidian-update`'s job (cross-project knowledge to vault).
+- The skill reads but does not write, with one exception: Step 3b fast-forwards the local `GitHub/Projects` and `GitHub/home` clones for every project type, because the team rules live there (SM-007, SM-014), and an org-shared project's listed repos as well, and only when that can't touch local work. It does not modify the kanban, the project instructions, the session handoff, or any decision records. End-of-session writing is `/session-end`'s job (project-scoped handoff) and `/obsidian-update`'s job (cross-project knowledge to vault).
 - The team board is Jira project **MOXY** — a single board shared by every project (the vault `KANBAN_VIEW.md` was retired 2026-07-16). session-start only ever surfaces MOXY issues positively labeled with the resolved project's declared Jira label — an unlabeled issue, or one labeled for a different project, is never shown. See Step 4b.
 - The standard roots are constants by tail, never by absolute path. Don't ask the user to confirm which roots to mount — always the MoxyWolf Vault and GitHub, resolved on this Mac by `drive_roots.py`.
 - The skill never shows a project picker. When the launch directory names a project (or an explicit argument is given) it uses that; otherwise it auto-resumes the most recently active project and announces the choice. The user switches projects by naming a different one — see Step 1. The only question the skill asks is Step 6's "what to focus on first", scoped to the resolved project.

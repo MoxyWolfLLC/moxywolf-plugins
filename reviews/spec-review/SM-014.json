@@ -1,0 +1,109 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "9d44cf06ff914d05a10a4375d46ca094",
+  "doc": "DESIGN.md",
+  "item": "SM-014",
+  "scope_sha256": "340148d9f098c4572a42c95af0031376e531505b1e85b5b4e96aa241a16dda1e",
+  "reviewed_at": "2026-12-03T01:30:43+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 5403,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9922,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9922,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9922,
+      "cache_creation_input_tokens": 5443,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 5443,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 17005,
+      "output_tokens": 2272,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1543,
+      "cache_read_input_tokens": 15365,
+      "cache_creation_input_tokens": 393,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 393,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 25287,
+    "write": 15758
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "SM-014 criterion 1",
+        "SM-014 criterion 6",
+        "SM-014 Clarifications"
+      ],
+      "question": "A Home clone that Step 3b left alone because of local work or no upstream is read as it is and can print `loaded`. That copy may differ from the master, so is `loaded` allowed, or must the line say the copy is local or unsynced?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "SM-014 criterion 1",
+        "SM-014 criterion 9"
+      ],
+      "question": "What does the `GitHub/home:` Clones line show in a cloud session where Step 3b cannot run because there is no Mac and no Desktop Commander?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "SM-014 Complexity",
+        "SM-014 criterion 3",
+        "SM-014 Clarifications"
+      ],
+      "question": "Complexity says SM-011's Reader order is reused unchanged. Criterion 3 and the Clarifications make a source that opens but lacks one of the three headings count as failed. Does the existing INDEX read stop at the first source that opens or at the first that has the headings, and is the heading check a change to the Reader order?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "SM-014 criterion 6",
+        "SM-014 criterion 11",
+        "SM-014 Links introduced"
+      ],
+      "question": "Criterion 6 gives Shared services one Home-rules line in one of two forms. Criterion 11 says the briefing flags an INDEX-versus-Home conflict, naming the Home rule and the INDEX file. Does the flag go in that line, in another briefing section, or in a third form of the line?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "SM-014 criterion 1",
+        "SM-014 criterion 3",
+        "SM-014 Spec"
+      ],
+      "question": "Criterion 1 applies to every project type, but criterion 3's last resort is the mirror in the project's own instructions. What happens for a project that has no mirror, and is the feature limited to org-shared projects as the spec says?"
+    }
+  ]
+}
