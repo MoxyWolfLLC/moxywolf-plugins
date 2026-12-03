@@ -1,0 +1,80 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "ad87abca5a1a4137b0514c9a7ac748f7",
+  "doc": "DESIGN.md",
+  "item": "XE-057",
+  "scope_sha256": "a90761a0f5d981eaa59b72280f54e2cefd6adae2e72edbf6e0e8232deff8a226",
+  "reviewed_at": "2026-12-03T02:10:27+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 6726,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9753,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9753,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9753,
+      "cache_creation_input_tokens": 6766,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 6766,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 18159,
+      "output_tokens": 3553,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1745,
+      "cache_read_input_tokens": 16519,
+      "cache_creation_input_tokens": 645,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 645,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 26272,
+    "write": 17164
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-057.7",
+        "One release path, checked by code"
+      ],
+      "question": "Criterion 7 requires a status line, written at the merge and never edited, that says `done` while naming criterion 7 as pending. How does that line relate to the `done on merge of #<pr>` form (XE-049.4)? May the release record supply `done` while an acceptance criterion is unverified?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "XE-057.7"
+      ],
+      "question": "Criterion 7 requires 'One real refusal observed' but also says that if the hook doesn't fire, that is the finding, recorded the same way. Is the criterion satisfied when no refusal is observed and only the failure is recorded?"
+    }
+  ]
+}
