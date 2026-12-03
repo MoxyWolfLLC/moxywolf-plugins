@@ -22,7 +22,8 @@ them (GO-002, GO-003.3):
                                   {open: [ticket ids], resolved, invalid, fog}; exit 0 no open ticket, 3 open
                                   tickets, 1 refused. No dependency graph. Local markdown only (no Jira or GitHub sync)
   goal_new.py intake <goal dir>   GO-030: check goals/<id>/INTAKE.md (Grill, Swimlane, Dorian's entries), write
-                                  nothing, print {grill, entries, status}; exit 0 settled, 1 refused: an unchecked
+                                  nothing, print {grill, entries, status, waiting}; exit 0 settled, 3 an entry
+                                  waits on Dorian (listed), 1 refused: an unchecked
                                   entry, no mermaid swimlane or a missing lane, a Grill line no one settled
   goal_new.py successor ...       refused: GO-011.9's successors are retired (XE-049.6); a failed goal's
                                   next goal is drafted with Dorian and approved like any goal
@@ -444,7 +445,7 @@ def cmd_map(goal_dir):
 INTAKE_SECTIONS = ("Grill", "Swimlane", "Dorian's entries")
 LANES = ("Dorian", "Lead", "Helpers", "Council", "GitHub/CI")
 ENTRY_KINDS = {"secret", "sign-in", "permission", "ruleset", "merge"}
-ENTRY_STATUSES = {"done", "pre-approved", "clear"}
+ENTRY_STATUSES = {"done", "pre-approved", "clear", "waiting"}
 GRILL = re.compile(r"^-\s+(Q\d+):\s*(.+?)\s+Answer:\s*(.+)\((.+)\)\s*$")
 WHERE = re.compile(r"\bDESIGN\.md\b|\bDR-\d+\b|\bGOAL\.md\b|\bPLAN\.md\b")
 ENTRY = re.compile(r"^-\s+(E\d+)\s+\(([\w-]+)\):\s*(.+?)\s*$")
@@ -452,7 +453,8 @@ CHECKED = re.compile(r"Checked:\s*`([^`]+)`\s+returned\s+(\S.*?)\.\s+Status:\s*(
 
 
 def cmd_intake(goal_dir):
-    """GO-030.3: exit 0 when the intake is settled, printing the counts. Writes nothing.
+    """GO-030.3: exit 0 when the intake is settled, 3 when an entry waits on Dorian (ids listed), printing the counts.
+    Writes nothing.
     ponytail: the swimlane is checked for its five lanes, not its edges; nothing reads the picture's flow."""
     g = Path(goal_dir)
     p = g / "INTAKE.md"
@@ -492,7 +494,7 @@ def cmd_intake(goal_dir):
     if gone:
         raise Refused(f"Swimlane has no subgraph for {', '.join(gone)}")
 
-    entries, status, kinds, secrets = {}, {}, set(), ""
+    entries, status, kinds, secrets, waiting = {}, {}, set(), "", []
     for ln in filter(str.strip, secs["Dorian's entries"].splitlines()):
         m = ENTRY.match(ln.strip())
         if not m:
@@ -511,6 +513,8 @@ def cmd_intake(goal_dir):
             raise Refused(f"Dorian's entries: {eid} is a {kind} entry marked pre-approved; only a merge entry may be, "
                           "the rest are done or clear before approval")
         entries[eid] = kind
+        if c.group(3) == "waiting":
+            waiting.append(eid)
         kinds.add(kind)
         status[c.group(3)] = status.get(c.group(3), 0) + 1
         if kind == "secret":
@@ -521,8 +525,8 @@ def cmd_intake(goal_dir):
     holdout = goal_checks.secret_name(Path(goal_dir).resolve().name)
     if not re.search(rf"\b{re.escape(holdout)}\b", secrets):
         raise Refused(f"Dorian's entries: no secret entry names {holdout}, the goal's holdout secret")
-    print(json.dumps({"grill": grill, "entries": len(entries), "status": dict(sorted(status.items()))}))
-    return 0
+    print(json.dumps({"grill": grill, "entries": len(entries), "status": dict(sorted(status.items())), "waiting": waiting}))
+    return 3 if waiting else 0
 
 
 def main(argv):
