@@ -18,6 +18,9 @@ them (GO-002, GO-003.3):
                                   takes only entries marked `reserved: <category in ask_gate.py RESERVED>` or
                                   `escalated: <council line id>` (with votes) or `escalated: unrun|not_choice`
                                   (with a reason), so a question the council can settle never reaches him
+  goal_new.py map <goal dir>      GO-028: check goals/<id>/MAP.md, write nothing, print
+                                  {frontier, open, resolved, invalid, fog}; exit 0 no open ticket, 3 open
+                                  tickets, 1 refused. The map is local markdown only (no Jira or GitHub sync)
   goal_new.py successor ...       refused: GO-011.9's successors are retired (XE-049.6); a failed goal's
                                   next goal is drafted with Dorian and approved like any goal
 
@@ -356,6 +359,102 @@ def cmd_brief_check(goal_dir, dorian=None, call=None, council=None):
     return out
 
 
+# ---------- GO-028: the goal map ----------
+# Idea from Matt Pocock's wayfinder skill (github.com/mattpocock/skills, skills/engineering/wayfinder); no text copied.
+MAP_SECTIONS = ("Destination", "Decisions so far", "Not yet specified", "Out of scope", "Tickets")
+TICKET_TYPES = {"research", "prototype", "grilling", "task"}
+TICKET_STATUSES = {"open", "resolved", "invalid"}
+TICKET_FIELDS = ("Type", "Decides", "Blocked by", "Status")
+POINTER = re.compile(r"^-\s+(T\d+):\s*\S")
+FOG = re.compile(r"^-\s+(F\d+):\s*\S")
+SETTLED_BY = re.compile(r"council line \S+|\bDorian\b")
+
+
+def parse_map(text):
+    """GO-028.2/.3: {decisions: {T: line}, fog: {F: line}, tickets: {T: fields}}, or Refused naming what's wrong.
+    ponytail: one file, no tracker sync; a Jira mirror is added when a map outgrows one file."""
+    secs = gb.sections(text)
+    order = [s for s in secs if s in MAP_SECTIONS]
+    missing = [s for s in MAP_SECTIONS if s not in secs]
+    if missing or order != list(MAP_SECTIONS):
+        raise Refused(f"MAP.md needs the sections {', '.join(MAP_SECTIONS)} in that order (missing {missing or 'none'})")
+    if not secs["Destination"]:
+        raise Refused("MAP.md's Destination is empty")
+
+    def lines(name, pat):
+        out = {}
+        for ln in filter(str.strip, secs[name].splitlines()):
+            m = pat.match(ln.strip())
+            if not m:
+                raise Refused(f"{name}: {ln.strip()!r} isn't `- <id>: <text>`")
+            if m.group(1) in out:
+                raise Refused(f"{name}: {m.group(1)} is used twice")
+            out[m.group(1)] = ln.strip()
+        return out
+    decisions, fog = lines("Decisions so far", POINTER), lines("Not yet specified", FOG)
+    tickets, cur = {}, None
+    for ln in secs["Tickets"].splitlines():
+        h = re.match(r"^###\s+(T\d+)\b", ln)
+        if h:
+            cur = h.group(1)
+            if cur in tickets:
+                raise Refused(f"ticket {cur} is used twice")
+            tickets[cur] = {}
+        elif cur and (f := re.match(r"^(Type|Decides|Blocked by|Status|Resolution):\s*(.*?)\s*$", ln)):
+            tickets[cur][f.group(1)] = f.group(2)
+    for tid, f in tickets.items():
+        gone = [k for k in TICKET_FIELDS if not f.get(k)]
+        if gone:
+            raise Refused(f"ticket {tid} has no {', '.join(gone)}")
+        if f["Type"] not in TICKET_TYPES:
+            raise Refused(f"ticket {tid}: type {f['Type']!r} isn't one of {sorted(TICKET_TYPES)}")
+        if f["Status"] not in TICKET_STATUSES:
+            raise Refused(f"ticket {tid}: status {f['Status']!r} isn't one of {sorted(TICKET_STATUSES)}")
+        f["blockers"] = [] if f["Blocked by"] == "none" else [b.strip() for b in f["Blocked by"].split(",")]
+        unknown = [b for b in f["blockers"] if b not in tickets]
+        if unknown:
+            raise Refused(f"ticket {tid} is blocked by {', '.join(unknown)}, which the map doesn't hold")
+        if f["Status"] == "resolved":
+            if not f.get("Resolution"):
+                raise Refused(f"ticket {tid} is resolved with no Resolution")
+            if f["Type"] == "grilling" and not SETTLED_BY.search(f["Resolution"]):
+                raise Refused(f"grilling ticket {tid}'s Resolution names neither a council line nor Dorian (GO-027 route)")
+            if tid not in decisions:
+                raise Refused(f"ticket {tid} is resolved but has no Decisions so far line")
+    for tid in decisions:
+        if tickets.get(tid, {}).get("Status") != "resolved":
+            raise Refused(f"Decisions so far names {tid}, which isn't a resolved ticket")
+    seen, done = set(), set()
+
+    def walk(tid, path):   # any Blocked by cycle is refused, wherever it sits
+        if tid in done:
+            return
+        if tid in seen:
+            raise Refused(f"Blocked by cycle: {' -> '.join(path + [tid])}")
+        seen.add(tid)
+        for b in tickets[tid]["blockers"]:
+            walk(b, path + [tid])
+        done.add(tid)
+    for tid in tickets:
+        walk(tid, [])
+    return {"decisions": decisions, "fog": fog, "tickets": tickets}
+
+
+def cmd_map(goal_dir):
+    """GO-028.3: exit 0 when no ticket is open, 3 when one is; prints what can start. Writes nothing."""
+    p = Path(goal_dir) / "MAP.md"
+    if not p.is_file():
+        raise Refused(f"no MAP.md in {goal_dir}")
+    m = parse_map(p.read_text())
+    t = m["tickets"]
+    count = {s: sum(1 for f in t.values() if f["Status"] == s) for s in TICKET_STATUSES}
+    frontier = [k for k, f in t.items() if f["Status"] == "open"
+                and all(t[b]["Status"] in ("resolved", "invalid") for b in f["blockers"])]
+    print(json.dumps({"frontier": frontier, "open": count["open"], "resolved": count["resolved"],
+                      "invalid": count["invalid"], "fog": len(m["fog"])}))
+    return 3 if count["open"] else 0
+
+
 def main(argv):
     if argv[:1] == ["brief-check"] and len(argv) in (2, 4) and (len(argv) == 2 or argv[2] in ("--dorian", "--council")):
         try:
@@ -365,6 +464,12 @@ def main(argv):
             return 0
         except Refused as e:
             print(f"REFUSED: {e}")
+            return 1
+    if argv[:1] == ["map"] and len(argv) == 2:
+        try:
+            return cmd_map(argv[1])
+        except Refused as e:
+            print(e.code, file=sys.stderr)
             return 1
     if argv[:1] == ["successor"]:
         print("successor goals are retired (XE-049.6): draft the next goal with Dorian and open it for his approval",
