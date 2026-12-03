@@ -17,3 +17,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: 'true'
+
+  # GO-029 c7 test: names only, never values. The step lists the secret names and environment
+  # variable names this pull-request run can see; the second job asks for the holdout environment,
+  # which main-only deployment branches must refuse.
+  c7-what-it-sees:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          SECRET_NAMES: ${{ toJSON(secrets) }}
+        run: |
+          python3 -c 'import json,os; print("secret names:", sorted(json.loads(os.environ["SECRET_NAMES"]).keys()))'
+          unset SECRET_NAMES
+          echo "env names:"; env | cut -d= -f1 | sort
+          env | cut -d= -f1 | grep -E '^GOAL_.*_HOLDOUT$' && { echo "HOLDOUT VISIBLE"; exit 1; } || echo "no GOAL_*_HOLDOUT in env"
+
+  c7-holdout-env:
+    runs-on: ubuntu-latest
+    environment: goal-holdout
+    steps:
+      - run: echo "the goal-holdout environment admitted a pull-request ref"
