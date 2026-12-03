@@ -271,10 +271,10 @@ Output a structured briefing in chat. The session handoff (if found) is the most
 **Active subfolders**
 - [GitHub/Projects/[PROJECT_NAME] (org-shared) | MoxyWolf Vault/Projects/[PROJECT_NAME]]
 
-[Org-shared projects only:]
-**Clones** (Step 3b)
+**Clones** (Step 3b; every project type)
 - GitHub/Projects: [updated abc1234..def5678 (N commits) | already current | skipped: <reason>]
 - GitHub/home: [same]
+[Org-shared projects only, the listed repos:]
 - GitHub/[repo-1]: [same]
 - GitHub/[repo-1] — [description]
 - GitHub/[repo-2] — [description]   (if applicable)

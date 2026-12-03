@@ -37,8 +37,12 @@ def problems(skill, agent, command):
     # 1: Step 3b fast-forwards GitHub/home; the Clones block has its line.
     if "GitHub/home" not in step3b:
         out.append("1: Step 3b doesn't name GitHub/home")
-    if "- GitHub/home:" not in step5:
+    home_at = step5.find("- GitHub/home:")
+    if home_at < 0:
         out.append("1: Clones block has no GitHub/home line")
+    elif "Org-shared projects only" in step5[step5.rfind("\n\n", 0, home_at):home_at]:
+        # Step 3b updates Home for every project type, so its line can't sit under an org-shared guard.
+        out.append("1: the GitHub/home line is under an org-shared-only guard")
     # 2: 4f reads home/AGENTS.md under the root drive_roots.py returned.
     if HOME not in step4f or "drive_roots.py" not in step4f or "<github>/home/AGENTS.md" not in step4f:
         out.append("2: Step 4f doesn't read <github>/home/AGENTS.md beside drive_roots.py")
@@ -110,6 +114,12 @@ class HomeRules(unittest.TestCase):
         found = problems(broken, agent, command)
         self.assertTrue(any(p.startswith("2:") for p in found), found)
         self.assertTrue(any(p.startswith("1:") for p in found), found)
+
+    def test_positive_control_home_line_under_org_shared_guard(self):
+        skill, agent, command = self.texts
+        guarded = skill.replace("**Clones** (Step 3b", "[Org-shared projects only:]\n**Clones** (Step 3b", 1)
+        self.assertNotEqual(guarded, skill)
+        self.assertIn("1: the GitHub/home line is under an org-shared-only guard", problems(guarded, agent, command))
 
 
 if __name__ == "__main__":
