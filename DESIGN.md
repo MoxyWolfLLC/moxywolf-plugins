@@ -2691,7 +2691,7 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 ### GO-029 – The goal checks run from `main` on `workflow_run`, off `pull_request_target`
 
-**Status:** building. Decided by Dorian 2026-12-02, about 8:45 PM PT, on a `reserved:design` card ("Move off pull_request_target"), over re-allowing the event with an Actions event policy. Not built. GO-029 adds no vocabulary, metric or graph work, so *Test the boundaries before adding item IDs* doesn't apply.
+**Status:** done on merge of #459. Decided by Dorian 2026-12-02, about 8:45 PM PT, on a `reserved:design` card ("Move off pull_request_target"), over re-allowing the event with an Actions event policy. Not built. GO-029 adds no vocabulary, metric or graph work, so *Test the boundaries before adding item IDs* doesn't apply.
 
 **Spec:** Since 2 December 2026 GitHub blocks the pull_request_target event by default in public repositories unless an Actions event policy allows it. The three goal checks run on it, and every run of them since ends in a startup failure, read from the Actions API on 2026-12-03 (runs of 03:55Z and 04:05Z; the tests check, on the pull_request event, still passes). The main ruleset requires all three, and Dorian is removing the agent's bypass, so nothing merges into main until they report again. After this item they report again under the same names, judged by main's copy of each workflow and script, with the holdout secret out of reach of pull-request code. GO-003.5's rule doesn't change: a pull request can't rewrite the check that judges it. Source: GitHub's changelog of 2026-11-02, linked under Options compared.
 
