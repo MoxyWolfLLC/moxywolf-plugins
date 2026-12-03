@@ -1,28 +1,39 @@
 {
   "schema": "spec-review/3",
-  "review_id": "0df927b5020a438f97bd760c79d74dc5",
+  "review_id": "311b663ca471409daea11671716545e8",
   "doc": "DESIGN.md",
   "item": "DC-008",
-  "scope_sha256": "5bf4b13a2e78b44605fc909055cec91a583b9b7499e4759ac48cdb2d76878af9",
-  "reviewed_at": "2026-12-03T02:03:11+00:00",
+  "scope_sha256": "5cc3adfe8da846d4a9a2112ff5a4214765b05acb51f923e53afbc11bb01084dd",
+  "reviewed_at": "2026-12-03T02:46:26+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 3295,
+      "output_tokens": 3101,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 8989,
+      "cache_creation_input_tokens": 9049,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8989,
+        "ephemeral_5m_input_tokens": 9049,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 13877,
-      "output_tokens": 2615,
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9049,
+      "cache_creation_input_tokens": 3141,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3141,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 13830,
+      "output_tokens": 2700,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -34,19 +45,19 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 787,
-      "cache_read_input_tokens": 8989,
-      "cache_creation_input_tokens": 3716,
+      "output_tokens": 1414,
+      "cache_read_input_tokens": 12190,
+      "cache_creation_input_tokens": 733,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 3716,
+        "ephemeral_5m_input_tokens": 733,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 8989,
-    "write": 12705
+    "read": 21239,
+    "write": 12923
   },
   "contradictions": [],
   "ambiguities": [
@@ -56,23 +67,56 @@
         "DC-008.3",
         "DC-008 Links introduced"
       ],
-      "question": "What does recommend do when GSTACK_COUNCIL_BUDGET_REQUIRED is set to a value other than `1` (e.g. `0`, `true`, empty)? Is it treated as unset, as required, or rejected with a typed answer?"
+      "question": "What does recommend do when GSTACK_COUNCIL_BUDGET_REQUIRED is set to a value other than 1 (0, true, empty)? Is it treated as unset or as required?"
     },
     {
       "id": "A2",
       "requirements": [
-        "DC-008.1",
         "DC-008.5"
       ],
-      "question": "When GSTACK_COUNCIL_PRICING is set but both GSTACK_COUNCIL_BUDGET and GSTACK_COUNCIL_RUN are unset, does recommend behave as today (pricing ignored), or does it produce a typed answer?"
+      "question": "When the budget and run are both set but GSTACK_COUNCIL_AIGATEWAY_ENV is unset, what typed answer and exit code does recommend give? Fallback to the uncapped key is not allowed."
     },
     {
       "id": "A3",
       "requirements": [
-        "DC-008.6",
-        "DC-008.7"
+        "DC-008.7",
+        "DC-008 Links introduced"
       ],
-      "question": "If the council prints {\"refused\": <reason>} and also exits 5, which rule applies: refusal (status unusable, exit 4, no answers kept) or overrun (answers kept, exit 6)?"
+      "question": "Does the reader's assumption that every listed voice was reserved before it was sent hold on an overrun (council exit 5)? If not, how is an unreserved voice shown?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "DC-008.7",
+        "DC-008.10",
+        "DC-008 Spec"
+      ],
+      "question": "On overrun, what are model_selection status and why? Criterion 10 documents no reason for exit 6."
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "DC-008.6",
+        "DC-008.9"
+      ],
+      "question": "Does every council refusal happen before any request is sent, so that the stub receiving no request in the criterion 6 test is guaranteed?"
+    },
+    {
+      "id": "A6",
+      "requirements": [
+        "DC-008.3",
+        "DC-008.4",
+        "DC-008.8"
+      ],
+      "question": "Is model_selection.council_budget written when recommend exits 4 with council_budget_required or council_budget_incomplete, or is it absent?"
+    },
+    {
+      "id": "A7",
+      "requirements": [
+        "DC-008 Complexity",
+        "DC-008.5"
+      ],
+      "question": "Is credential_source: council_budget a new output field or a new value of an existing field? Complexity states 'one new output field', which would be broken if it is a second field."
     }
   ]
 }
