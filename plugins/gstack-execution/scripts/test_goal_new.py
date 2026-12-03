@@ -421,6 +421,10 @@ class GoalIntake(unittest.TestCase):
     def test_an_open_entry_is_refused(self):
         self.refused(INTAKE.replace("returned GOAL_G1_HOLDOUT. Status: done.", "returned nothing. Status: open."), "open")
 
+    def test_a_pre_approved_secret_is_refused(self):
+        # run 4, A3: a secret nobody set can't pass as pre-approved; only a merge entry may be
+        self.refused(INTAKE.replace("returned GOAL_G1_HOLDOUT. Status: done.", "returned nothing. Status: pre-approved."), "E3")
+
     def test_no_ruleset_entry_is_refused(self):
         self.refused(INTAKE.replace("- E2 (ruleset)", "- E2 (merge)"), "ruleset")
 
