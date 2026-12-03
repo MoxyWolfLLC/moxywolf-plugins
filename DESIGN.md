@@ -3410,7 +3410,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### DC-008 – Model selection spends only through the run's council budget, and a release can require it
 
-**Status:** proposed. Approved by Dorian on 2026-12-02 at 17:44 PT in place of a `reserved:design` card: "just build the fucking thing ... get this fucking done." Declared on his decision of 17:01 PT ("Go with 1"), a limited exception to the park on review-tool changes that covers this change to `model_select.mjs` only. It merges and is installed before any CKI v1.15 model selection runs.
+**Status:** planned. Approved by Dorian on 2026-12-02 at 17:44 PT in place of a `reserved:design` card: "just build the fucking thing ... get this fucking done." Declared on his decision of 17:01 PT ("Go with 1"), a limited exception to the park on review-tool changes that covers this change to `model_select.mjs` only. It merges and is installed before any CKI v1.15 model selection runs.
 
 **Spec:** Model selection asks the decider council five questions for every item. Today it asks the council without a budget, so a release that caps every other paid call can't cap this one. With this item, model selection passes the run's council budget (DC-003) when one is named, and a release can require one: a required budget that isn't named means nothing is sent. A refusal, a missing budget or an overrun is a typed answer, never a silent fallback to the uncapped key.
 
