@@ -418,6 +418,16 @@ class GoalIntake(unittest.TestCase):
         self.refused(INTAKE.replace("Checked: `agent_token.py permissions --repo o/r` returned contents write, pull_requests write. ", ""),
                      "E1")
 
+    def test_a_blank_checked_command_is_refused(self):
+        # review 2u0_valc F1: a command of spaces is no command to run again
+        self.refused(INTAKE.replace("`agent_token.py permissions --repo o/r`", "`   `"), "E1")
+
+    def test_one_subgraph_naming_every_lane_is_refused(self):
+        # review 2u0_valc F2: five names in one subgraph are one lane, not five
+        start, end = INTAKE.index("  subgraph dorian"), INTAKE.index("  A --> B")
+        one = "  subgraph everyone [Dorian Lead Helpers Council GitHub/CI]\n    A[All of it]\n  end\n"
+        self.refused(INTAKE[:start] + one + INTAKE[end:], "Swimlane")
+
     def test_an_open_entry_is_refused(self):
         self.refused(INTAKE.replace("returned GOAL_G1_HOLDOUT. Status: done.", "returned nothing. Status: open."), "open")
 
