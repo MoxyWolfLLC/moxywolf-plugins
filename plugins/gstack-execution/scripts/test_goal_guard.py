@@ -182,6 +182,10 @@ class Triggers(tgr.RunnerFixture):
 
 
 class Pins(unittest.TestCase):
+    def test_the_trigger_is_pinned_with_the_three_judges(self):  # GO-029.8
+        self.assertEqual(sorted(gguard.GOAL_WORKFLOWS),
+                         ["goal-envelope.yml", "goal-holdout.yml", "goal-pr.yml", "goal-tests.yml"])
+
     def test_every_pinned_check_is_the_workflow_in_this_repository(self):
         import hashlib, json
         gh = Path(__file__).resolve().parents[3] / ".github"
