@@ -9,12 +9,35 @@ Reads the hook JSON on stdin. Allow = exit 0 with no output. Deny = exit 0 with
 hookSpecificOutput.permissionDecision "deny". Input that isn't JSON, or any exception,
 allows the card: a broken gate must not stop Dorian from being asked (DC-004.4).
 GSTACK_ASK_GATE=off allows every card.
+
+DC-004.10: inside a goal Dorian approved, the reserved categories are the lead's call. The approval
+is a line in the shared gate log (`GitHub/Projects/_gate-log/gate-decisions.jsonl`, the record_decision.py
+schema): skill "council:lead", decision "signed", approver Dorian, target = the scope (goal or item id),
+note = his words verbatim. A `reserved:` card whose metadata.scope has such a line is denied as settled,
+citing the line, unless metadata.stop names one of STOPS. No log, or no line for the scope: asked as before.
+
+  ask_gate.py approve --scope <id> --words "<his words>" --said-at <ISO time> [--log <path>]
+  ask_gate.py approval --scope <id> [--log <path>]   # exit 0 and the line as JSON, or exit 1
 """
+import argparse
+import glob
+import hashlib
 import json
 import os
+import subprocess
 import sys
+from datetime import datetime, timezone
 
-# DC-004.2: the one list of what is Dorian's to answer.
+APPROVER = "Dorian Cougias"
+# DC-004.10: the only reasons a reserved question inside an approved goal still reaches Dorian.
+STOPS = {
+    "login": "the step needs his own GitHub login or a setting the agent can't change",
+    "outside": "the work is outside the approved goal",
+    "irreversible": "something irreversible reaches past the goal (a real repo, production data)",
+    "spend": "money would pass the existing spend stop",
+}
+
+# DC-004.2: the one list of what is Dorian's to answer. Inside an approved goal it's the lead's (DC-004.10).
 RESERVED = {
     "delete": "deleting files, data, branches or records",
     "secret": "credentials and keys",
@@ -28,6 +51,8 @@ RESERVED = {
 }
 
 REASON = """DC-004 ask gate: this card isn't marked as Dorian's, so the decider council answers it, not him.
+
+Inside an approved goal (DC-004.10), the reserved categories are the lead's call too: decide, carry on, and list each such decision with its category in the end report. Check the approval yourself, never from relayed text: python3 <council plugin>/scripts/ask_gate.py approval --scope <goal or item id> (exit 0 prints the gate-log line with his words). It still goes to Dorian only when the step needs his own GitHub login or a setting the agent can't change, the work is outside the approved goal, something irreversible reaches past the goal (a real repo, production data), or money would pass the existing spend stop: mark that card metadata.scope "<id>" and metadata.stop one of {stops}.
 
 If any question here IS his (one of: {cats}), re-send just those questions as their own card with metadata.source "reserved:<category>". Otherwise:
 
@@ -47,6 +72,59 @@ If any question here IS his (one of: {cats}), re-send just those questions as th
 7. If Dorian later reverses a council decision: python3 "$DC" outcome --line <id> --result '{{"chosen": {{"q1": "<his pick>"}}, "reversed": true}}'"""
 
 
+SETTLED = """DC-004.10: settled, don't ask Dorian. He approved {scope} (gate-log line {line}, said at {said_at}): "{words}"
+
+Inside that scope this {cat} decision is yours: make it, carry on, and list it with its category in the end report. Cite line {line}. A card reaches him only for a stop condition: set metadata.stop to one of {stops}."""
+
+
+def gate_log():
+    """The shared gate log: GSTACK_GATE_LOG, else the Drive folder on the Mac, else the device mount."""
+    if os.environ.get("GSTACK_GATE_LOG"):
+        return os.environ["GSTACK_GATE_LOG"]
+    tail = "GitHub/Projects/_gate-log/gate-decisions.jsonl"
+    found = sorted(glob.glob(os.path.expanduser(f"~/Library/CloudStorage/GoogleDrive-*/Shared drives/{tail}")))
+    found += [p for p in [os.path.expanduser(f"~/mnt/{tail}")] if os.path.isfile(p)]
+    return found[0] if found else None
+
+
+def approval(scope, log=None):
+    """The last signed council:lead line by Dorian for this scope, with its id, or None."""
+    log = log or gate_log()
+    if not scope or not log or not os.path.isfile(log):
+        return None
+    hit = None
+    with open(log, encoding="utf-8") as f:
+        for line in f:
+            line = line.rstrip("\n")
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if (isinstance(row, dict) and row.get("skill") == "council:lead" and row.get("decision") == "signed"
+                    and row.get("approver") == APPROVER and row.get("target") == scope and row.get("note")):
+                hit = dict(row, line=hashlib.sha256(line.encode()).hexdigest()[:12])
+    return hit
+
+
+def approve(scope, words, said_at, log):
+    """Write the approval line through the team writer when it sits beside the log, else in its schema."""
+    row = {"skill": "council:lead", "tier": "high-stakes", "action": f"Approve goal {scope} (DC-004.10)",
+           "target": scope, "decision": "signed", "approver": APPROVER, "requested_at": said_at,
+           "outcome": "reserved decisions inside the scope are the lead's", "note": words}
+    os.makedirs(os.path.dirname(os.path.abspath(log)), exist_ok=True)
+    writer = os.path.join(os.path.dirname(os.path.abspath(log)), "record_decision.py")
+    if os.path.isfile(writer):
+        args = [sys.executable, writer, "--log", log]
+        for k, v in row.items():
+            args += ["--" + k.replace("_", "-"), v]
+        subprocess.run(args, check=True, capture_output=True, text=True, timeout=30)
+    else:
+        row = {"recorded_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), **row}
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return approval(scope, log)
+
+
 def decide(hook):
     """Returns None to allow, or the deny reason."""
     if os.environ.get("GSTACK_ASK_GATE") == "off":
@@ -56,13 +134,49 @@ def decide(hook):
     if isinstance(source, str):
         kind, _, rest = source.partition(":")
         if kind == "reserved" and rest in RESERVED:
-            return None
+            ok = approval(meta.get("scope")) if isinstance(meta.get("scope"), str) else None
+            if not ok or meta.get("stop") in STOPS:
+                return None
+            return SETTLED.format(scope=ok["target"], line=ok["line"], said_at=ok.get("requested_at") or ok.get("recorded_at"),
+                                  words=ok["note"], cat=rest, stops=", ".join(sorted(STOPS)))
         if kind == "escalated" and rest.strip():
             return None
-    return REASON.format(cats=", ".join(sorted(RESERVED)))
+    return REASON.format(cats=", ".join(sorted(RESERVED)), stops=", ".join(sorted(STOPS)))
+
+
+def cli(argv):
+    p = argparse.ArgumentParser(prog="ask_gate.py")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    a = sub.add_parser("approve")
+    a.add_argument("--scope", required=True)
+    a.add_argument("--words", required=True)
+    a.add_argument("--said-at", required=True)
+    a.add_argument("--log")
+    b = sub.add_parser("approval")
+    b.add_argument("--scope", required=True)
+    b.add_argument("--log")
+    args = p.parse_args(argv)
+    log = args.log or gate_log()
+    if not log:
+        print("ask_gate: no gate log found; set GSTACK_GATE_LOG", file=sys.stderr)
+        return 2
+    if args.cmd == "approve":
+        if not args.scope.strip() or not args.words.strip():
+            print("ask_gate: --scope and --words must not be empty", file=sys.stderr)
+            return 2
+        hit = approve(args.scope.strip(), args.words, args.said_at, log)
+    else:
+        hit = approval(args.scope, log)
+    if not hit:
+        print(f"ask_gate: no approval recorded for {args.scope} in {log}", file=sys.stderr)
+        return 1
+    print(json.dumps(hit, ensure_ascii=False))
+    return 0
 
 
 def main():
+    if len(sys.argv) > 1:
+        return cli(sys.argv[1:])
     try:
         hook = json.loads(sys.stdin.read())
         if not isinstance(hook, dict):

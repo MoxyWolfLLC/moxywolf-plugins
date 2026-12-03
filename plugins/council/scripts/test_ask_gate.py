@@ -26,7 +26,7 @@ def card(source=None, metadata=True):
 
 
 def run(stdin, **env):
-    e = {k: v for k, v in os.environ.items() if k != "GSTACK_ASK_GATE"}
+    e = {k: v for k, v in os.environ.items() if k not in ("GSTACK_ASK_GATE", "GSTACK_GATE_LOG")}
     e.update(env)
     return subprocess.run([sys.executable, str(GATE)], input=stdin, capture_output=True, text=True, env=e, timeout=30)
 

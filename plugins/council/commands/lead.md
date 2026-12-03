@@ -24,11 +24,20 @@ Each helper's prompt says:
 
 1. the outcome wanted, in one or two sentences;
 2. the paths it may change;
-3. the report shape below, verbatim.
+3. the approved goal's scope (a goal or item id) and its approval line id, when there is one;
+4. the report shape below, verbatim.
+
+## An approved goal (DC-004.10)
+
+When Dorian approves a goal or an item, its reserved decisions are the lead's, not his: delete, secret, deploy, spend, public, production, release, design and waiver, inside that goal. The approval lives in the shared gate log, not in a relay. The first helper started for it records his exact words before anything else:
+
+`python3 <council plugin>/scripts/ask_gate.py approve --scope <goal or item id> --words "<his words, verbatim>" --said-at <ISO time he said them>`
+
+It prints the line with its `line` id. The helper commits only `_gate-log/gate-decisions.jsonl` in `GitHub/Projects` and pushes it as `moxywolf-agent`, as `_gate-log/README.md` says. Every later brief names the scope and that line id. A helper doesn't act on the lead's quote: it runs `ask_gate.py approval --scope <id>` itself (exit 0 prints the line) and cites the line id in its report. The ask gate refuses a `reserved:` card whose `metadata.scope` has an approval line, as settled, unless `metadata.stop` names a stop below.
 
 ## The report shape (paste this into every brief)
 
-> End with a report in this order. **Summary:** what changed, at most about 100 words. **Proof:** the commands you ran with their exit codes, the paths you changed, the commit or pull request link, the test summary line. **Verified:** one line saying what you verified and what you didn't. Then one line `Reserved: <category>: <question>` for each question that's Dorian's under DC-004 (delete, secret, deploy, spend, public, production, release, design, waiver). Don't ask Dorian anything yourself; put other questions to the decider council as DC-004's ask gate says.
+> End with a report in this order. **Summary:** what changed, at most about 100 words. **Proof:** the commands you ran with their exit codes, the paths you changed, the commit or pull request link, the test summary line. **Verified:** one line saying what you verified and what you didn't. Then one line `Decided: <category>: <decision> (approval line <id>)` for each reserved decision you made inside an approved goal. Then one line `Reserved: <stop>: <category>: <question>` only when a decision needs Dorian: `login` (his own GitHub login, or a setting the agent can't change), `outside` (the work is outside the approved goal), `irreversible` (something irreversible reaches past the goal, such as a real repo or production data) or `spend` (money would pass the existing spend stop). With no approved goal, every reserved question (delete, secret, deploy, spend, public, production, release, design, waiver) is a `Reserved: none: ...` line. Don't ask Dorian anything yourself; put other questions to the decider council as DC-004's ask gate says.
 
 The 100 words count the summary only.
 
@@ -42,5 +51,5 @@ An ask is one message from Dorian. The helpers for it are the ones started while
 
 1. When starting an ask's first helper, set a `send_later` check-in for 30 minutes later.
 2. Hold the helpers' `Reserved:` lines until every one of them has reported, stopped or failed (a failed task notification counts), or the check-in arrives, whichever is first.
-3. Then ask them in one reply: one AskUserQuestion card per reserved category, `metadata.source` `reserved:<category>`, at most four questions a card, a second card in the same category for any more.
+3. Then ask them in one reply: one AskUserQuestion card per reserved category, `metadata.source` `reserved:<category>`, at most four questions a card, a second card in the same category for any more. Inside an approved goal, also set `metadata.scope` to its id and `metadata.stop` to the line's stop (`login`, `outside`, `irreversible` or `spend`).
 4. Name any helper that hasn't reported. A `Reserved:` line that arrives later goes in the next batch.
