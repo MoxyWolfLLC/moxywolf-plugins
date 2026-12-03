@@ -21,6 +21,10 @@ them (GO-002, GO-003.3):
   goal_new.py map <goal dir>      GO-028: check goals/<id>/MAP.md, write nothing, print
                                   {open: [ticket ids], resolved, invalid, fog}; exit 0 no open ticket, 3 open
                                   tickets, 1 refused. No dependency graph. Local markdown only (no Jira or GitHub sync)
+  goal_new.py intake <goal dir>   GO-030: check goals/<id>/INTAKE.md (Grill, Swimlane, Dorian's entries), write
+                                  nothing, print {grill, entries, status, waiting}; exit 0 settled, 3 an entry
+                                  waits on Dorian (listed), 1 refused: an unchecked
+                                  entry, no mermaid swimlane or a missing lane, a Grill line no one settled
   goal_new.py successor ...       refused: GO-011.9's successors are retired (XE-049.6); a failed goal's
                                   next goal is drafted with Dorian and approved like any goal
 
@@ -436,6 +440,99 @@ def cmd_map(goal_dir):
     return 3 if count["open"] else 0
 
 
+# ---------- GO-030: the intake, a goal settled before building starts ----------
+# Grilling idea from Matt Pocock's grill-with-docs skill (github.com/mattpocock/skills, skills/engineering/grill-with-docs); no text copied.
+INTAKE_SECTIONS = ("Grill", "Swimlane", "Dorian's entries")
+LANES = ("Dorian", "Lead", "Helpers", "Council", "GitHub/CI")
+ENTRY_KINDS = {"secret", "sign-in", "permission", "ruleset", "merge"}
+ENTRY_STATUSES = {"done", "pre-approved", "clear", "waiting"}
+GRILL = re.compile(r"^-\s+(Q\d+):\s*(.+?)\s+Answer:\s*(.+)\((.+)\)\s*$")
+WHERE = re.compile(r"\bDESIGN\.md\b|\bDR-\d+\b|\bGOAL\.md\b|\bPLAN\.md\b")
+ENTRY = re.compile(r"^-\s+(E\d+)\s+\(([\w-]+)\):\s*(.+?)\s*$")
+CHECKED = re.compile(r"Checked:\s*`([^`]+)`\s+returned\s+(\S.*?)\.\s+Status:\s*([\w-]+)\.?\s*$")
+
+
+def cmd_intake(goal_dir):
+    """GO-030.3: exit 0 when the intake is settled, 3 when an entry waits on Dorian (ids listed), printing the counts.
+    Writes nothing.
+    ponytail: the swimlane is checked for its five lanes, not its edges; nothing reads the picture's flow."""
+    g = Path(goal_dir)
+    p = g / "INTAKE.md"
+    if not p.is_file():
+        raise Refused(f"no INTAKE.md in {goal_dir}")
+    secs = gb.sections(p.read_text())
+    order = [s for s in secs if s in INTAKE_SECTIONS]
+    missing = [s for s in INTAKE_SECTIONS if s not in secs]
+    if missing or order != list(INTAKE_SECTIONS):
+        raise Refused(f"INTAKE.md needs the sections {', '.join(INTAKE_SECTIONS)} in that order (missing {missing or 'none'})")
+
+    grill, seen = 0, set()
+    rows = [ln.strip() for ln in secs["Grill"].splitlines() if ln.strip()]
+    if not (len(rows) == 1 and re.match(r"^-\s+none:\s*\S", rows[0])):
+        for ln in rows:
+            m = GRILL.match(ln)
+            if not m:
+                raise Refused(f"Grill: {ln!r} isn't `- Q<n>: <question> Answer: <answer> (<who>, <where>)`")
+            qid, who = m.group(1), m.group(4)
+            if qid in seen:
+                raise Refused(f"Grill: {qid} is used twice")
+            seen.add(qid)
+            if not SETTLED_BY.search(who):
+                raise Refused(f"Grill: {qid} names neither a council line nor Dorian as who settled it")
+            if not WHERE.search(who):
+                raise Refused(f"Grill: {qid} doesn't say where the answer went (DESIGN.md, DR-<n>, GOAL.md or PLAN.md)")
+            grill += 1
+
+    block = re.search(r"```mermaid\s*\n(.*?)```", secs["Swimlane"], re.S)
+    if not block:
+        raise Refused("Swimlane has no ```mermaid block")
+    chart = block.group(1)
+    if not re.match(r"\s*flowchart\b", chart):
+        raise Refused("Swimlane's mermaid block isn't a flowchart")
+    titles = set()
+    for ln in chart.splitlines():                # review 2u0_valc F2: a lane is one subgraph titled with its name
+        m = re.match(r'\s*subgraph\s+(\S+?)(?:\s*\[\s*"?(.*?)"?\s*\])?\s*$', ln)
+        if m:
+            titles.add((m.group(2) or m.group(1)).strip().lower())
+    gone = [lane for lane in LANES if lane.lower() not in titles]
+    if gone:
+        raise Refused(f"Swimlane has no subgraph for {', '.join(gone)}")
+
+    entries, status, kinds, secrets, waiting = {}, {}, set(), "", []
+    for ln in filter(str.strip, secs["Dorian's entries"].splitlines()):
+        m = ENTRY.match(ln.strip())
+        if not m:
+            raise Refused(f"Dorian's entries: {ln.strip()!r} isn't `- E<n> (<kind>): <what>. Checked: ...`")
+        eid, kind, rest = m.groups()
+        if eid in entries:
+            raise Refused(f"Dorian's entries: {eid} is used twice")
+        if kind not in ENTRY_KINDS:
+            raise Refused(f"Dorian's entries: {eid}'s kind {kind!r} isn't one of {sorted(ENTRY_KINDS)}")
+        c = CHECKED.search(rest)
+        if not c or not c.group(1).strip():          # review 2u0_valc F1: a blank command is no command
+            raise Refused(f"Dorian's entries: {eid} is unchecked: it needs Checked: `<command>` returned <result>. Status: <status>.")
+        if c.group(3) not in ENTRY_STATUSES:
+            raise Refused(f"Dorian's entries: {eid}'s status {c.group(3)!r} isn't one of {sorted(ENTRY_STATUSES)}")
+        if c.group(3) == "pre-approved" and kind != "merge":
+            raise Refused(f"Dorian's entries: {eid} is a {kind} entry marked pre-approved; only a merge entry may be, "
+                          "the rest are done or clear before approval")
+        entries[eid] = kind
+        if c.group(3) == "waiting":
+            waiting.append(eid)
+        kinds.add(kind)
+        status[c.group(3)] = status.get(c.group(3), 0) + 1
+        if kind == "secret":
+            secrets += " " + rest
+    need = [k for k in ("permission", "ruleset") if k not in kinds]
+    if need:
+        raise Refused(f"Dorian's entries: no {' or '.join(need)} entry; read it live and record it, status clear if nothing's needed")
+    holdout = goal_checks.secret_name(Path(goal_dir).resolve().name)
+    if not re.search(rf"\b{re.escape(holdout)}\b", secrets):
+        raise Refused(f"Dorian's entries: no secret entry names {holdout}, the goal's holdout secret")
+    print(json.dumps({"grill": grill, "entries": len(entries), "status": dict(sorted(status.items())), "waiting": waiting}))
+    return 3 if waiting else 0
+
+
 def main(argv):
     if argv[:1] == ["brief-check"] and len(argv) in (2, 4) and (len(argv) == 2 or argv[2] in ("--dorian", "--council")):
         try:
@@ -449,6 +546,12 @@ def main(argv):
     if argv[:1] == ["map"] and len(argv) == 2:
         try:
             return cmd_map(argv[1])
+        except Refused as e:
+            print(e.code, file=sys.stderr)
+            return 1
+    if argv[:1] == ["intake"] and len(argv) == 2:
+        try:
+            return cmd_intake(argv[1])
         except Refused as e:
             print(e.code, file=sys.stderr)
             return 1
