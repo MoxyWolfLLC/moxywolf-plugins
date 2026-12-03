@@ -69,7 +69,18 @@ def problems(skill, agent, command):
     if not any(HOME in l for l in lines4f):
         out.append("7: session-gatherer's 4f return doesn't name home/AGENTS.md")
     # 8: the command's steps 2b and 9 say the same.
-    steps = {m.group(1): l for l in command.splitlines() if (m := re.match(r"(\d+b?)\. ", l))}
+    # A step is its numbered line plus its indented continuation lines: test_model_economy.py pins the
+    # "9." line byte for byte (ME-001's patch), so SM-014's sentence for step 9 continues below it.
+    steps, current = {}, None
+    for l in command.splitlines():
+        m = re.match(r"(\d+b?)\. ", l)
+        if m:
+            current = m.group(1)
+            steps[current] = l
+        elif current and l.startswith("   ") and l.strip():
+            steps[current] += " " + l.strip()
+        else:
+            current = None
     if "GitHub/home" not in steps.get("2b", ""):
         out.append("8: command step 2b doesn't name GitHub/home")
     if "Home rules" not in steps.get("9", ""):
