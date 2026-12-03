@@ -409,6 +409,11 @@ async function recommend(packetPath, designPath) {
       .map(v => ({ model: v.model, reserved_usd: v.reserved_usd, settled_usd: v.settled_usd, budget_state: v.budget_state })),
     ...(council.exit5 ? { ceiling_exceeded: true } : {}) } : null;
   const withBudget = council_budget ? { council_budget } : {};
+  // DC-008.7 (review t7720omy F1): every exit after the council answered keeps an overrun's diagnostic and exit 6
+  const leave = (code) => {
+    if (council_budget?.ceiling_exceeded) { console.error('council budget overrun'); process.exit(6); }
+    process.exit(code);
+  };
   if (council.error) {
     write({ status: 'unusable', mode, why: `the decider council failed: ${council.error}`, credential_source: cred.source });
     console.error(`model selection unusable: ${council.error}`);
@@ -434,7 +439,7 @@ async function recommend(packetPath, designPath) {
     write({ status: 'unusable', mode, why: `${MODEL} was unavailable: ${why}`, credential_source: cred.source, quorum, ...withBudget,
             ...(route_refused ? { route_refused } : {}), ...(quorum_refused ? { quorum_refused } : {}) });
     console.error(`model selection unusable: ${MODEL} ${why}`);
-    process.exit(4);
+    leave(4);
   }
 
   let d, source;
@@ -443,8 +448,8 @@ async function recommend(packetPath, designPath) {
     if (tie || !majorityAnswers) {
       // DC-001.7: a tie is not a decision; it falls to the dearer tier any voice gave (Dorian's one exception to majority)
       if (!tiers.length) {
-        write({ status: 'unusable', mode, why: 'no voice answered', credential_source: cred.source, quorum, quorum_refused });
-        console.error('model selection unusable: no voice answered'); process.exit(4);
+        write({ status: 'unusable', mode, why: 'no voice answered', credential_source: cred.source, quorum, quorum_refused, ...withBudget });
+        console.error('model selection unusable: no voice answered'); leave(4);
       }
       d = { tier: DEAREST(tiers), rule: 'quorum_tie', booleans: null, thresholds: THRESHOLDS };
       source = 'quorum_tie';
@@ -463,8 +468,11 @@ async function recommend(packetPath, designPath) {
   const protectedBy = d.booleans ? floorBars(d.booleans)
     : voices.map(v => voiceAnswers(council, v.model)).filter(Boolean).map(a => floorBars(decide(a).booleans)).find(Boolean) ?? null;
   if (override && override.tier !== 'floor' && protectedBy) {
-    console.error(`override_below_floor: this item's ${protectedBy} answer clears its bar, so it runs on the floor; an override to ${override.tier} is refused (MR-001.7)`);
-    process.exit(2);
+    const why = `override_below_floor: this item's ${protectedBy} answer clears its bar, so it runs on the floor; an override to ${override.tier} is refused (MR-001.7)`;
+    // a budgeted call was paid for: its record is kept (without a budget the packet is left as before)
+    if (council_budget) write({ status: 'unusable', mode, why, credential_source: cred.source, quorum, ...withBudget });
+    console.error(why);
+    leave(2);
   }
   const applied = override ? override.tier : d.tier;
   write({ status: 'checked', mode, answers: mode === 'quorum' ? (majorityAnswers ?? jevAnswers) : jevAnswers, answers_from: source,
@@ -478,12 +486,7 @@ async function recommend(packetPath, designPath) {
               `\n  council ${council.quorum}, ${agreed ? 'answers agreed' : 'answers split'}: ` + voices.map(v => `${v.model} ${v.tier ?? 'unavailable'}`).join(', ') +
               (d.booleans ? `\n  ${Object.entries(d.booleans).map(([k, v]) => `${k}=${v}`).join('  ')}` : '') +
               `\n  bars: risky ${RISKY_BAR}, upgrade ${UPGRADE_BAR}, downgrade ${DOWNGRADE_BAR}, has_tests ${HAS_TESTS_BAR}`);
-  if (council_budget?.ceiling_exceeded) {
-    // DC-008.7: the answers stand; the overrun is named and is its own exit
-    console.error('council budget overrun');
-    process.exit(6);
-  }
-  process.exit(route_refused || quorum_refused ? 5 : 0);
+  leave(route_refused || quorum_refused ? 5 : 0);   // DC-008.7: on an overrun the answers stand and the exit is 6
 }
 
 async function main() {
