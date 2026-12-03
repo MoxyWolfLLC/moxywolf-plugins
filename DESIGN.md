@@ -3501,7 +3501,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-057 – Git on a mounted folder runs on the Mac, and a hook refuses it in the VM
 
-**Status:** building. Dorian chose the fix on 2026-12-02 at about 6:00 PM PT and approved the design at about 6:30 PM PT ("Approve as drafted"), on cards marked `reserved:design`.
+**Status:** review. Dorian chose the fix on 2026-12-02 at about 6:00 PM PT and approved the design at about 6:30 PM PT ("Approve as drafted"), on cards marked `reserved:design`. Criterion 7 is pending, to be recorded in `docs/evidence/XE-057-live-refusal.md` after the merge; on his answer "Stay open until seen" the item isn't marked done at the release and stays open until that file quotes a real refusal.
 
 **Spec:** for anyone on the team whose session reaches their Mac through the VM's shell tool. The VM sees the Drive clones through a mount, and git run there can leave a clone with no index and a lock nobody clears. Session start already says git on a clone runs on the Mac's own shell, never in the VM, but nothing enforces it, and agents keep doing it. After this item, a VM shell call that runs git on a mounted folder is refused before it runs, and the refusal tells the agent where to run it instead. Read-only git still runs when it says it won't take locks; any other git on a mount is refused, even a status check, since that can rewrite the index. The clones stay on Drive.
 
