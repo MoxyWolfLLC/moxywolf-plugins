@@ -6,6 +6,10 @@ argument-hint: [plan=<path>] [--base <ref>] [focus ...]
 
 Read the gstack-execution skill and [task graph contract](../skills/gstack-execution/references/task-graph-contract.md). This is the post-build counterpart to `/gstack-plan-review`: report whether implementation matches the spec. It never authorizes or blocks shipping on its own authority.
 
+## Product mode (XE-056)
+
+When the repository has a `.claude/skills/verify-*/SKILL.md`, this command also runs the product: that skill's launch and doctor, then the journey of every feature its map lists that the commit range touches, with proof under `.gstack/verify-evidence/verify-<range>/` and cleanup after. Each journey becomes a claim like any other, met only by its captured end state. Without such a skill, say in the report that behavior on the user's path was not run; `${CLAUDE_PLUGIN_ROOT}/pstack/skills/create-verification-skill/SKILL.md` makes one, as its own `/gstack-build` item.
+
 ## Freeze the spec and claims
 
 Resolve `plan=<path>` from `$ARGUMENTS`, else root `PLAN.md`, else the latest identified session spec. If none exists, ask "verify against what?" Resolve `--base` or the smallest commit range containing the implementation. Preserve focus text in `scope`.

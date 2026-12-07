@@ -90,7 +90,9 @@ The reviewer runs non-interactively in a fresh session against the head commit: 
 
 ## Step 3: Substantiate, fix, disposition
 
-For each `blocking` finding, reproduce it or show why it does not hold, then apply the Fix Contract from `/gstack-ship`: fix in scope, run the focused check, commit. Record one disposition per blocking finding before the next round:
+**Wide lane (XE-056).** When `open` reports `release_lane` `wide`, run `${CLAUDE_PLUGIN_ROOT}/pstack/skills/blast-radius/SKILL.md` on the change before the first round, and put what it proved (the callers and paths it ran) into the packet's `tests.results`, so the reviewer reads a blast radius that was run, not argued.
+
+A blocking finding is held to `${CLAUDE_PLUGIN_ROOT}/pstack/skills/interrogate/SKILL.md`'s rule: it stands when a run shows it (a failing test, a repro command and its output), and a run that doesn't reproduce it is the evidence for `disproved`. For each `blocking` finding, reproduce it or show why it does not hold, then apply the Fix Contract from `/gstack-ship`: fix in scope, run the focused check, commit. Record one disposition per blocking finding before the next round:
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/peer_review.py" disposition <review-id> F1=fixed F2=disproved:"repro at file:line shows X"

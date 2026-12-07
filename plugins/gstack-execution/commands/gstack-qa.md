@@ -16,6 +16,8 @@ If no arguments, ask the user for the URL or page to test.
 
 ## Phase 1: Setup
 
+When the repository under test has a `.claude/skills/verify-*/SKILL.md` (XE-056), drive the features its map lists through that skill first: its fixed commands run the same way every time, and its proof goes under `.gstack/verify-evidence/`. Chrome then covers what the map doesn't, and what Chrome finds that the map lacks is a gotcha for the map.
+
 Confirm the Claude in Chrome extension is connected. If not, halt and ask the user to install it from the Chrome Web Store and sign in. Browser ops below assume the extension is active.
 
 Open a fresh tab so the QA session doesn't interfere with other open work:

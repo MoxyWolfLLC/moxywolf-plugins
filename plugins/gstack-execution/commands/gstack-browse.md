@@ -19,6 +19,8 @@ $ARGUMENTS — a URL to check.
 
 ## Quick Verification Workflow
 
+When the repository behind the page has a `.claude/skills/verify-*/SKILL.md` (XE-056), run its doctor and the mapped journey for the page as well, so the check has a reproducible record beside what Chrome shows.
+
 Use the Claude in Chrome MCP. Open a tab, navigate, and inspect:
 
 1. `mcp__Claude_in_Chrome__tabs_create_mcp` — opens a new tab (or reuse an existing one via `tabs_context_mcp` with `createIfEmpty: true`).
