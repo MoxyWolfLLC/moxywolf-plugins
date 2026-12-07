@@ -32,3 +32,4 @@ Also vendors, unmodified and pinned (XE-056; scripts/vendor_sync.py check refuse
   grill/: the grilling skill by Matt Pocock, https://github.com/mattpocock/skills,
             MIT License, Copyright (c) 2026 Matt Pocock (grill/LICENSE).
             Commit pinned in grill/MANIFEST.json.
+Ideas (no code) from github.com/DeadInternetStudios/100x-engineer-skill, MIT licence.

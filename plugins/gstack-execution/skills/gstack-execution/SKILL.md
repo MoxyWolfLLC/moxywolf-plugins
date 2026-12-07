@@ -225,6 +225,12 @@ Two vendored folders sit inside this plugin: `pstack/`, a pinned subset of Laure
 | `/correct` (ours) | `UserPromptSubmit` hook logs a correction in Dorian's words to `corrections-inbox.jsonl`; `/correct` reads it | Repeated corrections become checks, in pstack's order |
 | `pstack/skills/poteto-mode/playbooks/eval.md` | `/gstack-build` when an item changes a skill, command or vendored file in this plugin | A blinded old-versus-new run before the change is kept |
 | `pstack/skills/principle-*/` | Read by the step that names one; never injected wholesale | Keeps the context window lean |
+| `mutate_check.py run` | after a fix a test claims to cover | Plants small bugs in a copy of the fixed lines and shows which the check misses |
+| `check_ledger.py status` | to see whether a check still proves anything after files changed | Lists each recorded check as current, stale or unproven |
+| `viewport_matrix.py` | when a page is checked in a browser | Names the phone, tablet and desktop sizes and flags broken or weak ones from the QA counts |
+| `goal_clock.py` | when a goal run has a time budget | Stores the end time; `next` starts no new item once wrap-up begins |
+| `property_check.py check` | when an item is a workflow, permission rule, state machine or parser | Refuses a design item missing one of the six properties or stating it vaguely |
+| `skill_bakeoff.py init/score` | when judging whether a skill helps | Blind pairs in both orders, scored with a sign test |
 
 Grill and interrogate point opposite ways: grill questions Dorian about the plan before any code; interrogate sends adversaries at the code after and keeps only findings a run proves.
 
