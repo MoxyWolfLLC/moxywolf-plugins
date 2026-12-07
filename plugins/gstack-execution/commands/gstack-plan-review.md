@@ -79,7 +79,7 @@ Exit 1 (`refused:`) means the review did not run: report it as `review_unavailab
 
 ## Step 3: The loop
 
-**Two or more options still open (XE-056).** When a design item still carries two or more live options for one decision, settle it by running them before the loop argues it: `${CLAUDE_PLUGIN_ROOT}/pstack/skills/arena/SKILL.md` for competing attempts, `${CLAUDE_PLUGIN_ROOT}/pstack/playbooks/prototype.md` for throwaway variants behind a switch. The comparison (screenshots, timings, test results) goes into the plan as the decision's evidence.
+**Two or more options still open (XE-056).** When a design item still carries two or more live options for one decision, settle it by running them before the loop argues it: `${CLAUDE_PLUGIN_ROOT}/pstack/skills/arena/SKILL.md` for competing attempts, `${CLAUDE_PLUGIN_ROOT}/pstack/skills/poteto-mode/playbooks/prototype.md` for throwaway variants behind a switch. The comparison (screenshots, timings, test results) goes into the plan as the decision's evidence.
 
 For `ROUND` in `1..MAX_ROUNDS`, per the protocol reference:
 

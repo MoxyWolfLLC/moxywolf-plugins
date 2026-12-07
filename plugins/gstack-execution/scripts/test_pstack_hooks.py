@@ -64,6 +64,21 @@ class Stop(unittest.TestCase):
             Path(t, "app.py").write_text("x = 2\n")
             self.assertIsNone(run("stop", {"cwd": t}))
 
+    def test_committed_change_on_a_branch_still_needs_evidence(self):
+        with tempfile.TemporaryDirectory() as t:
+            repo(t)
+            g = lambda *a: subprocess.run(["git", "-C", t, *a], check=True, capture_output=True)
+            g("checkout", "-qb", "build/x")
+            Path(t, "app.py").write_text("x = 2\n")
+            g("commit", "-qam", "change")
+            self.assertEqual(run("stop", {"cwd": t})["decision"], "block")
+
+    def test_deleting_a_product_file_needs_evidence(self):
+        with tempfile.TemporaryDirectory() as t:
+            repo(t)
+            Path(t, "app.py").unlink()
+            self.assertEqual(run("stop", {"cwd": t})["decision"], "block")
+
     def test_off_switch(self):
         with tempfile.TemporaryDirectory() as t:
             repo(t)

@@ -218,12 +218,12 @@ Two vendored folders sit inside this plugin: `pstack/`, a pinned subset of Laure
 | `pstack/skills/tdd/` | `/gstack-build` Step 3 for an item with no red-first run yet | The failing test first (XE-050.5) |
 | `pstack/skills/interrogate/` (with `in-your-own-words/`, `arena/`) | Every `/gstack-peer-review` round, through the peer-review contract | A finding blocks only when the reviewer shows it with a run |
 | `pstack/skills/blast-radius/` (with `how/`, `why/`, `arena/`, `unslop/`) | `/gstack-peer-review` when `open` reports `release_lane` `wide` | What the change could break beyond the diff, proven by running code |
-| `pstack/skills/arena/` and `pstack/playbooks/prototype.md` | `/gstack-plan-review` when a design item still has two or more options open | Builds the options and compares them by running them |
+| `pstack/skills/arena/` and `pstack/skills/poteto-mode/playbooks/prototype.md` | `/gstack-plan-review` when a design item still has two or more options open | Builds the options and compares them by running them |
 | `pstack/skills/show-me-your-work/` | `/gstack-goal` at start; `SubagentStart` hook for workers on a `goal/` branch | A decision trail a reviewer can read |
 | `pstack/skills/recall/` | `/gstack-goal` on resume; `UserPromptSubmit` hook when a prompt resumes a goal | Context rebuilt before work restarts |
 | `pstack/skills/no-prose/` | `PostToolUse` hook on edits to a plugin's SKILL.md, command or agent file that add rule words | Points a prose rule at a check |
 | `/correct` (ours) | `UserPromptSubmit` hook logs a correction in Dorian's words to `corrections-inbox.jsonl`; `/correct` reads it | Repeated corrections become checks, in pstack's order |
-| `pstack/playbooks/eval.md` | `/gstack-build` when an item changes a skill, command or vendored file in this plugin | A blinded old-versus-new run before the change is kept |
+| `pstack/skills/poteto-mode/playbooks/eval.md` | `/gstack-build` when an item changes a skill, command or vendored file in this plugin | A blinded old-versus-new run before the change is kept |
 | `pstack/skills/principle-*/` | Read by the step that names one; never injected wholesale | Keeps the context window lean |
 
 Grill and interrogate point opposite ways: grill questions Dorian about the plan before any code; interrogate sends adversaries at the code after and keeps only findings a run proves.

@@ -1,6 +1,8 @@
 """XE-056: vendored pstack and grill stay exact copies, and every skill the trigger table names is vendored."""
+import json
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -35,27 +37,40 @@ class VendoredFolders(unittest.TestCase):
             text = (PLUGIN / name / "LICENSE").read_text()
             self.assertIn("MIT License", text, name)
 
-    def test_sync_rebuilds_the_folder_from_a_source_tree(self):
+    def test_sync_takes_the_pinned_commit_not_working_edits(self):
         with tempfile.TemporaryDirectory() as t:
             src, folder = Path(t, "src"), Path(t, "grill")
+            g = lambda *a: subprocess.run(["git", "-C", str(src), *a], check=True, capture_output=True, text=True)
             (src / "skills/productivity/grilling").mkdir(parents=True)
             (src / "skills/productivity/grilling/SKILL.md").write_text("grill\n")
             (src / "LICENSE").write_text("MIT License\n")
+            g("init", "-q"); g("config", "user.email", "t@example.com"); g("config", "user.name", "t")
+            g("add", "-A"); g("commit", "-qm", "pin")
+            commit = g("rev-parse", "HEAD").stdout.strip()
+            (src / "LICENSE").write_text("MIT License\nlocal edit\n")
             folder.mkdir()
-            (folder / "MANIFEST.json").write_text(
-                '{"commit": "abc", "map": {"skills/productivity/grilling": "skills/grilling", "LICENSE": "LICENSE"}}')
+            (folder / "MANIFEST.json").write_text(json.dumps({"commit": commit, "map": {
+                "skills/productivity/grilling": "skills/grilling", "LICENSE": "LICENSE"}}))
             (folder / "old.md").write_text("gone after sync\n")
             self.assertEqual(vendor_sync.sync(folder, src), 2)
             self.assertEqual(vendor_sync.check(folder), [])
+            self.assertEqual((folder / "LICENSE").read_text(), "MIT License\n")
             self.assertFalse((folder / "old.md").exists())
 
-    def test_every_skill_the_trigger_table_names_is_vendored(self):
-        section = SKILL.read_text().split("## pstack and grill", 1)[1].split("\n## ", 1)[0]
-        named = set(re.findall(r"`(pstack|grill)/skills/([a-z-]+)/", section))
-        self.assertGreater(len(named), 8, "trigger table names too few vendored skills")
-        for folder, skill in sorted(named):
-            self.assertTrue((PLUGIN / folder / "skills" / skill / "SKILL.md").is_file(), f"{folder}/{skill}")
+    def test_a_relative_link_to_nothing_is_named(self):
+        with tempfile.TemporaryDirectory() as t:
+            copy = Path(t, "pstack")
+            shutil.copytree(PLUGIN / "pstack", copy)
+            shutil.rmtree(copy / "skills/poteto-mode")
+            self.assertIn("skills/no-prose/SKILL.md -> ../poteto-mode/playbooks/eval.md",
+                          "\n".join(vendor_sync.broken_links(copy)))
 
+    def test_every_path_the_trigger_table_names_is_vendored(self):
+        section = SKILL.read_text().split("## pstack and grill", 1)[1].split("\n## ", 1)[0]
+        named = set(re.findall(r"`((?:pstack|grill)/skills/[^`]+)`", section))
+        self.assertGreater(len(named), 8, "trigger table names too few vendored paths")
+        for rel in sorted(named):
+            self.assertTrue(list(PLUGIN.glob(rel.rstrip("/"))), rel)
 
 if __name__ == "__main__":
     unittest.main()

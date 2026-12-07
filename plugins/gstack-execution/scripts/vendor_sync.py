@@ -7,8 +7,9 @@ MANIFEST.json naming its source repository, the pinned commit, a map from source
 folder paths, and the sha256 of every file it ships.
 
   vendor_sync.py check [FOLDER ...]            every manifest file present, hash-exact, nothing extra
-  vendor_sync.py sync FOLDER --from CHECKOUT   copy the map from a local checkout of the pinned
-                                               source and rewrite the hashes (set "commit" first)
+  vendor_sync.py sync FOLDER --from CHECKOUT   export the map from the pinned commit of a local git
+                                               checkout (git archive, never its working files) and
+                                               rewrite the hashes (set "commit" first)
 
 check exits 1 naming each file that was edited by hand, is missing, or is not in the manifest.
 A local edit belongs upstream; this folder only ever changes through sync.
@@ -17,10 +18,14 @@ ponytail: no network. sync reads a checkout you made yourself, so CI never fetch
 """
 import argparse
 import hashlib
+import io
 import json
+import re
 import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent
@@ -53,31 +58,51 @@ def check(folder):
         rel = p.relative_to(folder).as_posix()
         if p.is_file() and rel not in files and rel not in OWN:
             problems.append(f"{folder.name}/{rel}: not in MANIFEST.json")
+    problems += [f"{folder.name}/{b}: link points at nothing" for b in broken_links(folder)]
     return problems
+
+
+def export(source, commit, paths, dest):
+    """Write the pinned commit's tree for `paths` into `dest`, never the working files (review F3)."""
+    if not (source / ".git").exists():
+        raise SystemExit(f"{source} is not a git checkout; sync reads the pinned commit from git")
+    tar = subprocess.run(["git", "-C", str(source), "archive", "--format=tar", commit, "--", *paths],
+                         capture_output=True, check=False)
+    if tar.returncode:
+        raise SystemExit(f"git archive {commit} failed: {tar.stderr.decode().strip()}")
+    with tarfile.open(fileobj=io.BytesIO(tar.stdout)) as t:
+        t.extractall(dest, filter="data")
 
 
 def sync(folder, source):
     manifest = load(folder)
-    if source.joinpath(".git").exists():
-        head = subprocess.run(["git", "-C", str(source), "rev-parse", "HEAD"],
-                              capture_output=True, text=True, check=True).stdout.strip()
-        if head != manifest["commit"]:
-            raise SystemExit(f"{source} is at {head}, manifest pins {manifest['commit']}")
-    for p in list(folder.iterdir()):
-        if p.name not in OWN:
-            shutil.rmtree(p) if p.is_dir() else p.unlink()
-    for src, dest in manifest["map"].items():
-        s, d = source / src, folder / dest
-        if s.is_dir():
-            shutil.copytree(s, d, ignore=shutil.ignore_patterns(".git"))
-        else:
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = Path(tmp)
+        export(source, manifest["commit"], list(manifest["map"]), tree)
+        for p in list(folder.iterdir()):
+            if p.name not in OWN:
+                shutil.rmtree(p) if p.is_dir() else p.unlink()
+        for src, dest in manifest["map"].items():
+            s, d = tree / src, folder / dest
             d.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(s, d)
+            shutil.copytree(s, d) if s.is_dir() else shutil.copy2(s, d)
     manifest["files"] = {p.relative_to(folder).as_posix(): sha(p)
                          for p in sorted(folder.rglob("*"))
                          if p.is_file() and p.relative_to(folder).as_posix() not in OWN}
     (folder / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return len(manifest["files"])
+
+
+def broken_links(folder):
+    """Relative markdown links in vendored files that point at nothing (review F4)."""
+    bad = []
+    for md in sorted(folder.rglob("*.md")):
+        for target in re.findall(r"\]\(([^)#\s]+)", md.read_text(errors="replace")):
+            if "://" in target or target.startswith(("mailto:", "#")):
+                continue
+            if not (md.parent / target).exists():
+                bad.append(f"{md.relative_to(folder).as_posix()} -> {target}")
+    return bad
 
 
 def main(argv=None):

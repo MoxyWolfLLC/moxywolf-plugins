@@ -52,6 +52,43 @@ def context(event, text):
     return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}
 
 
+def product(rel):
+    return not (rel.startswith((".gstack/", ".claude/")) or rel.endswith(DOCS))
+
+
+def change_times(root):
+    """Product paths changed on this branch, committed or not, each with when it changed.
+
+    Committed: every commit since the merge-base with the default branch, dated by its commit
+    time (review F1: Step 4 commits before the verification run). Uncommitted: the file's mtime,
+    or for a deletion its folder's mtime, since a deleted file has none (review F2).
+    """
+    times = {}
+    head = (git(root, "rev-parse", "HEAD") or "").strip()
+    for ref in ("origin/main", "main", "origin/master", "master"):
+        base = (git(root, "merge-base", "HEAD", ref) or "").strip()
+        if base:
+            break
+    if base and head and base != head:
+        when = None
+        for line in (git(root, "log", "--format=%x01%ct", "--name-only", f"{base}..HEAD") or "").splitlines():
+            if line.startswith("\x01"):
+                when = float(line[1:])
+            elif line and product(line):
+                times.setdefault(line, when)  # newest commit first
+    for line in (git(root, "status", "--porcelain") or "").splitlines():
+        rel = line[3:].split(" -> ")[-1].strip('"')
+        if not product(rel):
+            continue
+        p = root / rel
+        if p.is_file():
+            times[rel] = p.stat().st_mtime
+        elif not p.exists():
+            parent = p.parent if p.parent.exists() else root
+            times[rel] = max(parent.stat().st_mtime, times.get(rel) or 0)
+    return times
+
+
 def on_stop(hook):
     if hook.get("stop_hook_active"):
         return None
@@ -62,23 +99,16 @@ def on_stop(hook):
     skills = sorted(root.glob(".claude/skills/verify-*/SKILL.md"))
     if not skills:
         return None
-    changed = []
-    for line in (git(root, "status", "--porcelain") or "").splitlines():
-        rel = line[3:].split(" -> ")[-1].strip('"')
-        p = root / rel
-        if rel.startswith((".gstack/", ".claude/")) or rel.endswith(DOCS) or not p.is_file():
-            continue
-        changed.append(p)
-    if not changed:
+    times = change_times(root)
+    if not times:
         return None
-    newest_change = max(p.stat().st_mtime for p in changed)
     evidence = [p for p in (root / ".gstack" / "verify-evidence").rglob("*") if p.is_file()]
-    if evidence and max(p.stat().st_mtime for p in evidence) >= newest_change:
+    if evidence and max(p.stat().st_mtime for p in evidence) >= max(times.values()):
         return None
     names = ", ".join(s.parent.name for s in skills)
     return {"decision": "block", "reason": (
-        f"XE-056: product files changed ({len(changed)}) and no verification evidence is newer "
-        f"than the change. Run {names} on the feature you touched and keep its proof under "
+        f"XE-056: product files changed on this branch ({len(times)}) and no verification evidence "
+        f"is newer than the change. Run {names} on the feature you touched and keep its proof under "
         ".gstack/verify-evidence/, or say plainly that the change is unverified on the user's path.")}
 
 
