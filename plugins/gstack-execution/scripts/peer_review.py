@@ -3946,6 +3946,7 @@ def cmd_round(a):
     root = Path(tempfile.mkdtemp(prefix="gstack-peer-"))
     record = {"round": round_no, "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "repos": packet["repos"],
               "release_lane": state.get("release_lane"),   # GA-010.3, on every round record, error rounds included (F5)
+              "red_first_not_shown": red_first_not_shown(packet),   # XE-058.3: present on error rounds too
               "vocabulary_version": VOCAB_VERSION}
     try:
         # resolved BEFORE the data_use gate, not after. Availability changes between open and round,

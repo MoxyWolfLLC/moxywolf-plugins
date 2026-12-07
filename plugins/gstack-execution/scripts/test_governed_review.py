@@ -579,6 +579,20 @@ class ReleaseLanes(GovernedReview):
         rec = json.loads((self.root / "reviews" / self.rid / "round-1.json").read_text())
         self.assertEqual(rec["release_lane"]["lane"], "closed")
 
+    def test_an_early_refusal_round_still_carries_red_first_not_shown(self):
+        # XE-058 review 20261207-071208 F1: a data-use refusal stops the round before the surface exists,
+        # and the saved record still has the field (an empty list when the packet names no run)
+        outside = self.root / "outside.txt"; outside.write_text("not yours\n")
+        (self.repo / "escape").symlink_to(outside)
+        self.git("add", "escape"); self.git("commit", "-qm", "link")
+        self.head = self.git("rev-parse", "HEAD"); self.packet["repos"][0]["head"] = self.head
+        self.open()
+        r, out = self.round()
+        self.assertNotEqual(r.returncode, 0)
+        rec = json.loads((self.root / "reviews" / self.rid / "round-1.json").read_text())
+        self.assertEqual(rec["outcome"], "data_use_denied")
+        self.assertEqual(rec["red_first_not_shown"], [])
+
     def test_a_wide_release_is_refused_when_its_gates_do_not_hold(self):
         # F2 (review 20261013-202943, then 20261013-204622): the wide instruction is earned, not
         # claimed, and the ledger is read at release time: a check that fails after open counts
@@ -988,6 +1002,34 @@ class RedFirstNotShown(unittest.TestCase):
                              [{"run_id": "r1", "reason": "exempt: legacy item"}])
             self.assertEqual(peer.red_first_not_shown(self.packet(["r1"], items=())),
                              [{"run_id": "r1", "reason": "exempt: no design item"}])
+        finally:
+            peer.REVIEW_DIR = getattr(self, "saved", peer.REVIEW_DIR)
+
+    def test_a_docs_only_packet_reaches_the_surface_as_red_first(self):
+        # XE-058 review 20261207-071208 F2: the selection is connected to the evidence role
+        self.runs()
+        try:
+            subprocess.run(["git", "-C", str(self.repo), "reset", "-q", "--hard", self.green], check=True)
+            shown = peer.red_first_runs(self.packet(["r1"], docs_only=True))
+            self.assertEqual([r["run_id"] for r in shown], ["r1"])
+            self.assertEqual(peer.red_first_runs(self.packet(["ok"], docs_only=True)), [])   # failing id: nothing shown
+            surf, stats = peer.build_surface([{"path": str(self.repo), "base": self.red, "head": self.green}],
+                                             Path(tempfile.mkdtemp()), red_first_runs=shown)
+            rec = json.loads((surf / "evidence" / "ledger-r1.json").read_text())
+            self.assertEqual(rec["role"], "red_first")
+        finally:
+            peer.REVIEW_DIR = getattr(self, "saved", peer.REVIEW_DIR)
+
+    def test_a_design_doc_that_has_not_opted_in_lists_its_ids_as_exempt(self):
+        self.runs()
+        try:
+            import spec_review
+            lp = spec_review.legacy_path(self.repo / "DESIGN.md")
+            self.assertTrue(lp.exists())
+            lp.unlink()
+            self.assertEqual(peer.red_first_runs(self.packet(["r1"])), [])
+            self.assertEqual(peer.red_first_not_shown(self.packet(["r1"])),
+                             [{"run_id": "r1", "reason": "exempt: design doc has not opted in"}])
         finally:
             peer.REVIEW_DIR = getattr(self, "saved", peer.REVIEW_DIR)
 
