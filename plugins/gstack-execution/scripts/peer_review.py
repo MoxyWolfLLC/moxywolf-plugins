@@ -1662,7 +1662,7 @@ def _other_reviews_line(unknowns_open, review_id):
 
 
 def build_surface(repos, root, cap=SURFACE_CAP, prior_findings=(), criteria=(), ci_runs=(), archive_dir=None,
-                  ledger_runs=(), red_first_runs=(),
+                  ledger_runs=(), red_first_runs=(), red_first_not_shown=(),
                   coverage="not_run", ledger=None, embedded_prior=(), unknowns_open=None, review_id=None, mis_cited=(),
                   release_lane=None):
     """Write the review surface. Returns (path, stats).
@@ -1811,6 +1811,10 @@ def build_surface(repos, root, cap=SURFACE_CAP, prior_findings=(), criteria=(), 
         for c in lr) or "  (no ledger runs named in the packet)"
     caller_list = "\n".join(f"  - `{surface_prefix(idx[id(r)], r, 'callers')}{n}`" for r, n in callers) \
                   or "  (none reference the changed files)"
+    red_first_section = ("## Red-first runs not shown\n\n"   # XE-058.3: a named run is shown or its absence is said
+                         + "\n".join(f"  - {n['run_id']}: {n['reason']}" for n in red_first_not_shown)
+                         + "\n\n") if red_first_not_shown else ""
+    stats["red_first_not_shown"] = [dict(n) for n in red_first_not_shown]
     (surf / "SURFACE.md").write_text(
         f"# What this review can see (coverage: {coverage}"
         + (f", ledger: {ledger}" if ledger else "") + ")\n"
@@ -1849,6 +1853,7 @@ def build_surface(repos, root, cap=SURFACE_CAP, prior_findings=(), criteria=(), 
         "conclusion `success` in a run whose `head_matches` is true ran and passed at the reviewed "
         "head. A passing job's own report lines (what it examined, each suite's verdict) are in "
         "`evidence/ci-<run>-job-<id>.summary.txt`, with the full log's sha256.\n\n"
+        + red_first_section +
         "## Ledger runs\n\n"
         f"{ledger_list}\n\n"
         "Each was read from the failure ledger by the dispatcher, not from the builder's packet text, and its "
@@ -3341,15 +3346,75 @@ def red_first_ids(packet):
     return [i for i in ids if isinstance(i, str) and i]
 
 
+def _red_first_named(packet):
+    """XE-058: the packet repositories whose design items the red-first check applies to, as _red_first_need
+    reads them, but without the docs-only exemption: that exemption decides whether the gate requires a run,
+    not whether a run the packet names is shown."""
+    import json as _json
+    import spec_review
+    design = [i for i in (packet.get("items") or []) if "/" not in i]
+    need = []
+    if not design:
+        return need
+    for r in packet["repos"]:
+        doc = Path(r["path"]) / "DESIGN.md"
+        lp = spec_review.legacy_path(doc)
+        if doc.exists() and lp.exists():
+            legacy = set(_json.loads(lp.read_text())["items"])
+            need += [r for i in design if i not in legacy and i in spec_review.item_ids(doc.read_text())]
+    return need
+
+
+def _red_first_exempt_reason(packet):
+    """XE-058.3: why no red-first check applies to this packet, in the order goal item, no design item,
+    legacy item, design doc not opted in."""
+    import json as _json
+    import spec_review
+    items = packet.get("items") or []
+    if items and all("/" in i for i in items):
+        return "exempt: goal item"
+    if not items:
+        return "exempt: no design item"
+    design = [i for i in items if "/" not in i]
+    for r in packet["repos"]:
+        doc = Path(r["path"]) / "DESIGN.md"
+        lp = spec_review.legacy_path(doc)
+        if doc.exists() and lp.exists():
+            if all(i in set(_json.loads(lp.read_text())["items"]) for i in design):
+                return "exempt: legacy item"
+    return "exempt: design doc has not opted in"
+
+
+def red_first_status(packet):
+    """XE-058: (runs to show, runs not shown with the reason). A named run is shown when the same check the gate
+    applies passes it, whether or not the gate requires one for this packet."""
+    ids = list(dict.fromkeys(red_first_ids(packet)))
+    if not ids:
+        return [], []
+    need = _red_first_named(packet)
+    if not need:
+        why = _red_first_exempt_reason(packet)
+        return [], [{"run_id": rid, "reason": why} for rid in ids]
+    shown, missing = [], []
+    for rid in ids:
+        why = _red_first_check(rid, need)
+        if why:
+            missing.append({"run_id": rid, "reason": why})
+        else:
+            shown.append({"repo": need[0]["path"], "run_id": rid})
+    return shown, missing
+
+
 def red_first_runs(packet):
-    """XE-055.2: each red-first id as {repo, run_id}, but only when the gate checks this packet and
-    passes it at the packet's heads now (a round's heads included). A run the gate exempted or
-    refused is not shown as red-first evidence, because the surface says the gate checked it
-    (review 20261202-111514 F1)."""
-    need = _red_first_need(packet)
-    if not need or red_first_gate(packet) is not None:
-        return []
-    return [{"repo": need[0]["path"], "run_id": rid} for rid in red_first_ids(packet)]
+    """XE-055.2, widened by XE-058.1: each red-first id the check passes, shown as red-first evidence, including
+    for a packet the gate exempts as docs-only. A run the check refuses is not shown as red-first evidence,
+    because the surface says it was checked (review 20261202-111514 F1); red_first_not_shown says why."""
+    return red_first_status(packet)[0]
+
+
+def red_first_not_shown(packet):
+    """XE-058.3: the distinct named ids red_first_runs does not return, each with its reason."""
+    return red_first_status(packet)[1]
 
 
 def _red_first_check(rid, need):
@@ -3912,12 +3977,14 @@ def cmd_round(a):
                                          ci_runs=(packet.get("tests") or {}).get("ci_runs"),
                                          ledger_runs=(packet.get("tests") or {}).get("ledger_runs"),   # EV-014
                                          red_first_runs=red_first_runs(packet),   # XE-055.2
+                                         red_first_not_shown=red_first_not_shown(packet),   # XE-058.3
                                          archive_dir=d / "ci-logs")   # XE-027 F1: outlives the surface
         record["evidence"] = surf_stats.pop("evidence")   # XE-018.6
         record["ci_logs"] = surf_stats.pop("ci_logs")     # XE-027 F1
         record["ci_summaries"] = surf_stats.pop("ci_summaries", [])   # review 20261102-095221 F9
         record["ci_runs"] = surf_stats.pop("ci_runs")     # EV-011: what a `ci:` evidence reference resolves against
         record["ledger_runs"] = surf_stats.pop("ledger_runs")   # EV-014
+        record["red_first_not_shown"] = surf_stats.pop("red_first_not_shown")   # XE-058.3
         record["surface"] = surf_stats          # XE-007.4: what the review could see, not only what it found
         # A run this round names as evidence for its head must be that: read from the ledger, at this
         # head, with its receipt hashing to its line. One that is not cannot clear the candidate, so the
