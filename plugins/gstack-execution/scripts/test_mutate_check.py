@@ -107,6 +107,26 @@ class MutateCheckFixes(unittest.TestCase):
             target.unlink(missing_ok=True)
             other.rmdir()
 
+    @unittest.skipIf(os.sep == "\\", "a backslash is a path separator here")
+    def test_a_symlinked_folder_named_with_a_backslash_never_writes_through(self):
+        other = Path(tempfile.mkdtemp())
+        try:
+            target = other / "subject.py"
+            target.write_text("VALUE = 1\n")
+            os.symlink(other, self.root / "linked\\folder")
+            repo_with(self.root, {"other.txt": "x\n"})
+            r = mutate(self.root, "--file", "linked\\folder/subject.py", "--lines", "1-1", "--", "true")
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertEqual(target.read_text(), "VALUE = 1\n")
+        finally:
+            target.unlink(missing_ok=True)
+            other.rmdir()
+
+    def test_a_comment_before_the_operator_does_not_invalidate_the_drop(self):
+        repo_with(self.root, {"subject.py": "def f(a, b):\n    return (a  # keep\n            and b)\n"})
+        r = mutate(self.root, "--file", "subject.py", "--lines", "1-3", "--", "true")
+        self.assertIn("survived 3 invalid 0", r.stdout, r.stdout + r.stderr)
+
     def test_parenthesized_operands_keep_their_parentheses(self):
         cases = {
             "return a and (b)": ["return (b)", "return a"],
