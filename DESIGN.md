@@ -3708,7 +3708,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-057 – /gstack-design grills the brief before it designs
 
-**Status:** planned. Approved by Dorian 2026-12-06. The grill is the vendored skill from XE-056.
+**Status:** building. Approved by Dorian 2026-12-06. The grill is the vendored skill from XE-056.
 
 **Spec:** Dorian, using the design-system consultation command to design a system or a component, is asked nothing about the decisions the brief leaves open, so the lead picks tokens, components and states on its own guesses and he finds out in the review. The build loop and the goal drafting command already grill before they build; this one is the only design command that doesn't. After this item it reads the vendored grilling skill and runs its rounds over the brief before the audit, when the brief is a new design system, a component design or a design iteration and a decision is still open once the facts are looked up. The answers are written at the top of the design report, and the rest of the command builds on them.
 

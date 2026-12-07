@@ -1,6 +1,6 @@
 ---
 description: Design system consultation and UI generation
-allowed-tools: Read, Grep, Glob, Bash, Edit, Write, Agent
+allowed-tools: Read, Grep, Glob, Bash, Edit, Write, Agent, AskUserQuestion
 argument-hint: [design-brief-or-component-name]
 ---
 
@@ -12,7 +12,15 @@ Read the gstack-execution skill for context.
 
 $ARGUMENTS
 
-If no arguments provided, ask the user what they need: new design system, component design, UI audit, or design iteration.
+If no arguments provided, ask the user what they need: new design system, component design, UI audit, or design iteration. Then run the grill below on the answer.
+
+## Grill first (XE-057)
+
+Before Phase 1, one look-up pass over the brief: find the facts yourself (the codebase, the tokens, the component library), then see whether a decision is still open. When the brief is a new design system, a component design or a design iteration and one is, read `${CLAUDE_PLUGIN_ROOT}/grill/skills/grilling/SKILL.md` and run its rounds over the brief: the decisions as a tree, each round asking the whole frontier of questions whose prerequisites are settled, each numbered with a recommended answer. Facts are looked up, never asked.
+
+Each question goes through the ask gate as `/gstack-build` Step 2 sends it: reserved under DC-004 (`plugins/council/scripts/ask_gate.py`, the one list) goes to Dorian with AskUserQuestion; anything else goes to the decider council as caller `design_clarify` (`decider_council.py ask --caller design_clarify`, Jev's answer until `gate --caller design_clarify` passes, the majority after). A tie or an unavailable council goes to Dorian with the votes. Inside an approved goal, a reserved question is the lead's call under DC-004.10.
+
+Write the settled answers as a `Settled decisions` block at the top of the design report, one line per answer. Phases 1 to 4 build on it. No new file, no glossary, no `CONTEXT.md`. A brief that is only a UI audit, or has no open decision once the facts are found, skips the rounds: write the block as one line, `none, grill skipped: <reason>`, and say so. A brief that mixes an audit with a design iteration is grilled when the iteration leaves a decision open.
 
 ## Phase 1: Design Audit
 
