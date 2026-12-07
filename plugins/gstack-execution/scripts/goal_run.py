@@ -405,6 +405,9 @@ def next_step(repo, goal_id, base="origin/main"):
         return None, {"waiting": [{k: c[k] for k in ("n", "question", "options", "type", "type_reasons", "dissent")}
                                   for c in pending],
                       "escalations": [{k: m[k] for k in ("n", "trigger", "text")} for m in holds]}
+    import goal_clock   # the time budget (100x-ideas item 4): in wrap-up or over, no new item starts
+    if goal_clock.phase(goal_clock.read(str(d))) != "running":
+        return True, {"step": "finish", "branch": state["branch"], "spend": totals, "wrap_up": goal_clock.wrap_up(state)}
     ids = [t for t, _ in state["tests"]]
     remaining = [i for i in state["items"] if i["n"] not in state["done"]]
     capped = len(state["done"]) >= state["max_items"]
