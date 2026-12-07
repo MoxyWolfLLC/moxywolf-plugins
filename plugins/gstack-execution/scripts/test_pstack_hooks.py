@@ -1,0 +1,119 @@
+"""XE-056: pstack_hooks.py, run as a hook subprocess against throwaway git repos."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pstack_hooks.py")
+
+
+def run(mode, payload, env_extra=None):
+    env = {k: v for k, v in os.environ.items() if k != "GSTACK_PSTACK_HOOKS"}
+    env.update(env_extra or {})
+    p = subprocess.run([sys.executable, HOOK, mode], input=json.dumps(payload),
+                       capture_output=True, text=True, env=env)
+    assert p.returncode == 0, p.stderr
+    return json.loads(p.stdout) if p.stdout.strip() else None
+
+
+def repo(tmp, branch="main", verify_skill=True):
+    g = lambda *a: subprocess.run(["git", "-C", tmp, *a], check=True, capture_output=True)
+    g("init", "-q", "-b", branch)
+    g("config", "user.email", "t@example.com")
+    g("config", "user.name", "t")
+    Path(tmp, "app.py").write_text("x = 1\n")
+    if verify_skill:
+        Path(tmp, ".claude/skills/verify-app").mkdir(parents=True)
+        Path(tmp, ".claude/skills/verify-app/SKILL.md").write_text("---\nname: verify-app\n---\n")
+    g("add", "-A")
+    g("commit", "-qm", "init")
+
+
+class Stop(unittest.TestCase):
+    def test_changed_product_file_without_evidence_blocks_once(self):
+        with tempfile.TemporaryDirectory() as t:
+            repo(t)
+            Path(t, "app.py").write_text("x = 2\n")
+            out = run("stop", {"cwd": t})
+            self.assertEqual(out["decision"], "block")
+            self.assertIn("verify-app", out["reason"])
+            self.assertIsNone(run("stop", {"cwd": t, "stop_hook_active": True}))
+
+    def test_evidence_newer_than_change_lets_it_stop(self):
+        with tempfile.TemporaryDirectory() as t:
+            repo(t)
+            Path(t, "app.py").write_text("x = 2\n")
+            ev = Path(t, ".gstack/verify-evidence/run1/shot.txt")
+            ev.parent.mkdir(parents=True)
+            ev.write_text("proof")
+            later = time.time() + 5
+            os.utime(ev, (later, later))
+            self.assertIsNone(run("stop", {"cwd": t}))
+
+    def test_docs_only_change_or_no_verify_skill_is_silent(self):
+        with tempfile.TemporaryDirectory() as t:
+            repo(t)
+            Path(t, "notes.md").write_text("a note\n")
+            self.assertIsNone(run("stop", {"cwd": t}))
+        with tempfile.TemporaryDirectory() as t:
+            repo(t, verify_skill=False)
+            Path(t, "app.py").write_text("x = 2\n")
+            self.assertIsNone(run("stop", {"cwd": t}))
+
+    def test_off_switch(self):
+        with tempfile.TemporaryDirectory() as t:
+            repo(t)
+            Path(t, "app.py").write_text("x = 2\n")
+            self.assertIsNone(run("stop", {"cwd": t}, {"GSTACK_PSTACK_HOOKS": "off"}))
+
+
+class Subagent(unittest.TestCase):
+    def test_goal_branch_gets_show_me_your_work(self):
+        with tempfile.TemporaryDirectory() as t:
+            repo(t, branch="goal/demo")
+            out = run("subagent", {"cwd": t})
+            ctx = out["hookSpecificOutput"]["additionalContext"]
+            self.assertIn("show-me-your-work", ctx)
+            self.assertTrue(Path(ctx.split("read ")[1].split(" and ")[0]).is_file())
+
+    def test_other_branch_is_silent(self):
+        with tempfile.TemporaryDirectory() as t:
+            repo(t, branch="build/x")
+            self.assertIsNone(run("subagent", {"cwd": t}))
+
+
+class Prompt(unittest.TestCase):
+    def test_correction_is_logged_and_plain_prompt_is_not(self):
+        with tempfile.TemporaryDirectory() as t:
+            env = {"GSTACK_HISTORY_DIR": t}
+            self.assertIsNone(run("prompt", {"prompt": "I told you not to use em dashes", "session_id": "s"}, env))
+            run("prompt", {"prompt": "add a footer to the page", "session_id": "s"}, env)
+            lines = Path(t, "corrections-inbox.jsonl").read_text().splitlines()
+            self.assertEqual(len(lines), 1)
+            self.assertIn("em dashes", json.loads(lines[0])["text"])
+
+    def test_resuming_a_goal_points_at_recall(self):
+        with tempfile.TemporaryDirectory() as t:
+            out = run("prompt", {"prompt": "pick up the GO-030 goal where we left off"}, {"GSTACK_HISTORY_DIR": t})
+            self.assertIn("recall", out["hookSpecificOutput"]["additionalContext"])
+
+
+class PostEdit(unittest.TestCase):
+    SKILL = "/x/moxywolf-plugins/plugins/gstack-execution/commands/gstack-build.md"
+
+    def test_rule_prose_in_a_command_points_at_no_prose(self):
+        out = run("post-edit", {"tool_name": "Edit", "tool_input": {"file_path": self.SKILL, "new_string": "Always run the suite."}})
+        self.assertIn("no-prose", out["hookSpecificOutput"]["additionalContext"])
+
+    def test_vendored_files_other_paths_and_plain_text_are_silent(self):
+        vendored = "/x/moxywolf-plugins/plugins/gstack-execution/pstack/skills/tdd/SKILL.md"
+        for path, text in ((vendored, "Never skip."), ("/x/app/README.md", "Never skip."), (self.SKILL, "Run the suite.")):
+            self.assertIsNone(run("post-edit", {"tool_name": "Write", "tool_input": {"file_path": path, "content": text}}))
+
+
+if __name__ == "__main__":
+    unittest.main()
