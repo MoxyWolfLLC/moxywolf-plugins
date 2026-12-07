@@ -3706,6 +3706,42 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** a `verify-<product>` skill for any product (Dorian picks which and when); merging light or contained lanes on evidence without a design card; scheduled watcher jobs that spend tokens (feature-map upkeep and `/correct` on a timer); `poteto-mode`, `setup-pstack` and pstack's `correct`; editing any vendored file.
 
+### XE-057 – /gstack-design grills the brief before it designs
+
+**Status:** planned. Approved by Dorian 2026-12-06. The grill is the vendored skill from XE-056.
+
+**Spec:** Dorian, using the design-system consultation command to design a system or a component, is asked nothing about the decisions the brief leaves open, so the lead picks tokens, components and states on its own guesses and he finds out in the review. The build loop and the goal drafting command already grill before they build; this one is the only design command that doesn't. After this item it reads the vendored grilling skill and runs its rounds over the brief before the audit, when the brief is a new design system, a component design or a design iteration and a decision is still open once the facts are looked up. The answers are written at the top of the design report, and the rest of the command builds on them.
+
+**Complexity:**
+
+- Future-proofing: none. One step in one command file, one table row, one test.
+- Direct use: `/gstack-design` reads the skill by path, as `/gstack-build` Step 2 does, and routes questions the way that step does.
+- Interfaces: every link below has a declared shape.
+
+**Links introduced:** a `Grill first` step in `commands/gstack-design.md`, which a reader assumes reads `grill/skills/grilling/SKILL.md` before Phase 1 and sends a question through the ask gate; `AskUserQuestion` in that command's `allowed-tools`, which a reader assumes carries both a reserved question and a council tie or unavailable answer to Dorian; the council caller name `design_clarify`, which already exists in `decider_council.py` (XE-050.7) and which a reader assumes is the caller the build loop's Step 2 uses for the same kind of question, recorded in the council's ledger; a `Settled decisions` block at the top of the design report, which a later phase assumes holds one line per answer; and a row for `/gstack-design` in the "pstack and grill" table of `skills/gstack-execution/SKILL.md`, which a reader assumes names the same trigger the command carries.
+
+**Acceptance criteria**
+
+1. `commands/gstack-design.md` has a `Grill first (XE-057)` step before Phase 1, the Design Audit. It reads `${CLAUDE_PLUGIN_ROOT}/grill/skills/grilling/SKILL.md` and runs its rounds over the brief: the decisions as a tree, each round's questions numbered with a recommended answer, facts looked up rather than asked. Before the rounds, one look-up pass over the brief finds the facts and shows whether a decision is still open. The rounds run for a new design system, a component design or a design iteration when one is. For a brief that is only a UI audit, or has no open decision, they are skipped. A brief that mixes an audit with a design iteration is grilled when the iteration leaves a decision open. The skip is the one line `none, grill skipped: <reason>` of criterion 3, not a second output. Inside an approved goal a reserved question is the lead's call under DC-004.10, as the constraint states.
+2. Each question goes through the ask gate as `/gstack-build` Step 2 sends it: reserved under DC-004 goes to Dorian, anything else to the decider council as caller `design_clarify`, and a tie or an unavailable council goes to Dorian with the votes. `AskUserQuestion` is in the command's `allowed-tools`, for reserved questions and for a council tie or unavailable answer.
+3. The settled answers are written as a `Settled decisions` block at the top of the design report, one line per answer. When the grill is skipped the block is one line, `none, grill skipped: <reason>`, so later phases always read one block. No new file, no glossary and no `CONTEXT.md`. Phases 2 to 4 use them.
+4. The "pstack and grill" table in `skills/gstack-execution/SKILL.md` has a row for `/gstack-design` that names the grill skill, what fires it and the skip rule, and every path the table names exists.
+5. `scripts/test_design_grill.py` fails when `commands/gstack-design.md` lacks the `Grill first` step, doesn't name an existing grill skill path, or lacks `AskUserQuestion` in `allowed-tools`, or when the SKILL.md table has no `/gstack-design` row. It is seen failing before the command changes, and `run_all_tests.py`, unedited, discovers it.
+6. gstack-execution moves a minor version, 0.131.0 to 0.132.0, at `plugin.json`, its marketplace entry and its README line, and the marketplace's top-level version moves (CI-002).
+
+**Clarifications:**
+
+- When does the grill run in `/gstack-design`? For a new design system, component design or design iteration with an open decision; not for a pure audit or a brief with none. Decided by the decider council, line `79f68afae84d`.
+- Where do the settled answers go? A `Settled decisions` block at the top of the design report. Decided by the decider council, line `79f68afae84d`.
+- How do the questions reach Dorian? The same ask gate as `/gstack-build` Step 2, with `AskUserQuestion` added to the command's tools. Decided by the decider council, line `79f68afae84d`.
+
+- Which caller does the build loop use, and is the audit Phase 1? The build loop's Step 2 sends clarifications as caller `design_clarify` (`commands/gstack-build.md`), and the Design Audit is Phase 1 of `commands/gstack-design.md`; both facts looked up, not decided.
+- Is a Settled decisions block written when the grill is skipped? Yes, one line `none, grill skipped: <reason>`. Decided by the decider council, line `8c346a08b976`.
+- Does `AskUserQuestion` carry only reserved questions? No: also a council tie or unavailable answer. Decided by the decider council, line `8c346a08b976`.
+- When is the skip tested? Before the rounds, in one look-up pass over the brief. Decided by the decider council, line `8c346a08b976`.
+
+**Not in this item:** a grill in any other command; a change to the vendored grill skill; any change to Phases 1 to 4 beyond reading the settled decisions; a `DESIGN.md` item per answer.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -4092,3 +4128,4 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-03: DC-004.10 added on Dorian's approval of the lead's proposal ("I approve it fully. You need no further interaction on DC-004 from me", 6:04 AM PT). An approved goal covers the reserved categories for decisions inside it. The lead decides and lists them in the end report. It stops for Dorian only for his login or a setting the agent can't change, work outside the goal, something irreversible past the goal, or money past the spend stop. Without an approved goal, DC-004.2 holds as before. The approval is a `council:lead` line in the shared gate log, which the gate and helpers read for themselves (input from a /correct helper's findings, relayed by the coordinator). *A goal delegates item selection, not authority* and DC-004.2's `waiver` name it; his own act under another gate stays his, as a `login` stop (spec review C1 to C4).
 - 2026-12-03: GO-030 added to the eleventh objective on Dorian's "yes to all" (8:25 AM PT), answering the lead's GO-030 proposal, recorded under DC-004.10 as gate-log line `cfa66f2cc2b6`. `/gstack-goal-new` gains an intake stage after the map stage: a grill of every open question, a swimlane with its Mermaid code, and a live check of everything that will need Dorian, all in `goals/<id>/INTAKE.md`, which `goal_new.py intake` checks before the goal's pull request opens. Idea from Matt Pocock's grill-with-docs skill, no text copied.
 - 2026-12-06: XE-056 added to the twentieth objective on Dorian's words ("You need to add those to moxywolf plugins and update those. Period.", about 4:20 PM PT): pstack and Matt Pocock's grilling skill are vendored into gstack-execution and fired by its steps and hooks. It lifts XE-051's "installing pstack" exclusion for the vendored subset.
+- 2026-12-06: XE-057 added to the twentieth objective on Dorian's request to build and push it (about 9:00 PM PT): `/gstack-design` grills the brief with the XE-056 grilling skill before the Design Audit. Its three open decisions were settled by the decider council, line `79f68afae84d`. Dorian approved the draft ("Approve (Recommended)", about 9:06 PM PT, card marked `reserved:design`). The spec review, clean at 0 contradictions and 0 ambiguities, is `reviews/spec-review/XE-057.json`.
