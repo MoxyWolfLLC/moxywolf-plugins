@@ -57,6 +57,27 @@ class Bakeoff(unittest.TestCase):
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("refused: x-1", r.stderr)
 
+    def test_an_escaped_arm_name_in_a_rationale_is_refused_with_any_pick(self):
+        for pick in ("a", "maybe"):
+            with self.subTest(pick=pick):
+                tmp = tempfile.TemporaryDirectory()
+                try:
+                    run = Path(tmp.name) / "run"
+                    runs = run / "runs" / "x"
+                    runs.mkdir(parents=True)
+                    (runs / "on.txt").write_text("with")
+                    (runs / "off.txt").write_text("without")
+                    b = Path(tmp.name) / "b.json"
+                    b.write_text(json.dumps([{"id": "x", "task": "t"}]))
+                    self.assertEqual(bakeoff("init", str(run), "--briefs", str(b), "--seed", "1").returncode, 0)
+                    (run / "judge" / "x-1" / "verdict.json").write_text(
+                        '{"pick": "%s", "why": "the \\u0073kill answer is better"}' % pick)
+                    r = bakeoff("score", str(run))
+                    self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                    self.assertIn("refused: x-1", r.stderr)
+                finally:
+                    tmp.cleanup()
+
 
 class Clock(unittest.TestCase):
     def test_an_end_inside_the_current_second_is_refused_not_stored_as_empty(self):

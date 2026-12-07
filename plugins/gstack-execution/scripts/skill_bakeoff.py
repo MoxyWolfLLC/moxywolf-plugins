@@ -103,6 +103,15 @@ def raw(folder):
         return ""
 
 
+def decoded_why(folder):
+    """The rationale after JSON decoding (so an escaped arm name shows), whatever the pick; "" when there is none."""
+    try:
+        v = json.loads(raw(folder))
+    except ValueError:
+        return ""
+    return v["why"] if isinstance(v, dict) and isinstance(v.get("why"), str) else ""
+
+
 def score(d):
     d = Path(d)
     for name in ("key.json", "key.sha256"):
@@ -117,6 +126,7 @@ def score(d):
         return fail("cannot read key.json")
     folders = {i: [d / "judge" / f"{i}-{n}" for n in (1, 2)] for i in first}
     banned = sorted(f.name for pair in folders.values() for f in pair if BANNED.search(raw(f)))
+    banned = sorted(set(banned) | {f.name for pair in folders.values() for f in pair if BANNED.search(decoded_why(f))})
     if banned:
         return fail("\n".join(f"refused: {name}" for name in banned))
     wins = {"on": 0, "off": 0}

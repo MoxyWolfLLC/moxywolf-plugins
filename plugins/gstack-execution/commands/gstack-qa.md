@@ -70,8 +70,8 @@ Test every state Phase 3 tested at every screen size. This reuses those states a
        const r = el.getBoundingClientRect(), c = getComputedStyle(el);
        return r.width > 0 && r.height > 0 && c.display !== "none" && c.visibility !== "hidden";
      });
-     const clickable = el => !el.disabled && (el.matches("a[href],button,select,textarea,summary,[role=button],[role=link],[role=tab],[role=menuitem],[onclick],[tabindex]:not([tabindex='-1'])") ||
-       (el.tagName === "INPUT" && el.type !== "hidden"));
+     const clickable = el => !el.disabled && (el.matches("a[href],button,select,textarea,summary,[role=button],[role=link],[role=tab],[role=menuitem],[onclick]") ||
+       (el.hasAttribute("tabindex") && el.tabIndex >= 0) || (el.tagName === "INPUT" && el.type !== "hidden"));
      const ownText = el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
      return JSON.stringify({
        elements: all.length,
