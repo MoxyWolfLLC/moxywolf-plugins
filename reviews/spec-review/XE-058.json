@@ -1,0 +1,96 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "a1f734d3ecd54bca982d6215c8a6e4ef",
+  "doc": "DESIGN.md",
+  "item": "XE-058",
+  "scope_sha256": "446577ba54f4c335e0bfee4e8dfb54715e73a7e9a75365425713b5950b518b82",
+  "reviewed_at": "2026-12-07T16:06:45+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 2761,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8733,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8733,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8733,
+      "cache_creation_input_tokens": 2801,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2801,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 13174,
+      "output_tokens": 1936,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1172,
+      "cache_read_input_tokens": 11534,
+      "cache_creation_input_tokens": 696,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 696,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 20267,
+    "write": 12230
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-058.3"
+      ],
+      "question": "For a packet that names no item, 'every named item id contains a slash' is vacuously true. Does the reason come out as `exempt: goal item` or `exempt: no design item`? The condition list (no design item, goal item, legacy, not opted in) is in a different order from the reason list (goal item, no design item, ...), and both are described as 'that order'. Which order decides?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-058.3",
+        "XE-058 Links introduced"
+      ],
+      "question": "What counts as an id of 'plain characters' (the character class or regex)? What exact line does SURFACE.md show for an id with other characters: only its length, or `<length>: <reason>`? What is 'the code' a check's reason starts with (the text before the first colon, or another token)?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-058.1",
+        "XE-058.3"
+      ],
+      "question": "A packet names both a slash item and a non-slash item. XE-058.1 defines a goal item per item id, and XE-058.3's goal-item reason requires every named item id to contain a slash. Does red_first_runs return nothing for the whole packet, or does it check against the non-slash design item? Which reason is recorded for the ids it does not return?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-058.4",
+        "XE-058.3"
+      ],
+      "question": "The XE-058.4 test says a failing id 'lists it with the check's reason'. Is that checked in the round record (full reason text) or in SURFACE.md (only the code, per XE-058.3)? The test's pass condition cannot be decided from the plan."
+    }
+  ]
+}
