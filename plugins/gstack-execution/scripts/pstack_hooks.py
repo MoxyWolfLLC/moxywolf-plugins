@@ -11,8 +11,8 @@ One script, four hook events (the steps that fire the rest live in the commands)
                             a correction in the user's words is logged for /correct; a prompt that
                             resumes a goal is pointed at recall.
   verify-skill (a command, not a hook): which verify-* skills match the default branch and may
-              run; one changed on the branch under test, or a branch with commits another identity
-              authored, is never run unasked.
+              run; one changed on the branch under test, or a branch with commits this clone didn't
+              make (by its reflog), is never run unasked.
   post-edit   PostToolUse   an edit to a plugin's SKILL.md, command or agent file that adds a rule
               (Write|Edit)  in prose is pointed at no-prose.
 
@@ -44,6 +44,13 @@ RESUME_GOAL = re.compile(
 PROSE_RULE = re.compile(r"\b(always|never|must|do not|don'?t)\b", re.I)
 PLUGIN_PROSE = re.compile(r"/plugins/[^/]+/(skills/[^/]+/SKILL\.md|commands/[^/]+\.md|agents/[^/]+\.md)$")
 DOCS = (".md", ".txt", ".rst")
+# Every project skill folder create-verification-skill may write to (review F10): one list, read by
+# the Stop hook, verify-skill and the commands, so a skill made for any harness is found.
+SKILL_DIRS = (".claude/skills", ".agents/skills", ".cursor/skills", ".pi/skills")
+HARNESS = tuple(d.split("/")[0] + "/" for d in SKILL_DIRS)
+# Markdown that defines behaviour, not documentation (review F9): a plugin's commands, agents and
+# skill folders are what the user runs.
+EXECUTABLE_MD = re.compile(r"(^|/)(commands|agents)/[^/]+\.md$|(^|/)skills/.+\.md$")
 
 
 def git(cwd, *args):
@@ -56,7 +63,16 @@ def context(event, text):
 
 
 def product(rel):
-    return not (rel.startswith((".gstack/", ".claude/")) or rel.endswith(DOCS))
+    if rel.startswith((".gstack/",) + HARNESS):
+        return False
+    return not rel.endswith(DOCS) or bool(EXECUTABLE_MD.search(rel))
+
+
+def verify_skills(root):
+    """Every verify-<product> folder with a SKILL.md, in any harness's skill folder."""
+    root = Path(root)
+    return sorted((p for d in SKILL_DIRS for p in root.glob(f"{d}/verify-*") if (p / "SKILL.md").is_file()),
+                  key=lambda p: p.relative_to(root).as_posix())
 
 
 def change_times(root):
@@ -99,7 +115,7 @@ def on_stop(hook):
     if not root:
         return None
     root = Path(root.strip())
-    skills = sorted(root.glob(".claude/skills/verify-*/SKILL.md"))
+    skills = verify_skills(root)
     if not skills:
         return None
     times = change_times(root)
@@ -108,7 +124,7 @@ def on_stop(hook):
     evidence = [p for p in (root / ".gstack" / "verify-evidence").rglob("*") if p.is_file()]
     if evidence and max(p.stat().st_mtime for p in evidence) >= max(times.values()):
         return None
-    names = ", ".join(s.parent.name for s in skills)
+    names = ", ".join(s.name for s in skills)
     return {"decision": "block", "reason": (
         f"XE-056: product files changed on this branch ({len(times)}) and no verification evidence "
         f"is newer than the change. Run {names} on the feature you touched and keep its proof under "
@@ -165,16 +181,14 @@ def on_post_edit(hook):
 def trusted_verify_skills(root):
     """XE-056 (security review F7): verify skills whose commands may run without asking.
 
-    A `.claude/skills/verify-*` folder is trusted only when it is byte-identical to the default
+    A `verify-*` folder in any SKILL_DIRS entry is trusted only when it is byte-identical to the default
     branch's copy (origin/main, else main). One added or changed on the branch under test is
     contributor-controlled: its commands are shown to Dorian, never run unasked.
     Returns (trusted, refused) as lists of (name, reason)."""
     root = Path(root)
     base = next((r for r in ("origin/main", "main") if git(root, "rev-parse", "--verify", "-q", r)), None)
     trusted, refused = [], []
-    for skill in sorted(root.glob(".claude/skills/verify-*")):
-        if not (skill / "SKILL.md").is_file():
-            continue
+    for skill in verify_skills(root):
         rel = skill.relative_to(root).as_posix()
         if base is None:
             refused.append((skill.name, "no default branch to compare against"))
@@ -188,17 +202,42 @@ def trusted_verify_skills(root):
     return trusted, refused
 
 
-def foreign_commits(root):
-    """XE-056 (security review F8): commits on the branch under test that this git identity didn't
-    author. A trusted skill still launches the branch's own code, so it runs unasked only on code
-    this loop wrote: the default branch itself, or commits authored as the current git user."""
+def own_commits(root):
+    """Commits this clone made with `git commit`, read from HEAD's reflog (review F11).
+
+    The reflog is local: a fetch, clone or pull can't write it, and a commit's author or committer
+    fields can say anything. An entry counts when its subject is `commit`, `commit (initial)` or
+    `commit (merge)`; `commit (amend)` counts only when the commit it replaced counts too or is on
+    the default branch, so amending someone else's commit doesn't launder it. Commits that arrived
+    any other way (pull, fetch, reset, rebase, cherry-pick) don't count: verify-skill then asks."""
     root = Path(root)
-    me = (git(root, "config", "user.email") or "").strip().lower()
+    lines = (git(root, "reflog", "show", "--format=%H%x09%gs", "HEAD") or "").splitlines()
+    entries = [l.split("\t", 1) for l in reversed(lines) if "\t" in l]  # oldest first
+    base = next((r for r in ("origin/main", "main") if git(root, "rev-parse", "--verify", "-q", r)), None)
+    own, prev = set(), None
+    for sha, subject in entries:
+        if re.match(r"commit( \((initial|merge)\))?: ", subject):
+            own.add(sha)
+        elif subject.startswith("commit (amend): ") and prev and (
+                prev in own or (base and subprocess.run(
+                    ["git", "-C", str(root), "merge-base", "--is-ancestor", prev, base],
+                    capture_output=True).returncode == 0)):
+            own.add(sha)
+        prev = sha
+    return own
+
+
+def foreign_commits(root):
+    """XE-056 (security review F8, F11): commits on the branch under test this clone didn't make.
+    A trusted skill still launches the branch's own code, so it runs unasked only on code this
+    loop committed here, as own_commits reads it, never on author metadata a contributor sets."""
+    root = Path(root)
     base = next((b for b in ((git(root, "merge-base", "HEAD", r) or "").strip() for r in ("origin/main", "main")) if b), None)
     if base is None:
         return ["no default branch to compare against"]
-    authors = (git(root, "log", "--format=%h %ae", f"{base}..HEAD") or "").splitlines()
-    return [a for a in authors if not me or a.split(" ", 1)[-1].lower() != me]
+    own = own_commits(root)
+    shas = (git(root, "rev-list", f"{base}..HEAD") or "").split()
+    return [(git(root, "log", "-1", "--format=%h %ae %s", c) or c).strip() for c in shas if c not in own]
 
 
 def verify_skill_cli(argv):
@@ -212,7 +251,7 @@ def verify_skill_cli(argv):
     for name, why in refused:
         print(f"refused  {name}  ({why}): show its commands to Dorian, don't run them")
     for c in foreign:
-        print(f"foreign  {c}: the branch has code this loop didn't write; ask Dorian before launching it")
+        print(f"foreign  {c}: not committed in this clone; ask Dorian before launching the branch's code")
     return 0 if trusted and not foreign else 1
 
 

@@ -86,6 +86,30 @@ class Stop(unittest.TestCase):
             Path(t, "new_feature/handler.py").write_text("x = 1\n")
             self.assertEqual(run("stop", {"cwd": t})["decision"], "block")
 
+    def test_command_markdown_is_product_but_a_readme_is_not(self):
+        with tempfile.TemporaryDirectory() as t:
+            repo(t)
+            Path(t, "plugins/example/commands").mkdir(parents=True)
+            Path(t, "plugins/example/commands/run.md").write_text("Run it.\n")
+            self.assertEqual(run("stop", {"cwd": t})["decision"], "block")
+        with tempfile.TemporaryDirectory() as t:
+            repo(t)
+            Path(t, "plugins/example").mkdir(parents=True)
+            Path(t, "plugins/example/README.md").write_text("About.\n")
+            self.assertIsNone(run("stop", {"cwd": t}))
+
+    def test_verify_skill_in_another_harness_folder_is_found(self):
+        with tempfile.TemporaryDirectory() as t:
+            repo(t, verify_skill=False)
+            g = lambda *a: subprocess.run(["git", "-C", t, *a], check=True, capture_output=True)
+            Path(t, ".agents/skills/verify-app").mkdir(parents=True)
+            Path(t, ".agents/skills/verify-app/SKILL.md").write_text("---\nname: verify-app\n---\n")
+            g("add", "-A"); g("commit", "-qm", "skill")
+            Path(t, "app.py").write_text("x = 2\n")
+            self.assertIn("verify-app", run("stop", {"cwd": t})["reason"])
+            p = subprocess.run([sys.executable, HOOK, "verify-skill", "--repo", t], capture_output=True, text=True)
+            self.assertIn("trusted  verify-app", p.stdout)
+
     def test_off_switch(self):
         with tempfile.TemporaryDirectory() as t:
             repo(t)
@@ -120,20 +144,55 @@ class VerifySkillTrust(unittest.TestCase):
             self.assertIn("refused  verify-app  (differs from main)", p.stdout)
             self.assertIn("refused  verify-new  (not on main)", p.stdout)
 
+    def pulled(self, t, email, amend=False):
+        """A build/x branch that gets a commit made in another clone, pulled in here."""
+        g = lambda *a, cwd=t: subprocess.run(["git", "-C", cwd, *a], check=True, capture_output=True)
+        g("checkout", "-qb", "build/x")
+        other = tempfile.mkdtemp()
+        g("clone", "-q", "-b", "build/x", t, other, cwd=t)
+        Path(other, "app.py").write_text("import os  # theirs\n")
+        g("-c", f"user.email={email}", "-c", "user.name=t", "commit", "-qam", "theirs", cwd=other)
+        g("pull", "-q", "--ff-only", other, "build/x")
+        if amend:
+            g("commit", "-q", "--amend", "-m", "reworded")
+        return g
+
     def test_branch_with_someone_elses_commit_is_refused(self):
         with tempfile.TemporaryDirectory() as t:
             repo(t)
-            g = lambda *a: subprocess.run(["git", "-C", t, *a], check=True, capture_output=True)
-            g("checkout", "-qb", "build/x")
-            Path(t, "app.py").write_text("import os\n")
-            g("-c", "user.email=other@example.com", "commit", "-qam", "theirs")
+            self.pulled(t, "other@example.com")
             p = self.cli(t)
             self.assertEqual(p.returncode, 1, p.stdout)
             self.assertIn("trusted  verify-app", p.stdout)
             self.assertIn("foreign", p.stdout)
             Path(t, "app.py").write_text("x = 3\n")
-            g("commit", "-qam", "mine")
+            subprocess.run(["git", "-C", t, "commit", "-qam", "mine"], check=True, capture_output=True)
             self.assertEqual(self.cli(t).returncode, 1)
+
+    def test_spoofed_author_email_is_still_foreign(self):
+        """Review F11: `--author` or user.email set to ours doesn't make a pulled commit ours."""
+        with tempfile.TemporaryDirectory() as t:
+            repo(t)
+            self.pulled(t, "t@example.com")
+            p = self.cli(t)
+            self.assertEqual(p.returncode, 1, p.stdout)
+            self.assertIn("foreign", p.stdout)
+
+    def test_amending_a_pulled_commit_does_not_launder_it(self):
+        with tempfile.TemporaryDirectory() as t:
+            repo(t)
+            self.pulled(t, "other@example.com", amend=True)
+            self.assertEqual(self.cli(t).returncode, 1)
+
+    def test_amending_our_own_commit_stays_ours(self):
+        with tempfile.TemporaryDirectory() as t:
+            repo(t)
+            g = lambda *a: subprocess.run(["git", "-C", t, *a], check=True, capture_output=True)
+            g("checkout", "-qb", "build/x")
+            Path(t, "app.py").write_text("x = 3\n")
+            g("commit", "-qam", "mine")
+            g("commit", "-q", "--amend", "-m", "mine, reworded")
+            self.assertEqual(self.cli(t).returncode, 0)
 
     def test_own_branch_commits_run(self):
         with tempfile.TemporaryDirectory() as t:
