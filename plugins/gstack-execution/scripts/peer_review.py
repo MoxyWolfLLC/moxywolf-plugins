@@ -1661,6 +1661,20 @@ def _other_reviews_line(unknowns_open, review_id):
     return "\n".join(f"  - {n} from review {rid}, {state_of(rid)}" for rid, n in sorted(by.items())) + "\n"
 
 
+def _not_shown_line(n):
+    """XE-058.3 (review 20261207-075814 F1): SURFACE.md is trusted reviewer guidance, and a run id or a check
+    reason is text the builder or a ledger controls. The line shows an id of plain characters, a fixed
+    exemption reason, or the code a check reason starts with; the full text stays in the round record."""
+    import re as _re
+    rid, reason = str(n["run_id"]), str(n["reason"])
+    rid = rid if _re.fullmatch(r"[A-Za-z0-9._-]{1,64}", rid) else f"(an id of {len(rid)} characters)"
+    if reason not in ("exempt: goal item", "exempt: no design item", "exempt: legacy item",
+                      "exempt: design doc has not opted in"):
+        m = _re.match(r"[a-z_]{1,40}", reason)
+        reason = f"{m.group(0) if m else 'not shown'} (full text in the round record)"
+    return f"  - {rid}: {reason}"
+
+
 def build_surface(repos, root, cap=SURFACE_CAP, prior_findings=(), criteria=(), ci_runs=(), archive_dir=None,
                   ledger_runs=(), red_first_runs=(), red_first_not_shown=(),
                   coverage="not_run", ledger=None, embedded_prior=(), unknowns_open=None, review_id=None, mis_cited=(),
@@ -1812,7 +1826,7 @@ def build_surface(repos, root, cap=SURFACE_CAP, prior_findings=(), criteria=(), 
     caller_list = "\n".join(f"  - `{surface_prefix(idx[id(r)], r, 'callers')}{n}`" for r, n in callers) \
                   or "  (none reference the changed files)"
     red_first_section = ("## Red-first runs not shown\n\n"   # XE-058.3: a named run is shown or its absence is said
-                         + "\n".join(f"  - {n['run_id']}: {n['reason']}" for n in red_first_not_shown)
+                         + "\n".join(_not_shown_line(n) for n in red_first_not_shown)
                          + "\n\n") if red_first_not_shown else ""
     stats["red_first_not_shown"] = [dict(n) for n in red_first_not_shown]
     (surf / "SURFACE.md").write_text(
