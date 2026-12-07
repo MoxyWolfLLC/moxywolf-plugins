@@ -204,11 +204,13 @@ class Triggers(tgr.RunnerFixture):
             self.start()
         self.assertEqual(self.branches, [])
 
+    NO_WORD = "on: ${{ x }}\njobs:\n  t:\n    runs-on: ubuntu-latest\n"       # unreadable, and no counting word anywhere
+
     def test_an_unreadable_workflow_whose_pin_matches_passes(self):          # regression: passes before and after
         import hashlib
-        self.commit("wf", {".github/workflows/ci.yml": self.UNREADABLE,
+        self.commit("wf", {".github/workflows/ci.yml": self.NO_WORD,
                            ".github/goal-checks.json": '{"checks": {"ci.yml": "%s", "tests.yml": "%s"}}'
-                           % (hashlib.sha256(self.UNREADABLE.encode()).hexdigest(), "0" * 64)})
+                           % (hashlib.sha256(self.NO_WORD.encode()).hexdigest(), "0" * 64)})
         problems, _ = gguard.assess(self.repo, "main", tgr.BRIEF, ["goal-holdout"])
         self.assertFalse(any("ci.yml" in p for p in problems), problems)
 
@@ -249,6 +251,9 @@ class OnEvents(unittest.TestCase):
         '"on": push\n': {"push"},
         "'on': [push]\n": {"push"},
         "on: 'push'  # runs on every push\n": {"push"},
+        'on: {workflow_dispatch: {inputs: {note: {default: "["}}}, push: {}}\n': {"workflow_dispatch", "push"},   # review F1
+        'on: {push: {branches: ["a,b"]}}\n': {"push"},
+        "on: {schedule: {}, push: {branches: ['}']}}\n": {"schedule", "push"},
         "on:\n  # a comment\n  push:\n\n  # another\n  schedule:\n": {"push", "schedule"},
         "on: push\n  # only a comment beneath\n": {"push"},
         "name: x\non:\n  workflow_dispatch: {}\njobs:\n  push:\n    steps:\n      - run: git push\n": {"workflow_dispatch"},
@@ -256,7 +261,8 @@ class OnEvents(unittest.TestCase):
     UNREADABLE = ["name: x\njobs: {}\n", "on:\n", "on:\n  # only a comment\n", "on: []\n", "on: {}\n", "on: null\n",
                   'on: "null"\n', "on: ~\n", "on: ${{ x }}\n", "on: *a\n", "on: &a push\n", "on: [push,\n  pull_request]\n",
                   "on: {push: {},\n  schedule: {}}\n", "on: push\n  indented: beneath\n", "on:\n  - push\n  - 'null'\n",
-                  "on:\n  push:\n  ~:\n", "on:\n  - push: x\n"]
+                  "on:\n  push:\n  ~:\n", "on:\n  - push: x\n", 'on: {push: {}, x: "unterminated}\n', "on: {push: {}}}\n",
+                  "on: {push: {}, schedule: {{}\n"]
 
     def test_each_readable_form_gives_the_events_it_names(self):
         for text, want in self.READABLE.items():
