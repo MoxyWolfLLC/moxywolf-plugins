@@ -17,7 +17,7 @@ from math import comb
 from pathlib import Path
 
 BANNED = re.compile(r"\b(on|off|skill|arm)\b", re.IGNORECASE)
-ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 QUESTION = ('Which answer does the task better? Reply with a JSON file verdict.json: '
             '{"pick": "a"|"b"|"tie", "why": "<one sentence>"}')
 
@@ -95,6 +95,14 @@ def verdict(folder):
     return v["pick"], v["why"]
 
 
+def raw(folder):
+    """The text of folder/verdict.json, or "" when it can't be read: a malformed verdict is still searched."""
+    try:
+        return (folder / "verdict.json").read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return ""
+
+
 def score(d):
     d = Path(d)
     for name in ("key.json", "key.sha256"):
@@ -108,14 +116,14 @@ def score(d):
     except (ValueError, KeyError, TypeError):
         return fail("cannot read key.json")
     folders = {i: [d / "judge" / f"{i}-{n}" for n in (1, 2)] for i in first}
-    banned = sorted(f.name for pair in folders.values() for f in pair
-                    if (v := verdict(f)) and BANNED.search(v[1]))
+    banned = sorted(f.name for pair in folders.values() for f in pair if BANNED.search(raw(f)))
     if banned:
         return fail("\n".join(f"refused: {name}" for name in banned))
     wins = {"on": 0, "off": 0}
     ties, incomplete = 0, []
     for i, (one, two) in folders.items():
         if not one.exists() and not two.exists():
+            incomplete.append(i)   # a brief with no outputs yet is named, not scored as nothing
             continue
         other = "off" if first[i] == "on" else "on"
         arms = []

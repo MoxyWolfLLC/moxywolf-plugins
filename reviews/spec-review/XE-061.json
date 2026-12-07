@@ -1,0 +1,80 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "cfe19d750f414860b5ac3ba2d3abf1a0",
+  "doc": "DESIGN.md",
+  "item": "XE-061",
+  "scope_sha256": "0967b91168e50f5210ff0e2a7c8c2b73d3c8848312d720df5982a0976367a0cf",
+  "reviewed_at": "2026-12-07T22:46:57+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 1843,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8407,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8407,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8407,
+      "cache_creation_input_tokens": 1883,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 1883,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11930,
+      "output_tokens": 2220,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 755,
+      "cache_read_input_tokens": 10290,
+      "cache_creation_input_tokens": 684,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 684,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 18697,
+    "write": 10974
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-061.1",
+        "XE-061.5"
+      ],
+      "question": "A deleted covered folder counts as one file of empty bytes (XE-061.1), but the regression test says a deleted folder 'that held a file' is stale (XE-061.5). If the folder held only an empty file, the digest is unchanged and the run stays current. Must the test's folder hold a file with content, or must any deleted folder be stale?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-061.1"
+      ],
+      "question": "The status command must read only the lines filed for this repository, 'as the run lookup does'. What identifies a repository: the full path, a remote URL, or a directory name? The reported defect was a collision between directory names, so the plan must say which key the run lookup uses."
+    }
+  ]
+}

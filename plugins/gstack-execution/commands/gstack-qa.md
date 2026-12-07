@@ -61,7 +61,7 @@ Persist each test artifact to `/tmp/qa-{phase}-{test-name}.{ext}` so the final r
 Test every state Phase 3 tested at every screen size. This reuses those states and adds none.
 
 1. List the sizes: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/viewport_matrix.py" matrix all` prints one `WIDTHxHEIGHT` per line.
-2. For each size, one after the other: `mcp__Claude_in_Chrome__resize_window` with `width`, `height` and the `tabId` of the tab Phase 1 opened. Then `mcp__Claude_in_Chrome__read_console_messages` with `tabId`, `onlyErrors` true, `pattern` `.` and `clear` true, to start this size's console count at zero.
+2. For each size, one after the other: first `mcp__Claude_in_Chrome__read_console_messages` with `tabId`, `onlyErrors` true, `pattern` `.` and `clear` true, to start this size's console count at zero, and only then `mcp__Claude_in_Chrome__resize_window` with `width`, `height` and the `tabId` of the tab Phase 1 opened, so an error a resize handler raises is counted.
 3. For each state Phase 3 tested, in its order, load the page again and replay that state's steps. Then run this with `mcp__Claude_in_Chrome__javascript_tool` (`action` `javascript_exec`, `tabId`, the script as `text`):
 
    ```js
@@ -70,8 +70,8 @@ Test every state Phase 3 tested at every screen size. This reuses those states a
        const r = el.getBoundingClientRect(), c = getComputedStyle(el);
        return r.width > 0 && r.height > 0 && c.display !== "none" && c.visibility !== "hidden";
      });
-     const clickable = el => !el.disabled && (el.matches("a,button,select,textarea,[role=button],[onclick]") ||
-       (el.tagName === "INPUT" && el.type !== "hidden") || getComputedStyle(el).cursor === "pointer");
+     const clickable = el => !el.disabled && (el.matches("a[href],button,select,textarea,summary,[role=button],[role=link],[role=tab],[role=menuitem],[onclick],[tabindex]:not([tabindex='-1'])") ||
+       (el.tagName === "INPUT" && el.type !== "hidden"));
      const ownText = el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
      return JSON.stringify({
        elements: all.length,
@@ -83,7 +83,7 @@ Test every state Phase 3 tested at every screen size. This reuses those states a
    })()
    ```
 
-   Then `mcp__Claude_in_Chrome__read_console_messages` again (`onlyErrors` true, `pattern` `.`, no `clear`): its message count is `console_errors`. The count is since the resize, so a later state at the same size includes the earlier states' errors.
+   A target is an element that is clickable by its markup (a link with an href, a button, a form control, a summary, an ARIA button, link, tab or menu item, an `onclick` attribute or a tab stop). A `div` that only has a script-added listener has no markup to read and is not counted; note any you see by eye in the report. Then `mcp__Claude_in_Chrome__read_console_messages` again (`onlyErrors` true, `pattern` `.`, no `clear`): its message count is `console_errors`. The count is since the resize, so a later state at the same size includes the earlier states' errors.
 4. Write one `{"viewport": "390x844", "state": "<name>", "elements": ..., "overflow": ..., "small_targets": ..., "small_text": ..., "console_errors": ...}` per size and state into `{"states": [...]}` at `/tmp/qa-3b-viewports.json` (the `/tmp/qa-{phase}-{test-name}.{ext}` form Phase 3 uses), and print that path.
 5. Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/viewport_matrix.py" check /tmp/qa-3b-viewports.json`. A `BROKEN` line (overflow, a console error, or a state with no elements) is an issue for Phase 4. A `WEAK` line is noted in the report and doesn't fail QA. Exit 2 means the file is wrong: fix it and run again.
 
