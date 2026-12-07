@@ -3731,7 +3731,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-059 – The goal start guard reads a workflow's real triggers, not its words
 
-**Status:** building. Approved by Dorian 2026-12-07 ("Fix the guard.", about 8:46 AM PT), choosing this over pinning `gstack-watch.yml` in `.github/goal-checks.json`.
+**Status:** done on merge of #476. Approved by Dorian 2026-12-07 ("Fix the guard.", about 8:46 AM PT), choosing this over pinning `gstack-watch.yml` in `.github/goal-checks.json`.
 
 **Spec:** The command that starts a goal run refused to start goal 100x-ideas, saying the scheduled watcher workflow "runs on push and isn't one of the repository's checks". That workflow runs on a 20-minute cron and on manual dispatch only. The guard that decides whether a goal push, pull request or merge would set off a workflow finds the word push, pull_request, pull_request_target, workflow_run or merge_group anywhere in the workflow's text, and the word push appears in a header comment and a job name. After this item the guard reads the workflow's top-level on: block and counts only the events it names. A workflow whose on: it cannot read is still a problem, so the guard fails closed.
 
