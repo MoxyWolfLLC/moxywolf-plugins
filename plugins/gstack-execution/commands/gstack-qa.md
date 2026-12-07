@@ -56,6 +56,37 @@ For each page/route:
 
 Persist each test artifact to `/tmp/qa-{phase}-{test-name}.{ext}` so the final report can reference them.
 
+## Phase 3b: Screen sizes
+
+Test every state Phase 3 tested at every screen size. This reuses those states and adds none.
+
+1. List the sizes: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/viewport_matrix.py" matrix all` prints one `WIDTHxHEIGHT` per line.
+2. For each size, one after the other: `mcp__Claude_in_Chrome__resize_window` with `width`, `height` and the `tabId` of the tab Phase 1 opened. Then `mcp__Claude_in_Chrome__read_console_messages` with `tabId`, `onlyErrors` true, `pattern` `.` and `clear` true, to start this size's console count at zero.
+3. For each state Phase 3 tested, in its order, load the page again and replay that state's steps. Then run this with `mcp__Claude_in_Chrome__javascript_tool` (`action` `javascript_exec`, `tabId`, the script as `text`):
+
+   ```js
+   (() => {
+     const all = [...document.body.querySelectorAll("*")].filter(el => {
+       const r = el.getBoundingClientRect(), c = getComputedStyle(el);
+       return r.width > 0 && r.height > 0 && c.display !== "none" && c.visibility !== "hidden";
+     });
+     const clickable = el => !el.disabled && (el.matches("a,button,select,textarea,[role=button],[onclick]") ||
+       (el.tagName === "INPUT" && el.type !== "hidden") || getComputedStyle(el).cursor === "pointer");
+     const ownText = el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+     return JSON.stringify({
+       elements: all.length,
+       overflow: all.filter(el => el.getBoundingClientRect().right > window.innerWidth).length,
+       small_targets: all.filter(el => clickable(el) && (el.getBoundingClientRect().width < 44 ||
+         el.getBoundingClientRect().height < 44)).length,
+       small_text: all.filter(el => ownText(el) && parseFloat(getComputedStyle(el).fontSize) < 12).length
+     });
+   })()
+   ```
+
+   Then `mcp__Claude_in_Chrome__read_console_messages` again (`onlyErrors` true, `pattern` `.`, no `clear`): its message count is `console_errors`. The count is since the resize, so a later state at the same size includes the earlier states' errors.
+4. Write one `{"viewport": "390x844", "state": "<name>", "elements": ..., "overflow": ..., "small_targets": ..., "small_text": ..., "console_errors": ...}` per size and state into `{"states": [...]}` at `/tmp/qa-3b-viewports.json` (the `/tmp/qa-{phase}-{test-name}.{ext}` form Phase 3 uses), and print that path.
+5. Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/viewport_matrix.py" check /tmp/qa-3b-viewports.json`. A `BROKEN` line (overflow, a console error, or a state with no elements) is an issue for Phase 4. A `WEAK` line is noted in the report and doesn't fail QA. Exit 2 means the file is wrong: fix it and run again.
+
 ## Phase 4: Issue Documentation
 
 For each issue found:
