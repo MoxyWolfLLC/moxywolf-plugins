@@ -64,9 +64,10 @@ def checks(repo, ref):
 
 
 CHECK_ENVS = {"goal-holdout"}
-# Any of these anywhere in a workflow counts as a trigger. ponytail: `git push` in a step counts
-# too, which refuses on the safe side; a real parse is the upgrade if that ever bites.
-EVENTS = re.compile(r"\b(push|pull_request_target|pull_request|workflow_run|merge_group)\b")
+# XE-059: a workflow is set off by a goal only through one of these events in its top-level `on:`
+# block (on_events); the same words in a comment, a job name or a step don't count.
+TRIGGERS = {"push", "pull_request", "pull_request_target", "workflow_run", "merge_group"}
+UNREADABLE_ON = "an unreadable on: block"
 ENV_USE = re.compile(r"^\s*environment:\s*(?:\n\s*name:\s*)?['\"]?([\w.-]+)", re.M)
 # Hosts each reviewer reaches: OpenRouter for the openrouter transport, the vendor for a CLI.
 CLI_HOSTS = {"gpt": ["api.openai.com", "chatgpt.com"], "claude": ["api.anthropic.com"],
@@ -290,6 +291,81 @@ MAIN_ONLY = ([["push:", "branches: [main]"]] + [["push:", f"branches: [{q}main{q
              + [["push:", "branches:", f"- {q}main{q}"] for q in ("", "'", '"')])
 
 
+def _code(line):
+    """A line without its comment (a `#` at the start or after a space)."""
+    return "" if line.lstrip().startswith("#") else re.sub(r"\s+#.*$", "", line).rstrip()
+
+
+def _word(tok):
+    """A plain word (letters, digits, `_`, `-`), optionally quoted; None for anything else, `null` included."""
+    m = re.fullmatch(r"""(["']?)([\w-]+)\1""", tok.strip())
+    return m.group(2) if m and m.group(2) != "null" else None
+
+
+def _split(body):
+    """body split at the commas outside any [] or {} or quotes; None when the brackets or quotes
+    don't balance (review F1: a quoted bracket must not shift the depth, and a guess is a fail-open)."""
+    parts, depth, cur, quote = [], 0, "", ""
+    for ch in body:
+        if quote:
+            quote = "" if ch == quote else quote
+        elif ch in "\"'":
+            quote = ch
+        else:
+            depth += ch in "[{"
+            depth -= ch in "]}"
+            if depth < 0:
+                return None
+            if ch == "," and depth == 0:
+                parts.append(cur)
+                cur = ""
+                continue
+        cur += ch
+    return None if depth or quote else parts + [cur]
+
+
+def _names(entries, key):
+    """The word of each entry, or None when an entry or the list itself is no good (XE-059.1)."""
+    words = [_word(key(e)) for e in entries] if entries else None
+    return None if not words or None in words else set(words)
+
+
+def on_events(text):
+    """XE-059.1: the event names in a workflow's top-level `on:` block, or None when it can't be read.
+    Reads `on: push`, `on: [a, b]`, `on: {a: .., b: ..}`, a block mapping and a block list; a name is a
+    mapping key or a list entry, never a nested value. Anything else, an empty value included, is None,
+    so the guard fails closed. ponytail: no YAML parser; multi-line flow forms and anchors read as None."""
+    lines = text.splitlines()
+    start = next((n for n, ln in enumerate(lines) if re.match(r"""(?:on|"on"|'on')\s*:""", ln)), None)
+    if start is None:
+        return None
+    inline = _code(re.sub(r"""^(?:on|"on"|'on')\s*:""", "", lines[start])).strip()
+    rest = []
+    for ln in lines[start + 1:]:
+        if not _code(ln).strip():
+            continue                                     # blank or comment only
+        if ln[:1] not in (" ", "\t", "-"):
+            break                                        # the next top-level key
+        rest.append(_code(ln))
+    if inline:
+        if rest:
+            return None                                  # a value with indented lines beneath it
+        if inline.startswith("[") and inline.endswith("]"):
+            return _names(_split(inline[1:-1]), lambda e: e)
+        if inline.startswith("{") and inline.endswith("}"):
+            return _names(_split(inline[1:-1]), lambda e: e.split(":", 1)[0] if ":" in e else "?")
+        w = _word(inline)
+        return {w} if w else None
+    indent = min((len(ln) - len(ln.lstrip()) for ln in rest), default=None)
+    entries = [ln.strip() for ln in rest if len(ln) - len(ln.lstrip()) == indent]
+    def key(e):
+        if e.startswith("- "):
+            return e[2:]
+        m = re.match(r"""(["']?[\w-]+["']?)\s*:(?:\s|$)""", e)
+        return m.group(1) if m else "?"
+    return _names(entries, key)
+
+
 def main_only(text, events):
     """A workflow that runs only on a push to main: its deploy is the goal pull request's merge.
     Read from the top-level on: block with comments and blank lines dropped, which must be exactly
@@ -321,14 +397,16 @@ def assess(repo, ref, brief, environments):
         problems.append(str(e))
         pins, pin_state = dict(GOAL_WORKFLOWS), f"defective: {e}"
     for name, text in sorted(workflows(repo, ref).items()):
-        events = set(EVENTS.findall(text))
+        read = on_events(text)
+        unreadable = read is None                        # XE-059.2: fails closed, as a trigger it can't rule out
+        events = {UNREADABLE_ON} if unreadable else read & TRIGGERS
         if not events:
             continue                                     # schedule or manual only
         seen[name] = hashlib.sha256(text.encode()).hexdigest()
         envs = sorted(set(ENV_USE.findall(text)) - CHECK_ENVS)
         if pins.get(name) == seen[name]:
             continue
-        if main_only(text, events) and name in stops:
+        if not unreadable and main_only(text, events) and name in stops:
             continue
         problems.append(f".github/workflows/{name} runs on {', '.join(sorted(events))}"
                         + (f" with environment {', '.join(envs)}" if envs else "")
