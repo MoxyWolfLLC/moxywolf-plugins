@@ -86,6 +86,16 @@ class Stop(unittest.TestCase):
             Path(t, "new_feature/handler.py").write_text("x = 1\n")
             self.assertEqual(run("stop", {"cwd": t})["decision"], "block")
 
+    def test_renaming_a_product_file_to_docs_needs_evidence(self):
+        with tempfile.TemporaryDirectory() as t:
+            repo(t)
+            g = lambda *a: subprocess.run(["git", "-C", t, *a], check=True, capture_output=True)
+            g("mv", "app.py", "archived.md")
+            self.assertEqual(run("stop", {"cwd": t})["decision"], "block")
+            g("checkout", "-qb", "build/x")
+            g("commit", "-qm", "archive")
+            self.assertEqual(run("stop", {"cwd": t})["decision"], "block")
+
     def test_command_markdown_is_product_but_a_readme_is_not(self):
         with tempfile.TemporaryDirectory() as t:
             repo(t)

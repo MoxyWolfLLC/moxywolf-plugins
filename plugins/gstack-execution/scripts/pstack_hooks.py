@@ -80,7 +80,9 @@ def change_times(root):
 
     Committed: every commit since the merge-base with the default branch, dated by its commit
     time (review F1: Step 4 commits before the verification run). Uncommitted: the file's mtime,
-    or for a deletion its folder's mtime, since a deleted file has none (review F2).
+    or for a deletion its folder's mtime, since a deleted file has none (review F2). Renames are
+    split into a deletion and an addition (--no-renames), so moving a product file to a docs or
+    excluded path still counts its removal (review F12).
     """
     times = {}
     head = (git(root, "rev-parse", "HEAD") or "").strip()
@@ -90,12 +92,12 @@ def change_times(root):
             break
     if base and head and base != head:
         when = None
-        for line in (git(root, "log", "--format=%x01%ct", "--name-only", f"{base}..HEAD") or "").splitlines():
+        for line in (git(root, "log", "--no-renames", "--format=%x01%ct", "--name-only", f"{base}..HEAD") or "").splitlines():
             if line.startswith("\x01"):
                 when = float(line[1:])
             elif line and product(line):
                 times.setdefault(line, when)  # newest commit first
-    for line in (git(root, "status", "--porcelain", "--untracked-files=all") or "").splitlines():
+    for line in (git(root, "status", "--porcelain", "--no-renames", "--untracked-files=all") or "").splitlines():
         rel = line[3:].split(" -> ")[-1].strip('"')
         if not product(rel):
             continue
