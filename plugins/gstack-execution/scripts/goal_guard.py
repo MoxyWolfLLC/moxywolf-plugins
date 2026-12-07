@@ -303,22 +303,30 @@ def _word(tok):
 
 
 def _split(body):
-    """body split at the commas outside any [] or {}."""
-    parts, depth, cur = [], 0, ""
+    """body split at the commas outside any [] or {} or quotes; None when the brackets or quotes
+    don't balance (review F1: a quoted bracket must not shift the depth, and a guess is a fail-open)."""
+    parts, depth, cur, quote = [], 0, "", ""
     for ch in body:
-        depth += ch in "[{"
-        depth -= ch in "]}"
-        if ch == "," and depth == 0:
-            parts.append(cur)
-            cur = ""
+        if quote:
+            quote = "" if ch == quote else quote
+        elif ch in "\"'":
+            quote = ch
         else:
-            cur += ch
-    return parts + [cur]
+            depth += ch in "[{"
+            depth -= ch in "]}"
+            if depth < 0:
+                return None
+            if ch == "," and depth == 0:
+                parts.append(cur)
+                cur = ""
+                continue
+        cur += ch
+    return None if depth or quote else parts + [cur]
 
 
 def _names(entries, key):
     """The word of each entry, or None when an entry or the list itself is no good (XE-059.1)."""
-    words = [_word(key(e)) for e in entries]
+    words = [_word(key(e)) for e in entries] if entries else None
     return None if not words or None in words else set(words)
 
 
