@@ -107,6 +107,8 @@ A finding is `blocking` only when you can show, with file and line evidence:
 
 Everything else is `follow_up`. A serious unrelated exposure you happen to see is reported as `separate` (still visible, never absorbed into this feature, never blocking it).
 
+When you can run code on the surface, a blocking finding carries the run that shows it: the command and its output, or the failing test. A finding argued only from reading still needs the file and line evidence above, and the builder reproduces it before acting (XE-056, from pstack's interrogate).
+
 Passing tests that assert the requested feature is refused do not satisfy acceptance. "No blocking findings" is a valid result; there is no minimum finding count.
 
 ## Finding format **[reviewer]**
