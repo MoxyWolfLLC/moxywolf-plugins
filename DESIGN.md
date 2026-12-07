@@ -3708,7 +3708,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-058 – A red-first run the packet names reaches the reviewer, or the surface says why not
 
-**Status:** in progress. Approved by Dorian 2026-12-07 ("b", about 6:47 AM PT), choosing the follow-up item offered after XE-057's review.
+**Status:** building on #474. Approved by Dorian 2026-12-07 ("b", about 6:47 AM PT), choosing the follow-up item offered after XE-057's review.
 
 **Spec:** XE-057's review held two criteria open because a red-first run it named never reached the reviewer. The packet listed the run as one that saw the tests fail first, but the model-selection answers had marked the item docs-only (it edits markdown and one test), which exempts a packet from the red-first gate, and the dispatcher shows red-first runs only for packets the gate checks. The run was dropped and the surface said nothing, so the reviewer could not tell a missing run from a withheld one. After this item, a run the packet names as red-first is shown to the reviewer when it passes the checks the gate applies, even where the gate does not require one, and a named run that is not shown is listed in the surface summary and in the round record, each with its reason.
 
