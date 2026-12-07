@@ -1,0 +1,15 @@
+{
+  "source": "https://github.com/mattpocock/skills",
+  "author": "Matt Pocock",
+  "license": "MIT",
+  "commit": "3e16bfae7f8810fc16e49adce5e7fe0773c79762",
+  "map": {
+    "skills/productivity/grilling": "skills/grilling",
+    "LICENSE": "LICENSE"
+  },
+  "files": {
+    "LICENSE": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+    "skills/grilling/SKILL.md": "14aa5e1d1e8c7b39d2e6a035a330b704c509304130a9f512c15b64a1b016c8fd",
+    "skills/grilling/agents/openai.yaml": "1411d7df7d99b7e621a1ff8283c8133cc2464be63d064e52d8ce169c6800ee9b"
+  }
+}

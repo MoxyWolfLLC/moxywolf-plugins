@@ -3644,6 +3644,15 @@ def cmd_goldfish_count(a):
     return {"counted": counted, "ran_earlier": earlier, "unnamed": unnamed}
 
 
+def cmd_lane(a):
+    """XE-056 (review F6): the lane a packet's repos would open in, so a wide-lane blast-radius run
+    lands in tests.results before open snapshots the packet. Reads the diff; writes nothing."""
+    packet = load_packet(a.packet)
+    lane = release_lane(packet["repos"])
+    print(json.dumps({"lane": lane["lane"], "decided_by": lane.get("decided_by"), "matched": lane.get("matched")}, indent=2))
+    return lane
+
+
 def cmd_open(a):
     # goal review-packet-ready-3: data_use, coverage and tests.ledger_runs come before every check open made before
     # this goal (review F1, 20261114-094615): only reading the packet's JSON precedes them.
@@ -4756,6 +4765,7 @@ def main():
     di.add_argument("--ci-run", action="append", default=[], metavar="REPO=RUN_ID")
     di.add_argument("--ledger-run", action="append", default=[], metavar="REPO=RUN_ID")
     co = sub.add_parser("collect"); co.add_argument("review_id")
+    ln = sub.add_parser("lane", help="XE-056: the release lane a packet would open in, read before open"); ln.add_argument("--packet", required=True)
     gf = sub.add_parser("goldfish", help="XE-045: a fresh same-family reader over the review surface, before open")
     gf.add_argument("packet"); gf.add_argument("--builder", required=True, choices=["claude", "codex"])
     gf.add_argument("--timeout", type=int, default=900)
@@ -4785,13 +4795,13 @@ def main():
         # Goal review-packet-ready-5 item 2: open and round make their packet checks (data_use, coverage,
         # tests.ledger_runs) before every check they made before, this guard's copy included; each keeps its
         # own reviewer-session guard right after those checks. review-packet-ready-4 failed its holdout here.
-        if os.environ.get(RECURSION_ENV) and a.cmd not in ("status", "open", "round"):
+        if os.environ.get(RECURSION_ENV) and a.cmd not in ("status", "open", "round", "lane"):
             raise ReviewError("review_closed", "reviewer sessions cannot mutate review or release state")
         result = {"open": cmd_open, "round": cmd_round, "dispatch": cmd_dispatch, "collect": cmd_collect,
                   "disposition": cmd_disposition, "status": cmd_status, "verify": cmd_verify,
                   "release": cmd_release, "record-release": cmd_record_release,
                   "merge-instruction": cmd_merge_instruction, "ci-log": cmd_ci_log, "unknowns": cmd_unknowns,
-                  "goldfish": cmd_goldfish, "goldfish-count": cmd_goldfish_count}[a.cmd](a)
+                  "goldfish": cmd_goldfish, "goldfish-count": cmd_goldfish_count, "lane": cmd_lane}[a.cmd](a)
         if a.cmd == "round" and result not in {"no_blocking_findings", "fixes_verified"}:
             sys.exit(1)
         if a.cmd == "unknowns":
