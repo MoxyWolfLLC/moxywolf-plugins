@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "7534ae9611274b06bee3dae441f79c65",
+  "review_id": "0aa0e0a661564ccf8c76b2acaed4f70b",
   "doc": "DESIGN.md",
   "item": "XE-057",
-  "scope_sha256": "77dd812293cd9a2f5ef51eec1ac61ba5caa5a1faad7ad719cdfdc32f46d5fbef",
-  "reviewed_at": "2026-12-07T05:05:28+00:00",
+  "scope_sha256": "d311d3f6098925f0507432ac6a5c8b3223f5b28a9f01e936bec65cf1890903ac",
+  "reviewed_at": "2026-12-07T05:36:35+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 2399,
+      "output_tokens": 2459,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 9256,
+      "cache_creation_input_tokens": 9479,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 9256,
+        "ephemeral_5m_input_tokens": 9479,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 9256,
-      "cache_creation_input_tokens": 2439,
+      "cache_read_input_tokens": 9479,
+      "cache_creation_input_tokens": 2499,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 2439,
+        "ephemeral_5m_input_tokens": 2499,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 13335,
-      "output_tokens": 2136,
+      "input_tokens": 13618,
+      "output_tokens": 2352,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,20 +45,37 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 586,
-      "cache_read_input_tokens": 11695,
-      "cache_creation_input_tokens": 559,
+      "output_tokens": 1940,
+      "cache_read_input_tokens": 11978,
+      "cache_creation_input_tokens": 600,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 559,
+        "ephemeral_5m_input_tokens": 600,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 20951,
-    "write": 12254
+    "read": 21457,
+    "write": 12578
   },
   "contradictions": [],
-  "ambiguities": []
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-057.3",
+        "XE-057.1"
+      ],
+      "question": "Does Phase 1 (the Design Audit) read the Settled decisions block? XE-057.3 says Phases 2 to 4 use it, while the Spec says 'the rest of the command builds on them' and 'Not in this item' allows reading in Phases 1 to 4."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-057.3",
+        "XE-057 Complexity: Links introduced"
+      ],
+      "question": "The block 'holds one line per answer', but when the grill is skipped it holds one line with no answer. Should a later phase treat the `none, grill skipped` line as an answer or as a marker?"
+    }
+  ]
 }
