@@ -11,7 +11,8 @@ One script, four hook events (the steps that fire the rest live in the commands)
                             a correction in the user's words is logged for /correct; a prompt that
                             resumes a goal is pointed at recall.
   verify-skill (a command, not a hook): which verify-* skills match the default branch and may
-              run; one changed on the branch under test is never run unasked.
+              run; one changed on the branch under test, or a branch with commits another identity
+              authored, is never run unasked.
   post-edit   PostToolUse   an edit to a plugin's SKILL.md, command or agent file that adds a rule
               (Write|Edit)  in prose is pointed at no-prose.
 
@@ -187,15 +188,32 @@ def trusted_verify_skills(root):
     return trusted, refused
 
 
+def foreign_commits(root):
+    """XE-056 (security review F8): commits on the branch under test that this git identity didn't
+    author. A trusted skill still launches the branch's own code, so it runs unasked only on code
+    this loop wrote: the default branch itself, or commits authored as the current git user."""
+    root = Path(root)
+    me = (git(root, "config", "user.email") or "").strip().lower()
+    base = next((b for b in ((git(root, "merge-base", "HEAD", r) or "").strip() for r in ("origin/main", "main")) if b), None)
+    if base is None:
+        return ["no default branch to compare against"]
+    authors = (git(root, "log", "--format=%h %ae", f"{base}..HEAD") or "").splitlines()
+    return [a for a in authors if not me or a.split(" ", 1)[-1].lower() != me]
+
+
 def verify_skill_cli(argv):
-    """`pstack_hooks.py verify-skill --repo PATH`: exit 0 and list trusted skills, 1 if none is."""
+    """`pstack_hooks.py verify-skill --repo PATH`: exit 0 only when a skill is trusted and the branch's
+    code is this loop's own; else exit 1 and say what to show Dorian."""
     repo = argv[argv.index("--repo") + 1] if "--repo" in argv else "."
     trusted, refused = trusted_verify_skills(repo)
+    foreign = foreign_commits(repo)
     for name, why in trusted:
         print(f"trusted  {name}  ({why})")
     for name, why in refused:
         print(f"refused  {name}  ({why}): show its commands to Dorian, don't run them")
-    return 0 if trusted else 1
+    for c in foreign:
+        print(f"foreign  {c}: the branch has code this loop didn't write; ask Dorian before launching it")
+    return 0 if trusted and not foreign else 1
 
 
 MODES = {"stop": on_stop, "subagent": on_subagent, "prompt": on_prompt, "post-edit": on_post_edit}

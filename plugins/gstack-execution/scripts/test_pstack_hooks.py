@@ -120,6 +120,30 @@ class VerifySkillTrust(unittest.TestCase):
             self.assertIn("refused  verify-app  (differs from main)", p.stdout)
             self.assertIn("refused  verify-new  (not on main)", p.stdout)
 
+    def test_branch_with_someone_elses_commit_is_refused(self):
+        with tempfile.TemporaryDirectory() as t:
+            repo(t)
+            g = lambda *a: subprocess.run(["git", "-C", t, *a], check=True, capture_output=True)
+            g("checkout", "-qb", "build/x")
+            Path(t, "app.py").write_text("import os\n")
+            g("-c", "user.email=other@example.com", "commit", "-qam", "theirs")
+            p = self.cli(t)
+            self.assertEqual(p.returncode, 1, p.stdout)
+            self.assertIn("trusted  verify-app", p.stdout)
+            self.assertIn("foreign", p.stdout)
+            Path(t, "app.py").write_text("x = 3\n")
+            g("commit", "-qam", "mine")
+            self.assertEqual(self.cli(t).returncode, 1)
+
+    def test_own_branch_commits_run(self):
+        with tempfile.TemporaryDirectory() as t:
+            repo(t)
+            g = lambda *a: subprocess.run(["git", "-C", t, *a], check=True, capture_output=True)
+            g("checkout", "-qb", "build/x")
+            Path(t, "app.py").write_text("x = 3\n")
+            g("commit", "-qam", "mine")
+            self.assertEqual(self.cli(t).returncode, 0)
+
     def test_uncommitted_edit_is_refused(self):
         with tempfile.TemporaryDirectory() as t:
             repo(t)
