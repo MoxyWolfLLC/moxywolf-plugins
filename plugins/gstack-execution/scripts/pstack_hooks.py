@@ -10,6 +10,8 @@ One script, four hook events (the steps that fire the rest live in the commands)
   prompt      UserPromptSubmit
                             a correction in the user's words is logged for /correct; a prompt that
                             resumes a goal is pointed at recall.
+  verify-skill (a command, not a hook): which verify-* skills match the default branch and may
+              run; one changed on the branch under test is never run unasked.
   post-edit   PostToolUse   an edit to a plugin's SKILL.md, command or agent file that adds a rule
               (Write|Edit)  in prose is pointed at no-prose.
 
@@ -159,11 +161,50 @@ def on_post_edit(hook):
         f"{PSTACK / 'no-prose' / 'SKILL.md'}. Keep the prose only for what no check can hold."))
 
 
+def trusted_verify_skills(root):
+    """XE-056 (security review F7): verify skills whose commands may run without asking.
+
+    A `.claude/skills/verify-*` folder is trusted only when it is byte-identical to the default
+    branch's copy (origin/main, else main). One added or changed on the branch under test is
+    contributor-controlled: its commands are shown to Dorian, never run unasked.
+    Returns (trusted, refused) as lists of (name, reason)."""
+    root = Path(root)
+    base = next((r for r in ("origin/main", "main") if git(root, "rev-parse", "--verify", "-q", r)), None)
+    trusted, refused = [], []
+    for skill in sorted(root.glob(".claude/skills/verify-*")):
+        if not (skill / "SKILL.md").is_file():
+            continue
+        rel = skill.relative_to(root).as_posix()
+        if base is None:
+            refused.append((skill.name, "no default branch to compare against"))
+        elif not git(root, "ls-tree", "-d", base, rel):
+            refused.append((skill.name, f"not on {base}"))
+        elif subprocess.run(["git", "-C", str(root), "diff", "--quiet", base, "--", rel],
+                            capture_output=True).returncode != 0 or git(root, "ls-files", "--others", "--", rel):
+            refused.append((skill.name, f"differs from {base}"))
+        else:
+            trusted.append((skill.name, f"matches {base}"))
+    return trusted, refused
+
+
+def verify_skill_cli(argv):
+    """`pstack_hooks.py verify-skill --repo PATH`: exit 0 and list trusted skills, 1 if none is."""
+    repo = argv[argv.index("--repo") + 1] if "--repo" in argv else "."
+    trusted, refused = trusted_verify_skills(repo)
+    for name, why in trusted:
+        print(f"trusted  {name}  ({why})")
+    for name, why in refused:
+        print(f"refused  {name}  ({why}): show its commands to Dorian, don't run them")
+    return 0 if trusted else 1
+
+
 MODES = {"stop": on_stop, "subagent": on_subagent, "prompt": on_prompt, "post-edit": on_post_edit}
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "verify-skill":
+        return verify_skill_cli(argv)
     if os.environ.get("GSTACK_PSTACK_HOOKS") == "off" or not argv or argv[0] not in MODES:
         return 0
     try:
