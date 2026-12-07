@@ -3754,6 +3754,30 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** a general YAML parser or a dependency on one, treating `workflow_call` or a reusable workflow's callers as triggers, and any change to what `main_only` accepts.
 
+### XE-060 – The mutation checker edits what it says it edits, and stays inside the repository
+
+**Status:** in progress. Approved by Dorian 2026-12-07 ("y3s", about 2:07 PM PT), choosing to merge goal PR #478 himself and have the review findings and the holdout failure fixed afterwards as ordinary reviewed changes to `main`.
+
+**Spec:** The goal holdout failed on the mutation checker: dropping an operand of a boolean expression left a doubled space in the edited line, and the check reported that edit as SURVIVED. The whole-goal review also found that the file option accepted an absolute path or a symlink and wrote outside the repository, that code inside an f-string was never mutated, that a multi-line boolean chain reported the wrong line bounds, and that running from a missing directory printed a traceback. After this item each of those behaves as the criteria below say.
+
+**Complexity:**
+
+- Future-proofing: none; every change answers a reproduced failure.
+- Direct use: `plugins/gstack-execution/scripts/mutate_check.py` only, plus its new test file.
+- Interfaces: two new messages, the refusal `bad --file` and a one-line error for a missing working directory; no new option.
+
+**Links introduced:** none.
+
+**Acceptance criteria**
+
+1. A boolean operation with n operands gives n drop-operand edits, one per operand. Dropping any operand but the last removes that operand, its operator and the whitespace up to the next operand; dropping the last removes the operator before it and the operand, so `return a and b` yields exactly `return b` and `return a`, and in a chain of three or more every result keeps single spaces. An edit's edited lines are the lines holding its operand and operator text, not the whitespace between lines, so a chain written across lines reports the first and last of those; `--lines` selects an edit only when its edited lines lie inside the range.
+2. Code inside an f-string is mutated on Python 3.12 and later; before 3.12 f-strings are skipped as before.
+3. `--file` refuses an absolute path or one containing `..` with exit 2 and `bad --file: a path inside the repository, not <name>`, and leaves the target untouched. A subject that is a symlink is replaced by a regular file in the scratch copy; the link's target is never written.
+4. Running from a directory that does not exist in the checkout (an untracked empty folder) exits 1 with a one-line error and no traceback.
+5. Tests in `plugins/gstack-execution/scripts/test_mutate_check.py`, run through the check ledger and seen failing before the code changes: the exact drop-operand text; exactly one drop-operand edit for `--lines 2-2` on a chain of three operands written one per line with the operator ending each line (the edit that removes the first operand and its operator); an f-string edit (seen failing on the Mac's Python 3.14, where the ledger runs it; skipped below 3.12); the absolute-path refusal with the target untouched; the symlink case; the untracked-folder case.
+
+**Not in this item:** the `check_ledger.py`, `skill_bakeoff.py`, `goal_clock.py`, QA-command and README findings, which are separate items.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -4142,3 +4166,4 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-06: XE-056 added to the twentieth objective on Dorian's words ("You need to add those to moxywolf plugins and update those. Period.", about 4:20 PM PT): pstack and Matt Pocock's grilling skill are vendored into gstack-execution and fired by its steps and hooks. It lifts XE-051's "installing pstack" exclusion for the vendored subset.
 - 2026-12-07: XE-058 added to the twentieth objective on Dorian's "b" (about 6:47 AM PT), answering the choice offered after XE-057's review: a red-first run the packet names is shown to the reviewer even when the gate is exempt as docs-only, and one that is not shown is listed with its reason. Review 20261207-075814 F1 amended criterion 3: the surface line shows a check's reason only as its code, never as free text.
 - 2026-12-07: XE-059 added to the twentieth objective on Dorian's "Fix the guard." (about 8:46 AM PT), answering the choice offered when `goal_run.py start 100x-ideas` refused on `gstack-watch.yml`: the GO-005.5 guard reads a workflow's real `on:` triggers instead of finding trigger words anywhere in its text, and fails closed on an `on:` it cannot read.
+- 2026-12-07: XE-060 added to the twentieth objective on Dorian's "y3s" (about 2:07 PM PT), choosing to merge goal PR #478 himself and have its review findings fixed afterwards as ordinary reviewed changes: the mutation checker's drop-operand edit leaves no doubled space, edits f-string code, refuses a `--file` outside the repository, and does not trace back from a missing directory.
