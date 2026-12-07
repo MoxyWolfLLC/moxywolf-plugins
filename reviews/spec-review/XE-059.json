@@ -1,0 +1,96 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "5be26c151f6b4ebebb31565b5cd3e4a8",
+  "doc": "DESIGN.md",
+  "item": "XE-059",
+  "scope_sha256": "9b938acea8f1be27725a2802eb6f5139374f6cfa24cfab8326110c24453be941",
+  "reviewed_at": "2026-12-07T17:01:16+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 3607,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9282,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9282,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9282,
+      "cache_creation_input_tokens": 3647,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3647,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 14569,
+      "output_tokens": 2472,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1119,
+      "cache_read_input_tokens": 12929,
+      "cache_creation_input_tokens": 375,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 375,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 22211,
+    "write": 13304
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-059.2",
+        "XE-059.3"
+      ],
+      "question": "Does the unreadable-`on:` problem message for a workflow that sets an environment also carry the `with environment ...` text, or only the not-a-check / pin-mismatch suffix?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-059.1",
+        "XE-059.5"
+      ],
+      "question": "What does `on_events` return for a flow mapping that continues on the next line? Criterion 1 names only the multi-line flow list as `None`."
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-059.1"
+      ],
+      "question": "For a single word (`on: push`) followed only by indented comment lines, does 'comments are ignored' make it readable, or does 'a single word followed by indented lines beneath it' make it `None`?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-059.5",
+        "XE-059.1"
+      ],
+      "question": "Must tests cover every unreadable case in criterion 1, or only the six named in criterion 5's parenthesis? The cases not named are no top-level `on` key, an empty flow list or mapping, `~`, and an anchor or alias."
+    }
+  ]
+}
