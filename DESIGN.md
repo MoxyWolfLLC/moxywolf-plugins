@@ -3756,7 +3756,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-060 – The mutation checker edits what it says it edits, and stays inside the repository
 
-**Status:** in progress. Approved by Dorian 2026-12-07 ("y3s", about 2:07 PM PT), choosing to merge goal PR #478 himself and have the review findings and the holdout failure fixed afterwards as ordinary reviewed changes to `main`.
+**Status:** building. Approved by Dorian 2026-12-07 ("y3s", about 2:07 PM PT), choosing to merge goal PR #478 himself and have the review findings and the holdout failure fixed afterwards as ordinary reviewed changes to `main`.
 
 **Spec:** The goal holdout failed on the mutation checker: dropping an operand of a boolean expression left a doubled space in the edited line, and the check reported that edit as SURVIVED. The whole-goal review also found that the file option accepted an absolute path or a symlink and wrote outside the repository, that code inside an f-string was never mutated, that a multi-line boolean chain reported the wrong line bounds, and that running from a missing directory printed a traceback. After this item each of those behaves as the criteria below say.
 
