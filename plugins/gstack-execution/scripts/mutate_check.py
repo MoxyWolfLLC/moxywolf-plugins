@@ -89,7 +89,10 @@ def copy_tree(root, names, dest, replaced=None):
             shutil.copy2(src, dst)
     if replaced:
         name, text = replaced
-        with open(os.path.join(dest, name), "w", encoding="utf-8", newline="") as f:
+        target = os.path.join(dest, name)
+        if os.path.islink(target):
+            os.unlink(target)   # write a plain file here, never through the link to the original
+        with open(target, "w", encoding="utf-8", newline="") as f:
             f.write(text)
 
 
@@ -172,8 +175,8 @@ def edits_of(src, low, high):
         return line, offset - src.starts[line - 1]
 
     def visit(n):
-        if isinstance(n, ast.JoinedStr):
-            return
+        if isinstance(n, ast.JoinedStr) and sys.version_info < (3, 12):
+            return   # before 3.12 the nodes inside an f-string carry no usable positions
         if isinstance(n, ast.Compare):
             edge = src.span(n.left)[1]
             for op, right in zip(n.ops, n.comparators):
@@ -188,10 +191,13 @@ def edits_of(src, low, high):
                 for g in gaps:
                     add("and-or" if word == "and" else "or-and", g[0], g[1], "or" if word == "and" else "and",
                         at(g[0])[0], at(g[1] - 1)[0], *at(g[0]))
-                cs, ce = src.span(n)
-                first, last = at(cs)[0], at(ce - 1)[0]
                 for i, v in enumerate(n.values):
-                    s, e = ((cs if i == 0 else gaps[i - 1][1]), gaps[i][1]) if i < len(gaps) else (gaps[i - 1][0], ce)
+                    if i < len(gaps):   # the operand, its operator and the space up to the next operand
+                        s, e = src.span(v)[0], src.span(n.values[i + 1])[0]
+                        first, last = at(s)[0], at(gaps[i][1] - 1)[0]
+                    else:               # the operator and the last operand
+                        s, e = src.span(n.values[i - 1])[1], src.span(v)[1]
+                        first, last = at(gaps[i - 1][0])[0], at(e - 1)[0]
                     add("drop-operand", s, e, "", first, last, v.lineno, v.col_offset)
         elif isinstance(n, ast.Constant) and type(n.value) is int:
             s, e = src.span(n)
@@ -211,6 +217,8 @@ def main(argv):
     name, low, high, limit, check = parse(argv)
     if not name.endswith(".py"):
         fail("not a python file: " + name)
+    if os.path.isabs(name) or os.path.normpath(name).split(os.sep)[0] == "..":
+        fail("bad --file: a path inside the repository, not " + name)
     root = git("rev-parse", "--show-toplevel").decode().strip()
     rel = os.path.relpath(os.getcwd(), root)
     try:
@@ -231,7 +239,9 @@ def main(argv):
         d = tempfile.mkdtemp(prefix="mutate-")
         temps.append(d)
         copy_tree(root, names, d, replaced)
-        return os.path.normpath(os.path.join(d, rel))
+        where = os.path.normpath(os.path.join(d, rel))
+        os.makedirs(where, exist_ok=True)   # the folder the check runs from may hold no listed file
+        return where
 
     def stop(signum, frame):
         raise Interrupted()
