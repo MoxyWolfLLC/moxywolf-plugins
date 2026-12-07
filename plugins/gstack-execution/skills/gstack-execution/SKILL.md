@@ -217,7 +217,7 @@ Two vendored folders sit inside this plugin: `pstack/`, a pinned subset of Laure
 | `pstack/skills/maintain-verification-skill/` | `/gstack-build` Step 7 after a merge that changed a mapped feature's paths | At most one PR of proven feature-map corrections |
 | `pstack/skills/tdd/` | `/gstack-build` Step 3 for an item with no red-first run yet | The failing test first (XE-050.5) |
 | `pstack/skills/interrogate/` (with `in-your-own-words/`, `arena/`) | Every `/gstack-peer-review` round, through the peer-review contract | A finding blocks only when the reviewer shows it with a run |
-| `pstack/skills/blast-radius/` (with `how/`, `why/`, `arena/`, `unslop/`) | `/gstack-peer-review` when `open` reports `release_lane` `wide` | What the change could break beyond the diff, proven by running code |
+| `pstack/skills/blast-radius/` (with `how/`, `why/`, `arena/`, `unslop/`) | `/gstack-peer-review` when `peer_review.py lane --packet` reports `wide`, before `open` snapshots the packet | What the change could break beyond the diff, proven by running code |
 | `pstack/skills/arena/` and `pstack/skills/poteto-mode/playbooks/prototype.md` | `/gstack-plan-review` when a design item still has two or more options open | Builds the options and compares them by running them |
 | `pstack/skills/show-me-your-work/` | `/gstack-goal` at start; `SubagentStart` hook for workers on a `goal/` branch | A decision trail a reviewer can read |
 | `pstack/skills/recall/` | `/gstack-goal` on resume; `UserPromptSubmit` hook when a prompt resumes a goal | Context rebuilt before work restarts |

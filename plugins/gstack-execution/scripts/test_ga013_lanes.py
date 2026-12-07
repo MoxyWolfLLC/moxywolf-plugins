@@ -149,6 +149,27 @@ class Lanes(unittest.TestCase):
         self.assertEqual(got["would_lane"], "wide")
 
 
+class LaneBeforeOpen(unittest.TestCase):
+    """XE-056: `peer_review.py lane` answers the lane open will compute, before open snapshots the packet."""
+
+    def test_lane_command_matches_open_and_writes_nothing(self):
+        r = Repo()
+        (r.path / ".gitattributes").write_text("* text=auto\n")
+        head = r.commit()
+        packet = r.path.parent / f"{r.path.name}-packet.json"
+        packet.write_text(json.dumps({f: None for f in pr.PACKET_FIELDS} | {
+            "acceptance_criteria": ["a criterion"], "release_owner": "dorianatmoxywolf",
+            "repos": [{"path": str(r.path), "base": r.base, "head": head}]}))
+        before = git(r.path, "status", "--porcelain")
+        out = subprocess.run([sys.executable, pr.__file__, "lane", "--packet", str(packet)],
+                             capture_output=True, text=True, env=ENV)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(json.loads(out.stdout)["lane"], r.lane(head)["lane"])
+        self.assertEqual(json.loads(out.stdout)["lane"], "closed")
+        self.assertEqual(git(r.path, "status", "--porcelain"), before)
+        packet.unlink()
+
+
 class CodeOwners(unittest.TestCase):
     def test_check_passes_on_a_generated_file_and_fails_on_a_hand_edit(self):
         r = Repo()

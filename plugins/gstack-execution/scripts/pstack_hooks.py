@@ -76,7 +76,7 @@ def change_times(root):
                 when = float(line[1:])
             elif line and product(line):
                 times.setdefault(line, when)  # newest commit first
-    for line in (git(root, "status", "--porcelain") or "").splitlines():
+    for line in (git(root, "status", "--porcelain", "--untracked-files=all") or "").splitlines():
         rel = line[3:].split(" -> ")[-1].strip('"')
         if not product(rel):
             continue

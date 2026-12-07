@@ -79,6 +79,13 @@ class Stop(unittest.TestCase):
             Path(t, "app.py").unlink()
             self.assertEqual(run("stop", {"cwd": t})["decision"], "block")
 
+    def test_new_files_in_an_untracked_folder_need_evidence(self):
+        with tempfile.TemporaryDirectory() as t:
+            repo(t)
+            Path(t, "new_feature").mkdir()
+            Path(t, "new_feature/handler.py").write_text("x = 1\n")
+            self.assertEqual(run("stop", {"cwd": t})["decision"], "block")
+
     def test_off_switch(self):
         with tempfile.TemporaryDirectory() as t:
             repo(t)
