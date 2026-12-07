@@ -82,6 +82,50 @@ class MutateCheckFixes(unittest.TestCase):
         r = mutate(self.root / "scratch", "--file", "subject.py", "--lines", "1-1", "--", "true")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)   # one line saying why
+        self.assertNotIn("killed", r.stdout)   # the check never ran
+
+    def test_a_parent_part_inside_the_path_is_refused(self):
+        repo_with(self.root, {"subject.py": "VALUE = 2\n"})
+        (self.root / "sub").mkdir()
+        (self.root / "sub" / "keep.py").write_text("X = 1\n")
+        r = mutate(self.root, "--file", "sub/../subject.py", "--lines", "1-1", "--", "true")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("bad --file: a path inside the repository, not sub/../subject.py", r.stderr)
+
+    def test_a_symlinked_folder_on_the_path_never_writes_through(self):
+        other = Path(tempfile.mkdtemp())
+        try:
+            target = other / "subject.py"
+            target.write_text("VALUE = 1\n")
+            os.symlink(other, self.root / "linked")
+            repo_with(self.root, {"other.txt": "x\n"})
+            r = mutate(self.root, "--file", "linked/subject.py", "--lines", "1-1", "--", "true")
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertEqual(target.read_text(), "VALUE = 1\n")
+        finally:
+            target.unlink(missing_ok=True)
+            other.rmdir()
+
+    def test_parenthesized_operands_keep_their_parentheses(self):
+        cases = {
+            "return a and (b)": ["return (b)", "return a"],
+            "return (a) and b": ["return b", "return (a)"],
+            "return a and (b) and c": ["return (b) and c", "return a and c", "return a and (b)"],
+        }
+        for expr, results in cases.items():
+            with self.subTest(expr=expr):
+                tmp = tempfile.TemporaryDirectory()
+                try:
+                    root = Path(tmp.name).resolve()
+                    repo_with(root, {"subject.py": "def f(a, b, c):\n    %s\n" % expr})
+                    r = mutate(root, "--file", "subject.py", "--lines", "2-2", "--", "true")
+                    lines = r.stdout.splitlines()
+                    for want in results:
+                        self.assertIn("SURVIVED subject.py:2 drop-operand %s -> %s" % (expr, want), lines, r.stdout + r.stderr)
+                    self.assertIn("invalid 0", r.stdout)
+                finally:
+                    tmp.cleanup()
 
 
 if __name__ == "__main__":

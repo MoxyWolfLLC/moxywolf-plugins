@@ -139,6 +139,20 @@ class Source:
         return self.node(n.lineno, n.col_offset), self.node(n.end_lineno, n.end_col_offset)
 
 
+def skip(text, i):
+    """The offset of the first non-space character at or after i."""
+    while i < len(text) and text[i] in " \t\r\n\f\\":
+        i += 1
+    return i
+
+
+def back(text, i):
+    """The offset just after the last non-space character before i."""
+    while i > 0 and text[i - 1] in " \t\r\n\f\\":
+        i -= 1
+    return i
+
+
 def line_text(text, line):
     parts = re.split(r"\r\n|\r|\n", text)
     return parts[line - 1].strip() if line - 1 < len(parts) else ""
@@ -191,12 +205,15 @@ def edits_of(src, low, high):
                 for g in gaps:
                     add("and-or" if word == "and" else "or-and", g[0], g[1], "or" if word == "and" else "and",
                         at(g[0])[0], at(g[1] - 1)[0], *at(g[0]))
+                text = src.text
+                lo = [src.span(n)[0]] + [skip(text, g[1]) for g in gaps]    # where each operand starts,
+                hi = [back(text, g[0]) for g in gaps] + [src.span(n)[1]]    # and ends, with its own parentheses
                 for i, v in enumerate(n.values):
                     if i < len(gaps):   # the operand, its operator and the space up to the next operand
-                        s, e = src.span(v)[0], src.span(n.values[i + 1])[0]
+                        s, e = lo[i], lo[i + 1]
                         first, last = at(s)[0], at(gaps[i][1] - 1)[0]
                     else:               # the operator and the last operand
-                        s, e = src.span(n.values[i - 1])[1], src.span(v)[1]
+                        s, e = hi[i - 1], hi[i]
                         first, last = at(gaps[i - 1][0])[0], at(e - 1)[0]
                     add("drop-operand", s, e, "", first, last, v.lineno, v.col_offset)
         elif isinstance(n, ast.Constant) and type(n.value) is int:
@@ -217,9 +234,11 @@ def main(argv):
     name, low, high, limit, check = parse(argv)
     if not name.endswith(".py"):
         fail("not a python file: " + name)
-    if os.path.isabs(name) or os.path.normpath(name).split(os.sep)[0] == "..":
-        fail("bad --file: a path inside the repository, not " + name)
     root = git("rev-parse", "--show-toplevel").decode().strip()
+    parts = name.replace("\\", "/").split("/")
+    if os.path.isabs(name) or ".." in parts or any(
+            os.path.islink(os.path.join(root, *parts[:i])) for i in range(1, len(parts))):
+        fail("bad --file: a path inside the repository, not " + name)
     rel = os.path.relpath(os.getcwd(), root)
     try:
         with open(os.path.join(root, name), encoding="utf-8", newline="") as f:
@@ -233,15 +252,18 @@ def main(argv):
     if not edits:
         fail("no edit generated")
     names = listed_files(root)
+    if rel == ".." or rel.startswith(".." + os.sep) or (
+            rel != "." and not any(n.startswith(rel.replace(os.sep, "/") + "/") for n in names)):
+        print("mutate_check: the current directory holds no file git lists, so the check has nowhere to run: "
+              + rel, file=sys.stderr)
+        return 1
     temps = []
 
     def fresh(replaced=None):
         d = tempfile.mkdtemp(prefix="mutate-")
         temps.append(d)
         copy_tree(root, names, d, replaced)
-        where = os.path.normpath(os.path.join(d, rel))
-        os.makedirs(where, exist_ok=True)   # the folder the check runs from may hold no listed file
-        return where
+        return os.path.normpath(os.path.join(d, rel))
 
     def stop(signum, frame):
         raise Interrupted()
