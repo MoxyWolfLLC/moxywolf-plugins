@@ -921,8 +921,7 @@ class RedFirstEvidence(unittest.TestCase):
             self.assertIn("red_first_missing", str(peer.red_first_gate(self.packet([]))))
             # review F1: only runs the gate checked and passed at these heads are offered as red-first evidence
             self.assertEqual([r["run_id"] for r in peer.red_first_runs(self.packet(["r1", "r2"]))], ["r1", "r2"])
-            self.assertEqual(peer.red_first_runs(self.packet(["r1", "ok"])), [])           # refused
-            self.assertEqual(peer.red_first_runs(self.packet(["r1"], docs_only=True)), [])  # exempt, never checked
+            self.assertEqual([r["run_id"] for r in peer.red_first_runs(self.packet(["r1", "ok"]))], ["r1"])   # XE-058: each id on its own
             self.assertEqual(peer.red_first_runs(self.packet(["r1"], items=("OLD-001",))), [])
         finally:
             peer.REVIEW_DIR = getattr(self, "saved", peer.REVIEW_DIR)
@@ -954,6 +953,57 @@ class RedFirstEvidence(unittest.TestCase):
         line = next(l for l in text.splitlines() if f"ledger-{rid}.json" in l)
         self.assertIn("red-first", line); self.assertNotIn("not evidence", line)
         self.assertIn("the test failed", (surf / "evidence" / f"ledger-{rid}.log").read_text())
+
+class RedFirstNotShown(unittest.TestCase):
+    """XE-058: a red-first run the packet names reaches the reviewer, or the round says why not."""
+    from test_spec_kit_practices import Practices as _P, OLD as _OLD, GOOD as _GOOD
+    setUp, tearDown, write, commit, packet, ledger = (_P.setUp, _P.tearDown, _P.write, _P.commit,
+                                                     _P.packet, _P.ledger)
+    staged = RedFirstEvidence.staged
+
+    def runs(self):
+        red, green = self.red, self.green = self.staged()
+        self.ledger([{"id": "r1", "head": red, "exit_code": 1}, {"id": "g1", "head": green, "exit_code": 0},
+                     {"id": "ok", "head": red, "exit_code": 0}])
+
+    def test_a_docs_only_packet_shows_a_passing_red_first_run(self):
+        self.runs()
+        try:
+            self.assertEqual([r["run_id"] for r in peer.red_first_runs(self.packet(["r1"], docs_only=True))], ["r1"])
+            self.assertEqual(peer.red_first_runs(self.packet(None, docs_only=True)), [])
+            self.assertIsNone(peer.red_first_gate(self.packet(None, docs_only=True)))      # the gate is unchanged
+        finally:
+            peer.REVIEW_DIR = getattr(self, "saved", peer.REVIEW_DIR)
+
+    def test_a_failing_id_is_listed_with_the_checks_reason_and_exempt_packets_say_exempt(self):
+        self.runs()
+        try:
+            got = peer.red_first_not_shown(self.packet(["ok", "ok"], docs_only=True))
+            self.assertEqual([g["run_id"] for g in got], ["ok"])                            # an id named twice, once
+            self.assertIn("red_first_not_red", got[0]["reason"])
+            self.assertEqual(peer.red_first_not_shown(self.packet(["r1"], docs_only=True)), [])
+            self.assertEqual(peer.red_first_not_shown(self.packet(["r1"], items=("g/1",))),
+                             [{"run_id": "r1", "reason": "exempt: goal item"}])
+            self.assertEqual(peer.red_first_not_shown(self.packet(["r1"], items=("OLD-001",))),
+                             [{"run_id": "r1", "reason": "exempt: legacy item"}])
+            self.assertEqual(peer.red_first_not_shown(self.packet(["r1"], items=())),
+                             [{"run_id": "r1", "reason": "exempt: no design item"}])
+        finally:
+            peer.REVIEW_DIR = getattr(self, "saved", peer.REVIEW_DIR)
+
+    def test_the_surface_section_exists_only_when_a_run_is_not_shown(self):
+        self.runs()
+        base = {"path": str(self.repo), "base": self.red, "head": self.green}
+        surf, stats = peer.build_surface([base], Path(tempfile.mkdtemp()),
+                                         red_first_not_shown=[{"run_id": "ok", "reason": "red_first_not_red: x"}])
+        text = (surf / "SURFACE.md").read_text()
+        self.assertIn("## Red-first runs not shown", text)
+        self.assertIn("ok: red_first_not_red: x", text)
+        self.assertEqual(stats["red_first_not_shown"], [{"run_id": "ok", "reason": "red_first_not_red: x"}])
+        surf, stats = peer.build_surface([base], Path(tempfile.mkdtemp()))
+        self.assertNotIn("## Red-first runs not shown", (surf / "SURFACE.md").read_text())
+        self.assertEqual(stats["red_first_not_shown"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
