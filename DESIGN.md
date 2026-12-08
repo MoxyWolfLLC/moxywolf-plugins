@@ -3828,6 +3828,28 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** the README version line (the README deliberately does not restate the version, so no line is added), and the review's notes about instructions found inside files it read.
 
+### XE-064 – The goal start guard refuses an escape inside a quoted flow value
+
+**Status:** done on merge of #488. Approved by Dorian 2026-12-07 (about 6:54 PM PT): "Done is done", on finishing the guard hole left open after XE-059.
+
+**Spec:** The goal start guard splits a workflow's inline flow list or mapping at commas that sit outside brackets and quotes. A backslash inside a double-quoted value can hide or fake a quote or a bracket, so the split could read a different list from the one the workflow file holds, and a workflow that does run on a goal push could be read as one that does not. After this item a backslash inside a double-quoted value makes the split give up, so the workflow counts as unreadable and the guard refuses it, as it does for any other form it cannot read.
+
+**Complexity:**
+
+- Future-proofing: none. Refusing is the smaller change than modelling YAML escapes, and a workflow with an escape in an inline value is rare.
+- Direct use: the split function in `plugins/gstack-execution/scripts/goal_guard.py`; one new line.
+- Interfaces: none changed; an input the split now rejects reads as `None`, which the callers already treat as unreadable.
+
+**Links introduced:** none.
+
+**Acceptance criteria**
+
+1. A flow list or flow mapping containing a backslash inside a double-quoted value is read as `None` by `goal_guard.on_events`, so a workflow with such an `on:` counts as unreadable and is a problem as in XE-059.2.
+2. A backslash inside a single-quoted value, or outside any quotes, is read as before; every case XE-059 listed as readable still reads the same.
+3. A test in `plugins/gstack-execution/scripts/test_goal_guard.py`, seen failing before the code change: an `on:` flow mapping whose quoted defaults hold an escaped quote and an escaped bracket, with `push` as a real key, is unreadable. The existing tests keep passing.
+
+**Not in this item:** modelling YAML escapes, and any change to what the guard accepts beyond this input.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -4217,3 +4239,4 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-07: XE-058 added to the twentieth objective on Dorian's "b" (about 6:47 AM PT), answering the choice offered after XE-057's review: a red-first run the packet names is shown to the reviewer even when the gate is exempt as docs-only, and one that is not shown is listed with its reason. Review 20261207-075814 F1 amended criterion 3: the surface line shows a check's reason only as its code, never as free text.
 - 2026-12-07: XE-059 added to the twentieth objective on Dorian's "Fix the guard." (about 8:46 AM PT), answering the choice offered when `goal_run.py start 100x-ideas` refused on `gstack-watch.yml`: the GO-005.5 guard reads a workflow's real `on:` triggers instead of finding trigger words anywhere in its text, and fails closed on an `on:` it cannot read.
 - 2026-12-07: XE-062 added to the twentieth objective on Dorian's "y3s" (about 2:07 PM PT), choosing to merge goal PR #478 himself and have its review findings fixed afterwards as ordinary reviewed changes: the mutation checker's drop-operand edit leaves no doubled space, edits f-string code, refuses a `--file` outside the repository, and does not trace back from a missing directory.
+- 2026-12-07: XE-064 added to the twentieth objective on Dorian's "Done is done" (about 6:54 PM PT), asking that the guard hole left open after XE-059 be closed: a backslash inside a double-quoted flow value makes the guard refuse the workflow.
