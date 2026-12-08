@@ -3867,7 +3867,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-065 – The check ledger status says so when a branch has no checks recorded
 
-**Status:** building. Approved by Dorian 2026-12-08 (13:39 PT): usability finding on `/gstack-usability 100x-ideas`, task 2, and his standing authority to merge.
+**Status:** done on merge of #505. Approved by Dorian 2026-12-08 (13:39 PT): usability finding on `/gstack-usability 100x-ideas`, task 2, and his standing authority to merge.
 
 **Spec:** `check_ledger.py status` prints one line per check. When the branch has no ledger file, or the ledger holds no check for this repository, it prints nothing and exits 0, which a reader cannot tell from a broken command. After this item it also writes one line on standard error, `no checks recorded for branch <name>`, and still exits 0 with nothing on standard output.
 
@@ -3890,7 +3890,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-066 – The property check says so when it skips an item
 
-**Status:** building. Approved by Dorian 2026-12-08 (13:39 PT): usability finding on `/gstack-usability 100x-ideas`, task 5, and his standing authority to merge.
+**Status:** done on merge of #505. Approved by Dorian 2026-12-08 (13:39 PT): usability finding on `/gstack-usability 100x-ideas`, task 5, and his standing authority to merge.
 
 **Spec:** `property_check.py check` checks only an item that has a `Properties:` line. For any other item it prints nothing and exits 0, so a reader takes a skipped item for a passed one. After this item, for each listed item with no `Properties:` line it writes `skipped <id>: no Properties line` on standard error. Standard output and the exit code do not change.
 
@@ -3912,7 +3912,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-067 – /analyze-repo can recommend Claude Code automations from the official setup plugin
 
-**Status:** building. Approved by Dorian 2026-12-08 (13:39 PT): "add this to /analyze-repo", with the DESIGN item, build, cross-vendor review, merge and version bump to 0.14.0.
+**Status:** done on merge of #505. Approved by Dorian 2026-12-08 (13:39 PT): "add this to /analyze-repo", with the DESIGN item, build, cross-vendor review, merge and version bump to 0.14.0.
 
 **Spec:** `/analyze-repo` produces a health report for a GitHub repository. After this item it has one more optional step. When the official `claude-code-setup` plugin (github.com/anthropics/claude-plugins-official, `plugins/claude-code-setup`) is installed, the step runs its read-only `claude-automation-recommender` skill on the cloned repository and adds to the report only the recommended hooks, skills, subagents, plugins and MCP servers that the repository does not already have. When the plugin is not installed, the step writes one line in the report that says so and the analysis goes on. None of that plugin's text is copied, and it stays a separate install.
 
