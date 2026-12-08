@@ -160,7 +160,8 @@ class Apply(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             b = f.table.read_bytes()
             self.assertIn(b'; again 2026-12-07: "a \\\\| b \\ c" | h.md | c | planned |\n', b)
-            self.assertTrue(b.endswith(b'| Ship approved work | Dorian, 2026-12-01: "end" | _shared-memory/feedback_ship.md |  | prose-only |\n'), b[-120:])
+            # goal -6: the field's trailing content CR is one space, not dropped (review 20261207-215259 F1)
+            self.assertTrue(b.endswith(b'| Ship approved work | Dorian, 2026-12-01: "end"  | _shared-memory/feedback_ship.md |  | prose-only |\n'), b[-120:])
 
     def test_each_control_character_becomes_one_space(self):
         with tempfile.TemporaryDirectory() as t:
