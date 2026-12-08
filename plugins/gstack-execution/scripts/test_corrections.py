@@ -96,6 +96,19 @@ class Propose(unittest.TestCase):
                              ["promote | Unclosed rule | unclosed_rule | b (2026-12-07)", "promote | Outside | outside | c (2026-12-07)"])
 
 
+    def test_an_empty_source_keeps_both_separators(self):
+        # goal -8: `add | <rule> |  | <prose home>`, two spaces between the middle pipes, and apply reads four fields
+        with tempfile.TemporaryDirectory() as t:
+            f = Fixture(t, index="# Index\n- [Bare](feedback_bare.md) bare\n")
+            (f.shared / "feedback_bare.md").write_text("No frontmatter and no dated line here.\n")
+            r = run("propose", "--index", f.index, "--table", f.table)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, "add | Bare |  | _shared-memory/feedback_bare.md\n")
+            r = run("apply", "--table", f.table, "--shared", f.shared, "--proposals", f.proposals(r.stdout))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue(f.table.read_text().endswith("| Bare |  | _shared-memory/feedback_bare.md |  | prose-only |\n"))
+
+
 class Apply(unittest.TestCase):
     def test_add_promote_and_build(self):
         with tempfile.TemporaryDirectory() as t:
