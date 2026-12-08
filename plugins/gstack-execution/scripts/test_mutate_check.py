@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mutate_check.py fixes from the whole-goal review of goal 100x-ideas (XE-060)."""
+"""mutate_check.py fixes from the whole-goal review of goal 100x-ideas (XE-062)."""
 import os
 import subprocess
 import sys
