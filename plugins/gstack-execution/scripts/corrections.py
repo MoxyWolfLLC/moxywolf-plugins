@@ -44,7 +44,7 @@ def key(s):
 
 def clean(s):
     """Control characters become one space; the em dash becomes its code point's name (XE-051)."""
-    s = re.sub(r"[\x00-\x1f\x7f]+", " ", s)
+    s = re.sub(r"[\x00-\x1f\x7f]", " ", s)   # one space per character, never per run (goal -4)
     return s.replace("—", "U+2014")
 
 
