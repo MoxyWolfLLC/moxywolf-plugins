@@ -227,9 +227,9 @@ def parse_proposals(text):
         line = body(raw)
         if not line.strip():
             continue
-        # A field's own trailing CR (a content CR a verbatim source line ended in) is dropped here, not
-        # spaced: the line it came from is over (goal -5, the goal test's reading).
-        fields = [unesc(f[:-1] if f.endswith("\r") else f) for f in FIELD_SPLIT.split(line)]
+        # Nothing of a field is dropped: a content CR at its end is a control character like any other
+        # and becomes one space when the field is cleaned (goal -6, review 20261207-215259 F1).
+        fields = [unesc(f) for f in FIELD_SPLIT.split(line)]
         kind = fields[0]
         if kind == "add" and len(fields) == 4 and fields[1]:
             out.append(("add", fields[1], fields[2], fields[3]))
