@@ -29,6 +29,7 @@ DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 AT = re.compile(r"\d{4}-\d{2}-\d{2}")   # used with fullmatch: exactly ten characters
 TRAILING_AT = re.compile(r"^(?P<quote>.*) \((?P<at>\d{4}-\d{2}-\d{2})\)$", re.S)
 SPLIT = re.compile(r"(?<!\\)\|")
+FIELD_SPLIT = re.compile(r" (?<!\\)\| ")   # a proposal line's separator: one space, a pipe, one space
 COLUMNS = 5
 
 
@@ -37,7 +38,8 @@ class Refused(Exception):
 
 
 def key(s):
-    return unesc(s).strip().lower()
+    """Rule equality: trim, unescape, the em dash as its name (the table already holds it so), lower."""
+    return unesc(s).strip().replace("\u2014", "U+2014").lower()
 
 
 def clean(s):
@@ -47,7 +49,8 @@ def clean(s):
 
 
 def esc(s):
-    return s.replace("|", "\\|")
+    """A pipe becomes `\\|`; one already escaped (a verbatim source line) is left as it is."""
+    return SPLIT.sub("\\\\|", s)
 
 
 def unesc(s):
@@ -152,7 +155,7 @@ def load_items(path):
         if not (isinstance(rule, str) and rule.strip() and isinstance(quote, str) and quote.strip()
                 and isinstance(at, str) and AT.fullmatch(at)):
             raise Refused(f"bad item {i}")
-        out.append((rule.strip(), quote.strip(), at, i))
+        out.append((rule.strip(), quote, at, i))
     return out
 
 
@@ -173,17 +176,17 @@ def propose(index_path, table_path, items_path):
         if key(title) in row_keys:
             continue
         try:
-            fb = Path(index_dir, file).read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
+            fb = read(Path(index_dir, file))
+        except Refused:
             fb = ""
-        lines.append("add | " + " | ".join(esc(clean(x)) for x in (title.strip(), source_of(fb), f"_shared-memory/{file}")))
+        lines.append("add | " + " | ".join(esc(x.replace("\u2014", "U+2014")) for x in (title.strip(), source_of(fb), f"_shared-memory/{file}")))
     if items_path is None:
         return lines
     known = set(row_keys) | {key(t) for t, _, _ in rules}
     for _, file, _ in rules:
         try:
-            name = frontmatter(Path(index_dir, file).read_text(encoding="utf-8")).get("name", "")
-        except (OSError, UnicodeDecodeError):
+            name = frontmatter(read(Path(index_dir, file))).get("name", "")
+        except Refused:
             name = ""
         if name:
             known.add(key(name))
@@ -207,7 +210,7 @@ def parse_proposals(text):
         line = body(raw)
         if not line.strip():
             continue
-        fields = [unesc(f.strip()) for f in SPLIT.split(line)]
+        fields = [unesc(f) for f in FIELD_SPLIT.split(line)]
         kind = fields[0]
         if kind == "add" and len(fields) == 4 and fields[1]:
             out.append(("add", fields[1], fields[2], fields[3]))
@@ -228,9 +231,10 @@ def feedback_text(slug, quote, at):
 
 
 def appended(text, line):
-    nl = "\r\n" if text.endswith("\r\n") or (text and not text.endswith("\n") and "\r\n" in text) else "\n"
+    """The file's own terminator when its last line has one; LF before and after when it has none."""
     if text and not text.endswith("\n"):
-        text += nl
+        return text + "\n" + line + "\n"
+    nl = "\r\n" if text.endswith("\r\n") else "\n"
     return text + line + nl
 
 
