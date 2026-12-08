@@ -245,6 +245,51 @@ class Prompt(unittest.TestCase):
             self.assertEqual(len(lines), 1)
             self.assertIn("em dashes", json.loads(lines[0])["text"])
 
+    def test_dorians_corrections_are_logged(self):
+        """XE-060 criterion 1 and 3: the two 2026-12-07 corrections and the marker; plain prompts not."""
+        logged = [
+            "What part of I approved everything and you need to push all of this into main and production "
+            "for me to test? Did you miss?",
+            "You've GOT to stop this bullshit of stopping and asking for me to approve PRs.",
+            "[correction] use tabs",
+            "/correct the table",
+            "I\u2019ve already approved it",
+            "why would you do that",
+            "can we try that again?",
+        ]
+        not_logged = ["how's it going?", "what's going on?", "We ready to close this?", "/corrections are due",
+                      "the stop button is red", "nonstop this week", "again? no, once"]
+        for text in logged:
+            with tempfile.TemporaryDirectory() as t:
+                run("prompt", {"prompt": text, "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
+                lines = Path(t, "corrections-inbox.jsonl").read_text().splitlines()
+                self.assertEqual(len(lines), 1, text)
+                self.assertEqual(json.loads(lines[0])["text"], text)
+        for text in not_logged:
+            with tempfile.TemporaryDirectory() as t:
+                run("prompt", {"prompt": text, "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
+                self.assertFalse(Path(t, "corrections-inbox.jsonl").exists(), text)
+
+    def test_logged_correction_that_resumes_a_goal_prints_nothing(self):
+        """XE-060 (goal -2): the /correct prefix wins over the resume context; stdout stays empty."""
+        with tempfile.TemporaryDirectory() as t:
+            env = {"GSTACK_HISTORY_DIR": t}
+            self.assertIsNone(run("prompt", {"prompt": "/correct resume the GO-030 goal", "session_id": "s"}, env))
+            self.assertEqual(len(Path(t, "corrections-inbox.jsonl").read_text().splitlines()), 1)
+            self.assertIsNone(run("prompt", {"prompt": "/correct resume the GO-030 goal", "session_id": "s"}, env))
+
+    def test_same_correction_is_logged_once_per_session(self):
+        """XE-060 criterion 1: dedupe by session and text; another session is a second line."""
+        with tempfile.TemporaryDirectory() as t:
+            env = {"GSTACK_HISTORY_DIR": t}
+            Path(t, "corrections-inbox.jsonl").write_text("not json\n")
+            for _ in range(2):
+                run("prompt", {"prompt": "I told you not to use em dashes", "session_id": "s1"}, env)
+            self.assertEqual(len(Path(t, "corrections-inbox.jsonl").read_text().splitlines()), 2)
+            run("prompt", {"prompt": "I told you not to use em dashes", "session_id": "s2"}, env)
+            rows = [json.loads(l) for l in Path(t, "corrections-inbox.jsonl").read_text().splitlines()[1:]]
+            self.assertEqual([r["session"] for r in rows], ["s1", "s2"])
+
     def test_resuming_a_goal_points_at_recall(self):
         with tempfile.TemporaryDirectory() as t:
             out = run("prompt", {"prompt": "pick up the GO-030 goal where we left off"}, {"GSTACK_HISTORY_DIR": t})
