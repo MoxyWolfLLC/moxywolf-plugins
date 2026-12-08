@@ -75,8 +75,6 @@ def main(argv):
             print(f"no such item {item_id}", file=sys.stderr)
             absent = True
             continue
-        if not any(l.startswith("Properties:") for l in body):
-            print(f"skipped {item_id}: no Properties line", file=sys.stderr)
         for out in sum(judge(item_id, body), []):
             print(out)
             printed = True
