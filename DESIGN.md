@@ -3758,7 +3758,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Status:** planned. Approved by Dorian 2026-12-07 ("draft it and build it", then "and merge it to production", 16:41 PT), on the three defects reported after `/correct` ran on the day's 13 items and proposed nothing. Goal `correct-captures-corrections`.
 
-**Amendments:** 2026-12-07: goal correct-captures-corrections stopped at its whole-goal review (20261207-175217-0a13be4-6qmctvma, eleven findings); correct-captures-corrections-2 carried its commits, fixed them, and stopped at its holdout (two plan readings: LF appends after an unterminated last line, and a verbatim source line); correct-captures-corrections-3 carries its commits and fixes those.
+**Amendments:** 2026-12-07: goal correct-captures-corrections stopped at its whole-goal review (20261207-175217-0a13be4-6qmctvma, eleven findings); correct-captures-corrections-2 carried its commits, fixed them, and stopped at its holdout (two plan readings: LF appends after an unterminated last line, and a verbatim source line); correct-captures-corrections-3 carried its commits, fixed those, and stopped at its holdout (a run of control characters became one space, not one each); correct-captures-corrections-4 carried its commits, fixed that, passed its holdout, and stopped at its whole-goal review (20261207-200416-2842e43-feo8nmd0: a content CR stripped with the terminator, a backslash-pipe lost on the round trip, and step 5's paths, push and merge call); correct-captures-corrections-5 carries its commits and fixes those.
 
 **Spec:** `/correct` (XE-051, XE-052, XE-056) proposed nothing for 13 corrections given in one day, for three reasons. The prompt hook logs a correction only when the prompt matches a short phrase list, and none of Dorian's corrections that day matched ("What part of I approved everything ... did you miss?", "stop this bullshit of stopping and asking"); the inbox was empty by construction. The command compares index rules to table rows and has no field for the corrections a session hands it, so a correction that isn't yet a `feedback_*.md` file can't become a row. And nothing turns a correction given twice into the build XE-051 says it belongs in. After this item, the hook recognizes the ways Dorian corrects and an explicit marker, the command takes the session's corrections as an items file and promotes each new one to a feedback file, an index line and a `prose-only` row, and a correction that repeats a rule already in the table is proposed as a build with the row set to `planned`. Proposing and applying are code (`corrections.py`), so a goal test can run them; judgment stays with the agent, which writes the items file. The command still builds no check.
 
@@ -3827,6 +3827,28 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 5. Tests, seen failing before the code changes: in the ledger test file, a deleted empty covered file stays current and a ledger that is not valid text is refused without a traceback; in the ledger test file also that status skips lines from another repository; in the new test file, a dotted brief id, a brief with no outputs, a malformed verdict with a rationale naming the arms, and an end time inside the current second. Regression tests that pass before and after and are not required to fail first: a deleted covered file with content is stale, and a deleted covered folder that held a file is stale. The two QA-command edits are not covered by a test, because the page script has never run in a real browser here.
 
 **Not in this item:** the README version line (the README deliberately does not restate the version, so no line is added), and the review's notes about instructions found inside files it read.
+
+### XE-064 – The goal start guard refuses an escape inside a quoted flow value
+
+**Status:** done on merge of #488. Approved by Dorian 2026-12-07 (about 6:54 PM PT): "Done is done", on finishing the guard hole left open after XE-059.
+
+**Spec:** The goal start guard splits a workflow's inline flow list or mapping at commas that sit outside brackets and quotes. A backslash inside a double-quoted value can hide or fake a quote or a bracket, so the split could read a different list from the one the workflow file holds, and a workflow that does run on a goal push could be read as one that does not. After this item a backslash inside a double-quoted value makes the split give up, so the workflow counts as unreadable and the guard refuses it, as it does for any other form it cannot read.
+
+**Complexity:**
+
+- Future-proofing: none. Refusing is the smaller change than modelling YAML escapes, and a workflow with an escape in an inline value is rare.
+- Direct use: the split function in `plugins/gstack-execution/scripts/goal_guard.py`; one new line.
+- Interfaces: none changed; an input the split now rejects reads as `None`, which the callers already treat as unreadable.
+
+**Links introduced:** none.
+
+**Acceptance criteria**
+
+1. A flow list or flow mapping containing a backslash inside a double-quoted value is read as `None` by `goal_guard.on_events`, so a workflow with such an `on:` counts as unreadable and is a problem as in XE-059.2.
+2. A backslash inside a single-quoted value, or outside any quotes, is read as before; every case XE-059 listed as readable still reads the same.
+3. A test in `plugins/gstack-execution/scripts/test_goal_guard.py`, seen failing before the code change: an `on:` flow mapping whose quoted defaults hold an escaped quote and an escaped bracket, with `push` as a real key, is unreadable. The existing tests keep passing.
+
+**Not in this item:** modelling YAML escapes, and any change to what the guard accepts beyond this input.
 
 ## Boundary tests
 
@@ -4217,3 +4239,4 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-07: XE-058 added to the twentieth objective on Dorian's "b" (about 6:47 AM PT), answering the choice offered after XE-057's review: a red-first run the packet names is shown to the reviewer even when the gate is exempt as docs-only, and one that is not shown is listed with its reason. Review 20261207-075814 F1 amended criterion 3: the surface line shows a check's reason only as its code, never as free text.
 - 2026-12-07: XE-059 added to the twentieth objective on Dorian's "Fix the guard." (about 8:46 AM PT), answering the choice offered when `goal_run.py start 100x-ideas` refused on `gstack-watch.yml`: the GO-005.5 guard reads a workflow's real `on:` triggers instead of finding trigger words anywhere in its text, and fails closed on an `on:` it cannot read.
 - 2026-12-07: XE-062 added to the twentieth objective on Dorian's "y3s" (about 2:07 PM PT), choosing to merge goal PR #478 himself and have its review findings fixed afterwards as ordinary reviewed changes: the mutation checker's drop-operand edit leaves no doubled space, edits f-string code, refuses a `--file` outside the repository, and does not trace back from a missing directory.
+- 2026-12-07: XE-064 added to the twentieth objective on Dorian's "Done is done" (about 6:54 PM PT), asking that the guard hole left open after XE-059 be closed: a backslash inside a double-quoted flow value makes the guard refuse the workflow.
