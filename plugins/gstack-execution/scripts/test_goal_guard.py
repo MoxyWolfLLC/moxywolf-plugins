@@ -261,7 +261,7 @@ class OnEvents(unittest.TestCase):
     UNREADABLE = ["name: x\njobs: {}\n", "on:\n", "on:\n  # only a comment\n", "on: []\n", "on: {}\n", "on: null\n",
                   'on: "null"\n', "on: ~\n", "on: ${{ x }}\n", "on: *a\n", "on: &a push\n", "on: [push,\n  pull_request]\n",
                   "on: {push: {},\n  schedule: {}}\n", "on: push\n  indented: beneath\n", "on:\n  - push\n  - 'null'\n",
-                  "on:\n  push:\n  ~:\n", "on:\n  - push: x\n", 'on: {push: {}, x: "unterminated}\n', "on: {push: {}}}\n",
+                  "on:\n  push:\n  ~:\n", "on:\n  - push: x\n", 'on: {push: {}, x: "unterminated}\n', 'on: {workflow_dispatch: {inputs: {note: {default: "\\"[\\""}}}, push: {}, repository_dispatch: {types: ["\\"]\\""]}}\n', "on: {push: {}}}\n",
                   "on: {push: {}, schedule: {{}\n"]
 
     def test_each_readable_form_gives_the_events_it_names(self):

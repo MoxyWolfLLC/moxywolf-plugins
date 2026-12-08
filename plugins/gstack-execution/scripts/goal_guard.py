@@ -308,6 +308,8 @@ def _split(body):
     parts, depth, cur, quote = [], 0, "", ""
     for ch in body:
         if quote:
+            if ch == "\\" and quote == '"':
+                return None  # an escape could close or hide a quote: not read, so refused (review round 2 F1)
             quote = "" if ch == quote else quote
         elif ch in "\"'":
             quote = ch
