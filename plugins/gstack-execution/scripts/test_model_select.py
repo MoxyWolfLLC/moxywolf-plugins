@@ -383,6 +383,36 @@ class Selector(unittest.TestCase):
         self.assertEqual(files["big.json"]["head_truncated_at_chars"], 8000)
         self.assertNotIn("head_truncated_at_chars", files["a.py"])
 
+    def test_mr007_the_inputs_fit_a_budget_by_shortening_heads_not_criteria(self):
+        # MR-007: Jev refused 124 KB of inputs (max_tokens_exceeded); the heads shrink until the sum fits
+        sh = lambda *c: subprocess.run(["git", "-C", str(self.d), *c], check=True, capture_output=True, text=True).stdout.strip()
+        names = [f"f{i}.txt" for i in range(6)]
+        for n in names:
+            (self.d / n).write_text("\n".join(["x" * 100] * 59) + "\n")   # 59 lines, ~6 KB each
+        sh("add", *names); sh("commit", "-qm", "six files")
+        crit = ["`" + n + "` is read whole, with this criterion kept word for word however large the heads are." for n in names]
+        pk = packet(self.d, self.base, sh("rev-parse", "HEAD"), acceptance_criteria=crit)
+        self.pfile.write_text(json.dumps(pk))
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={}, GSTACK_MODEL_SELECT_INPUT_BUDGET="12000")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        inp = ms["inputs"]
+        self.assertLessEqual(inp["input_bytes"], 12000)
+        self.assertIn(inp["heads_truncated_to_chars"], (4000, 2000, 1000, 500))
+        self.assertEqual(inp["criteria"], crit)
+        self.assertNotIn("input_over_budget", inp)
+        for f in inp["files"]:
+            self.assertEqual((len(f["head"]), f["head_truncated_at_chars"]), (inp["heads_truncated_to_chars"], inp["heads_truncated_to_chars"]))
+        # a small packet records the size and no truncation
+        self.pfile.write_text(json.dumps(packet(self.d, self.base, self.head)))
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("heads_truncated_to_chars", ms["inputs"]); self.assertGreater(ms["inputs"]["input_bytes"], 0)
+        # a budget the floor cannot reach is sent anyway and said so
+        self.pfile.write_text(json.dumps(pk))
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={}, GSTACK_MODEL_SELECT_INPUT_BUDGET="1000")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((ms["inputs"]["heads_truncated_to_chars"], ms["inputs"]["input_over_budget"]), (500, True))
+
     def test_a_selector_that_did_not_run_does_not_open(self):
         # F2 (review 20261013-175825): the gate is a checked recommendation, not the field's presence
         pk = packet(self.d, self.base, self.head, model_selection={"status": "unavailable", "mode": "shadow", "why": "no key"})

@@ -155,7 +155,11 @@ export const FILE_HEAD_CHARS = 8000;
 // F1 (review 20261013-182804): a named file is read from the packet's head commit through git, never
 // from the working tree, and only as a path inside the repository. `git show <head>:<rel>` refuses
 // `..`, absolute paths and anything the commit does not track, and follows no symlink out of the tree.
-export function readAtHead(repoPath, head, rel) {
+// MR-007: the per-file caps don't bound the sum; the budget does. Jev took 106 KB of inputs and refused 124 KB.
+export const INPUT_BUDGET_BYTES = 96000;
+export const FILE_HEAD_FLOOR_CHARS = 500;
+
+export function readAtHead(repoPath, head, rel, headChars = FILE_HEAD_CHARS) {
   if (!repoPath || !head || !/^[A-Za-z0-9_.-][A-Za-z0-9_./-]*$/.test(rel) || rel.split('/').includes('..')) return { path: rel, exists: false };
   let text;
   try {
@@ -163,8 +167,8 @@ export function readAtHead(repoPath, head, rel) {
   } catch { return { path: rel, exists: false }; }
   const lines = text.split('\n');
   const top = lines.slice(0, FILE_HEAD_LINES).join('\n');
-  const out = { path: rel, exists: true, at: head, lines: lines.length, head: top.slice(0, FILE_HEAD_CHARS) };
-  if (top.length > FILE_HEAD_CHARS) out.head_truncated_at_chars = FILE_HEAD_CHARS;
+  const out = { path: rel, exists: true, at: head, lines: lines.length, head: top.slice(0, headChars) };
+  if (top.length > headChars) out.head_truncated_at_chars = headChars;
   return out;
 }
 
@@ -205,10 +209,21 @@ export function inputsFrom(packet, designText, repoPath = packet.repos?.[0]?.pat
   // a path is the first token inside backticks when it has a slash or an extension: `scripts/x.mjs recommend <packet>` names scripts/x.mjs
   const paths = [...new Set(crits.flatMap(c => [...c.matchAll(/`([^`]+)`/g)].map(m => m[1].trim().split(/\s+/)[0])
                                               .filter(t => /^[A-Za-z0-9_.-][A-Za-z0-9_./-]*$/.test(t) && (t.includes('/') || /\.[a-z0-9]{1,5}$/.test(t)))))];
-  const files = paths.map((rel) => readAtHead(repoPath, head, rel));
   const links = linksIntroduced(packet.items ?? [], designText, isPlan);
-  return { items: packet.items ?? [], criteria_count: crits.length, criteria: crits, paths_named: paths,
-           files_read: files.filter(f => f.exists).length, files, links_introduced: links };
+  const budget = Number(process.env.GSTACK_MODEL_SELECT_INPUT_BUDGET) || INPUT_BUDGET_BYTES;
+  // MR-007: shrink the file heads, never the criteria, until the serialized inputs fit Jev's context
+  let cap = FILE_HEAD_CHARS, inputs;
+  for (;;) {
+    const files = paths.map((rel) => readAtHead(repoPath, head, rel, cap));
+    inputs = { items: packet.items ?? [], criteria_count: crits.length, criteria: crits, paths_named: paths,
+               files_read: files.filter(f => f.exists).length, files, links_introduced: links };
+    if (cap !== FILE_HEAD_CHARS) inputs.heads_truncated_to_chars = cap;
+    inputs.input_bytes = JSON.stringify(inputs).length;
+    if (inputs.input_bytes <= budget) break;
+    if (cap <= FILE_HEAD_FLOOR_CHARS) { inputs.input_over_budget = true; break; }
+    cap = Math.max(FILE_HEAD_FLOOR_CHARS, Math.floor(cap / 2));
+  }
+  return inputs;
 }
 
 export function repoId(repoPath) {
