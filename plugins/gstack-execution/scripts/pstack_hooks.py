@@ -23,7 +23,8 @@ Evidence convention: a verification run writes its proof under .gstack/verify-ev
 repo (create-verification-skill's Evidence section names the folder per product).
 
 ponytail: regexes, not a classifier. A missed correction costs one row /correct doesn't propose;
-a false one costs a line in a local inbox /correct reads and discards.
+a false one costs a line in a local inbox /correct reads and discards. XE-060 widened the list to
+the ways Dorian actually corrects and added a marker ([correction], or a prompt starting /correct).
 """
 import json
 import os
@@ -38,7 +39,17 @@ PSTACK = PLUGIN / "pstack" / "skills"
 
 CORRECTION = re.compile(
     r"\b(i (already )?(told|asked) you|i said (not|no|to)|how many times|stop doing|you keep|"
-    r"don'?t ever|never do that|that'?s not what i (asked|said)|not what i asked)\b", re.I)
+    r"don'?t ever|never do that|that'?s not what i (asked|said)|not what i asked)\b"
+    # XE-060: the ways Dorian corrects (2026-12-07), each bounded on both ends.
+    r"|\bwhat part of\b.{0,120}?\b(did you miss|don[\'\u2019]?t you get)\b"
+    r"|\bstop (this|that|asking|stopping)\b"
+    r"|\bi(?:[\'\u2019]?ve| have)?(?: already)? approved\b"
+    r"|\bwhy (did|do|are|would) you\b"
+    r"|\byou need to\b"
+    r"|\bagain\?\s*$"
+    r"|\bbullshit\b", re.I | re.S)
+# XE-060: an explicit marker is always logged.
+MARKER = re.compile(r"\[correction\]|^\s*/correct(?=\s|$)", re.I)
 RESUME_GOAL = re.compile(
     r"\b(resume|pick up|continue|back to|carry on with)\b.{0,40}\bgoal\b|\bgoal/[A-Za-z0-9._-]+", re.I)
 PROSE_RULE = re.compile(r"\b(always|never|must|do not|don'?t)\b", re.I)
@@ -148,15 +159,30 @@ def inbox_path():
     return Path(base) / "corrections-inbox.jsonl"
 
 
+def inbox_has(path, session, text):
+    """XE-060: the same words from the same session are one correction, not two."""
+    if not path.exists():
+        return False
+    for ln in path.read_text().splitlines():
+        try:
+            row = json.loads(ln)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and row.get("session") == session and row.get("text") == text:
+            return True
+    return False
+
+
 def on_prompt(hook):
     prompt = hook.get("prompt") or ""
-    if CORRECTION.search(prompt):
+    if MARKER.search(prompt) or CORRECTION.search(prompt):
         path = inbox_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a") as f:
-            f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                                "session": hook.get("session_id"), "cwd": hook.get("cwd"),
-                                "text": prompt[:500]}) + "\n")
+        session, text = hook.get("session_id"), prompt[:500]
+        if not inbox_has(path, session, text):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a") as f:
+                f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                                    "session": session, "cwd": hook.get("cwd"), "text": text}) + "\n")
     if RESUME_GOAL.search(prompt):
         return context("UserPromptSubmit", (
             f"XE-056: this resumes goal work. Before acting, rebuild context with "
