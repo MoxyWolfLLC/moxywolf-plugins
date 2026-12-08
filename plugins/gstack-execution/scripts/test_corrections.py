@@ -131,7 +131,7 @@ class Apply(unittest.TestCase):
             r = run("propose", "--index", f.index, "--table", f.table, "--items", items)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(r.stdout.splitlines(), [
-                'add | Ship approved work | \tDorian, 2026-12-01: "A \\| B"  \t  | _shared-memory/feedback_ship.md',
+                'add | Ship approved work | \tDorian, 2026-12-01: "A \\\\\\| B"  \t  | _shared-memory/feedback_ship.md',
                 "build | Keep U+2014 it | prose-only | h.md |   spaced   (2026-12-07)"])
             p = f.proposals(r.stdout)
             r = run("apply", "--table", f.table, "--shared", f.shared, "--proposals", p)
@@ -139,8 +139,26 @@ class Apply(unittest.TestCase):
             b = f.table.read_bytes()
             self.assertIn(b'| Keep U+2014 it | "First" (2026-12-01); again 2026-12-07: "  spaced  " | h.md | check.py | planned |\n', b)
             # a proposal field written by apply gets its control characters rewritten to one space (the plan's rule)
-            self.assertTrue(b.endswith(b'| Ship approved work |  Dorian, 2026-12-01: "A \\| B"     | _shared-memory/feedback_ship.md |  | prose-only |\n'), b[-200:])
+            self.assertTrue(b.endswith(b'| Ship approved work |  Dorian, 2026-12-01: "A \\\\| B"     | _shared-memory/feedback_ship.md |  | prose-only |\n'), b[-200:])
             self.assertIn(b"status |\r\n", b)
+
+    def test_goal_5_fixes(self):
+        """Goal -5: only the terminator is stripped; backslash and pipe round-trip losslessly."""
+        with tempfile.TemporaryDirectory() as t:
+            f = Fixture(t, rows='| R | "x" (2026-12-01) | h.md | c | prose-only |\n')
+            (f.shared / "feedback_ship.md").write_bytes(b'---\nname: ship_approved_work\n---\nDorian, 2026-12-01: "end"\r\r\n')
+            f.index.write_text("# Index\n- [Ship approved work](feedback_ship.md) First\n")
+            items = f.items({"rule": "R", "quote": "a \\| b \\ c", "at": "2026-12-07"})
+            r = run("propose", "--index", f.index, "--table", f.table, "--items", items)
+            self.assertEqual(r.stdout.split("\n")[:-1], [
+                'add | Ship approved work | Dorian, 2026-12-01: "end"\r | _shared-memory/feedback_ship.md',
+                "build | R | prose-only | h.md | a \\\\\\| b \\\\ c (2026-12-07)"])
+            p = f.proposals(r.stdout)
+            r = run("apply", "--table", f.table, "--shared", f.shared, "--proposals", p)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            b = f.table.read_bytes()
+            self.assertIn(b'; again 2026-12-07: "a \\\\| b \\ c" | h.md | c | planned |\n', b)
+            self.assertTrue(b.endswith(b'| Ship approved work | Dorian, 2026-12-01: "end" | _shared-memory/feedback_ship.md |  | prose-only |\n'), b[-120:])
 
     def test_each_control_character_becomes_one_space(self):
         with tempfile.TemporaryDirectory() as t:
