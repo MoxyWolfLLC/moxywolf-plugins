@@ -142,6 +142,13 @@ class Apply(unittest.TestCase):
             self.assertTrue(b.endswith(b'| Ship approved work |  Dorian, 2026-12-01: "A \\| B"     | _shared-memory/feedback_ship.md |  | prose-only |\n'), b[-200:])
             self.assertIn(b"status |\r\n", b)
 
+    def test_each_control_character_becomes_one_space(self):
+        with tempfile.TemporaryDirectory() as t:
+            f = Fixture(t)
+            items = f.items({"rule": "Tabs", "quote": "a\t\tb", "at": "2026-12-07"})
+            r = run("propose", "--index", f.index, "--table", f.table, "--items", items)
+            self.assertEqual(r.stdout.splitlines()[-1], "promote | Tabs | tabs | a  b (2026-12-07)")
+
     def test_exists_refusal_writes_nothing(self):
         with tempfile.TemporaryDirectory() as t:
             f = Fixture(t, rows=ROW.format(status="prose-only"))
