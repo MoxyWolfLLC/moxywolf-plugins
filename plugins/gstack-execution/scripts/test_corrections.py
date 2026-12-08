@@ -119,6 +119,29 @@ class Apply(unittest.TestCase):
             self.assertTrue(after.endswith(b'| New | "q" (2026-12-07) | _shared-memory/feedback_new.md |  | prose-only |\r\n'))
             self.assertNotIn(b"\n", after.replace(b"\r\n", b""))
 
+    def test_goal_3_fixes(self):
+        """Goal -3: LF appends after an unterminated last line, a verbatim source line with tabs, an em-dash
+        rule round trip, a quote's own spaces, and a CRLF feedback file read without translation."""
+        with tempfile.TemporaryDirectory() as t:
+            f = Fixture(t, rows='| Keep U+2014 it | "First" (2026-12-01) | h.md | check.py | prose-only |\n')
+            f.table.write_bytes(f.table.read_text().replace("\n", "\r\n").encode().rstrip(b"\r\n"))
+            (f.shared / "feedback_ship.md").write_bytes(b"---\r\nname: ship_approved_work\r\ndescription: First\r\n---\r\n\r\n\tDorian, 2026-12-01: \"A \\| B\"  \t \r\n")
+            f.index.write_text("# Index\n- [Ship approved work](feedback_ship.md) First\n")
+            items = f.items({"rule": "Keep \u2014 it", "quote": "  spaced  ", "at": "2026-12-07"})
+            r = run("propose", "--index", f.index, "--table", f.table, "--items", items)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout.splitlines(), [
+                'add | Ship approved work | \tDorian, 2026-12-01: "A \\| B"  \t  | _shared-memory/feedback_ship.md',
+                "build | Keep U+2014 it | prose-only | h.md |   spaced   (2026-12-07)"])
+            p = f.proposals(r.stdout)
+            r = run("apply", "--table", f.table, "--shared", f.shared, "--proposals", p)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            b = f.table.read_bytes()
+            self.assertIn(b'| Keep U+2014 it | "First" (2026-12-01); again 2026-12-07: "  spaced  " | h.md | check.py | planned |\n', b)
+            # a proposal field written by apply gets its control characters rewritten to one space (the plan's rule)
+            self.assertTrue(b.endswith(b'| Ship approved work |  Dorian, 2026-12-01: "A \\| B"     | _shared-memory/feedback_ship.md |  | prose-only |\n'), b[-200:])
+            self.assertIn(b"status |\r\n", b)
+
     def test_exists_refusal_writes_nothing(self):
         with tempfile.TemporaryDirectory() as t:
             f = Fixture(t, rows=ROW.format(status="prose-only"))
