@@ -139,7 +139,9 @@ def propose(index_path, table_path, items_path):
     index_dir = Path(index_path).parent
     rules = index_rules(read(index_path))
     rows = table_rows(read(table_path))
-    row_keys = {key(cells[0]): cells for _, cells in rows}
+    row_keys = {}
+    for _, cells in rows:
+        row_keys.setdefault(key(cells[0]), cells)
     lines = []
     for title, file, _ in rules:
         if key(title) in row_keys:
