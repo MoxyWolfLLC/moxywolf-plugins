@@ -3782,7 +3782,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-062 – The mutation checker edits what it says it edits, and stays inside the repository
 
-**Status:** building. Approved by Dorian 2026-12-07 ("y3s", about 2:07 PM PT), choosing to merge goal PR #478 himself and have the review findings and the holdout failure fixed afterwards as ordinary reviewed changes to `main`.
+**Status:** done on merge of #479. Approved by Dorian 2026-12-07 ("y3s", about 2:07 PM PT), choosing to merge goal PR #478 himself and have the review findings and the holdout failure fixed afterwards as ordinary reviewed changes to `main`.
 
 **Spec:** The goal holdout failed on the mutation checker: dropping an operand of a boolean expression left a doubled space in the edited line, and the check reported that edit as SURVIVED. The whole-goal review also found that the file option accepted an absolute path or a symlink and wrote outside the repository, that code inside an f-string was never mutated, that a multi-line boolean chain reported the wrong line bounds, and that running from a missing directory printed a traceback. After this item each of those behaves as the criteria below say.
 
@@ -3806,7 +3806,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-063 – The remaining whole-goal review findings on the 100x-ideas scripts
 
-**Status:** building. Approved by Dorian 2026-12-07 ("y3s", about 2:07 PM PT), the same choice that approved XE-060: fix what the whole-goal review of goal 100x-ideas found as ordinary reviewed changes to main.
+**Status:** done on merge of #484 (first opened as #480, which merged into a stale branch). Approved by Dorian 2026-12-07 ("y3s", about 2:07 PM PT), the same choice that approved XE-060: fix what the whole-goal review of goal 100x-ideas found as ordinary reviewed changes to main.
 
 **Spec:** The whole-goal review found defects in four of the scripts that goal added besides the mutation checker. The check ledger's status command hashed a deleted covered file as nothing instead of as empty bytes, crashed with a traceback on a ledger it could not open or decode (the shared ledger reader does this, so the open-issues command crashes the same way, which the tests show), and mixed in runs from another repository whose directory name collides. The blind bakeoff refused brief ids with a dot, scored a brief with no outputs as nothing without saying so, and let a malformed verdict hide a rationale that names the arms. The goal clock accepted an end time inside the current second and stored a clock that read as no clock. The browser QA phase counted every descendant of a pointer-styled element as a click target and cleared the console after the resize, losing errors a resize handler raises. After this item each behaves as the criteria below say.
 
