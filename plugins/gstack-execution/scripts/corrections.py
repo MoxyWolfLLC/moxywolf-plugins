@@ -176,7 +176,9 @@ def propose(index_path, table_path, items_path):
             fb = Path(index_dir, file).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             fb = ""
-        lines.append("add | " + " | ".join(esc(clean(x)) for x in (title.strip(), source_of(fb), f"_shared-memory/{file}")))
+        # The title and home are index-derived fields and are rewritten (XE-051); the source is
+        # copied text from the feedback file and is printed as it holds it, pipe-escaped only.
+        lines.append("add | " + " | ".join((esc(clean(title.strip())), esc(source_of(fb)), esc(clean(f"_shared-memory/{file}")))))
     if items_path is None:
         return lines
     known = set(row_keys) | {key(t) for t, _, _ in rules}
@@ -228,7 +230,9 @@ def feedback_text(slug, quote, at):
 
 
 def appended(text, line):
-    nl = "\r\n" if text.endswith("\r\n") or (text and not text.endswith("\n") and "\r\n" in text) else "\n"
+    # Match the file's own final terminator: CRLF only when the last line already ends in CRLF.
+    # A file with no trailing newline (even one whose body is CRLF) is terminated with a bare LF.
+    nl = "\r\n" if text.endswith("\r\n") else "\n"
     if text and not text.endswith("\n"):
         text += nl
     return text + line + nl
