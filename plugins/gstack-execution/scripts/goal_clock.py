@@ -70,6 +70,7 @@ def main(argv):
                 print(f"bad --until: {argv[3]}", file=sys.stderr)
                 return 2
             now = datetime.now(timezone.utc).replace(microsecond=0)
+            until = until.replace(microsecond=0)   # stored to the second, so judged to the second
             if until <= now:
                 print("--until must be after now", file=sys.stderr)
                 return 2

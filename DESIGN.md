@@ -3804,6 +3804,30 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** the `check_ledger.py`, `skill_bakeoff.py`, `goal_clock.py`, QA-command and README findings, which are separate items.
 
+### XE-063 – The remaining whole-goal review findings on the 100x-ideas scripts
+
+**Status:** building. Approved by Dorian 2026-12-07 ("y3s", about 2:07 PM PT), the same choice that approved XE-060: fix what the whole-goal review of goal 100x-ideas found as ordinary reviewed changes to main.
+
+**Spec:** The whole-goal review found defects in four of the scripts that goal added besides the mutation checker. The check ledger's status command hashed a deleted covered file as nothing instead of as empty bytes, crashed with a traceback on a ledger it could not open or decode (the shared ledger reader does this, so the open-issues command crashes the same way, which the tests show), and mixed in runs from another repository whose directory name collides. The blind bakeoff refused brief ids with a dot, scored a brief with no outputs as nothing without saying so, and let a malformed verdict hide a rationale that names the arms. The goal clock accepted an end time inside the current second and stored a clock that read as no clock. The browser QA phase counted every descendant of a pointer-styled element as a click target and cleared the console after the resize, losing errors a resize handler raises. After this item each behaves as the criteria below say.
+
+**Complexity:**
+
+- Future-proofing: none; each change answers a reproduced or traced failure.
+- Direct use: the check ledger, the bakeoff, the clock and the QA command, with new tests in the existing ledger test file and one new test file for the bakeoff and clock.
+- Interfaces: no new option or command; two new messages, a refusal for an unreadable ledger and an incomplete-brief line on standard error for a brief with no outputs.
+
+**Links introduced:** none.
+
+**Acceptance criteria**
+
+1. A covered path that no longer exists, folder or file, counts in the covers digest as one file of empty bytes, so deleting an empty covered file leaves the run current and deleting one with content makes it stale. A ledger that cannot be opened or decoded is refused with one line naming the file and the error kind, without a traceback, by every command that reads it. The status command reads only the lines filed for this repository, as the run lookup does.
+2. A bakeoff brief id may contain a dot after its first character. A brief in the key with no outputs yet is reported as incomplete on standard error instead of being skipped; the exit code and the score are as before. The arm-name check searches the whole text of every verdict file, so a verdict with an invalid pick cannot hide a rationale naming the arms.
+3. The clock's set command compares the end time to now after truncating both to the second, so an end inside the current second is refused with exit 2 and nothing is stored.
+4. In the QA screen-size phase the console is cleared before the window is resized, and a click target is an enabled element matching a link with an href, a button, a select, a textarea, a summary, an input that is not hidden, an element with an ARIA role of button, link, tab or menu item, an onclick attribute, or a tab stop that is not negative; the pointer cursor no longer makes an element a target.
+5. Tests, seen failing before the code changes: in the ledger test file, a deleted empty covered file stays current and a ledger that is not valid text is refused without a traceback; in the ledger test file also that status skips lines from another repository; in the new test file, a dotted brief id, a brief with no outputs, a malformed verdict with a rationale naming the arms, and an end time inside the current second. Regression tests that pass before and after and are not required to fail first: a deleted covered file with content is stale, and a deleted covered folder that held a file is stale. The two QA-command edits are not covered by a test, because the page script has never run in a real browser here.
+
+**Not in this item:** the README version line (the README deliberately does not restate the version, so no line is added), and the review's notes about instructions found inside files it read.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
