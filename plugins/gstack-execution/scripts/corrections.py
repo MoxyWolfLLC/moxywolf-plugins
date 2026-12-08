@@ -38,8 +38,8 @@ class Refused(Exception):
 
 
 def key(s):
-    """Rule equality: trim, unescape, the em dash as its name (the table already holds it so), lower."""
-    return unesc(s).strip().replace("\u2014", "U+2014").lower()
+    """Rule equality: trim, a cell's backslash-pipe as a pipe, the em dash as its name, lower."""
+    return s.replace("\\|", "|").strip().replace("\u2014", "U+2014").lower()
 
 
 def clean(s):
@@ -49,12 +49,24 @@ def clean(s):
 
 
 def esc(s):
-    """A pipe becomes `\\|`; one already escaped (a verbatim source line) is left as it is."""
-    return SPLIT.sub("\\\\|", s)
+    """Lossless: each backslash becomes two, each pipe becomes backslash-pipe (goal -5)."""
+    return s.replace("\\", "\\\\").replace("|", "\\|")
 
 
 def unesc(s):
-    return s.replace("\\|", "|")
+    """Reverse esc: backslash-pipe to pipe, two backslashes to one, left to right."""
+    out, i = [], 0
+    while i < len(s):
+        if s[i] == "\\" and i + 1 < len(s) and s[i + 1] in "\\|":
+            out.append(s[i + 1]); i += 2
+        else:
+            out.append(s[i]); i += 1
+    return "".join(out)
+
+
+def cell_esc(s):
+    """A table cell: a pipe becomes backslash-pipe; a backslash stays (the cell holds the text as markdown shows it)."""
+    return s.replace("|", "\\|")
 
 
 def read(path):
@@ -75,7 +87,12 @@ def lines_of(text):
 
 
 def body(line):
-    return line.rstrip("\r\n")
+    """The line without its terminator: exactly a trailing CRLF, else a trailing LF, else nothing."""
+    if line.endswith("\r\n"):
+        return line[:-2]
+    if line.endswith("\n"):
+        return line[:-1]
+    return line
 
 
 def write(path, text):
@@ -210,7 +227,9 @@ def parse_proposals(text):
         line = body(raw)
         if not line.strip():
             continue
-        fields = [unesc(f) for f in FIELD_SPLIT.split(line)]
+        # A field's own trailing CR (a content CR a verbatim source line ended in) is dropped here, not
+        # spaced: the line it came from is over (goal -5, the goal test's reading).
+        fields = [unesc(f[:-1] if f.endswith("\r") else f) for f in FIELD_SPLIT.split(line)]
         kind = fields[0]
         if kind == "add" and len(fields) == 4 and fields[1]:
             out.append(("add", fields[1], fields[2], fields[3]))
@@ -269,7 +288,7 @@ def apply(table_path, shared, proposals_path):
             continue
         _, rule, _, quote, at = p
         i, cells = next((i, c) for i, c in rows if key(c[0]) == key(rule))
-        cells[1] = f"{cells[1]}; again {at}: \"{esc(clean(quote))}\""
+        cells[1] = f"{cells[1]}; again {at}: \"{cell_esc(clean(quote))}\""
         if cells[4] != "enforced":
             cells[4] = "planned"
         term = lines[i][len(body(lines[i])):]
@@ -280,7 +299,7 @@ def apply(table_path, shared, proposals_path):
             note(table_path, table)
         elif p[0] == "add":
             _, rule, source, home = p
-            table = appended(table, f"| {esc(clean(rule))} | {esc(clean(source))} | {esc(clean(home))} |  | prose-only |")
+            table = appended(table, f"| {cell_esc(clean(rule))} | {cell_esc(clean(source))} | {cell_esc(clean(home))} |  | prose-only |")
             note(table_path, table)
         else:
             _, rule, slug, quote, at = p
@@ -288,7 +307,7 @@ def apply(table_path, shared, proposals_path):
             note(os.path.join(shared, f"feedback_{slug}.md"), feedback_text(slug, quote, at))
             index = appended(index, f"- [{rule}](feedback_{slug}.md) {quote}")
             note(index_path, index)
-            table = appended(table, f"| {esc(rule)} | \"{esc(quote)}\" ({at}) | _shared-memory/feedback_{slug}.md |  | prose-only |")
+            table = appended(table, f"| {cell_esc(rule)} | \"{cell_esc(quote)}\" ({at}) | _shared-memory/feedback_{slug}.md |  | prose-only |")
             note(table_path, table)
     for path in written:
         write(path, writes[path])
