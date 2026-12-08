@@ -150,10 +150,12 @@ class Apply(unittest.TestCase):
             f.index.write_text("# Index\n- [Ship approved work](feedback_ship.md) First\n")
             items = f.items({"rule": "R", "quote": "a \\| b \\ c", "at": "2026-12-07"})
             r = run("propose", "--index", f.index, "--table", f.table, "--items", items)
-            self.assertEqual(r.stdout.split("\n")[:-1], [
+            # bytes, not text: universal newlines would turn the content CR into LF
+            out = subprocess.run([sys.executable, SCRIPT, "propose", "--index", str(f.index), "--table", str(f.table), "--items", str(items)], capture_output=True).stdout.decode()
+            self.assertEqual(out.split("\n")[:-1], [
                 'add | Ship approved work | Dorian, 2026-12-01: "end"\r | _shared-memory/feedback_ship.md',
                 "build | R | prose-only | h.md | a \\\\\\| b \\\\ c (2026-12-07)"])
-            p = f.proposals(r.stdout)
+            p = f.proposals(out)
             r = run("apply", "--table", f.table, "--shared", f.shared, "--proposals", p)
             self.assertEqual(r.returncode, 0, r.stderr)
             b = f.table.read_bytes()
