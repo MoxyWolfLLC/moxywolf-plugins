@@ -3865,6 +3865,54 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** modelling YAML escapes, and any change to what the guard accepts beyond this input.
 
+### XE-065 – The check ledger status says so when a branch has no checks recorded
+
+**Status:** done on merge of #505. Approved by Dorian 2026-12-08 (13:39 PT): usability finding on `/gstack-usability 100x-ideas`, task 2, and his standing authority to merge.
+
+**Spec:** The check ledger's status command prints one line per check. When the branch has no ledger file, or the ledger holds no check for this repository, it prints nothing and exits 0, which a reader cannot tell from a broken command. After this item it also writes one line on standard error, `no checks recorded for branch <name>`, and still exits 0 with nothing on standard output.
+
+**Complexity:**
+
+- Future-proofing: none. One line of text; the exit code and standard output are unchanged, so no caller reads a difference.
+- Direct use: `cmd_status` in `plugins/gstack-execution/scripts/check_ledger.py`.
+- Interfaces: none changed. The new line goes to standard error only.
+
+**Links introduced:** none.
+
+**Acceptance criteria**
+
+1. With no ledger file for the branch, `check_ledger.py status --repo <path>` exits 0, prints nothing on standard output, and prints `no checks recorded for branch <name>` on standard error.
+2. With a ledger file that holds no check for this repository, the result is the same as in criterion 1.
+3. With at least one check recorded, the output and exit code are as before and standard error is empty.
+4. A test in `plugins/gstack-execution/scripts/test_check_ledger.py`, seen failing before the code change, covers criteria 1 and 2. The existing tests keep passing.
+
+**Not in this item:** a default for `GSTACK_PEER_REVIEW_DIR`, and any change to standard output.
+
+### XE-067 – /analyze-repo can recommend Claude Code automations from the official setup plugin
+
+**Status:** done on merge of #505. Approved by Dorian 2026-12-08 (13:39 PT): "add this to /analyze-repo", with the DESIGN item, build, cross-vendor review, merge and version bump to 0.14.0.
+
+**Spec:** The repository analyzer produces a health report for a GitHub repository. After this item it has one more optional step. When the official Anthropic plugin for Claude Code setup offers its automation-recommender skill in the session, the step runs that read-only skill on the cloned repository and adds to the report only the recommended hooks, skills, subagents, plugins and MCP servers that the repository does not already have. When that skill is not offered, the step writes one line in the report that says so and the analysis goes on. None of that plugin's text is copied, and it stays a separate install.
+
+**Complexity:**
+
+- Future-proofing: none. The step runs only when there is a local clone and `--quick` is not set, and it has no flag of its own.
+- Direct use: `plugins/github-repo-analyzer/commands/analyze-repo.md` (one new step) and the skill's report structure, where a short "Claude Code automation" section is added.
+- Interfaces: the report gains one section. Other plugins are not changed.
+
+**Links introduced:** one, optional and read-only: the skill `claude-code-setup:claude-automation-recommender`, given the local clone as its input. When the skill is absent or fails, the report says so and nothing blocks (criteria 2 and 3).
+
+**Acceptance criteria**
+
+1. `commands/analyze-repo.md` has a step, after the tech-stack comparison, that runs `claude-code-setup:claude-automation-recommender` on the local clone when the skill is in the session's skill list, and names the repository's existing `.claude/`, `CLAUDE.md`, hooks, plugins and MCP configuration as what to subtract from its list.
+2. The step says that when it would run and the skill is not in the session's skill list, the report carries the line `Claude Code automation: not checked (claude-code-setup plugin not installed)`; the line is the same whether the plugin is missing or only its skill is not offered. When the skill runs and fails, the line reads `Claude Code automation: not checked (recommender failed)`. Neither blocks the analysis.
+3. The step does not run in `--quick` mode, and the line reads `Claude Code automation: not checked (quick mode)`. It does not run in path B (no clone), and the line reads `Claude Code automation: not checked (no local clone)`. When both apply, the quick-mode line is used. These two lines are used whether or not the plugin is installed.
+4. The skill's report structure lists the new section, `Claude Code automation`, with the three outcomes: recommendations, none new, or not checked.
+5. `plugins/github-repo-analyzer/NOTICE` credits the official plugin as an optional dependency and states that no text is copied.
+6. The plugin version moves from 0.13.0 to 0.14.0 in `plugin.json`, the marketplace top-level version moves above `main`'s, and the README has a changelog line.
+
+**Not in this item:** installing the official plugin, running it from `/session-start`, and any change to the other analyzer commands.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -4255,3 +4303,5 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-07: XE-059 added to the twentieth objective on Dorian's "Fix the guard." (about 8:46 AM PT), answering the choice offered when `goal_run.py start 100x-ideas` refused on `gstack-watch.yml`: the GO-005.5 guard reads a workflow's real `on:` triggers instead of finding trigger words anywhere in its text, and fails closed on an `on:` it cannot read.
 - 2026-12-07: XE-062 added to the twentieth objective on Dorian's "y3s" (about 2:07 PM PT), choosing to merge goal PR #478 himself and have its review findings fixed afterwards as ordinary reviewed changes: the mutation checker's drop-operand edit leaves no doubled space, edits f-string code, refuses a `--file` outside the repository, and does not trace back from a missing directory.
 - 2026-12-07: XE-064 added to the twentieth objective on Dorian's "Done is done" (about 6:54 PM PT), asking that the guard hole left open after XE-059 be closed: a backslash inside a double-quoted flow value makes the guard refuse the workflow.
+- 2026-12-08: XE-065 added to the twentieth objective on Dorian's usability sheet for 100x-ideas (13:29 PT): the ledger status now says in a line on standard error when it reports nothing. XE-066 (the same for the property check) is held for a later pull request; its spec review awaits the spend cap.
+- 2026-12-08: XE-067 added on Dorian's request (13:39 PT) that /analyze-repo run the official claude-code-setup recommender as an optional step.

@@ -44,6 +44,8 @@ Analyze the GitHub repository at $1 and produce a structured health report.
    - **Missing** — expected technology from the stack is absent
    - **Addition** — technology not in the approved stack (flag for review)
 
-6. Compile the full health report as Markdown covering all sections defined in the skill (Repository Overview, Architecture, Tech Stack Inventory, Stack Conformance, Code Quality, Dependency Health, Contributor Health, Documentation, Security Posture, Tech Debt, Recommendations).
+5b. **Claude Code automation (optional).** Skip this step in `--quick` mode: the report carries the line `Claude Code automation: not checked (quick mode)`. Skip it in path B (no local clone): the line is `Claude Code automation: not checked (no local clone)`. If both apply, use the quick-mode line. Otherwise, if the skill `claude-code-setup:claude-automation-recommender` is in the session's skill list, run it read-only on the clone. Then remove everything the repository already has: its `.claude/` folder, `CLAUDE.md`, hooks, plugins and MCP configuration. Keep only the recommended hooks, skills, subagents, plugins and MCP servers that are not there yet. If the skill is not in the list, the line is `Claude Code automation: not checked (claude-code-setup plugin not installed)`. If the skill fails, the line is `Claude Code automation: not checked (recommender failed)`. None of these blocks the analysis. Do not copy that plugin's text into the report.
+
+6. Compile the full health report as Markdown covering all sections defined in the skill (Repository Overview, Architecture, Tech Stack Inventory, Stack Conformance, Code Quality, Dependency Health, Contributor Health, Documentation, Security Posture, Tech Debt, Claude Code Automation, Recommendations).
 
 7. Save the report as a `.md` file named `{repo-name}-health-report.md` and provide it to the user.
