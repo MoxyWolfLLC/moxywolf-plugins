@@ -3758,6 +3758,8 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Status:** planned. Approved by Dorian 2026-12-07 ("draft it and build it", then "and merge it to production", 16:41 PT), on the three defects reported after `/correct` ran on the day's 13 items and proposed nothing. Goal `correct-captures-corrections`.
 
+**Amendments:** 2026-12-07: goal correct-captures-corrections stopped at its whole-goal review (20261207-175217-0a13be4-6qmctvma, eleven findings); correct-captures-corrections-2 carries its commits and fixes them.
+
 **Spec:** `/correct` (XE-051, XE-052, XE-056) proposed nothing for 13 corrections given in one day, for three reasons. The prompt hook logs a correction only when the prompt matches a short phrase list, and none of Dorian's corrections that day matched ("What part of I approved everything ... did you miss?", "stop this bullshit of stopping and asking"); the inbox was empty by construction. The command compares index rules to table rows and has no field for the corrections a session hands it, so a correction that isn't yet a `feedback_*.md` file can't become a row. And nothing turns a correction given twice into the build XE-051 says it belongs in. After this item, the hook recognizes the ways Dorian corrects and an explicit marker, the command takes the session's corrections as an items file and promotes each new one to a feedback file, an index line and a `prose-only` row, and a correction that repeats a rule already in the table is proposed as a build with the row set to `planned`. Proposing and applying are code (`corrections.py`), so a goal test can run them; judgment stays with the agent, which writes the items file. The command still builds no check.
 
 **Complexity:**
@@ -3777,6 +3779,54 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 5. Tests in `plugins/gstack-execution/scripts/test_pstack_hooks.py` (criterion 1, with the two quoted corrections and the three non-corrections) and a new `plugins/gstack-execution/scripts/test_corrections.py` (criteria 2 and 3, with a temporary index, table and shared folder), seen failing before the code changes; `run_all_tests.py`, unedited, discovers them. The SKILL.md trigger row for `/correct` names the marker and the items file. gstack-execution moves a minor version at its three sites and its README's `/correct` line says what the command promotes and proposes.
 
 **Not in this item:** a classifier in the hook; writing the inbox from a cloud session to the Mac's history dir (the command reads the session's own inbox instead); building any check (`/gstack-build`); scheduled `/correct` runs; changing `docs/corrections.md`'s columns.
+
+### XE-062 – The mutation checker edits what it says it edits, and stays inside the repository
+
+**Status:** building. Approved by Dorian 2026-12-07 ("y3s", about 2:07 PM PT), choosing to merge goal PR #478 himself and have the review findings and the holdout failure fixed afterwards as ordinary reviewed changes to `main`.
+
+**Spec:** The goal holdout failed on the mutation checker: dropping an operand of a boolean expression left a doubled space in the edited line, and the check reported that edit as SURVIVED. The whole-goal review also found that the file option accepted an absolute path or a symlink and wrote outside the repository, that code inside an f-string was never mutated, that a multi-line boolean chain reported the wrong line bounds, and that running from a missing directory printed a traceback. After this item each of those behaves as the criteria below say.
+
+**Complexity:**
+
+- Future-proofing: none; every change answers a reproduced failure.
+- Direct use: `plugins/gstack-execution/scripts/mutate_check.py` only, plus its new test file.
+- Interfaces: two new messages, the refusal `bad --file` and a one-line error for a missing working directory; no new option.
+
+**Links introduced:** none.
+
+**Acceptance criteria**
+
+1. A boolean operation with n operands gives n drop-operand edits, one per operand. Dropping any operand but the last removes that operand, its operator and the whitespace up to the next operand; dropping the last removes the operator before it and the operand, so `return a and b` yields exactly `return b` and `return a`, and in a chain of three or more every result keeps single spaces. An operand's own parentheses go with it, so a retained operand keeps its parentheses. An edit's edited lines are the lines holding its operand and operator text, not the whitespace between lines, so a chain written across lines reports the first and last of those; `--lines` selects an edit only when its edited lines lie inside the range.
+2. Code inside an f-string is mutated on Python 3.12 and later; before 3.12 f-strings are skipped as before.
+3. `--file` refuses an absolute path, a path with a `..` part anywhere in it, or a path through a symlinked folder, with exit 2 and `bad --file: a path inside the repository, not <name>`, and leaves the target untouched. A subject that is a symlink is replaced by a regular file in the scratch copy; the link's target is never written.
+4. Running from a directory that holds no file git lists (an untracked empty folder) exits 1 with a one-line error on stderr, without running the check and without a traceback.
+5. Tests in `plugins/gstack-execution/scripts/test_mutate_check.py`, run through the check ledger and seen failing before the code changes: the exact drop-operand text; exactly one drop-operand edit for `--lines 2-2` on a chain of three operands written one per line with the operator ending each line (the edit that removes the first operand and its operator); an f-string edit (seen failing on the Mac's Python 3.14, where the ledger runs it; skipped below 3.12); the absolute-path refusal with the target untouched; an inner `..` part; a symlinked folder with the external file untouched; parenthesized operands keeping their parentheses; the symlink case; the untracked-folder case.
+
+**Not in this item:** the `check_ledger.py`, `skill_bakeoff.py`, `goal_clock.py`, QA-command and README findings, which are separate items.
+
+### XE-063 – The remaining whole-goal review findings on the 100x-ideas scripts
+
+**Status:** building. Approved by Dorian 2026-12-07 ("y3s", about 2:07 PM PT), the same choice that approved XE-060: fix what the whole-goal review of goal 100x-ideas found as ordinary reviewed changes to main.
+
+**Spec:** The whole-goal review found defects in four of the scripts that goal added besides the mutation checker. The check ledger's status command hashed a deleted covered file as nothing instead of as empty bytes, crashed with a traceback on a ledger it could not open or decode (the shared ledger reader does this, so the open-issues command crashes the same way, which the tests show), and mixed in runs from another repository whose directory name collides. The blind bakeoff refused brief ids with a dot, scored a brief with no outputs as nothing without saying so, and let a malformed verdict hide a rationale that names the arms. The goal clock accepted an end time inside the current second and stored a clock that read as no clock. The browser QA phase counted every descendant of a pointer-styled element as a click target and cleared the console after the resize, losing errors a resize handler raises. After this item each behaves as the criteria below say.
+
+**Complexity:**
+
+- Future-proofing: none; each change answers a reproduced or traced failure.
+- Direct use: the check ledger, the bakeoff, the clock and the QA command, with new tests in the existing ledger test file and one new test file for the bakeoff and clock.
+- Interfaces: no new option or command; two new messages, a refusal for an unreadable ledger and an incomplete-brief line on standard error for a brief with no outputs.
+
+**Links introduced:** none.
+
+**Acceptance criteria**
+
+1. A covered path that no longer exists, folder or file, counts in the covers digest as one file of empty bytes, so deleting an empty covered file leaves the run current and deleting one with content makes it stale. A ledger that cannot be opened or decoded is refused with one line naming the file and the error kind, without a traceback, by every command that reads it. The status command reads only the lines filed for this repository, as the run lookup does.
+2. A bakeoff brief id may contain a dot after its first character. A brief in the key with no outputs yet is reported as incomplete on standard error instead of being skipped; the exit code and the score are as before. The arm-name check searches the whole text of every verdict file, so a verdict with an invalid pick cannot hide a rationale naming the arms.
+3. The clock's set command compares the end time to now after truncating both to the second, so an end inside the current second is refused with exit 2 and nothing is stored.
+4. In the QA screen-size phase the console is cleared before the window is resized, and a click target is an enabled element matching a link with an href, a button, a select, a textarea, a summary, an input that is not hidden, an element with an ARIA role of button, link, tab or menu item, an onclick attribute, or a tab stop that is not negative; the pointer cursor no longer makes an element a target.
+5. Tests, seen failing before the code changes: in the ledger test file, a deleted empty covered file stays current and a ledger that is not valid text is refused without a traceback; in the ledger test file also that status skips lines from another repository; in the new test file, a dotted brief id, a brief with no outputs, a malformed verdict with a rationale naming the arms, and an end time inside the current second. Regression tests that pass before and after and are not required to fail first: a deleted covered file with content is stale, and a deleted covered folder that held a file is stale. The two QA-command edits are not covered by a test, because the page script has never run in a real browser here.
+
+**Not in this item:** the README version line (the README deliberately does not restate the version, so no line is added), and the review's notes about instructions found inside files it read.
 
 ## Boundary tests
 
@@ -4166,3 +4216,4 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-06: XE-056 added to the twentieth objective on Dorian's words ("You need to add those to moxywolf plugins and update those. Period.", about 4:20 PM PT): pstack and Matt Pocock's grilling skill are vendored into gstack-execution and fired by its steps and hooks. It lifts XE-051's "installing pstack" exclusion for the vendored subset.
 - 2026-12-07: XE-058 added to the twentieth objective on Dorian's "b" (about 6:47 AM PT), answering the choice offered after XE-057's review: a red-first run the packet names is shown to the reviewer even when the gate is exempt as docs-only, and one that is not shown is listed with its reason. Review 20261207-075814 F1 amended criterion 3: the surface line shows a check's reason only as its code, never as free text.
 - 2026-12-07: XE-059 added to the twentieth objective on Dorian's "Fix the guard." (about 8:46 AM PT), answering the choice offered when `goal_run.py start 100x-ideas` refused on `gstack-watch.yml`: the GO-005.5 guard reads a workflow's real `on:` triggers instead of finding trigger words anywhere in its text, and fails closed on an `on:` it cannot read.
+- 2026-12-07: XE-062 added to the twentieth objective on Dorian's "y3s" (about 2:07 PM PT), choosing to merge goal PR #478 himself and have its review findings fixed afterwards as ordinary reviewed changes: the mutation checker's drop-operand edit leaves no doubled space, edits f-string code, refuses a `--file` outside the repository, and does not trace back from a missing directory.
