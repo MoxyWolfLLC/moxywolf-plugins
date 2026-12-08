@@ -133,13 +133,14 @@ def index_rules(text):
 
 
 def frontmatter(text):
+    """The lines between the first `---` line, wherever it sits, and the next; none without that
+    pair (goal -7, review 20261207-225233 F4)."""
     ls = [body(l) for l in lines_of(text)]
-    if not ls or ls[0].strip() != "---":
+    marks = [i for i, l in enumerate(ls) if l.strip() == "---"]
+    if len(marks) < 2:
         return {}
     fm = {}
-    for line in ls[1:]:
-        if line.strip() == "---":
-            break
+    for line in ls[marks[0] + 1:marks[1]]:
         if ":" in line:
             k, v = line.split(":", 1)
             v = v.strip()
