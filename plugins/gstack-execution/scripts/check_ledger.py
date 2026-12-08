@@ -214,6 +214,7 @@ def cmd_status(repo):
         return 2
     path = ledger_path(repo, b, pr.review_root())
     if not path.exists():
+        print(f"no checks recorded for branch {b}", file=sys.stderr)
         return 0
     try:
         rid = repo_id(repo)
@@ -223,6 +224,9 @@ def cmd_status(repo):
     except (SystemExit, KeyError, TypeError, AttributeError) as e:
         print(f"unreadable: {path}: {e}", file=sys.stderr)
         return 2
+    if not runs:
+        print(f"no checks recorded for branch {b}", file=sys.stderr)
+        return 0
     head = _git(repo, "rev-parse", "HEAD")
     order, lines, ok = [], {}, True
     for r in runs:

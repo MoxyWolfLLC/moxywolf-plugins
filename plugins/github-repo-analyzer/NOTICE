@@ -17,3 +17,8 @@ EV-001 in this repository's DESIGN.md.
 
 ECC's 67 agents / 271 skills were not vendored (DR-011), and the 2026-09-20 upstream
 refresh re-confirmed that decision.
+
+The optional Claude Code automation step (XE-067) calls the claude-automation-recommender skill of
+Anthropic's claude-code-setup plugin (github.com/anthropics/claude-plugins-official, plugins/claude-code-setup)
+when the user has it installed. It is a separate install and an optional dependency. No text or code of it
+is copied here.

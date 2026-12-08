@@ -94,3 +94,7 @@ This plugin uses native Cowork tooling — no third-party broker:
 This plugin conforms to the [MoxyWolf AI Governance Manifesto](../../PLUGIN-CONFORMANCE-AND-MIGRATION-PLAN.md). Every skill declares a risk tier, and high-stakes actions route through a named Release Owner who signs before anything irreversible ships. See [`GOVERNANCE.md`](GOVERNANCE.md) for the per-skill tier table.
 
 Never opens a PR, pushes a file, or files an issue without explicit approval of the exact change.
+
+## Changelog
+
+- **0.14.0**: XE-067. `/analyze-repo` has an optional step that runs the official `claude-code-setup` plugin's `claude-automation-recommender` skill on the clone and adds a "Claude Code Automation" section with only what the repository does not already have. It is skipped, with a line saying so, in quick mode, without a clone, or when that plugin is not installed.

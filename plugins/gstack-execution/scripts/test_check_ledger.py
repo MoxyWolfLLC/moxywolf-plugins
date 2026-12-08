@@ -393,7 +393,9 @@ def test_status_says_so_when_the_branch_has_no_checks_recorded():
     assert rc == 0 and out == "" and err.strip() == "no checks recorded for branch build/x", (rc, out, err)
     other = {"id": "zzz000000000", "repo": "local:/elsewhere", "identity": {"cwd": ".", "argv": ["other-check"]},
              "head": "0" * 40, "exit_code": 1}
-    with cl.ledger_path(d, "build/x", root).open("a") as f:
+    lp = cl.ledger_path(d, "build/x", root)
+    lp.parent.mkdir(parents=True, exist_ok=True)
+    with lp.open("a") as f:
         f.write(json.dumps(other) + "\n")
     rc, out, err = status(d, root)   # a ledger that holds only another repository's check
     assert rc == 0 and out == "" and err.strip() == "no checks recorded for branch build/x", (rc, out, err)
