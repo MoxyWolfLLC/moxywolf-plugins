@@ -183,6 +183,7 @@ def on_prompt(hook):
             with path.open("a") as f:
                 f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                                     "session": session, "cwd": hook.get("cwd"), "text": text}) + "\n")
+        return None   # XE-060: a logged (or duplicate) correction prints nothing, even one that resumes a goal
     if RESUME_GOAL.search(prompt):
         return context("UserPromptSubmit", (
             f"XE-056: this resumes goal work. Before acting, rebuild context with "
