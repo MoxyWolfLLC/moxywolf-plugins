@@ -1,0 +1,89 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "78676932257e4a0486a35e189391358e",
+  "doc": "DESIGN.md",
+  "item": "XE-063",
+  "scope_sha256": "06ccef9734ca509eb6431eb525c5fdf58e477ef0d6223b9530a932b49b415e01",
+  "reviewed_at": "2026-12-08T02:09:04+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 3270,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8407,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8407,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8407,
+      "cache_creation_input_tokens": 3310,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3310,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 13357,
+      "output_tokens": 2012,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 955,
+      "cache_read_input_tokens": 11717,
+      "cache_creation_input_tokens": 281,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 281,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 20124,
+    "write": 11998
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-063.1",
+        "XE-063.5"
+      ],
+      "question": "Is a deleted covered folder that was empty, or held only an empty file, current or stale? XE-063.1 counts a missing path as one file of empty bytes, but XE-063.5 tests only a folder that held a file."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-063.1",
+        "XE-063.5"
+      ],
+      "question": "XE-063.1 says every command that reads the ledger refuses an unreadable ledger, and the Spec says open-issues crashes the same way. Which command or commands must the 'ledger that is not valid text' test in XE-063.5 exercise?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-063.4",
+        "XE-063 Complexity"
+      ],
+      "question": "The Complexity paragraph says each change answers a traced failure and builds nothing no criterion needs. The traced failure is that descendants of a pointer-styled element were counted. Is the full explicit click-target list in XE-063.4 (roles, summary, input type, tab stop, enabled) existing behaviour minus the pointer cursor, or new behaviour? If it is new, does a criterion need it?"
+    }
+  ]
+}

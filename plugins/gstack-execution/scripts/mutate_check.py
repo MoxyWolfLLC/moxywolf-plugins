@@ -127,6 +127,14 @@ class Source:
         self.text = text
         self.starts = [0] + [m.end() for m in re.finditer(r"\r\n|\r|\n", text)]
         self.lines = len(self.starts) - (1 if self.starts[-1] == len(text) else 0)
+        self.masked = text   # the text with every comment blanked, so a scan for parentheses steps over comments
+        try:
+            for t in tokenize.generate_tokens(io.StringIO(text, newline="").readline):
+                if t.type == tokenize.COMMENT:
+                    a = self.starts[t.start[0] - 1] + t.start[1]
+                    self.masked = self.masked[:a] + " " * len(t.string) + self.masked[a + len(t.string):]
+        except (tokenize.TokenError, IndentationError):
+            pass
 
     def line_of(self, offset):
         return bisect.bisect_right(self.starts, offset)
@@ -213,7 +221,7 @@ def edits_of(src, low, high):
                 for g in gaps:
                     add("and-or" if word == "and" else "or-and", g[0], g[1], "or" if word == "and" else "and",
                         at(g[0])[0], at(g[1] - 1)[0], *at(g[0]))
-                text = src.text
+                text = src.masked
                 lo = [src.span(n)[0]] + [opens(text, src.span(v)[0], g[1]) for v, g in zip(n.values[1:], gaps)]
                 hi = [closes(text, src.span(v)[1], g[0]) for v, g in zip(n.values, gaps)] + [src.span(n)[1]]
                 for i, v in enumerate(n.values):

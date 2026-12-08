@@ -10,6 +10,6 @@
 # ponytail: each pin fails the build when Ubuntu retires that version; the fix is a one-line version bump.
 FROM mcr.microsoft.com/playwright:v1.64.1-noble@sha256:47b510dd9230bf0b9bfc9b20102241e577ea7a99334ab4c3ca19f19770e9b8ea
 RUN apt-get update \
- && apt-get install -y --no-install-recommends postgresql-16=16.15-0ubuntu0.24.04.1 python3-pytest=7.4.4-1 \
+ && apt-get install -y --no-install-recommends postgresql-16=16.16-0ubuntu0.24.04.1 python3-pytest=7.4.4-1 \
  && rm -rf /var/lib/apt/lists/*
 ENV PATH=/usr/lib/postgresql/16/bin:$PATH

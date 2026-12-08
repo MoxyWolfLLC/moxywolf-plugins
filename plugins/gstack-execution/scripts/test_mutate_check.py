@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mutate_check.py fixes from the whole-goal review of goal 100x-ideas (XE-060)."""
+"""mutate_check.py fixes from the whole-goal review of goal 100x-ideas (XE-062)."""
 import os
 import subprocess
 import sys
@@ -144,6 +144,19 @@ class MutateCheckFixes(unittest.TestCase):
                     for want in results:
                         self.assertIn("SURVIVED subject.py:2 drop-operand %s -> %s" % (expr, want), lines, r.stdout + r.stderr)
                     self.assertIn("invalid 0", r.stdout)
+                finally:
+                    tmp.cleanup()
+
+    def test_a_comment_inside_an_operands_parentheses_does_not_invalidate_a_drop(self):
+        for body in ("return a and (  # keep\n        b) and c\n", "return a and (b  # keep\n    ) and c\n"):
+            with self.subTest(body=body):
+                tmp = tempfile.TemporaryDirectory()
+                try:
+                    root = Path(tmp.name).resolve()
+                    repo_with(root, {"subject.py": "def f(a, b, c):\n    " + body})
+                    r = mutate(root, "--file", "subject.py", "--lines", "2-3", "--", "true")
+                    self.assertIn("invalid 0", r.stdout, r.stdout + r.stderr)
+                    self.assertEqual(r.stdout.count("drop-operand"), 3, r.stdout)
                 finally:
                     tmp.cleanup()
 

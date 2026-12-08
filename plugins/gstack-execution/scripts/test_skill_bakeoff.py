@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""skill_bakeoff.py and goal_clock.py fixes from the whole-goal review of goal 100x-ideas (XE-061). Stdlib."""
+"""skill_bakeoff.py and goal_clock.py fixes from the whole-goal review of goal 100x-ideas (XE-063). Stdlib."""
 import json
 import os
 import subprocess
