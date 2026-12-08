@@ -1,4 +1,4 @@
-"""XE-056: pstack_hooks.py, run as a hook subprocess against throwaway git repos."""
+"""XE-056: pstack_hooks.py, run as a hook subprocess against throwaway git repos. XE-060 (goals correct-captures-corrections to -5): the Prompt tests below."""
 import json
 import os
 import subprocess
@@ -269,6 +269,14 @@ class Prompt(unittest.TestCase):
             with tempfile.TemporaryDirectory() as t:
                 run("prompt", {"prompt": text, "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
                 self.assertFalse(Path(t, "corrections-inbox.jsonl").exists(), text)
+
+    def test_logged_correction_that_resumes_a_goal_prints_nothing(self):
+        """XE-060 (goal -2): the /correct prefix wins over the resume context; stdout stays empty."""
+        with tempfile.TemporaryDirectory() as t:
+            env = {"GSTACK_HISTORY_DIR": t}
+            self.assertIsNone(run("prompt", {"prompt": "/correct resume the GO-030 goal", "session_id": "s"}, env))
+            self.assertEqual(len(Path(t, "corrections-inbox.jsonl").read_text().splitlines()), 1)
+            self.assertIsNone(run("prompt", {"prompt": "/correct resume the GO-030 goal", "session_id": "s"}, env))
 
     def test_same_correction_is_logged_once_per_session(self):
         """XE-060 criterion 1: dedupe by session and text; another session is a second line."""

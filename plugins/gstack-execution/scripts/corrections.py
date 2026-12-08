@@ -19,15 +19,17 @@ ponytail: a markdown table is read by lines and written back by lines, so an unt
 byte for byte; no table library, no YAML library.
 """
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
 INDEX_LINE = re.compile(r"^- \[(?P<title>[^\]]+)\]\((?P<file>[^)]+\.md)\)\s*(?P<summary>.*)$")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-AT = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+AT = re.compile(r"\d{4}-\d{2}-\d{2}")   # used with fullmatch: exactly ten characters
 TRAILING_AT = re.compile(r"^(?P<quote>.*) \((?P<at>\d{4}-\d{2}-\d{2})\)$", re.S)
 SPLIT = re.compile(r"(?<!\\)\|")
+FIELD_SPLIT = re.compile(r" (?<!\\)\| ")   # a proposal line's separator: one space, a pipe, one space
 COLUMNS = 5
 
 
@@ -36,28 +38,65 @@ class Refused(Exception):
 
 
 def key(s):
-    return s.strip().lower()
+    """Rule equality: trim, a cell's backslash-pipe as a pipe, the em dash as its name, lower."""
+    return s.replace("\\|", "|").strip().replace("\u2014", "U+2014").lower()
 
 
 def clean(s):
     """Control characters become one space; the em dash becomes its code point's name (XE-051)."""
-    s = re.sub(r"[\x00-\x1f\x7f]+", " ", s)
+    s = re.sub(r"[\x00-\x1f\x7f]", " ", s)   # one space per character, never per run (goal -4)
     return s.replace("—", "U+2014")
 
 
 def esc(s):
-    return s.replace("|", "\\|")
+    """Lossless: each backslash becomes two, each pipe becomes backslash-pipe (goal -5)."""
+    return s.replace("\\", "\\\\").replace("|", "\\|")
 
 
 def unesc(s):
-    return s.replace("\\|", "|")
+    """Reverse esc: backslash-pipe to pipe, two backslashes to one, left to right."""
+    out, i = [], 0
+    while i < len(s):
+        if s[i] == "\\" and i + 1 < len(s) and s[i + 1] in "\\|":
+            out.append(s[i + 1]); i += 2
+        else:
+            out.append(s[i]); i += 1
+    return "".join(out)
+
+
+def cell_esc(s):
+    """A table cell: a pipe becomes backslash-pipe; a backslash stays (the cell holds the text as markdown shows it)."""
+    return s.replace("|", "\\|")
 
 
 def read(path):
+    """Bytes decoded as UTF-8, no newline translation (XE-060 goal -2: a CRLF line stays CRLF)."""
     try:
-        return Path(path).read_text(encoding="utf-8")
+        return Path(path).read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError):
         raise Refused(f"cannot read {path}")
+
+
+def lines_of(text):
+    """Split on LF only, keeping each line's terminator (a CR before the LF stays with it)."""
+    parts = text.split("\n")
+    out = [l + "\n" for l in parts[:-1]]
+    if parts[-1]:
+        out.append(parts[-1])
+    return out
+
+
+def body(line):
+    """The line without its terminator: exactly a trailing CRLF, else a trailing LF, else nothing."""
+    if line.endswith("\r\n"):
+        return line[:-2]
+    if line.endswith("\n"):
+        return line[:-1]
+    return line
+
+
+def write(path, text):
+    Path(path).write_bytes(text.encode("utf-8"))
 
 
 def split_row(line):
@@ -68,14 +107,15 @@ def split_row(line):
 def table_rows(text):
     """(line index, cells) for each data row; the header and separator are skipped."""
     rows, header_seen = [], False
-    for i, line in enumerate(text.splitlines()):
+    for i, raw in enumerate(lines_of(text)):
+        line = body(raw)
         if not line.startswith("|"):
             continue
         if not header_seen:
             header_seen = True
             continue
         cells = split_row(line)
-        if cells and all(set(c) <= {"-", ":"} and c for c in cells):
+        if cells and all(set(c) == {"-"} for c in cells):
             continue
         if len(cells) != COLUMNS:
             raise Refused(f"bad row {i + 1}")
@@ -85,29 +125,36 @@ def table_rows(text):
 
 def index_rules(text):
     out = []
-    for line in text.splitlines():
-        m = INDEX_LINE.match(line.strip())
+    for raw in lines_of(text):
+        m = INDEX_LINE.match(body(raw).strip())
         if m:
             out.append((m.group("title"), m.group("file"), m.group("summary")))
     return out
 
 
 def frontmatter(text):
-    if not text.startswith("---"):
+    """The lines between the first `---` line, wherever it sits, and the next; none without that
+    pair (goal -7, review 20261207-225233 F4)."""
+    ls = [body(l) for l in lines_of(text)]
+    marks = [i for i, l in enumerate(ls) if l.strip() == "---"]
+    if len(marks) < 2:
         return {}
-    parts = text.split("\n---", 1)
     fm = {}
-    for line in parts[0].splitlines()[1:]:
+    for line in ls[marks[0] + 1:marks[1]]:
         if ":" in line:
             k, v = line.split(":", 1)
-            fm[k.strip()] = v.strip()
+            v = v.strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+                v = v[1:-1]
+            fm[k.strip()] = v
     return fm
 
 
 def source_of(feedback_text):
-    for line in feedback_text.splitlines():
+    for raw in lines_of(feedback_text):
+        line = body(raw)
         if DATE.search(line) and '"' in line:
-            return line.strip()
+            return line
     return frontmatter(feedback_text).get("description", "")
 
 
@@ -124,9 +171,9 @@ def load_items(path):
             raise Refused(f"bad item {i}")
         rule, quote, at = it.get("rule"), it.get("quote"), it.get("at")
         if not (isinstance(rule, str) and rule.strip() and isinstance(quote, str) and quote.strip()
-                and isinstance(at, str) and AT.match(at)):
+                and isinstance(at, str) and AT.fullmatch(at)):
             raise Refused(f"bad item {i}")
-        out.append((clean(rule).strip(), clean(quote).strip(), at, i))
+        out.append((rule.strip(), quote, at, i))
     return out
 
 
@@ -147,41 +194,43 @@ def propose(index_path, table_path, items_path):
         if key(title) in row_keys:
             continue
         try:
-            fb = Path(index_dir, file).read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
+            fb = read(Path(index_dir, file))
+        except Refused:
             fb = ""
-        lines.append("add | " + " | ".join(esc(x) for x in (title, source_of(fb), f"_shared-memory/{file}")))
+        lines.append("add | " + " | ".join(esc(x.replace("\u2014", "U+2014")) for x in (title.strip(), source_of(fb), f"_shared-memory/{file}")))
     if items_path is None:
         return lines
     known = set(row_keys) | {key(t) for t, _, _ in rules}
     for _, file, _ in rules:
         try:
-            name = frontmatter(Path(index_dir, file).read_text(encoding="utf-8")).get("name", "")
-        except (OSError, UnicodeDecodeError):
+            name = frontmatter(read(Path(index_dir, file))).get("name", "")
+        except Refused:
             name = ""
         if name:
             known.add(key(name))
-    promotes, builds, seen = [], [], set()
+    promotes, builds = [], []
     for rule, quote, at, i in load_items(items_path):
         k = key(rule)
         if k in row_keys:
             cells = row_keys[k]
-            builds.append("build | " + " | ".join(esc(x) for x in (rule, cells[4], cells[2], f"{quote} ({at})")))
-        elif k not in known and k not in seen:
+            builds.append("build | " + " | ".join((esc(clean(rule)), cells[4], cells[2], esc(clean(f"{quote} ({at})")))))
+        elif k not in known:
             slug = slug_of(rule)
             if not slug:
                 raise Refused(f"bad item {i}")
-            seen.add(k)
-            promotes.append("promote | " + " | ".join(esc(x) for x in (rule, slug, f"{quote} ({at})")))
+            promotes.append("promote | " + " | ".join(esc(clean(x)) for x in (rule, slug, f"{quote} ({at})")))
     return lines + promotes + builds
 
 
 def parse_proposals(text):
     out = []
-    for n, line in enumerate(text.splitlines(), 1):
+    for n, raw in enumerate(lines_of(text), 1):
+        line = body(raw)
         if not line.strip():
             continue
-        fields = [unesc(f.strip()) for f in SPLIT.split(line)]
+        # Nothing of a field is dropped: a content CR at its end is a control character like any other
+        # and becomes one space when the field is cleaned (goal -6, review 20261207-215259 F1).
+        fields = [unesc(f) for f in FIELD_SPLIT.split(line)]
         kind = fields[0]
         if kind == "add" and len(fields) == 4 and fields[1]:
             out.append(("add", fields[1], fields[2], fields[3]))
@@ -202,24 +251,26 @@ def feedback_text(slug, quote, at):
 
 
 def appended(text, line):
+    """The file's own terminator when its last line has one; LF before and after when it has none."""
     if text and not text.endswith("\n"):
-        text += "\n"
-    return text + line + "\n"
+        return text + "\n" + line + "\n"
+    nl = "\r\n" if text.endswith("\r\n") else "\n"
+    return text + line + nl
 
 
 def apply(table_path, shared, proposals_path):
     proposals = parse_proposals(read(proposals_path))
     table = read(table_path)
     rows = table_rows(table)
-    index_path = Path(shared, "INDEX.md")
+    index_path = os.path.join(shared, "INDEX.md")
     index = read(index_path) if any(p[0] == "promote" for p in proposals) else None
     # Check everything first (criterion 3): nothing is written on a refusal.
     slugs = set()
     for p in proposals:
         if p[0] == "promote":
             slug = p[2]
-            fb = Path(shared, f"feedback_{slug}.md")
-            if fb.exists() or slug in slugs:
+            fb = os.path.join(shared, f"feedback_{slug}.md")
+            if os.path.exists(fb) or slug in slugs:
                 raise Refused(f"exists {fb}")
             slugs.add(slug)
         elif p[0] == "build" and not any(key(cells[0]) == key(p[1]) for _, cells in rows):
@@ -232,34 +283,35 @@ def apply(table_path, shared, proposals_path):
             written.append(str(path))
 
     # Builds edit existing lines (the table as on disk); adds and promotes append after them.
-    lines = table.splitlines(keepends=True)
+    lines = lines_of(table)
     for p in proposals:
         if p[0] != "build":
             continue
         _, rule, _, quote, at = p
         i, cells = next((i, c) for i, c in rows if key(c[0]) == key(rule))
-        cells[1] = f"{cells[1]}; again {at}: \"{esc(clean(quote))}\""
+        cells[1] = f"{cells[1]}; again {at}: \"{cell_esc(clean(quote))}\""
         if cells[4] != "enforced":
             cells[4] = "planned"
-        lines[i] = "| " + " | ".join(cells) + " |" + ("\n" if lines[i].endswith("\n") else "")
+        term = lines[i][len(body(lines[i])):]
+        lines[i] = "| " + " | ".join(cells) + " |" + term
     table = "".join(lines)
     for p in proposals:
         if p[0] == "build":
             note(table_path, table)
         elif p[0] == "add":
             _, rule, source, home = p
-            table = appended(table, f"| {esc(clean(rule))} | {esc(clean(source))} | {esc(clean(home))} |  | prose-only |")
+            table = appended(table, f"| {cell_esc(clean(rule))} | {cell_esc(clean(source))} | {cell_esc(clean(home))} |  | prose-only |")
             note(table_path, table)
         else:
             _, rule, slug, quote, at = p
             rule, quote = clean(rule), clean(quote)
-            note(Path(shared, f"feedback_{slug}.md"), feedback_text(slug, quote, at))
+            note(os.path.join(shared, f"feedback_{slug}.md"), feedback_text(slug, quote, at))
             index = appended(index, f"- [{rule}](feedback_{slug}.md) {quote}")
             note(index_path, index)
-            table = appended(table, f"| {esc(rule)} | \"{esc(quote)}\" ({at}) | _shared-memory/feedback_{slug}.md |  | prose-only |")
+            table = appended(table, f"| {cell_esc(rule)} | \"{cell_esc(quote)}\" ({at}) | _shared-memory/feedback_{slug}.md |  | prose-only |")
             note(table_path, table)
     for path in written:
-        Path(path).write_text(writes[path], encoding="utf-8")
+        write(path, writes[path])
     return written
 
 
