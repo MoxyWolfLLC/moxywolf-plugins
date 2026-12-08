@@ -81,6 +81,34 @@ class Propose(unittest.TestCase):
             self.assertTrue(r.stderr.startswith("cannot read "))
 
 
+    def test_frontmatter_is_the_block_between_the_first_and_next_delimiter(self):
+        # goal -7 (review 20261207-225233 F4): the first --- line anywhere, and no block without its closing line
+        with tempfile.TemporaryDirectory() as t:
+            f = Fixture(t, index="# Index\n- [Closed](feedback_closed.md) c\n- [Unclosed](feedback_unclosed.md) u\n",
+                        rows="| Closed | c | _shared-memory/feedback_closed.md |  | prose-only |\n| Unclosed | u | _shared-memory/feedback_unclosed.md |  | prose-only |\n")
+            (f.shared / "feedback_closed.md").write_text("preamble\n---\nname: Closed rule\ndescription: in\n---\nname: Outside\n")
+            (f.shared / "feedback_unclosed.md").write_text("---\nname: Unclosed rule\ndescription: never\n")
+            items = f.items({"rule": "Closed rule", "quote": "a", "at": "2026-12-07"}, {"rule": "Unclosed rule", "quote": "b", "at": "2026-12-07"},
+                            {"rule": "Outside", "quote": "c", "at": "2026-12-07"})
+            r = run("propose", "--index", f.index, "--table", f.table, "--items", items)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual([l for l in r.stdout.splitlines() if l.startswith("promote")],
+                             ["promote | Unclosed rule | unclosed_rule | b (2026-12-07)", "promote | Outside | outside | c (2026-12-07)"])
+
+
+    def test_an_empty_source_keeps_both_separators(self):
+        # goal -8: `add | <rule> |  | <prose home>`, two spaces between the middle pipes, and apply reads four fields
+        with tempfile.TemporaryDirectory() as t:
+            f = Fixture(t, index="# Index\n- [Bare](feedback_bare.md) bare\n")
+            (f.shared / "feedback_bare.md").write_text("No frontmatter and no dated line here.\n")
+            r = run("propose", "--index", f.index, "--table", f.table)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, "add | Bare |  | _shared-memory/feedback_bare.md\n")
+            r = run("apply", "--table", f.table, "--shared", f.shared, "--proposals", f.proposals(r.stdout))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue(f.table.read_text().endswith("| Bare |  | _shared-memory/feedback_bare.md |  | prose-only |\n"))
+
+
 class Apply(unittest.TestCase):
     def test_add_promote_and_build(self):
         with tempfile.TemporaryDirectory() as t:
@@ -102,6 +130,21 @@ class Apply(unittest.TestCase):
             self.assertTrue(fb.startswith("---\nname: pull_back\ndescription: pull | back\ntype: feedback\nscope: team-shared\nestablished: 2026-12-07\n---\n"))
             self.assertIn('Dorian, 2026-12-07: "pull | back"', fb)
             self.assertTrue(f.index.read_text().endswith("- [Pull back](feedback_pull_back.md) pull | back\n"))
+
+    def test_backslash_pipe_quote_promotes_unchanged_and_the_cell_escapes_it(self):
+        # goal -7 (review 20261207-225233 F1, F5): the promote path, not only the build path
+        with tempfile.TemporaryDirectory() as t:
+            f = Fixture(t)
+            items = f.items({"rule": "Keep punctuation", "quote": "Keep A \\| B exactly", "at": "2026-12-07"})
+            r = run("propose", "--index", f.index, "--table", f.table, "--items", items)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            line = [l for l in r.stdout.splitlines() if l.startswith("promote")]
+            self.assertEqual(line, ["promote | Keep punctuation | keep_punctuation | Keep A \\\\\\| B exactly (2026-12-07)"])
+            r = run("apply", "--table", f.table, "--shared", f.shared, "--proposals", f.proposals(line[0] + "\n"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn('Dorian, 2026-12-07: "Keep A \\| B exactly"', (f.shared / "feedback_keep_punctuation.md").read_text())
+            self.assertTrue(f.index.read_text().endswith("- [Keep punctuation](feedback_keep_punctuation.md) Keep A \\| B exactly\n"))
+            self.assertTrue(f.table.read_text().endswith('| Keep punctuation | "Keep A \\\\| B exactly" (2026-12-07) | _shared-memory/feedback_keep_punctuation.md |  | prose-only |\n'))
 
     def test_crlf_lines_keep_their_bytes_and_paths_print_as_given(self):
         with tempfile.TemporaryDirectory() as t:
@@ -160,7 +203,8 @@ class Apply(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             b = f.table.read_bytes()
             self.assertIn(b'; again 2026-12-07: "a \\\\| b \\ c" | h.md | c | planned |\n', b)
-            self.assertTrue(b.endswith(b'| Ship approved work | Dorian, 2026-12-01: "end" | _shared-memory/feedback_ship.md |  | prose-only |\n'), b[-120:])
+            # goal -6: the field's trailing content CR is one space, not dropped (review 20261207-215259 F1)
+            self.assertTrue(b.endswith(b'| Ship approved work | Dorian, 2026-12-01: "end"  | _shared-memory/feedback_ship.md |  | prose-only |\n'), b[-120:])
 
     def test_each_control_character_becomes_one_space(self):
         with tempfile.TemporaryDirectory() as t:

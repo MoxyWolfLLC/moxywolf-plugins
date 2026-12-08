@@ -133,13 +133,14 @@ def index_rules(text):
 
 
 def frontmatter(text):
+    """The lines between the first `---` line, wherever it sits, and the next; none without that
+    pair (goal -7, review 20261207-225233 F4)."""
     ls = [body(l) for l in lines_of(text)]
-    if not ls or ls[0].strip() != "---":
+    marks = [i for i, l in enumerate(ls) if l.strip() == "---"]
+    if len(marks) < 2:
         return {}
     fm = {}
-    for line in ls[1:]:
-        if line.strip() == "---":
-            break
+    for line in ls[marks[0] + 1:marks[1]]:
         if ":" in line:
             k, v = line.split(":", 1)
             v = v.strip()
@@ -227,9 +228,9 @@ def parse_proposals(text):
         line = body(raw)
         if not line.strip():
             continue
-        # A field's own trailing CR (a content CR a verbatim source line ended in) is dropped here, not
-        # spaced: the line it came from is over (goal -5, the goal test's reading).
-        fields = [unesc(f[:-1] if f.endswith("\r") else f) for f in FIELD_SPLIT.split(line)]
+        # Nothing of a field is dropped: a content CR at its end is a control character like any other
+        # and becomes one space when the field is cleaned (goal -6, review 20261207-215259 F1).
+        fields = [unesc(f) for f in FIELD_SPLIT.split(line)]
         kind = fields[0]
         if kind == "add" and len(fields) == 4 and fields[1]:
             out.append(("add", fields[1], fields[2], fields[3]))
