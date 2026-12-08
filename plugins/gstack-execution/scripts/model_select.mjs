@@ -212,15 +212,19 @@ export function inputsFrom(packet, designText, repoPath = packet.repos?.[0]?.pat
   const links = linksIntroduced(packet.items ?? [], designText, isPlan);
   const budget = Number(process.env.GSTACK_MODEL_SELECT_INPUT_BUDGET) || INPUT_BUDGET_BYTES;
   // MR-007: shrink the file heads, never the criteria, until the serialized inputs fit Jev's context
+  // input_bytes is the size of the inputs as sent, itself and the other recorded fields included: a fixed
+  // point, since the number's own digits are part of what is measured (review 20261208-014420 F1)
+  const measure = (o) => { o.input_bytes = 0; let n = JSON.stringify(o).length;
+    for (let k = 0; k < 4; k++) { o.input_bytes = n; const m = JSON.stringify(o).length; if (m === n) break; n = m; }
+    return o.input_bytes; };
   let cap = FILE_HEAD_CHARS, inputs;
   for (;;) {
     const files = paths.map((rel) => readAtHead(repoPath, head, rel, cap));
     inputs = { items: packet.items ?? [], criteria_count: crits.length, criteria: crits, paths_named: paths,
                files_read: files.filter(f => f.exists).length, files, links_introduced: links };
     if (cap !== FILE_HEAD_CHARS) inputs.heads_truncated_to_chars = cap;
-    inputs.input_bytes = JSON.stringify(inputs).length;
-    if (inputs.input_bytes <= budget) break;
-    if (cap <= FILE_HEAD_FLOOR_CHARS) { inputs.input_over_budget = true; break; }
+    if (measure(inputs) <= budget) break;
+    if (cap <= FILE_HEAD_FLOOR_CHARS) { inputs.input_over_budget = true; measure(inputs); break; }
     cap = Math.max(FILE_HEAD_FLOOR_CHARS, Math.floor(cap / 2));
   }
   return inputs;

@@ -397,6 +397,7 @@ class Selector(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         inp = ms["inputs"]
         self.assertLessEqual(inp["input_bytes"], 12000)
+        self.assertEqual(inp["input_bytes"], len(json.dumps(inp, separators=(",", ":"), ensure_ascii=False)))   # the size as sent, the fields included
         self.assertIn(inp["heads_truncated_to_chars"], (4000, 2000, 1000, 500))
         self.assertEqual(inp["criteria"], crit)
         self.assertNotIn("input_over_budget", inp)
