@@ -56,14 +56,24 @@ class Propose(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(r.stdout.splitlines(), [
                 "promote | Pull back after a push | pull_back_after_a_push | pull \\| back (2026-12-07)",
+                "promote | Pull back after a push | pull_back_after_a_push | twice (2026-12-07)",
                 "build | ship approved WORK | enforced | _shared-memory/feedback_ship.md | again (2026-12-07)"])
+
+    def test_rule_equality_unescapes_pipes_and_first_duplicate_row_wins(self):
+        with tempfile.TemporaryDirectory() as t:
+            f = Fixture(t, rows='| A \\| B | "x" (2026-12-01) | first.md | c1 | planned |\n| a \\| b | "y" (2026-12-02) | second.md | c2 | enforced |\n')
+            items = f.items({"rule": "a | b", "quote": "q", "at": "2026-12-07"})
+            r = run("propose", "--index", f.index, "--table", f.table, "--items", items)
+            self.assertEqual(r.stdout.splitlines()[-1], "build | a \\| b | planned | first.md | q (2026-12-07)")
 
     def test_refusals(self):
         with tempfile.TemporaryDirectory() as t:
-            f = Fixture(t, rows="| only | four | cells |\n")
+            f = Fixture(t, rows="| a | b | c | d |\n")
             r = run("propose", "--index", f.index, "--table", f.table)
             self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", "bad row 5\n"))
             f.table.write_text(HEADER)
+            r = run("propose", "--index", f.index, "--table", f.table, "--items", f.items({"rule": "x", "quote": "y", "at": "2026-12-07\n"}))
+            self.assertEqual((r.returncode, r.stderr), (2, "bad item 0\n"))
             r = run("propose", "--index", f.index, "--table", f.table, "--items", f.items({"rule": "x", "quote": "y"}))
             self.assertEqual((r.returncode, r.stderr), (2, "bad item 0\n"))
             r = run("propose", "--index", f.index, "--table", Path(t, "missing.md"))
@@ -92,6 +102,22 @@ class Apply(unittest.TestCase):
             self.assertTrue(fb.startswith("---\nname: pull_back\ndescription: pull | back\ntype: feedback\nscope: team-shared\nestablished: 2026-12-07\n---\n"))
             self.assertIn('Dorian, 2026-12-07: "pull | back"', fb)
             self.assertTrue(f.index.read_text().endswith("- [Pull back](feedback_pull_back.md) pull | back\n"))
+
+    def test_crlf_lines_keep_their_bytes_and_paths_print_as_given(self):
+        with tempfile.TemporaryDirectory() as t:
+            f = Fixture(t, rows=ROW.format(status="prose-only"))
+            f.table.write_bytes(f.table.read_text().replace("\n", "\r\n").encode())
+            before = f.table.read_bytes()
+            os.chdir(t)
+            r = run("apply", "--table", "./corrections.md", "--shared", "./_shared-memory",
+                    "--proposals", f.proposals("build | Ship approved work | a | b | now (2026-12-07)\npromote | New | new | q (2026-12-07)\n"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout.splitlines(), ["./corrections.md", "./_shared-memory/feedback_new.md", "./_shared-memory/INDEX.md"])
+            after = f.table.read_bytes()
+            self.assertTrue(after.startswith(before.split(b"| Ship approved")[0]))
+            self.assertIn(b'; again 2026-12-07: "now" | _shared-memory/feedback_ship.md | check.py | planned |\r\n', after)
+            self.assertTrue(after.endswith(b'| New | "q" (2026-12-07) | _shared-memory/feedback_new.md |  | prose-only |\r\n'))
+            self.assertNotIn(b"\n", after.replace(b"\r\n", b""))
 
     def test_exists_refusal_writes_nothing(self):
         with tempfile.TemporaryDirectory() as t:
