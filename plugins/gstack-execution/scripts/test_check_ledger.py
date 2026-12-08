@@ -387,6 +387,21 @@ def test_status_skips_runs_filed_under_a_colliding_name():
     assert rc == 0 and "other-check" not in out, (rc, out)
 
 
+def test_status_says_so_when_the_branch_has_no_checks_recorded():
+    d, _, _, root = fixture()
+    rc, out, err = status(d, root)   # no ledger file yet
+    assert rc == 0 and out == "" and err.strip() == "no checks recorded for branch build/x", (rc, out, err)
+    other = {"id": "zzz000000000", "repo": "local:/elsewhere", "identity": {"cwd": ".", "argv": ["other-check"]},
+             "head": "0" * 40, "exit_code": 1}
+    with cl.ledger_path(d, "build/x", root).open("a") as f:
+        f.write(json.dumps(other) + "\n")
+    rc, out, err = status(d, root)   # a ledger that holds only another repository's check
+    assert rc == 0 and out == "" and err.strip() == "no checks recorded for branch build/x", (rc, out, err)
+    assert ledger(d, root, sys.executable, "-c", "pass") == 0
+    rc, out, err = status(d, root)
+    assert rc == 0 and out.startswith("current") and err == "", (rc, out, err)
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for fn in tests:
