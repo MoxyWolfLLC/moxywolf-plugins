@@ -96,7 +96,11 @@ def ledger_path(repo, branch, root):
 def read(path):
     """Every run, in order. A line that isn't JSON stops the read: a ledger we can't read is not clear."""
     runs = []
-    for n, line in enumerate(path.read_text().splitlines(), 1):
+    try:
+        text = path.read_text()
+    except (OSError, UnicodeDecodeError) as e:
+        raise SystemExit(f"refused: {path} can't be read ({type(e).__name__}); the ledger can't be read as clear")
+    for n, line in enumerate(text.splitlines(), 1):
         if line.strip():
             try:
                 runs.append(json.loads(line))
@@ -180,8 +184,9 @@ def covered_files(top, covers):
     files = set()
     for c in covers:
         n = normal_cover(c)
-        if n and os.path.isfile(os.path.join(top, n)) or n and os.path.islink(os.path.join(top, n)):
-            files.add(n)
+        here = os.path.join(top, n) if n else top
+        if n and (os.path.isfile(here) or os.path.islink(here) or not os.path.lexists(here)):
+            files.add(n)   # a file, or a path that is gone (it hashes as empty, so its going changes the hash)
             continue
         out = subprocess.run(["git", "-C", top, "ls-files", "--cached", "--others", "--exclude-standard", "-z",
                               "--", n or "."], capture_output=True).stdout
@@ -211,7 +216,8 @@ def cmd_status(repo):
     if not path.exists():
         return 0
     try:
-        runs = [r for r in read(path) if r.get("kind") != "retire"]
+        rid = repo_id(repo)
+        runs = [r for r in read(path) if r.get("kind") != "retire" and r.get("repo") == rid]
         for r in runs:
             r["identity"]["cwd"], r["identity"]["argv"], r["id"], r["head"], r["exit_code"]
     except (SystemExit, KeyError, TypeError, AttributeError) as e:

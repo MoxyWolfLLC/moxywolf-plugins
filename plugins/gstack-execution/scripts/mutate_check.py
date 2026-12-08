@@ -89,7 +89,10 @@ def copy_tree(root, names, dest, replaced=None):
             shutil.copy2(src, dst)
     if replaced:
         name, text = replaced
-        with open(os.path.join(dest, name), "w", encoding="utf-8", newline="") as f:
+        target = os.path.join(dest, name)
+        if os.path.islink(target):
+            os.unlink(target)   # write a plain file here, never through the link to the original
+        with open(target, "w", encoding="utf-8", newline="") as f:
             f.write(text)
 
 
@@ -124,6 +127,14 @@ class Source:
         self.text = text
         self.starts = [0] + [m.end() for m in re.finditer(r"\r\n|\r|\n", text)]
         self.lines = len(self.starts) - (1 if self.starts[-1] == len(text) else 0)
+        self.masked = text   # the text with every comment blanked, so a scan for parentheses steps over comments
+        try:
+            for t in tokenize.generate_tokens(io.StringIO(text, newline="").readline):
+                if t.type == tokenize.COMMENT:
+                    a = self.starts[t.start[0] - 1] + t.start[1]
+                    self.masked = self.masked[:a] + " " * len(t.string) + self.masked[a + len(t.string):]
+        except (tokenize.TokenError, IndentationError):
+            pass
 
     def line_of(self, offset):
         return bisect.bisect_right(self.starts, offset)
@@ -134,6 +145,28 @@ class Source:
 
     def span(self, n):
         return self.node(n.lineno, n.col_offset), self.node(n.end_lineno, n.end_col_offset)
+
+
+SPACE = " \t\r\n\f\\"
+
+
+def opens(text, start, floor):
+    """Where an operand starts: its own opening parentheses, then no space before them, but not before floor."""
+    while start > floor and text[start - 1] in SPACE + "(":
+        start -= 1
+    while text[start] in SPACE:
+        start += 1
+    return start
+
+
+def closes(text, end, ceiling):
+    """Where an operand ends: after its own closing parentheses, and before any comment or operator."""
+    done, i = end, end
+    while i < ceiling and text[i] in SPACE + ")":
+        i += 1
+        if text[i - 1] == ")":
+            done = i
+    return done
 
 
 def line_text(text, line):
@@ -172,8 +205,8 @@ def edits_of(src, low, high):
         return line, offset - src.starts[line - 1]
 
     def visit(n):
-        if isinstance(n, ast.JoinedStr):
-            return
+        if isinstance(n, ast.JoinedStr) and sys.version_info < (3, 12):
+            return   # before 3.12 the nodes inside an f-string carry no usable positions
         if isinstance(n, ast.Compare):
             edge = src.span(n.left)[1]
             for op, right in zip(n.ops, n.comparators):
@@ -188,10 +221,16 @@ def edits_of(src, low, high):
                 for g in gaps:
                     add("and-or" if word == "and" else "or-and", g[0], g[1], "or" if word == "and" else "and",
                         at(g[0])[0], at(g[1] - 1)[0], *at(g[0]))
-                cs, ce = src.span(n)
-                first, last = at(cs)[0], at(ce - 1)[0]
+                text = src.masked
+                lo = [src.span(n)[0]] + [opens(text, src.span(v)[0], g[1]) for v, g in zip(n.values[1:], gaps)]
+                hi = [closes(text, src.span(v)[1], g[0]) for v, g in zip(n.values, gaps)] + [src.span(n)[1]]
                 for i, v in enumerate(n.values):
-                    s, e = ((cs if i == 0 else gaps[i - 1][1]), gaps[i][1]) if i < len(gaps) else (gaps[i - 1][0], ce)
+                    if i < len(gaps):   # the operand, its operator and the space up to the next operand
+                        s, e = lo[i], lo[i + 1]
+                        first, last = at(s)[0], at(gaps[i][1] - 1)[0]
+                    else:               # the operator and the last operand
+                        s, e = hi[i - 1], hi[i]
+                        first, last = at(gaps[i - 1][0])[0], at(e - 1)[0]
                     add("drop-operand", s, e, "", first, last, v.lineno, v.col_offset)
         elif isinstance(n, ast.Constant) and type(n.value) is int:
             s, e = src.span(n)
@@ -212,6 +251,10 @@ def main(argv):
     if not name.endswith(".py"):
         fail("not a python file: " + name)
     root = git("rev-parse", "--show-toplevel").decode().strip()
+    parts = name.replace(os.altsep, os.sep).split(os.sep) if os.altsep else name.split(os.sep)
+    if os.path.isabs(name) or ".." in parts or any(
+            os.path.islink(os.path.join(root, *parts[:i])) for i in range(1, len(parts))):
+        fail("bad --file: a path inside the repository, not " + name)
     rel = os.path.relpath(os.getcwd(), root)
     try:
         with open(os.path.join(root, name), encoding="utf-8", newline="") as f:
@@ -225,6 +268,11 @@ def main(argv):
     if not edits:
         fail("no edit generated")
     names = listed_files(root)
+    if rel == ".." or rel.startswith(".." + os.sep) or (
+            rel != "." and not any(n.startswith(rel.replace(os.sep, "/") + "/") for n in names)):
+        print("mutate_check: the current directory holds no file git lists, so the check has nowhere to run: "
+              + rel, file=sys.stderr)
+        return 1
     temps = []
 
     def fresh(replaced=None):
