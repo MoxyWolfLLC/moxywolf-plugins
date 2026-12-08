@@ -19,13 +19,14 @@ ponytail: a markdown table is read by lines and written back by lines, so an unt
 byte for byte; no table library, no YAML library.
 """
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
 INDEX_LINE = re.compile(r"^- \[(?P<title>[^\]]+)\]\((?P<file>[^)]+\.md)\)\s*(?P<summary>.*)$")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-AT = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+AT = re.compile(r"\d{4}-\d{2}-\d{2}")   # used with fullmatch: exactly ten characters
 TRAILING_AT = re.compile(r"^(?P<quote>.*) \((?P<at>\d{4}-\d{2}-\d{2})\)$", re.S)
 SPLIT = re.compile(r"(?<!\\)\|")
 COLUMNS = 5
@@ -36,7 +37,7 @@ class Refused(Exception):
 
 
 def key(s):
-    return s.strip().lower()
+    return unesc(s).strip().lower()
 
 
 def clean(s):
@@ -54,10 +55,28 @@ def unesc(s):
 
 
 def read(path):
+    """Bytes decoded as UTF-8, no newline translation (XE-060 goal -2: a CRLF line stays CRLF)."""
     try:
-        return Path(path).read_text(encoding="utf-8")
+        return Path(path).read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError):
         raise Refused(f"cannot read {path}")
+
+
+def lines_of(text):
+    """Split on LF only, keeping each line's terminator (a CR before the LF stays with it)."""
+    parts = text.split("\n")
+    out = [l + "\n" for l in parts[:-1]]
+    if parts[-1]:
+        out.append(parts[-1])
+    return out
+
+
+def body(line):
+    return line.rstrip("\r\n")
+
+
+def write(path, text):
+    Path(path).write_bytes(text.encode("utf-8"))
 
 
 def split_row(line):
@@ -68,14 +87,15 @@ def split_row(line):
 def table_rows(text):
     """(line index, cells) for each data row; the header and separator are skipped."""
     rows, header_seen = [], False
-    for i, line in enumerate(text.splitlines()):
+    for i, raw in enumerate(lines_of(text)):
+        line = body(raw)
         if not line.startswith("|"):
             continue
         if not header_seen:
             header_seen = True
             continue
         cells = split_row(line)
-        if cells and all(set(c) <= {"-", ":"} and c for c in cells):
+        if cells and all(set(c) == {"-"} for c in cells):
             continue
         if len(cells) != COLUMNS:
             raise Refused(f"bad row {i + 1}")
@@ -85,29 +105,35 @@ def table_rows(text):
 
 def index_rules(text):
     out = []
-    for line in text.splitlines():
-        m = INDEX_LINE.match(line.strip())
+    for raw in lines_of(text):
+        m = INDEX_LINE.match(body(raw).strip())
         if m:
             out.append((m.group("title"), m.group("file"), m.group("summary")))
     return out
 
 
 def frontmatter(text):
-    if not text.startswith("---"):
+    ls = [body(l) for l in lines_of(text)]
+    if not ls or ls[0].strip() != "---":
         return {}
-    parts = text.split("\n---", 1)
     fm = {}
-    for line in parts[0].splitlines()[1:]:
+    for line in ls[1:]:
+        if line.strip() == "---":
+            break
         if ":" in line:
             k, v = line.split(":", 1)
-            fm[k.strip()] = v.strip()
+            v = v.strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+                v = v[1:-1]
+            fm[k.strip()] = v
     return fm
 
 
 def source_of(feedback_text):
-    for line in feedback_text.splitlines():
+    for raw in lines_of(feedback_text):
+        line = body(raw)
         if DATE.search(line) and '"' in line:
-            return line.strip()
+            return line
     return frontmatter(feedback_text).get("description", "")
 
 
@@ -124,9 +150,9 @@ def load_items(path):
             raise Refused(f"bad item {i}")
         rule, quote, at = it.get("rule"), it.get("quote"), it.get("at")
         if not (isinstance(rule, str) and rule.strip() and isinstance(quote, str) and quote.strip()
-                and isinstance(at, str) and AT.match(at)):
+                and isinstance(at, str) and AT.fullmatch(at)):
             raise Refused(f"bad item {i}")
-        out.append((clean(rule).strip(), clean(quote).strip(), at, i))
+        out.append((rule.strip(), quote.strip(), at, i))
     return out
 
 
@@ -139,7 +165,9 @@ def propose(index_path, table_path, items_path):
     index_dir = Path(index_path).parent
     rules = index_rules(read(index_path))
     rows = table_rows(read(table_path))
-    row_keys = {key(cells[0]): cells for _, cells in rows}
+    row_keys = {}
+    for _, cells in rows:
+        row_keys.setdefault(key(cells[0]), cells)
     lines = []
     for title, file, _ in rules:
         if key(title) in row_keys:
@@ -148,7 +176,7 @@ def propose(index_path, table_path, items_path):
             fb = Path(index_dir, file).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             fb = ""
-        lines.append("add | " + " | ".join(esc(x) for x in (title, source_of(fb), f"_shared-memory/{file}")))
+        lines.append("add | " + " | ".join(esc(clean(x)) for x in (title.strip(), source_of(fb), f"_shared-memory/{file}")))
     if items_path is None:
         return lines
     known = set(row_keys) | {key(t) for t, _, _ in rules}
@@ -159,24 +187,24 @@ def propose(index_path, table_path, items_path):
             name = ""
         if name:
             known.add(key(name))
-    promotes, builds, seen = [], [], set()
+    promotes, builds = [], []
     for rule, quote, at, i in load_items(items_path):
         k = key(rule)
         if k in row_keys:
             cells = row_keys[k]
-            builds.append("build | " + " | ".join(esc(x) for x in (rule, cells[4], cells[2], f"{quote} ({at})")))
-        elif k not in known and k not in seen:
+            builds.append("build | " + " | ".join((esc(clean(rule)), cells[4], cells[2], esc(clean(f"{quote} ({at})")))))
+        elif k not in known:
             slug = slug_of(rule)
             if not slug:
                 raise Refused(f"bad item {i}")
-            seen.add(k)
-            promotes.append("promote | " + " | ".join(esc(x) for x in (rule, slug, f"{quote} ({at})")))
+            promotes.append("promote | " + " | ".join(esc(clean(x)) for x in (rule, slug, f"{quote} ({at})")))
     return lines + promotes + builds
 
 
 def parse_proposals(text):
     out = []
-    for n, line in enumerate(text.splitlines(), 1):
+    for n, raw in enumerate(lines_of(text), 1):
+        line = body(raw)
         if not line.strip():
             continue
         fields = [unesc(f.strip()) for f in SPLIT.split(line)]
@@ -200,24 +228,25 @@ def feedback_text(slug, quote, at):
 
 
 def appended(text, line):
+    nl = "\r\n" if text.endswith("\r\n") or (text and not text.endswith("\n") and "\r\n" in text) else "\n"
     if text and not text.endswith("\n"):
-        text += "\n"
-    return text + line + "\n"
+        text += nl
+    return text + line + nl
 
 
 def apply(table_path, shared, proposals_path):
     proposals = parse_proposals(read(proposals_path))
     table = read(table_path)
     rows = table_rows(table)
-    index_path = Path(shared, "INDEX.md")
+    index_path = os.path.join(shared, "INDEX.md")
     index = read(index_path) if any(p[0] == "promote" for p in proposals) else None
     # Check everything first (criterion 3): nothing is written on a refusal.
     slugs = set()
     for p in proposals:
         if p[0] == "promote":
             slug = p[2]
-            fb = Path(shared, f"feedback_{slug}.md")
-            if fb.exists() or slug in slugs:
+            fb = os.path.join(shared, f"feedback_{slug}.md")
+            if os.path.exists(fb) or slug in slugs:
                 raise Refused(f"exists {fb}")
             slugs.add(slug)
         elif p[0] == "build" and not any(key(cells[0]) == key(p[1]) for _, cells in rows):
@@ -230,7 +259,7 @@ def apply(table_path, shared, proposals_path):
             written.append(str(path))
 
     # Builds edit existing lines (the table as on disk); adds and promotes append after them.
-    lines = table.splitlines(keepends=True)
+    lines = lines_of(table)
     for p in proposals:
         if p[0] != "build":
             continue
@@ -239,7 +268,8 @@ def apply(table_path, shared, proposals_path):
         cells[1] = f"{cells[1]}; again {at}: \"{esc(clean(quote))}\""
         if cells[4] != "enforced":
             cells[4] = "planned"
-        lines[i] = "| " + " | ".join(cells) + " |" + ("\n" if lines[i].endswith("\n") else "")
+        term = lines[i][len(body(lines[i])):]
+        lines[i] = "| " + " | ".join(cells) + " |" + term
     table = "".join(lines)
     for p in proposals:
         if p[0] == "build":
@@ -251,13 +281,13 @@ def apply(table_path, shared, proposals_path):
         else:
             _, rule, slug, quote, at = p
             rule, quote = clean(rule), clean(quote)
-            note(Path(shared, f"feedback_{slug}.md"), feedback_text(slug, quote, at))
+            note(os.path.join(shared, f"feedback_{slug}.md"), feedback_text(slug, quote, at))
             index = appended(index, f"- [{rule}](feedback_{slug}.md) {quote}")
             note(index_path, index)
             table = appended(table, f"| {esc(rule)} | \"{esc(quote)}\" ({at}) | _shared-memory/feedback_{slug}.md |  | prose-only |")
             note(table_path, table)
     for path in written:
-        Path(path).write_text(writes[path], encoding="utf-8")
+        write(path, writes[path])
     return written
 
 
