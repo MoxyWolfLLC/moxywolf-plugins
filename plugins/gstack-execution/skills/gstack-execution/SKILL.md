@@ -222,7 +222,7 @@ Two vendored folders sit inside this plugin: `pstack/`, a pinned subset of Laure
 | `pstack/skills/show-me-your-work/` | `/gstack-goal` at start; `SubagentStart` hook for workers on a `goal/` branch | A decision trail a reviewer can read |
 | `pstack/skills/recall/` | `/gstack-goal` on resume; `UserPromptSubmit` hook when a prompt resumes a goal | Context rebuilt before work restarts |
 | `pstack/skills/no-prose/` | `PostToolUse` hook on edits to a plugin's SKILL.md, command or agent file that add rule words | Points a prose rule at a check |
-| `/correct` (ours) | `UserPromptSubmit` hook logs a correction in Dorian's words to `corrections-inbox.jsonl`; `/correct` reads it | Repeated corrections become checks, in pstack's order |
+| `/correct` (ours) | `UserPromptSubmit` hook logs a correction in Dorian's words, or a prompt carrying `[correction]` or starting `/correct`, to `corrections-inbox.jsonl`; `/correct` reads every inbox, writes an items file from the session and the inbox, and runs `scripts/corrections.py propose` and `apply` (XE-060) | Repeated corrections become checks, in pstack's order; a new one is promoted to a feedback file, an index line and a row |
 | `pstack/skills/poteto-mode/playbooks/eval.md` | `/gstack-build` when an item changes a skill, command or vendored file in this plugin | A blinded old-versus-new run before the change is kept |
 | `pstack/skills/principle-*/` | Read by the step that names one; never injected wholesale | Keeps the context window lean |
 | `mutate_check.py run` | after a fix a test claims to cover | Plants small bugs in a copy of the fixed lines and shows which the check misses |
