@@ -1,0 +1,111 @@
+"""XE-060: corrections.py, run as a subprocess against temporary index, table and shared folder."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "corrections.py")
+HEADER = "# Corrections\n\n| rule | source | prose home | check | status |\n|---|---|---|---|---|\n"
+ROW = '| Ship approved work | "First" (2026-12-01) | _shared-memory/feedback_ship.md | check.py | {status} |\n'
+
+
+def run(*args):
+    return subprocess.run([sys.executable, SCRIPT, *map(str, args)], capture_output=True, text=True)
+
+
+class Fixture:
+    def __init__(self, tmp, rows="", index="# Index\n- [Ship approved work](feedback_ship.md) First\n"):
+        self.shared = Path(tmp, "_shared-memory")
+        self.shared.mkdir()
+        self.index = self.shared / "INDEX.md"
+        self.index.write_text(index)
+        (self.shared / "feedback_ship.md").write_text('---\nname: ship_approved_work\ndescription: First\n---\n\n## The rule\n\nDorian, 2026-12-01: "First"\n')
+        self.table = Path(tmp, "corrections.md")
+        self.table.write_text(HEADER + rows)
+
+    def items(self, *items):
+        p = Path(self.table.parent, "items.json")
+        p.write_text(json.dumps(list(items)))
+        return p
+
+    def proposals(self, text):
+        p = Path(self.table.parent, "proposals.txt")
+        p.write_text(text)
+        return p
+
+
+class Propose(unittest.TestCase):
+    def test_add_for_an_index_rule_with_no_row(self):
+        with tempfile.TemporaryDirectory() as t:
+            f = Fixture(t)
+            r = run("propose", "--index", f.index, "--table", f.table)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, 'add | Ship approved work | Dorian, 2026-12-01: "First" | _shared-memory/feedback_ship.md\n')
+
+    def test_promote_build_and_nothing(self):
+        with tempfile.TemporaryDirectory() as t:
+            f = Fixture(t, rows=ROW.format(status="enforced"))
+            self.assertEqual(run("propose", "--index", f.index, "--table", f.table).stdout, "")
+            items = f.items({"rule": "Pull back after a push", "quote": "pull | back", "at": "2026-12-07"},
+                            {"rule": " ship approved WORK ", "quote": "again", "at": "2026-12-07"},
+                            {"rule": "Pull back after a push", "quote": "twice", "at": "2026-12-07"})
+            r = run("propose", "--index", f.index, "--table", f.table, "--items", items)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout.splitlines(), [
+                "promote | Pull back after a push | pull_back_after_a_push | pull \\| back (2026-12-07)",
+                "build | ship approved WORK | enforced | _shared-memory/feedback_ship.md | again (2026-12-07)"])
+
+    def test_refusals(self):
+        with tempfile.TemporaryDirectory() as t:
+            f = Fixture(t, rows="| only | four | cells |\n")
+            r = run("propose", "--index", f.index, "--table", f.table)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", "bad row 5\n"))
+            f.table.write_text(HEADER)
+            r = run("propose", "--index", f.index, "--table", f.table, "--items", f.items({"rule": "x", "quote": "y"}))
+            self.assertEqual((r.returncode, r.stderr), (2, "bad item 0\n"))
+            r = run("propose", "--index", f.index, "--table", Path(t, "missing.md"))
+            self.assertEqual(r.returncode, 2)
+            self.assertTrue(r.stderr.startswith("cannot read "))
+
+
+class Apply(unittest.TestCase):
+    def test_add_promote_and_build(self):
+        with tempfile.TemporaryDirectory() as t:
+            f = Fixture(t, rows=ROW.format(status="prose-only") + ROW.format(status="enforced").replace("Ship approved", "Enforced"))
+            p = f.proposals("add | New — rule | src \\| x | _shared-memory/feedback_new.md\n"
+                            "promote | Pull back | pull_back | pull \\| back (2026-12-07)\n"
+                            "build | Ship approved work | ignored | ignored | again — now (2026-12-07)\n"
+                            "build | Enforced work | ignored | ignored | still (2026-12-07)\n")
+            r = run("apply", "--table", f.table, "--shared", f.shared, "--proposals", p)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout.splitlines(), [str(f.table), str(f.shared / "feedback_pull_back.md"), str(f.index)])
+            table = f.table.read_text()
+            self.assertIn('| Ship approved work | "First" (2026-12-01); again 2026-12-07: "again U+2014 now" | _shared-memory/feedback_ship.md | check.py | planned |\n', table)
+            self.assertIn('again 2026-12-07: "still" | _shared-memory/feedback_ship.md | check.py | enforced |\n', table)
+            self.assertIn("| New U+2014 rule | src \\| x | _shared-memory/feedback_new.md |  | prose-only |\n", table)
+            self.assertTrue(table.endswith('| Pull back | "pull \\| back" (2026-12-07) | _shared-memory/feedback_pull_back.md |  | prose-only |\n'))
+            self.assertNotIn("—", table)
+            fb = (f.shared / "feedback_pull_back.md").read_text()
+            self.assertTrue(fb.startswith("---\nname: pull_back\ndescription: pull | back\ntype: feedback\nscope: team-shared\nestablished: 2026-12-07\n---\n"))
+            self.assertIn('Dorian, 2026-12-07: "pull | back"', fb)
+            self.assertTrue(f.index.read_text().endswith("- [Pull back](feedback_pull_back.md) pull | back\n"))
+
+    def test_exists_refusal_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as t:
+            f = Fixture(t, rows=ROW.format(status="prose-only"))
+            p = f.proposals("add | Fresh | s | h.md\npromote | Ship | ship | q (2026-12-07)\n")
+            before = {p: p.read_bytes() for p in Path(t).rglob("*") if p.is_file()}
+            r = run("apply", "--table", f.table, "--shared", f.shared, "--proposals", p)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", f"exists {f.shared / 'feedback_ship.md'}\n"))
+            self.assertEqual(before, {p: p.read_bytes() for p in Path(t).rglob("*") if p.is_file()})
+            r = run("apply", "--table", f.table, "--shared", f.shared, "--proposals", f.proposals("build | Nope | a | b | c (2026-12-07)\n"))
+            self.assertEqual((r.returncode, r.stderr), (2, "no row Nope\n"))
+            r = run("apply", "--table", f.table, "--shared", f.shared, "--proposals", f.proposals("promote | x | y | no date\n"))
+            self.assertEqual((r.returncode, r.stderr), (2, "bad proposal 1\n"))
+
+
+if __name__ == "__main__":
+    unittest.main()
