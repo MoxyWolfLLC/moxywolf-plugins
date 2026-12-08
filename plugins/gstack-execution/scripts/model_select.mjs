@@ -210,7 +210,9 @@ export function inputsFrom(packet, designText, repoPath = packet.repos?.[0]?.pat
   const paths = [...new Set(crits.flatMap(c => [...c.matchAll(/`([^`]+)`/g)].map(m => m[1].trim().split(/\s+/)[0])
                                               .filter(t => /^[A-Za-z0-9_.-][A-Za-z0-9_./-]*$/.test(t) && (t.includes('/') || /\.[a-z0-9]{1,5}$/.test(t)))))];
   const links = linksIntroduced(packet.items ?? [], designText, isPlan);
-  const budget = Number(process.env.GSTACK_MODEL_SELECT_INPUT_BUDGET) || INPUT_BUDGET_BYTES;
+  // the override is a positive integer of bytes and nothing else; any other value leaves the constant in force (review 20261208-014420 F3)
+  const override = process.env.GSTACK_MODEL_SELECT_INPUT_BUDGET ?? '';
+  const budget = /^[1-9][0-9]*$/.test(override) ? Number(override) : INPUT_BUDGET_BYTES;
   // MR-007: shrink the file heads, never the criteria, until the serialized inputs fit Jev's context
   // input_bytes is the size of the inputs as sent, itself and the other recorded fields included: a fixed
   // point, since the number's own digits are part of what is measured (review 20261208-014420 F1)

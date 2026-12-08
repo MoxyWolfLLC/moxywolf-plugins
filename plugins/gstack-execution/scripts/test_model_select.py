@@ -408,6 +408,10 @@ class Selector(unittest.TestCase):
         r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("heads_truncated_to_chars", ms["inputs"]); self.assertGreater(ms["inputs"]["input_bytes"], 0)
+        # an override that is not a positive integer leaves the constant in force: the big packet fits 96000 untouched
+        for bad in ("-5", "1e3", "abc", "0"):
+            r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={}, GSTACK_MODEL_SELECT_INPUT_BUDGET=bad)
+            self.assertEqual(r.returncode, 0, r.stderr); self.assertNotIn("heads_truncated_to_chars", ms["inputs"], bad)
         # a budget the floor cannot reach is sent anyway and said so
         self.pfile.write_text(json.dumps(pk))
         r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={}, GSTACK_MODEL_SELECT_INPUT_BUDGET="1000")
