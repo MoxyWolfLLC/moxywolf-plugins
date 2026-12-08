@@ -16,5 +16,5 @@ No Preview: the goal changed plugin tools (gstack-execution 0.137.0), not a webs
 Sheet defects (mine): tasks named no setup (environment variables, line ranges, a file that exists). The re-test sheet fixes this.
 
 What became a goal: not yet drafted (needs Dorian, /gstack-goal-new).
-What was fixed: tasks 2 and 5 as XE-065 and XE-066 in pull request #505 (review id in the pull request).
+What was fixed: task 2 as XE-065 in pull request #505 (review id in the pull request). Task 5 (XE-066, the property check's skipped line) is deferred to a later pull request.
 Production decision: none; nothing to release to Production for a plugin goal.
