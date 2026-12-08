@@ -1,4 +1,4 @@
-"""XE-056: pstack_hooks.py, run as a hook subprocess against throwaway git repos. XE-060 (goals correct-captures-corrections to -4): the Prompt tests below."""
+"""XE-056: pstack_hooks.py, run as a hook subprocess against throwaway git repos. XE-060 (goals correct-captures-corrections to -5): the Prompt tests below."""
 import json
 import os
 import subprocess
