@@ -3830,7 +3830,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-064 – The goal start guard refuses an escape inside a quoted flow value
 
-**Status:** building. Approved by Dorian 2026-12-07 (about 6:54 PM PT): "Done is done", on finishing the guard hole left open after XE-059.
+**Status:** done on merge of #488. Approved by Dorian 2026-12-07 (about 6:54 PM PT): "Done is done", on finishing the guard hole left open after XE-059.
 
 **Spec:** The goal start guard splits a workflow's inline flow list or mapping at commas that sit outside brackets and quotes. A backslash inside a double-quoted value can hide or fake a quote or a bracket, so the split could read a different list from the one the workflow file holds, and a workflow that does run on a goal push could be read as one that does not. After this item a backslash inside a double-quoted value makes the split give up, so the workflow counts as unreadable and the guard refuses it, as it does for any other form it cannot read.
 
