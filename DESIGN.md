@@ -3869,7 +3869,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Status:** done on merge of #505. Approved by Dorian 2026-12-08 (13:39 PT): usability finding on `/gstack-usability 100x-ideas`, task 2, and his standing authority to merge.
 
-**Spec:** `check_ledger.py status` prints one line per check. When the branch has no ledger file, or the ledger holds no check for this repository, it prints nothing and exits 0, which a reader cannot tell from a broken command. After this item it also writes one line on standard error, `no checks recorded for branch <name>`, and still exits 0 with nothing on standard output.
+**Spec:** The check ledger's status command prints one line per check. When the branch has no ledger file, or the ledger holds no check for this repository, it prints nothing and exits 0, which a reader cannot tell from a broken command. After this item it also writes one line on standard error, `no checks recorded for branch <name>`, and still exits 0 with nothing on standard output.
 
 **Complexity:**
 
@@ -3892,7 +3892,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Status:** done on merge of #505. Approved by Dorian 2026-12-08 (13:39 PT): usability finding on `/gstack-usability 100x-ideas`, task 5, and his standing authority to merge.
 
-**Spec:** `property_check.py check` checks only an item that has a `Properties:` line. For any other item it prints nothing and exits 0, so a reader takes a skipped item for a passed one. After this item, for each listed item with no `Properties:` line it writes `skipped <id>: no Properties line` on standard error. Standard output and the exit code do not change.
+**Spec:** The property check examines only an item that has a Properties line. For any other item it prints nothing and exits 0, so a reader takes a skipped item for a passed one. After this item, for each listed item with no Properties line it writes `skipped <id>: no Properties line` on standard error. Standard output and the exit code do not change.
 
 **Complexity:**
 
@@ -3907,6 +3907,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 1. For an item with no `Properties:` line, `property_check.py check <file> --items <id>` exits 0, prints nothing on standard output, and prints `skipped <id>: no Properties line` on standard error.
 2. For an item with a `Properties:` line, output, standard error and exit code are as before.
 3. A test in a new file `plugins/gstack-execution/scripts/test_property_check.py`, seen failing before the code change, covers criteria 1 and 2.
+4. An id with no item in the file is reported as before, `no such item <id>` on standard error with exit 2. It is not a skip.
 
 **Not in this item:** requiring a `Properties:` line on any item.
 
@@ -3914,21 +3915,21 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Status:** done on merge of #505. Approved by Dorian 2026-12-08 (13:39 PT): "add this to /analyze-repo", with the DESIGN item, build, cross-vendor review, merge and version bump to 0.14.0.
 
-**Spec:** `/analyze-repo` produces a health report for a GitHub repository. After this item it has one more optional step. When the official `claude-code-setup` plugin (github.com/anthropics/claude-plugins-official, `plugins/claude-code-setup`) is installed, the step runs its read-only `claude-automation-recommender` skill on the cloned repository and adds to the report only the recommended hooks, skills, subagents, plugins and MCP servers that the repository does not already have. When the plugin is not installed, the step writes one line in the report that says so and the analysis goes on. None of that plugin's text is copied, and it stays a separate install.
+**Spec:** `/analyze-repo` produces a health report for a GitHub repository. After this item it has one more optional step. When the official `claude-code-setup` plugin (github.com/anthropics/claude-plugins-official, `plugins/claude-code-setup`) offers its `claude-automation-recommender` skill in the session, the step runs that read-only skill on the cloned repository and adds to the report only the recommended hooks, skills, subagents, plugins and MCP servers that the repository does not already have. When that skill is not offered, the step writes one line in the report that says so and the analysis goes on. None of that plugin's text is copied, and it stays a separate install.
 
 **Complexity:**
 
-- Future-proofing: none. The step runs only with `--deep`-depth analysis on a local clone and has no flag of its own.
+- Future-proofing: none. The step runs only when there is a local clone and `--quick` is not set, and it has no flag of its own.
 - Direct use: `plugins/github-repo-analyzer/commands/analyze-repo.md` (one new step) and the skill's report structure, where a short "Claude Code automation" section is added.
 - Interfaces: the report gains one section. Other plugins are not changed.
 
-**Links introduced:** none.
+**Links introduced:** one, optional and read-only: the skill `claude-code-setup:claude-automation-recommender`, given the local clone as its input. When the skill is absent or fails, the report says so and nothing blocks (criteria 2 and 3).
 
 **Acceptance criteria**
 
-1. `commands/analyze-repo.md` has a step, after the tech-stack comparison, that runs `claude-code-setup:claude-automation-recommender` on the local clone when the skill is listed, and names the repository's existing `.claude/`, `CLAUDE.md`, hooks, plugins and MCP configuration as what to subtract from its list.
-2. The step says that when the skill is not listed, the report carries the line `Claude Code automation: not checked (claude-code-setup plugin not installed)` and nothing blocks.
-3. The step does not run in `--quick` mode or in path B (no clone); there the report line reads `Claude Code automation: not checked (quick mode)`.
+1. `commands/analyze-repo.md` has a step, after the tech-stack comparison, that runs `claude-code-setup:claude-automation-recommender` on the local clone when the skill is in the session's skill list, and names the repository's existing `.claude/`, `CLAUDE.md`, hooks, plugins and MCP configuration as what to subtract from its list.
+2. The step says that when it would run and the skill is not in the session's skill list, the report carries the line `Claude Code automation: not checked (claude-code-setup plugin not installed)`; the line is the same whether the plugin is missing or only its skill is not offered. When the skill runs and fails, the line reads `Claude Code automation: not checked (recommender failed)`. Neither blocks the analysis.
+3. The step does not run in `--quick` mode, and the line reads `Claude Code automation: not checked (quick mode)`. It does not run in path B (no clone), and the line reads `Claude Code automation: not checked (no local clone)`. When both apply, the quick-mode line is used. These two lines are used whether or not the plugin is installed.
 4. The skill's report structure lists the new section, `Claude Code automation`, with the three outcomes: recommendations, none new, or not checked.
 5. `plugins/github-repo-analyzer/NOTICE` credits the official plugin as an optional dependency and states that no text is copied.
 6. The plugin version moves from 0.13.0 to 0.14.0 in `plugin.json`, the marketplace top-level version moves above `main`'s, and the README has a changelog line.
