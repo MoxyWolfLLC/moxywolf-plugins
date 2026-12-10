@@ -485,6 +485,15 @@ class GovernedReview(unittest.TestCase):
         self.assertIn("awaiting_human_release", r.stdout + r.stderr, r.stderr)
         self.assertNotIn("/pulls", calls.read_text() if calls.exists() else "")
 
+    def test_xe068_a_line_for_71_is_not_a_line_for_7(self):
+        """Review 1 F1: #71 in the status line must not satisfy --pr 7 (the digit after the number)."""
+        calls = self.xe068_setup("done on merge of #71.")
+        r = self.call("release", self.rid, "--pr", "7")
+        self.assertIn("release_blocked", r.stderr)
+        self.assertIn("done on merge of #7.", r.stderr)
+        self.assertFalse((self.root / "reviews" / self.rid / "release.json").exists())
+        self.assertNotIn("/pulls", calls.read_text() if calls.exists() else "")
+
     def test_xe068_no_single_open_pull_request_says_pass_pr(self):
         self.xe068_setup("done on merge of #1.")
         for pulls in ([], None):
