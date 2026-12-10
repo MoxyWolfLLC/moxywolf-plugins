@@ -3915,7 +3915,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-068 – `release` refuses a reviewed head whose status line doesn't already say `done on merge of #<pr>`
 
-**Status:** building. Approved by Dorian 2026-12-10 (about 8:35 AM PT), "Approve both", on the design card naming this item.
+**Status:** done on merge of #507. Approved by Dorian 2026-12-10 (about 8:35 AM PT), "Approve both", on the design card naming this item.
 
 **Spec:** XE-049.4 asks each DESIGN item's status line to say "done on merge of" its own pull request inside that pull request, and the release recorder checks it only after the merge, when nothing can be fixed: cki pull request 793 (I-175) merged without the line and can never have a release record. After this item the release handoff, which comes before the merge, makes the same check on the reviewed head and refuses, naming each item and the exact line to add. It finds the pull request from the open pull requests GitHub lists at the reviewed head, or from a number the caller gives. A review with no DESIGN items (none, or only goal plan items) is not checked, as the recorder already treats it.
 
