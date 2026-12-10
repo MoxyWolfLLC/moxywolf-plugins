@@ -4330,6 +4330,47 @@ def coverage_line(state, exception, packet=None):
             "recorded_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}}
 
 
+def release_pr_number(path, head, given=None):
+    """XE-068: the pull request a release is for. `--pr` names it; otherwise it is the one open pull
+    request GitHub lists at the head being released. None or several is a refusal, never a guess."""
+    if given:
+        return given
+    name = github_name(path)
+    if not name:
+        raise ReviewError("release_blocked", "origin must identify a github.com repository; pass --pr")
+    pulls = [p for p in github_get(name, f"commits/{head}/pulls") or []
+             if p.get("state") == "open" and (p.get("head") or {}).get("sha") == head]
+    if len(pulls) != 1:
+        raise ReviewError("release_blocked", f"GitHub lists {len(pulls)} open pull requests at {head[:7]}; pass --pr <number>")
+    return pulls[0]["number"]
+
+
+def release_done_lines(packet, synced, given=None):
+    """XE-068: before the merge, every DESIGN item in the packet already carries the status line
+    `record-release` reads after it (XE-049.4), checked at the head being released, in the repository
+    whose DESIGN.md has the item."""
+    items = [i for i in packet.get("items") or () if "/" not in str(i)]
+    found = set()
+    for repo in packet["repos"] if items else ():
+        head = synced.get(repo["path"]) or repo["head"]
+        try:
+            text = git(repo["path"], "show", f"{head}:DESIGN.md")
+        except Exception:
+            continue
+        here = [i for i in items if re.search(rf"^### {re.escape(i)}\b", text, re.M)]
+        if not here:
+            continue
+        pr = release_pr_number(repo["path"], head, given)
+        missing = done_lines_missing(repo["path"], head, here, pr)
+        if missing:
+            raise ReviewError("release_blocked", f"DESIGN.md at {head[:7]} doesn't say {', '.join(missing)} is done on "
+                              f"merge of #{pr}; put `**Status:** done on merge of #{pr}.` in the item's status line in "
+                              "this pull request, review that head, then release (XE-049.4, XE-068)")
+        found.update(here)
+    if set(items) - found:
+        raise ReviewError("release_blocked", f"no DESIGN.md in the packet has {', '.join(sorted(set(items) - found))}")
+
+
 def cmd_release(a):
     """Prepare a revision-bound handoff; deliberately has no merge operation."""
     d = rdir(a.review_id)
@@ -4369,6 +4410,7 @@ def cmd_release(a):
             failed = [f for f in failed if f != "coverage was not checked"]
         if failed:
             raise ReviewError("release_blocked", "the lane is wide and its gates do not hold: " + "; ".join(failed))
+    release_done_lines(packet, synced, getattr(a, "pr", None))   # XE-068: before the merge, not only after it
     in_force = lane_in_force(state.get("release_lane"), a.target, words or rounds_words)   # GA-012, XE-049.2
     rounds_exc = {"words": rounds_words, "recorded_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")} if rounds_words else None
     record = {"coverage": coverage, "review_id": a.review_id, "rounds_exception": rounds_exc, "synced_heads": synced, "action": "merge", "release_owner": state["release_owner"],
@@ -4856,6 +4898,7 @@ def main():
     s = sub.add_parser("status"); s.add_argument("review_id")
     v = sub.add_parser("verify"); v.add_argument("review_id"); v.add_argument("--json", action="store_true")
     release = sub.add_parser("release"); release.add_argument("review_id"); release.add_argument("--target", default="main")
+    release.add_argument("--pr", type=int, help="XE-068: the pull request number; default: the one open pull request at the head")
     release.add_argument("--coverage-exception", help="the Release Owner's words, verbatim, for releasing without a checked coverage report")
     release.add_argument("--rounds-exception", help="XE-049.2: the Release Owner's words, verbatim, to merge as it stands after rounds ran out")
     release.add_argument("--observation", action="append", default=[], metavar="CLAIM :: COMMAND",
