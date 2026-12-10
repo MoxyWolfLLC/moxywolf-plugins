@@ -1,0 +1,74 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "ae188a1b7d6e4dcda6246942af9a7b16",
+  "doc": "DESIGN.md",
+  "item": "XE-068",
+  "scope_sha256": "4fb18efd93c7fcb5ad02510eb92131b0f2db15dc1325837839915fa15b665789",
+  "reviewed_at": "2026-12-10T16:37:29+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 2528,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8480,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8480,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8480,
+      "cache_creation_input_tokens": 2568,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2568,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 12688,
+      "output_tokens": 2643,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 527,
+      "cache_read_input_tokens": 11048,
+      "cache_creation_input_tokens": 591,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 591,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 19528,
+    "write": 11639
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-068.1",
+        "Coverage is mandatory",
+        "The agent merges on a clean review, not on words"
+      ],
+      "question": "A `light`-lane change has no review (XE-049.7), yet XE-068.1 refers to `release` on a passing review and the Lanes clarification says the check applies in every lane. Does a `light`-lane change that claims a DESIGN item go through `release` and this check, or does it reach `released` only through `record-release`? If it goes through `release`, what does the check run against when there is no review?"
+    }
+  ]
+}

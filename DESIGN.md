@@ -3913,6 +3913,38 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** installing the official plugin, running it from `/session-start`, and any change to the other analyzer commands.
 
+### XE-068 – `release` refuses a reviewed head whose status line doesn't already say `done on merge of #<pr>`
+
+**Status:** done on merge of #507. Approved by Dorian 2026-12-10 (about 8:35 AM PT), "Approve both", on the design card naming this item.
+
+**Spec:** XE-049.4 asks each DESIGN item's status line to say "done on merge of" its own pull request inside that pull request, and the release recorder checks it only after the merge, when nothing can be fixed: cki pull request 793 (I-175) merged without the line and can never have a release record. After this item the release handoff, which comes before the merge, makes the same check on the reviewed head and refuses, naming each item and the exact line to add. It finds the pull request from the open pull requests GitHub lists at the reviewed head, or from a number the caller gives. A review with no DESIGN items (none, or only goal plan items) is not checked, as the recorder already treats it.
+
+**Complexity:**
+
+- Future-proofing: none. The check reuses `done_lines_missing`, the function `record-release` already uses.
+- Direct use: `cmd_release` in `peer_review.py`, one new helper to find the pull request, and one new optional argument `--pr` on `release`.
+- Interfaces: `release` gains `--pr` and refuses two more cases: a status line that doesn't say it, and a pull request it can't find without `--pr`. `record-release` is unchanged.
+
+**Links introduced:** one read: `release` reads GitHub's open pull requests for the reviewed head (`commits/<sha>/pulls`) when `--pr` is not given, through the same `github_get` `record-release` uses. It writes nothing new.
+
+**Acceptance criteria**
+
+1. `release` on a passing review whose packet names a DESIGN item, at a head whose DESIGN.md status line for that item doesn't read `done on merge of #<pr>`, exits with `release_blocked`, names the item and the line `**Status:** done on merge of #<pr>.`, and writes no `release.json`. Shown by a test in `test_governed_review.py`.
+2. The same release at a head whose status line reads `done on merge of #<pr>` for the pull request GitHub lists as open at that head writes the handoff (`awaiting_human_release`). Shown by a test with a stubbed GitHub.
+3. `--pr <n>` names the pull request without a GitHub read, and a line naming another number (`#71` for `#7`) is refused. Shown by a test.
+4. When no `--pr` is given and GitHub lists no open pull request, or more than one, at the head, `release` refuses with `release_blocked` and says to pass `--pr`. Shown by a test.
+5. A packet with no DESIGN items (none, or only goal plan items `<goal>/<n>`) releases as before, with no GitHub read. Shown by the existing release tests passing unchanged and one test with a goal item.
+6. The plugin version moves from 0.140.0 to 0.141.0 in `plugin.json`, its marketplace entry and the README Version History, and the marketplace top-level version moves from 1.225.0 to 1.226.0.
+
+**Clarifications:**
+
+- Which refusal comes first, and which number the line names: the pull request is found first, so a lookup failure is reported before the line check, and the line to add names the number found. (Decider council, ledger 1b68c2287d23, unanimous.)
+- Lanes: the check applies in every lane; any packet naming a DESIGN item is checked. (Same line.)
+- Goals: DESIGN items are checked whatever the target; only goal plan items (`<goal>/<n>`) are skipped. (Same line.)
+- After a light sync from main (XE-049.11): the pull request is looked up, and the line checked, at the head being released, the synced head when there is one, else the reviewed head. (Same line.)
+
+**Not in this item:** changing `record-release`, and editing a status line for the builder.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -4305,3 +4337,4 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-07: XE-064 added to the twentieth objective on Dorian's "Done is done" (about 6:54 PM PT), asking that the guard hole left open after XE-059 be closed: a backslash inside a double-quoted flow value makes the guard refuse the workflow.
 - 2026-12-08: XE-065 added to the twentieth objective on Dorian's usability sheet for 100x-ideas (13:29 PT): the ledger status now says in a line on standard error when it reports nothing. XE-066 (the same for the property check) is held for a later pull request; its spec review awaits the spend cap.
 - 2026-12-08: XE-067 added on Dorian's request (13:39 PT) that /analyze-repo run the official claude-code-setup recommender as an optional step.
+- 2026-12-10: XE-068 added on Dorian's "Approve both" (about 8:35 AM PT): `release` checks the `done on merge of #<pr>` status line before the merge, after cki #793 lost its release record for want of it.
