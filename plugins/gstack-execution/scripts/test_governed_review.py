@@ -421,6 +421,95 @@ class GovernedReview(unittest.TestCase):
                 self.assertNotEqual(r.returncode, 0)
 
 
+    # XE-068: release checks the item's done line before the merge, not only record-release after it.
+    def xe068_setup(self, status, items=("FX-001",), pulls=None):
+        import hashlib
+        import spec_review as sr
+        (self.repo / "DESIGN.md").write_text(f"# D\n\n### FX-001 \u2013 fixture\n\n**Status:** {status}\n\nbody\n")
+        docs = [(self.repo / "DESIGN.md", "FX-001")]
+        if any("/" in i for i in items):
+            (self.repo / "goals" / "g1").mkdir(parents=True, exist_ok=True)
+            (self.repo / "goals" / "g1" / "PLAN.md").write_text("# g1\n\n1. one\n")
+            docs.append((self.repo / "goals" / "g1" / "PLAN.md", None))
+        for doc, item in docs:   # SR-001: a recorded spec review, so open lets the item through
+            name, sent, _ = sr.scoped(doc, doc.read_text(), item, False)
+            rp = sr.record_path(doc, name); rp.parent.mkdir(parents=True, exist_ok=True)
+            rec = {k: [] for k in sr.FIELDS}
+            rec.update(scope_sha256=hashlib.sha256(sent.encode()).hexdigest(), advisor_calls=1)
+            rp.write_text(json.dumps(rec))
+        self.git("add", "-A"); self.git("commit", "-qm", "design")
+        self.head = self.git("rev-parse", "HEAD")
+        self.packet["repos"][0]["head"] = self.head
+        self.packet["items"] = list(items)
+        self.packet["model_selection"] = {"status": "checked", "mode": "shadow"}
+        if subprocess.run(["git", "-C", str(self.repo), "remote", "get-url", "origin"], capture_output=True).returncode:
+            self.git("remote", "add", "origin", "https://github.com/example/project.git")
+        calls = self.root / "gh-calls.txt"
+        self.env["GH_CALLS"] = str(calls)
+        self.env["GITHUB_PULLS"] = json.dumps(pulls if pulls is not None else [])
+        gh = self.root / "bin" / "gh"
+        gh.write_text("#!" + sys.executable + "\nimport os,sys\nargs=sys.argv[1:]\n"
+                      "open(os.environ['GH_CALLS'],'a').write(' '.join(args)+'\\n')\n"
+                      f"if args==['api','repos/example/project/commits/{self.head}/pulls']: print(os.environ['GITHUB_PULLS'])\n"
+                      "else: sys.exit('unexpected gh call: %r' % args)\n")
+        gh.chmod(0o755)
+        self.open(); self.response(); self.round()
+        return calls
+
+    def pull(self, n):
+        return {"number": n, "state": "open", "head": {"sha": self.head}}
+
+    def test_xe068_release_refuses_a_head_without_the_done_line(self):
+        self.xe068_setup("building.", pulls=[{"number": 1, "state": "open", "head": {"sha": "x"}}])
+        self.env["GITHUB_PULLS"] = json.dumps([self.pull(1)])
+        r = self.call("release", self.rid)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("release_blocked", r.stderr)
+        self.assertIn("FX-001", r.stderr)
+        self.assertIn("**Status:** done on merge of #1.", r.stderr)
+        self.assertFalse((self.root / "reviews" / self.rid / "release.json").exists())
+
+    def test_xe068_release_with_the_done_line_writes_the_handoff(self):
+        self.xe068_setup("done on merge of #1.")
+        self.env["GITHUB_PULLS"] = json.dumps([self.pull(1)])
+        r = self.call("release", self.rid)
+        self.assertIn("awaiting_human_release", r.stdout + r.stderr, r.stderr)
+        self.assertTrue((self.root / "reviews" / self.rid / "release.json").exists())
+
+    def test_xe068_pr_flag_skips_the_lookup_and_another_number_is_refused(self):
+        calls = self.xe068_setup("done on merge of #7.")
+        r = self.call("release", self.rid, "--pr", "71")
+        self.assertIn("release_blocked", r.stderr)
+        self.assertIn("done on merge of #71", r.stderr)
+        r = self.call("release", self.rid, "--pr", "7")
+        self.assertIn("awaiting_human_release", r.stdout + r.stderr, r.stderr)
+        self.assertNotIn("/pulls", calls.read_text() if calls.exists() else "")
+
+    def test_xe068_a_line_for_71_is_not_a_line_for_7(self):
+        """Review 1 F1: #71 in the status line must not satisfy --pr 7 (the digit after the number)."""
+        calls = self.xe068_setup("done on merge of #71.")
+        r = self.call("release", self.rid, "--pr", "7")
+        self.assertIn("release_blocked", r.stderr)
+        self.assertIn("done on merge of #7.", r.stderr)
+        self.assertFalse((self.root / "reviews" / self.rid / "release.json").exists())
+        self.assertNotIn("/pulls", calls.read_text() if calls.exists() else "")
+
+    def test_xe068_no_single_open_pull_request_says_pass_pr(self):
+        self.xe068_setup("done on merge of #1.")
+        for pulls in ([], None):
+            self.env["GITHUB_PULLS"] = json.dumps([self.pull(1), self.pull(2)] if pulls is None else pulls)
+            r = self.call("release", self.rid)
+            self.assertIn("release_blocked", r.stderr)
+            self.assertIn("--pr", r.stderr)
+            self.assertFalse((self.root / "reviews" / self.rid / "release.json").exists())
+
+    def test_xe068_goal_items_are_not_checked_and_github_is_not_read(self):
+        calls = self.xe068_setup("building.", items=("g1/1",))
+        r = self.call("release", self.rid)
+        self.assertIn("awaiting_human_release", r.stdout + r.stderr, r.stderr)
+        self.assertFalse(calls.exists() and "/pulls" in calls.read_text())
+
+
 class ReleaseLanes(GovernedReview):
     """GA-010: the lane is decided by what the change touches, by code, at the reviewed head."""
 
