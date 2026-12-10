@@ -423,11 +423,25 @@ class GovernedReview(unittest.TestCase):
 
     # XE-068: release checks the item's done line before the merge, not only record-release after it.
     def xe068_setup(self, status, items=("FX-001",), pulls=None):
+        import hashlib
+        import spec_review as sr
         (self.repo / "DESIGN.md").write_text(f"# D\n\n### FX-001 \u2013 fixture\n\n**Status:** {status}\n\nbody\n")
-        self.git("add", "DESIGN.md"); self.git("commit", "-qm", "design")
+        docs = [(self.repo / "DESIGN.md", "FX-001")]
+        if any("/" in i for i in items):
+            (self.repo / "goals" / "g1").mkdir(parents=True, exist_ok=True)
+            (self.repo / "goals" / "g1" / "PLAN.md").write_text("# g1\n\n1. one\n")
+            docs.append((self.repo / "goals" / "g1" / "PLAN.md", None))
+        for doc, item in docs:   # SR-001: a recorded spec review, so open lets the item through
+            name, sent, _ = sr.scoped(doc, doc.read_text(), item, False)
+            rp = sr.record_path(doc, name); rp.parent.mkdir(parents=True, exist_ok=True)
+            rec = {k: [] for k in sr.FIELDS}
+            rec.update(scope_sha256=hashlib.sha256(sent.encode()).hexdigest(), advisor_calls=1)
+            rp.write_text(json.dumps(rec))
+        self.git("add", "-A"); self.git("commit", "-qm", "design")
         self.head = self.git("rev-parse", "HEAD")
         self.packet["repos"][0]["head"] = self.head
         self.packet["items"] = list(items)
+        self.packet["model_selection"] = {"status": "checked", "mode": "shadow"}
         if subprocess.run(["git", "-C", str(self.repo), "remote", "get-url", "origin"], capture_output=True).returncode:
             self.git("remote", "add", "origin", "https://github.com/example/project.git")
         calls = self.root / "gh-calls.txt"
