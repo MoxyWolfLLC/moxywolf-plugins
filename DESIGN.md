@@ -3292,7 +3292,7 @@ The new test files are found by `run_all_tests.py`'s `test_*.py` glob, so no `CO
 
 ### SR-004 – The spec review's executor may write 32,000 tokens
 
-**Status:** building. Approved by Dorian, 2026-12-11 about 6:55 AM PT: "Raise the reviewer's limit; keep I-177 together", followed by his reviewer's steps for a small, separately reviewed correction: raise only the affected limit, change its cost reservation to match, then run one complete review of the pinned I-177 revision with every review criterion unchanged, under the $230 stop.
+**Status:** done on merge of #508. Approved by Dorian, 2026-12-11 about 6:55 AM PT: "Raise the reviewer's limit; keep I-177 together", followed by his reviewer's steps for a small, separately reviewed correction: raise only the affected limit, change its cost reservation to match, then run one complete review of the pinned I-177 revision with every review criterion unchanged, under the $230 stop.
 
 **Why.** On 2026-12-11 (00:35 and 00:38 UTC) two spec reviews of cki DESIGN.md I-177, about 4,400 words, ended `refused: executor hit max_tokens before closing its findings block`. `review()` raises that refusal in one place only: when an executor response's `stop_reason` is `max_tokens`. The executor's only output limit is the request's `max_tokens`, 20,000, and adaptive thinking counts against it. The advisor's 4,096 belongs to the server-side tool and never sets the executor's `stop_reason`. The failed responses weren't kept, so the output tokens they used are unknown.
 
