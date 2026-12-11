@@ -6,7 +6,7 @@ credential is read, and GSTACK_ANTHROPIC_ENV unset. Prices come from a temp file
 
 Interface assumed (frozen by DESIGN.md SR-003; the implementation must provide it):
   spec_review.worst_case_usd(body_bytes, executor, advisor, prices) -> float, criterion 3's formula with
-      N=10, R=8, O=20000, A=3, M=4096, K=4160, m=200, F_e=F_a=10000, each input priced at
+      N=10, R=8, O=32000, A=3, M=4096, K=4160, m=200, F_e=F_a=10000, each input priced at
       max(input, cache_write) of its model; `prices` is what load_prices returns.
   spec_review.load_prices(path=None) -> the prices dict (path None = spec_review_prices.json beside the
       script). run looks prices up through the module attribute, so patching it injects the temp file.
@@ -70,7 +70,7 @@ EX, ADV = sr.EXECUTOR, sr.ADVISOR
 RATES = {EX: {"input": 1e-6, "output": 5e-6, "cache_read": 1e-7, "cache_write": 3e-6},
          ADV: {"input": 4e-6, "output": 2e-5, "cache_read": 2e-7, "cache_write": 2e-6}}
 CLEAN = {"contradictions": [], "ambiguities": []}
-N, R, O, A, M, K, m, F_E, F_A = 10, 8, 20000, 3, 4096, 4160, 200, 10000, 10000
+N, R, O, A, M, K, m, F_E, F_A = 10, 8, 32000, 3, 4096, 4160, 200, 10000, 10000
 
 
 def prices_file(path, models=(EX, ADV)):
@@ -433,6 +433,22 @@ class Budget(unittest.TestCase):
                 self.assertEqual(row["state"], "settled", row)
                 self.assertAlmostEqual(row["actual_usd"], cost(step) * n, places=12)
                 self.assertAlmostEqual(led["spent_usd"], cost(step) * n, places=12)
+
+    def test_sr004_executor_limit_is_32000_in_the_request_and_the_bound(self):
+        """SR-004: every executor request asks for max_tokens O, the same O the bound reserves, and a
+        max_tokens refusal names that limit and the output tokens the response used."""
+        self.assertEqual(sr.O_TOK, 32000)
+        step = [it(EX, inp=100, out=20, cw=5), it(ADV, inp=50, out=9, kind="advisor_message")]
+        ledger = self.d / "r-sr004.json"
+        self.init(self.r_low * 3, ledger=ledger)
+        last = {**end(step), "stop_reason": "max_tokens"}
+        last["usage"] = {**last.get("usage", {}), "output_tokens": 32000}
+        net = self.use_net(Urlopen([pause(step), last]))
+        with self.assertRaises(sr.Refused) as cm:
+            self.run_real(ledger=ledger)
+        self.assertEqual([json.loads(c.data)["max_tokens"] for c in net.calls], [32000, 32000])
+        self.assertIn("max_tokens 32000", str(cm.exception))
+        self.assertIn("output_tokens 32000", str(cm.exception))
 
     def test_an_actual_above_the_reservation_writes_the_record_then_stops_with_budget_overrun(self):
         self.init(self.r_low * 10)
