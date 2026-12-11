@@ -5,7 +5,7 @@ description: >
   "generate the monthly board report", "create the board meeting slides",
   "make the MoxyWolf board deck", or needs to prepare monthly reporting
   slides for a board meeting. It covers data collection from LivePlan,
-  GA4, Taskade, GitHub (all-branch commit velocity via the native GitHub
+  GA4, Jira MOXY (sprint data via the Atlassian connector), GitHub (all-branch commit velocity via the native GitHub
   MCP + REST), and Gmail (RegGenome activity intelligence via the native
   Gmail MCP), JSON data assembly, and PptxGenJS deck generation.
 version: 0.2.0
@@ -42,7 +42,7 @@ follows a fixed layout with data-driven content populated from a JSON file.
 
 - **LivePlan** — Cash position, monthly burn, P&L, balance sheet, revenue, MRR
 - **GA4** — TOF sessions by product, channel breakdown, engagement rates, key events
-- **Taskade** — Sprint tasks (done/in-progress/to-do), story points, velocity
+- **Jira MOXY** (Atlassian connector) — Open-sprint issues (done/in-progress/to-do), story points where set, velocity
 - **GitHub** (native GitHub MCP + REST) — All-branch commit velocity for STIGViewer (`MoxyWolfLLC/stigviewer`) and SAMS (`MoxyWolfLLC/SAMS`). Uses the native MCP's `list_branches` to enumerate branches, then the GitHub REST API directly via `Bash`/`curl` for per-branch commit listings (the MCP doesn't expose `list_commits`). Dedupes by SHA. Essential for products where feature branches don't reach main until go-live.
 - **Gmail** (native Gmail MCP) — RegGenome activity intelligence from email. Uses `search_threads` to find RegGenome-related threads within the reporting month, then `get_thread` to extract meeting transcripts, partnership correspondence, action items, and decisions for `reggenomeActivity` and `reggenomeOKRs`.
 
@@ -84,6 +84,38 @@ node scripts/build-deck-template.js <data.json> [output.pptx]
 ```
 
 Default output: `MoxyWolf-Board-{Month}-{Year}.pptx` in the same directory as the data file.
+
+## Deck lint and cross-file check (FF-001)
+
+Before the build, write the slide text as `slides.json` (a list of `{"title", "body"}`) and run:
+
+```bash
+python3 scripts/deck_lint.py slides.json data.json --source liveplan.json
+```
+
+It exits 0 clean and 1 with findings. Fix every finding at its source (the data JSON, the LivePlan export), never by editing the slide text to match. The rules, borrowed as method from seed-skill’s seed-deck and seed-plan (MIT, `fde8895`):
+
+- **35 words at most** in a slide’s body. The title doesn’t count.
+- **Every number traces.** Each number on a slide, in its title or its body, is a value in the deck’s data JSON. Rounded is fine ($8.5B for 8,520,000,000). Years and small counts are checked too, so put them in the data JSON.
+- **The ask adds up.** When the data JSON has a `raise` block (`amount`, and `useOfFunds` lines of `label` and `amount`), the lines sum to the raise.
+- **Cross-file.** A number that sits at the same key path in the data JSON and in the source file (a LivePlan export as JSON) is the same number in both.
+
+## Investor update (FF-001)
+
+The investor update uses seed-skill’s seed-updates format (method only, MIT, `fde8895`). One short, honest email a month:
+
+1. **Subject:** “<Company> investor update: <Month YYYY>”.
+2. **TL;DR:** the three headline metrics with their growth, and the runway.
+3. **The numbers:** each metric with its change. Money and counts change by (this month minus last month) / last month, one decimal: “up 23.9% from $5,325”. Percent metrics change in points: “down 0.4 pts from 2.8%”. A metric with no last month says “new this month”.
+4. **Highlights, lowlights, asks.** A month with none of one of them is flagged. Lowlights build trust; asks get help.
+5. **Cash and runway, with the inputs shown beside the months.**
+   - Net burn for a month = last month’s cash + financing that landed this month (equity, SAFEs, loans) − this month’s cash. Customer revenue isn’t added back: it’s already in the cash, so it nets against spending. A raise landing isn’t negative burn.
+   - Runway = this month’s cash / the average net burn of the last 3 months (fewer if that’s all there is), one decimal.
+   - Show each month’s cash and net burn next to the result, so anyone can redo it. If the cash isn’t running down, say so instead of a number.
+
+Real numbers only. Never round a number up, drop a bad metric or skip a lowlight. The runway is arithmetic on the company’s own cash and burn, not a promise.
+
+**Sending is `high-stakes` and goes through DC-004.** An investor update is a send. Before each batch, send Dorian one `AskUserQuestion` card marked `reserved:public` holding the exact sender (dorianc@opencontrols.ai), recipients, subject and body of every message. Only his answer on that card approves it. A typed answer in the chat never does. Record the decision, whatever it is: `python3 "GitHub/Projects/_gate-log/record_decision.py" --skill board-deck:board-deck-builder --tier high-stakes --action "<investor update batch summary>" --target "<recipients>" --decision signed|stopped|overridden|edited --approver "Dorian Cougias" --requested-at <ISO-8601>`. Then in `GitHub/Projects`, commit only `_gate-log/gate-decisions.jsonl`, push as the `moxywolf-agent` app, check that `ls-remote` equals HEAD and pull back. A row whose push didn’t land is local only. Send nothing that changed after the card, and never from a scheduled task.
 
 ## Additional Resources
 

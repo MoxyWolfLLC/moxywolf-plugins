@@ -8,6 +8,8 @@ call lands on one ledger with its caller, and the caller writes the outcome late
   decider_council.py outcome --line <id> --result <json>
   decider_council.py score [--caller <name>] [--since YYYY-MM]
   decider_council.py gate --caller <name>
+  decider_council.py ask ... --budget <file> --run <id> [--pricing <models.json>]   DC-003
+  decider_council.py budget init|show|recover --budget <file> --run <id> [--limit-usd X --key-id K]
 
 Majority (Dorian, 2026-10-18: "Majority wins"): for a choice, the value more than half the available
 voices picked; for a predicate or a score, the median. No majority is a tie, returned as a tie.
@@ -26,9 +28,14 @@ resolves from AI_GATEWAY_API_KEY, then the file GSTACK_AIGATEWAY_ENV names, then
 ponytail: one request body, built once; three daemon threads; a JSONL file under flock.
 """
 import argparse
+import contextlib
+import errno
 import fcntl
+import hashlib
 import json
+import math
 import os
+import re
 import statistics
 import sys
 import tempfile
@@ -79,18 +86,53 @@ def gateway_key():
 
 
 def ledger_dir():
-    root = os.environ.get("GSTACK_PEER_REVIEW_DIR")
+    # MR-006: GSTACK_HISTORY_DIR first, so the ledger accumulates across items
+    root = os.environ.get("GSTACK_HISTORY_DIR") or os.environ.get("GSTACK_PEER_REVIEW_DIR")
     d = Path(root) / "decisions" if root else Path.home() / ".gstack" / "decisions"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
+class LedgerUnreadable(Exception):
+    """DC-006.1: the filesystem refused a ledger path. stdout {"refused": "ledger_unreadable", ...}, exit 6."""
+
+    def __init__(self, path, err):
+        super().__init__(path)
+        self.path, self.err = str(path), err
+
+
+LEDGER_HINT = ("the Cowork mount refused this file (DR-094); run decider_council.py in the Mac's own shell "
+               "(Desktop Commander), not device_bash")
+
+
+@contextlib.contextmanager
+def _ledger_refusal(path):
+    """DC-006.1: the one place a ledger path's EDEADLK or EIO becomes LedgerUnreadable. No retry:
+    DR-094 says the refusal holds for minutes. Any other OSError passes through unchanged."""
+    try:
+        yield
+    except OSError as e:
+        if e.errno in (errno.EDEADLK, errno.EIO):
+            raise LedgerUnreadable(e.filename or path, "EDEADLK" if e.errno == errno.EDEADLK else "EIO") from None   # errorcode says EDEADLOCK on Linux
+        raise
+
+
+def _ledger_open(path, mode="r"):
+    """Every open of a path under ledger_dir() comes through here (DC-006.1)."""
+    with _ledger_refusal(path):
+        return open(path, mode, encoding=None if "b" in mode else "utf-8")
+
+
 class ledger_lock:
-    """One flock for every append and every read-modify-replace of the ledger (F3)."""
+    """One flock for every append and every read-modify-replace of the ledger (F3).
+    ponytail: flock holds per host only; on the Cowork mount a VM and the Mac don't exclude each
+    other (DC-006 Known limits). A lock across hosts would need a lease file, add it if lines go missing."""
 
     def __enter__(self):
-        self.fh = open(ledger_dir() / ".lock", "a")
-        fcntl.flock(self.fh, fcntl.LOCK_EX)
+        path = ledger_dir() / ".lock"
+        self.fh = _ledger_open(path, "a")
+        with _ledger_refusal(path):
+            fcntl.flock(self.fh, fcntl.LOCK_EX)
         return self
 
     def __exit__(self, *exc):
@@ -270,18 +312,294 @@ def quorum_of(answers):
     return "full" if low >= 2 else ("degraded" if low == 1 else "unavailable")
 
 
+# ---------- DC-003: a run's budget ----------
+# ponytail: one JSON file per run under its own flock, rewritten whole; fine for a run's few dozen calls.
+
+CEILING_FLOOR = 0.01       # DC-003.3: never reserve less than this per voice
+CEILING_DEFAULT = 0.05     # DC-003.3: a model with no settled charge on the ledger
+_DECIMAL = re.compile(r"^\+?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?$")
+
+
+class Refusal(Exception):
+    """A whole budgeted call refused before anything is sent: stdout {"refused": reason}, exit 4."""
+
+
+def known_cost(v):
+    """DC-003.7: a finite non-negative number (not a boolean) or decimal string; anything else is None."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        if v < 0:
+            return None
+        try:
+            f = float(v)
+        except OverflowError:         # review 20261120-161648 F1: a 400-digit JSON integer is no known cost
+            return None
+    elif isinstance(v, str) and _DECIMAL.match(v.strip()):
+        f = float(v.strip())
+    else:
+        return None
+    return f if math.isfinite(f) and f >= 0 else None
+
+
+def council_key():
+    """DC-003.2: the run's key comes only from the file GSTACK_COUNCIL_AIGATEWAY_ENV names."""
+    f = os.environ.get("GSTACK_COUNCIL_AIGATEWAY_ENV")
+    try:
+        for raw in Path(f).read_text(encoding="utf-8").splitlines() if f else []:
+            k, _, v = raw.strip().partition("=")
+            v = v.strip().strip("\"'").strip()       # review F4: a quoted empty value is no key
+            if k.replace("export ", "").strip() == "AI_GATEWAY_API_KEY" and v:
+                return v
+    except OSError:
+        pass
+    raise Refusal("budget_key_missing")
+
+
+def sha256(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+class budget_lock:
+    """DC-003.5: one flock beside the budget file, whatever GSTACK_PEER_REVIEW_DIR says."""
+
+    def __init__(self, path):
+        self.path = Path(str(path) + ".lock")
+
+    def __enter__(self):
+        try:
+            self.fh = open(self.path, "a")
+        except OSError:
+            raise Refusal("budget_unreadable")      # review F5: e.g. a parent folder that doesn't exist
+        fcntl.flock(self.fh, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        fcntl.flock(self.fh, fcntl.LOCK_UN)
+        self.fh.close()
+
+
+def load_budget(path, run):
+    try:
+        d = json.loads(Path(path).read_text(encoding="utf-8"))
+        ok = isinstance(d, dict) and isinstance(d.get("reservations"), list) \
+            and known_cost(d.get("limit_usd")) is not None and isinstance(d.get("key_sha256"), str)
+    except (OSError, ValueError):
+        ok = False
+    if not ok:
+        raise Refusal("budget_unreadable")
+    if d.get("run") != run:
+        raise Refusal("budget_run_mismatch")
+    return d
+
+
+def save_budget(path, d):
+    """Temp file in the same directory, fsynced, then os.replace: a kill never leaves half a file (DC-003.5)."""
+    path = Path(path)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(d, fh, indent=1, sort_keys=True)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def budget_totals(d):
+    open_ = sum(r["reserved_usd"] for r in d["reservations"] if r["state"] == "open")
+    settled = sum(r["settled_usd"] or 0 for r in d["reservations"] if r["state"] != "open")
+    r10 = lambda x: round(x, 10)  # ponytail: float sums of cents; 1e-10 is far below any charge
+    return r10(open_), r10(settled), r10(float(d["limit_usd"]) - open_ - settled)
+
+
+def pricing(path):
+    """slug -> pricing object, from --pricing or GET /v1/models; unreadable refuses the call (DC-003.4)."""
+    def table(data):
+        return {m["id"]: m.get("pricing") for m in data["data"] if isinstance(m, dict) and "id" in m}
+    if path:
+        try:
+            return table(json.loads(Path(path).read_text(encoding="utf-8")))
+        except Exception:
+            pass                  # DC-003.4: "if neither can be read" -- fall back to the endpoint
+    try:
+        url = os.environ.get("JEV_ENDPOINT", GATEWAY).rstrip("/") + "/v1/models"
+        with urllib.request.urlopen(url, timeout=10) as r:
+            return table(json.loads(r.read().decode()))
+    except Exception:
+        raise Refusal("pricing_unavailable")
+
+
+def price_refusal(p):
+    """None when the voice may be sent; else no_price or unbounded_fee:<name> (DC-003.3, .4)."""
+    if not isinstance(p, dict) or known_cost(p.get("input")) is None:
+        return "no_price"
+
+    def valid(obj):                  # review F2: every token price must be a known cost, tiers included
+        for k, v in obj.items():
+            if k == "regional":
+                if not isinstance(v, dict) or not all(isinstance(r, dict) and valid(r) for r in v.values()):
+                    return False
+            elif k.endswith("_tiers"):
+                if not isinstance(v, list) or not all(isinstance(t, dict) and known_cost(t.get("cost")) is not None for t in v):
+                    return False
+            elif (k in ("input", "output") or k.startswith("input_")) and known_cost(v) is None:
+                return False
+        return True
+    if not valid(p):
+        return "no_price"
+
+    def fee(obj):
+        for k, v in obj.items():
+            if k in ("input", "output") or k.startswith("input_"):
+                continue
+            if k == "regional" and isinstance(v, dict):
+                for region in v.values():
+                    f = fee(region) if isinstance(region, dict) else None
+                    if f:
+                        return f
+                continue
+            return k
+        return None
+    f = fee(p)
+    return f"unbounded_fee:{f}" if f else None
+
+
+def ceilings(slugs):
+    """DC-003.3: twice the largest settled charge for each model on the ledger, floor CEILING_FLOOR,
+    CEILING_DEFAULT with no history."""
+    top = {}
+    for _, l in _lines():
+        for v in l.get("voices") or []:
+            if str(v.get("unavailable", "")).startswith(("no_price", "unbounded_fee:")):
+                continue          # refused by DC-003, never sent, so never charged
+            if v.get("budget_state") == "kept_unknown":
+                continue          # a ceiling stand-in, not a charge; counting it would double the next ceiling
+            c = known_cost(v.get("settled_usd")) if "settled_usd" in v else known_cost(v.get("cost"))
+            if c is not None and v.get("model") in slugs:
+                top[v["model"]] = max(top.get(v["model"], 0.0), c)
+    return {m: max(2 * top[m], CEILING_FLOOR) if m in top else CEILING_DEFAULT for m in slugs}
+
+
+def gateway_cost(r):
+    resp = r.get("response") if r.get("status") == 200 else None
+    gw = resp.get("provider_metadata") if isinstance(resp, dict) else None
+    gw = gw.get("gateway") if isinstance(gw, dict) else None
+    return gw.get("cost") if isinstance(gw, dict) else None
+
+
+def pid_alive(pid):
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except PermissionError:
+        return True
+    except (OSError, TypeError, ValueError):
+        return False
+
+
+def pause(phase):
+    """DC-003.8's kill tests stop ask here: GSTACK_DC003_PAUSE=after_reserve|after_dispatch|during_settle."""
+    if os.environ.get("GSTACK_DC003_PAUSE") == phase:
+        print(f"paused:{phase}", file=sys.stderr, flush=True)
+        time.sleep(60)
+
+
+def refuse(reason, **extra):
+    print(json.dumps({"refused": reason, **extra}))
+    return 4
+
+
+def cmd_budget(a):
+    try:
+        if a.action == "init":
+            if a.limit_usd is None or not a.key_id or known_cost(a.limit_usd) is None:
+                print("budget init needs --limit-usd (non-negative) and --key-id", file=sys.stderr)
+                return 2
+            key = council_key()
+            with budget_lock(a.budget):
+                if Path(a.budget).exists():
+                    raise Refusal("budget_exists")
+                save_budget(a.budget, {"run": a.run, "limit_usd": float(a.limit_usd), "key_id": a.key_id,
+                                       "key_sha256": sha256(key), "reservations": []})
+                d = load_budget(a.budget, a.run)
+        elif a.action == "recover":
+            with budget_lock(a.budget):
+                d = load_budget(a.budget, a.run)
+                n = 0
+                for r in d["reservations"]:
+                    if r["state"] == "open" and not pid_alive(r.get("pid")):   # never released: kept at the full ceiling
+                        r["state"], r["settled_usd"] = "kept_unknown", r["reserved_usd"]
+                        n += 1
+                if n:
+                    save_budget(a.budget, d)
+            print(json.dumps({"run": a.run, "recovered": n}))
+            return 0
+        else:
+            with budget_lock(a.budget):
+                d = load_budget(a.budget, a.run)
+    except Refusal as e:
+        return refuse(str(e))
+    o, s_, left = budget_totals(d)
+    print(json.dumps({"run": d["run"], "limit_usd": float(d["limit_usd"]), "open_usd": o, "settled_usd": s_, "left_usd": left}))
+    return 0
+
+
 # ---------- commands ----------
 
 def cmd_ask(a):
     text = sys.stdin.read() if a.input == "-" else Path(a.input).read_text(encoding="utf-8")
     qs = json.loads(Path(a.questions).read_text(encoding="utf-8")) if os.path.exists(a.questions) else json.loads(a.questions)
     validate_questions(qs)
-    key, source = gateway_key()
     slugs = [v.strip() for v in a.voices.split(",")] if a.voices else voices()
     payload = json.dumps({"input": text, "questions": qs})
     line_id = uuid.uuid4().hex[:12]
     voice_rows, by_q = [], {q["name"]: {} for q in qs}
-    raw = ask_all(payload, key, a.timeout_ms, slugs) if key else {m: {"status": "no_key", "error": source, "latency_ms": 0} for m in slugs}
+    refused, ceil, left = {}, {}, None
+    if a.budget:                      # DC-003: checked and reserved before any voice is sent
+        try:
+            key, source = council_key(), "GSTACK_COUNCIL_AIGATEWAY_ENV"
+            with budget_lock(a.budget):
+                d = load_budget(a.budget, a.run)
+            if sha256(key) != d["key_sha256"]:
+                raise Refusal("budget_key_mismatch")
+            prices = pricing(a.pricing)
+            for m in slugs:
+                why = price_refusal(prices.get(m)) if m in prices else "no_price"
+                if why:
+                    refused[m] = why
+            ceil = ceilings([m for m in slugs if m not in refused])
+            with budget_lock(a.budget):
+                d = load_budget(a.budget, a.run)
+                _, _, left = budget_totals(d)
+                if ceil and sum(ceil.values()) > left + 1e-12:
+                    line = {"id": line_id, "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                            "caller": a.caller, "ref": a.ref, "questions": [{"name": q["name"], "type": q["type"]} for q in qs],
+                            "voices": [], "answers": {}, "quorum": "unavailable", "refused": "budget_exhausted",
+                            "budget": {"run": a.run, "left_usd": left, "needed_usd": sum(ceil.values())}, "outcome": None}
+                    f = ledger_dir() / (datetime.now(timezone.utc).strftime("%Y%m") + ".jsonl")
+                    with _ledger_refusal(f), ledger_lock(), _ledger_open(f, "a") as fh:   # F1: refusal outermost, so a flush at close is typed too
+                        fh.write(json.dumps(line, sort_keys=True) + "\n")
+                    raise Refusal("budget_exhausted")
+                if ceil:
+                    d["reservations"] += [{"line": line_id, "voice": m, "pid": os.getpid(), "reserved_usd": c,
+                                           "settled_usd": None, "state": "open"} for m, c in ceil.items()]
+                    save_budget(a.budget, d)
+                    left -= sum(ceil.values())
+        except Refusal as e:
+            return refuse(str(e))
+        pause("after_reserve")
+    else:
+        key, source = gateway_key()
+    sendable = [m for m in slugs if m not in refused]
+    raw = (ask_all(payload, key, a.timeout_ms, sendable) if sendable else {}) if key else \
+        {m: {"status": "no_key", "error": source, "latency_ms": 0} for m in sendable}
+    if a.budget:
+        pause("after_dispatch")
+    for m, why in refused.items():
+        raw[m] = {"status": "refused", "error": why, "latency_ms": 0}
     for m in slugs:
         r = raw[m]
         row = {"model": m, "status": r.get("status"), "latency_ms": r["latency_ms"], "cost": None, "input_tokens": None,
@@ -315,7 +633,30 @@ def cmd_ask(a):
         if r.get("error") and isinstance(r.get("status"), int) and r["status"] != 200:
             row["error"] = r["error"]
             row["unavailable"] = f"HTTP {r['status']}"
+        if a.budget and m not in refused and row["cost"] is None:
+            row["cost"] = gateway_cost(r)     # review F3: kept as received, whatever the answers looked like
+        if m in refused:
+            row["unavailable"], row["reserved_usd"], row["settled_usd"] = refused[m], 0, 0
         voice_rows.append(row)
+    exceeded = False
+    if a.budget and ceil:             # DC-003.7: settle every reservation this call made, under the lock
+        with budget_lock(a.budget):
+            d = load_budget(a.budget, a.run)
+            mine = {r["voice"]: r for r in d["reservations"] if r["line"] == line_id and r["state"] == "open"}
+            for i, row in enumerate(x for x in voice_rows if x["model"] in mine):
+                res, c = mine[row["model"]], known_cost(gateway_cost(raw[row["model"]]))
+                if c is None:
+                    res["state"], res["settled_usd"] = "kept_unknown", res["reserved_usd"]
+                else:
+                    res["settled_usd"] = c
+                    res["state"] = "ceiling_exceeded" if c > res["reserved_usd"] else "settled"
+                    exceeded = exceeded or res["state"] == "ceiling_exceeded"
+                row["reserved_usd"], row["settled_usd"], row["budget_state"] = res["reserved_usd"], res["settled_usd"], res["state"]
+                if i == 0:
+                    save_budget(a.budget, d)
+                    pause("during_settle")
+            save_budget(a.budget, d)
+            _, _, left = budget_totals(d)
     answers = {}
     for q in qs:
         avail = {m: v for m, v in by_q[q["name"]].items() if "unavailable" not in v}
@@ -327,12 +668,16 @@ def cmd_ask(a):
             "caller": a.caller, "ref": a.ref, "questions": [{"name": q["name"], "type": q["type"]} for q in qs],
             "voices": voice_rows, "answers": answers, "quorum": quorum, "credential": source if key else None,
             "outcome": None}
+    if a.budget:
+        line["budget"] = {"run": a.run, "left_usd": left}
     f = ledger_dir() / (datetime.now(timezone.utc).strftime("%Y%m") + ".jsonl")
-    with ledger_lock(), open(f, "a", encoding="utf-8") as fh:          # DC-001.4: written before the output prints
+    with _ledger_refusal(f), ledger_lock(), _ledger_open(f, "a") as fh:   # DC-001.4: written before the output prints; F1: close is inside the refusal
         fh.write(json.dumps(line, sort_keys=True) + "\n")
     out = dict(line, ledger=str(f))
     del out["outcome"]
     print(json.dumps(out, indent=None if a.compact else 1))
+    if exceeded:
+        return 5
     return 0 if quorum != "unavailable" else 1
 
 
@@ -340,7 +685,9 @@ def _lines(since=None):
     for f in sorted(ledger_dir().glob("*.jsonl")):
         if since and f.stem < since.replace("-", ""):
             continue
-        for raw in f.read_text(encoding="utf-8").splitlines():
+        with _ledger_open(f) as fh, _ledger_refusal(f):
+            text = fh.read()
+        for raw in text.splitlines():
             if raw.strip():
                 yield f, json.loads(raw)
 
@@ -349,15 +696,17 @@ def cmd_outcome(a):
     result = json.loads(a.result)
     with ledger_lock():                                               # F3: no append lands between read and replace
         for f in sorted(ledger_dir().glob("*.jsonl")):
-            rows = [json.loads(r) for r in f.read_text(encoding="utf-8").splitlines() if r.strip()]
+            with _ledger_open(f) as fh, _ledger_refusal(f):
+                rows = [json.loads(r) for r in fh.read().splitlines() if r.strip()]
             hit = [r for r in rows if r.get("id") == a.line]
             if not hit:
                 continue
             hit[0]["outcome"] = result                    # answers untouched; only the outcome is filled
-            fd, tmp = tempfile.mkstemp(prefix=f.stem + ".", suffix=".tmp", dir=str(f.parent))
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows))
-            os.replace(tmp, f)
+            with _ledger_refusal(f):
+                fd, tmp = tempfile.mkstemp(prefix=f.stem + ".", suffix=".tmp", dir=str(f.parent))
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    fh.write("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows))
+                os.replace(tmp, f)
             print(json.dumps({"id": a.line, "ledger": str(f), "outcome": result}))
             return 0
     print(f"no ledger line {a.line} under {ledger_dir()}", file=sys.stderr)
@@ -401,7 +750,44 @@ def rule_model_select(line):
     return out
 
 
-OUTCOME_RULES = {"model_select": rule_model_select}
+def rule_ask_gate(line):
+    """DC-004.5: a voice, or the majority, is right on a question when its choice equals `chosen`
+    there; the result is a list, one entry per scored question, so a two-question card counts as
+    two. `chosen` is what was finally done: Dorian's pick when he
+    reversed it, otherwise the answer the session acted on. Jev and the majority are scored only
+    on questions where both are scored, so the gate compares them on the same ground. A tied or
+    unavailable majority is unscored for that question; an escalated line is unscored. A pick that
+    isn't an offered label matches no voice, so every voice is wrong on it."""
+    o = line.get("outcome") or {}
+    chosen = o.get("chosen")
+    if o.get("escalated") or not isinstance(chosen, dict):
+        return {}
+    def pick(q, m):
+        if m == "majority":
+            return None if q.get("tie") else q.get("majority")
+        a = q["by_voice"].get(m)
+        return a.get("choice") if isinstance(a, dict) and "unavailable" not in a else None
+    who = set()
+    for q in line["answers"].values():
+        who |= set(q["by_voice"])
+    out = {}
+    for m in sorted(who) + ["majority"]:
+        res = []
+        for name, q in line["answers"].items():
+            if name not in chosen:
+                continue
+            v = pick(q, m)
+            if m in (GATE_BASELINE, "majority") and (pick(q, GATE_BASELINE) is None or pick(q, "majority") is None):
+                continue
+            if v is not None:
+                res.append(v == chosen[name])
+        out[m] = res      # one result per question (review rdilbt6y F1): a card isn't all-or-nothing
+    return out
+
+
+OUTCOME_RULES = {"model_select": rule_model_select, "ask_gate": rule_ask_gate,
+                 "goal_brief": rule_ask_gate,   # GO-027.7: goal-draft questions settled by the council
+                 "design_clarify": rule_ask_gate}   # XE-050.7: design clarifications settled by the council
 
 
 def _voice_row():
@@ -438,8 +824,9 @@ def score_rows(lines, caller=None):
         for v in l["voices"]:
             r = c["voices"].setdefault(v["model"], _voice_row())
             r["calls"] += 1
-            if v.get("cost") is not None:
-                r["cost"].append(float(v["cost"]))
+            known = known_cost(v.get("cost"))     # review F11: the ledger keeps costs as received, so read them safely
+            if known is not None:
+                r["cost"].append(known)
             if "unavailable" not in v:
                 r["latency"].append(v["latency_ms"])
         if l.get("outcome") is not None:
@@ -447,11 +834,12 @@ def score_rows(lines, caller=None):
             rule = OUTCOME_RULES.get(l["caller"])
             if rule:
                 for who, ok in rule(l).items():
-                    if ok is None:
-                        continue
                     tgt = c["majority"] if who == "majority" else c["voices"].setdefault(who, _voice_row())
-                    tgt["scored"] += 1
-                    tgt["right"] += bool(ok)
+                    for one in (ok if isinstance(ok, list) else [ok]):   # a list scores per question (DC-004.5)
+                        if one is None:
+                            continue
+                        tgt["scored"] += 1
+                        tgt["right"] += bool(one)
     return by
 
 
@@ -486,6 +874,7 @@ def gate_status(caller, lines=None):
     majority scored over nothing has examined nothing and does not pass (EV-001)."""
     rows = [l for _, l in (lines if lines is not None else _lines())
             if l["caller"] == caller and l.get("outcome") is not None
+            and not (l.get("outcome") or {}).get("escalated")    # DC-004.5: an escalated line has no council answer to score
             and l["answers"] and min(q.get("available", 0) for q in l["answers"].values()) >= 2]
     c = score_rows([(None, l) for l in rows], caller).get(caller)
     maj = c["majority"] if c else {"scored": 0, "right": 0}
@@ -497,6 +886,10 @@ def gate_status(caller, lines=None):
 
 
 def cmd_gate(a):
+    if not os.environ.get("GSTACK_HISTORY_DIR"):     # MR-006.3: a gate reads the one ledger or none
+        print(json.dumps({"ok": False, "reason": "insufficient_history", "history": "unset", "lines": 0, "needs_lines": GATE_MIN_LINES,
+                          "why": "GSTACK_HISTORY_DIR is not set; the gate reads only the ledger under it"}))
+        return 1
     g = gate_status(a.caller)
     print(json.dumps(g))
     return 0 if g["ok"] else 1
@@ -509,11 +902,24 @@ def main(argv=None):
     s.add_argument("--input", required=True); s.add_argument("--questions", required=True)
     s.add_argument("--voices"); s.add_argument("--timeout-ms", type=int, default=DECIDER_TIMEOUT_MS)
     s.add_argument("--compact", action="store_true")
+    s.add_argument("--budget"); s.add_argument("--run"); s.add_argument("--pricing")
+    s = sub.add_parser("budget"); s.add_argument("action", choices=["init", "show", "recover"])
+    s.add_argument("--budget", required=True); s.add_argument("--run", required=True)
+    s.add_argument("--limit-usd"); s.add_argument("--key-id")
     s = sub.add_parser("outcome"); s.add_argument("--line", required=True); s.add_argument("--result", required=True)
     s = sub.add_parser("score"); s.add_argument("--caller"); s.add_argument("--since")
     s = sub.add_parser("gate"); s.add_argument("--caller", required=True)
     a = p.parse_args(argv)
-    return {"ask": cmd_ask, "outcome": cmd_outcome, "score": cmd_score, "gate": cmd_gate}[a.cmd](a)
+    if a.cmd == "ask" and (a.budget is not None or a.run is not None) and not (a.budget and a.run):
+        p.error("--budget and --run go together, and neither may be empty")   # review F1: fail closed
+    if a.cmd == "budget" and not (a.budget and a.run):
+        p.error("--budget and --run may not be empty")
+    try:
+        return {"budget": cmd_budget, "ask": cmd_ask, "outcome": cmd_outcome, "score": cmd_score, "gate": cmd_gate}[a.cmd](a)
+    except LedgerUnreadable as e:                                     # DC-006.1: a typed answer, not a traceback
+        print(json.dumps({"refused": "ledger_unreadable", "file": e.path, "errno": e.err, "hint": LEDGER_HINT}))
+        print(f"ledger_unreadable: {e.path}", file=sys.stderr)
+        return 6
 
 
 if __name__ == "__main__":

@@ -1,0 +1,85 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "dad2c95d4a644064b3cddedf3154d8de",
+  "doc": "DESIGN.md",
+  "item": "DC-004",
+  "scope_sha256": "bbd6b3f10ae890b635f88b39dc086b6a4669d8fe7fc018c84e1d4a6889536758",
+  "reviewed_at": "2026-12-03T14:35:12+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 188,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 12764,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 12764,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 14545,
+      "output_tokens": 4096,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 5961,
+      "cache_read_input_tokens": 12764,
+      "cache_creation_input_tokens": 307,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 307,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 12764,
+    "write": 13071
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "DC-004.10",
+        "DC-004.2"
+      ],
+      "question": "Do the approval line's words, which approve a goal or item as a whole, satisfy a rule that needs Dorian's words verbatim for one specific waiver, such as `check_ledger.py retire`? Or does each such waiver still need its own words?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "DC-004.10",
+        "Coverage is mandatory"
+      ],
+      "question": "Inside an approved goal, does the owner's coverage exception (a review whose coverage isn't `checked`) fall under `release` or `waiver` and get settled by the approval line? Or is it a `login` stop that only Dorian's own recorded exception can clear?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "DC-004.10",
+        "DC-004.2"
+      ],
+      "question": "Which `design` decisions inside a goal does the lead own, and which count as amending a constraint or gate of this document and so stop as `outside`? What test tells a design amendment apart from an amendment to the document's constraints?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "DC-004.10"
+      ],
+      "question": "What makes the words in the approval line verifiably Dorian's own, given that the first helper writes them from the lead's relay? Does the line count as his approval if no one checked the quote?"
+    }
+  ]
+}

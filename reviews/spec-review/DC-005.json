@@ -1,0 +1,88 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "d33fb262c8d84ad89f1885a8c6dded39",
+  "doc": "DESIGN.md",
+  "item": "DC-005",
+  "scope_sha256": "d764a8730bd035f744d15f69f907d18f93a16e610d31afc11e7b02c09193ce03",
+  "reviewed_at": "2026-12-01T17:28:44+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 9379,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 12256,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 12256,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 12256,
+      "cache_creation_input_tokens": 9419,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9419,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 23315,
+      "output_tokens": 3626,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1378,
+      "cache_read_input_tokens": 21675,
+      "cache_creation_input_tokens": 727,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 727,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 33931,
+    "write": 22402
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "DC-005 Spec",
+        "DC-005.5"
+      ],
+      "question": "Is Step 6's focus question one of DC-004's reserved categories? If it isn't, DC-004 would route it to the decider council instead of Dorian, and DC-005.5 says it goes through DC-004 'exactly as it does today'. If it is, the Spec's 'only the ones already reserved' is met. The plan should say which."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "DC-005.7"
+      ],
+      "question": "Each ask keeps its own helpers, check-in and batch, but a late `Reserved:` line 'goes in the next batch'. Which batch is that? If it is a later ask's batch, per-ask batching is broken. If no later ask starts helpers, no batch or check-in exists and the line is never asked. The plan should say which batch a late line joins and what triggers it."
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "DC-005.10",
+        "DC-005.11"
+      ],
+      "question": "'Done on merge of its build pull request' (DC-005.10) doesn't say which pull request that is, now that DC-005.11's work came after #434 shipped criterion 9. Is it #434, or the pull request that adds DC-005.11? The status line `done on merge of #<pr>` can't be decided until the plan names it."
+    }
+  ]
+}

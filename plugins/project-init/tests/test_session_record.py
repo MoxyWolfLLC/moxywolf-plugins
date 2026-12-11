@@ -5,6 +5,7 @@ Needs gitleaks for the publishing tests. When it's missing they FAIL rather than
 scanner test is the gate that isn't there (criterion 20)."""
 import base64, http.server, io, json, os, shutil, stat, subprocess, sys, tempfile, threading, time, unittest
 from contextlib import redirect_stdout, redirect_stderr
+from unittest import mock
 from pathlib import Path
 
 os.environ.setdefault("SESSION_RECORD_SETTLE", "0.05")
@@ -217,31 +218,32 @@ class Finality(Base):
         self.assertEqual(m["capture_completeness"]["status"], "partial")
         return " ".join(m["capture_completeness"]["reasons"])
 
+    def polls_append(self, parts):
+        """XE-053.1: each poll of the capture's wait appends the next part, so the file changes once
+        per poll and a loaded runner can't open a gap longer than the settle window."""
+        real = time.sleep
+        def sleep(s):
+            part = next(parts, None)
+            if part is not None:
+                with open(self.tr, "ab") as f:
+                    f.write(part)
+            real(s)
+        return mock.patch.object(sr.time, "sleep", sleep)
+
     def test_a_file_still_being_written_is_captured_once_it_settles(self):
         self.write(user("work"))
-        def writer():
-            for i in range(10):
-                time.sleep(0.02)
-                with open(self.tr, "ab") as f:
-                    f.write(asst(f"part {i}"))
-        t = threading.Thread(target=writer); t.start()
-        self.assertEqual(self.capture()[0], 0); t.join()
+        with self.polls_append(asst(f"part {i}") for i in range(10)):
+            self.assertEqual(self.capture()[0], 0)
         self.assertEqual(self.manifest()["captured_through_source_line"], 11)
 
     def test_a_file_that_never_settles_is_partial(self):
         self.write(user("work"))
-        done = threading.Event()
-        def writer():
-            while not done.is_set():
-                with open(self.tr, "ab") as f:
-                    f.write(asst("more"))
-                time.sleep(0.01)
-        t = threading.Thread(target=writer); t.start()
         old = sr.WAIT; sr.WAIT = 0.3
         try:
-            self.capture()
+            with self.polls_append(iter(lambda: asst("more"), None)):
+                self.capture()
         finally:
-            sr.WAIT = old; done.set(); t.join()
+            sr.WAIT = old
         self.assertIn("still changing", self.reasons())
 
     def test_a_missing_final_assistant_message_fails_the_stop_check(self):
@@ -500,7 +502,7 @@ class PublishBase(Base):
         super().setUp()
         if not shutil.which("gitleaks"):
             self.fail("gitleaks is not installed; the scanner tests must run, not skip")
-        self.dest = self.tmp / "taskade" / "records"
+        self.dest = self.tmp / "published" / "records"
 
     def captured(self, *lines):
         self.write(user("work"), *lines, asst("done"))

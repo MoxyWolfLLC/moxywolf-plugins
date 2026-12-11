@@ -1,0 +1,91 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "e84c7262063f470abac3055ebd4da25c",
+  "doc": "DESIGN.md",
+  "item": "GO-029",
+  "scope_sha256": "b2ae19fd644cefd5ffff885d96c9e9f919ae7714928151d562fdfc07a62c6b67",
+  "reviewed_at": "2026-12-03T16:43:00+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 5605,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 13109,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 13109,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 13109,
+      "cache_creation_input_tokens": 5645,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 5645,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 20394,
+      "output_tokens": 4096,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1424,
+      "cache_read_input_tokens": 18754,
+      "cache_creation_input_tokens": 499,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 499,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 31863,
+    "write": 19253
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "GO-029.3",
+        "GO-029 Complexity (Interfaces)",
+        "GO-029.4"
+      ],
+      "question": "For a `goal/**` base, who passes over it: `goal_checks.py holdout` (criterion 3: posts nothing, exits 0) or the workflow via `resolve`'s `skip=true` (Complexity: the workflow, not the holdout script)? Does the skipped run still enter `environment: goal-holdout`, which a job enters before its steps run?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "GO-029.3",
+        "GO-029 Complexity (Interfaces)"
+      ],
+      "question": "Which component re-reads the pull request and declines to post if the head or base moved: `resolve`, which posts nothing, or `publish`, which Complexity says is unchanged?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "GO-029 Options compared (pull_request with scripts fetched from the base SHA)",
+        "GO-029 How it's built",
+        "GO-029 Known limits"
+      ],
+      "question": "Options cites the agent token's missing `workflows` permission as a barrier, but the installation has held `workflows: write` since 2026-12-02. Does that sentence mean only the goal-run token, and is it stale as written?"
+    }
+  ]
+}

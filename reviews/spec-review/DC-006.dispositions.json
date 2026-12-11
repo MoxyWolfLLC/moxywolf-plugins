@@ -1,0 +1,12 @@
+{
+ "dispositions": [
+  {
+   "by": "Dorian",
+   "disposition": "disproved",
+   "evidence": "Dorian, 2026-12-01 about 10:55 AM PT, card marked reserved:design: \"Dispose C1, proceed (Recommended)\". Option he picked: \"Your answer is the disposition evidence: one append per ask run, as the code shows. Skip the non-blocking ambiguities; go to peer review (max 2 rounds) and release.\" The two appends in cmd_ask are on separate exits (the budget refusal and the answer); only one runs per call.",
+   "id": "C1",
+   "record_sha256": "bf681c135be6d96541864df483e888595a7134d909466bd9a5493836655659db",
+   "recorded_at": "2026-12-01T18:57:23+00:00"
+  }
+ ]
+}

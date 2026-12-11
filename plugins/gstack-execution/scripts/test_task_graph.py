@@ -1,5 +1,5 @@
 """Exercise the graph CLI with real subprocess workers and temporary repositories."""
-import json
+import json,shutil
 import os
 import signal
 import time
@@ -708,6 +708,42 @@ else:print(json.dumps({'structured_output':r,'modelUsage':{'claude-opus-5':{'out
         state=json.loads((self.run/'peer-reviews'/marker['review_id']/'state.json').read_text())
         self.assertEqual(state['timeout'],5)
 
+    def test_a_peer_node_opens_its_review_narrow_and_says_why(self):
+        """Goal review-packet-ready-3 item 2: open now refuses a packet with no coverage report, and a graph peer
+        review scores no design items, so its peer node opens with --accept-narrow-packet and an exclusions line."""
+        self.install_model_tools()
+        # review F1, 20261114-145534: a graph's own ledger runs are evidence for the graph's head, not the peer packet's
+        self.packet.setdefault('tests',{})['ledger_runs']=[{'repo':str(self.repo),'run_id':'0123456789ab'}]
+        (self.repo/'value').write_text('two');self.git('commit','-qam','two')
+        self.packet['repos'][0]['head']=self.git('rev-parse','HEAD')
+        r=self.builtin_run('review');self.ok(r)
+        marker=json.loads((self.run/'review-0-review.json').read_text())
+        review=self.run/'peer-reviews'/marker['review_id']
+        retained=json.loads((review/'packet.json').read_text())
+        self.assertNotIn('coverage',retained)
+        import task_graph as tg
+        self.assertIn(tg.NARROW_EXCLUSION,retained["exclusions"])
+        self.assertEqual(retained['data_use'],self.packet['data_use']);self.assertFalse((retained.get('tests') or {}).get('ledger_runs'))
+        self.assertTrue(json.loads((review/'state.json').read_text())['outcome'] in {'no_blocking_findings','fixes_verified'})
+    def test_a_graph_whose_data_use_is_empty_denies_or_is_absent_never_reaches_a_peer_review(self):
+        """Goal review-packet-ready-3 item 2 (review F3, 20261114-094615; Dorian chose to assert the actual stage): the
+        graph's own governance, unchanged by this goal, refuses an empty data_use, one that denies the reviewer, and a
+        packet with no data_use key before any node runs, each with its own message, so no node state is written, no
+        peer review folder is made and no reviewer is called; open is never reached in any of the three."""
+        self.install_model_tools()
+        (self.repo/'value').write_text('two');self.git('commit','-qam','two')
+        self.packet['repos'][0]['head']=self.git('rev-parse','HEAD')
+        policy=dict(self.packet['data_use'])
+        for case,mut,says in (('empty',lambda p:p.__setitem__('data_use',{}),'data_use: repository/history permission and accountable owner required'),
+                              ('denies-reviewer',lambda p:p.__setitem__('data_use',dict(policy,allowed_tools=['codex'])),'data_use: tool destination denied: claude'),
+                              ('absent',lambda p:p.pop('data_use'),'data_use: repository/history permission and accountable owner required')):
+            with self.subTest(case):
+                self.packet['data_use']=dict(policy);mut(self.packet);shutil.rmtree(self.run,ignore_errors=True)
+                r=self.builtin_run('review')
+                self.assertNotEqual(r.returncode,0);self.assertIn(says,r.stderr);self.assertNotIn('refused: data_use',r.stderr)
+                self.assertFalse((self.run/'state.json').exists(),'a node ran')
+                self.assertFalse((self.run/'peer-reviews').exists(),'a refused graph opened a peer review')
+        self.packet['data_use']=policy
     def test_completed_peer_review_is_not_reused_for_changed_context(self):
         """Review 20261026-115306-aaae2fc-sccuf0td F1: a resumed peer node must not hand back a
         completed review that never saw the context now being delivered. Same repository heads,
@@ -816,5 +852,45 @@ else:print(json.dumps({'structured_output':r,'modelUsage':{'claude-opus-5':{'out
             self.assertFalse(any(v['untrusted_content'] for k,v in own['provenance'].items() if k!='snapshots'),own['provenance'])
         c=a[1]['own']['provenance'];self.assertEqual(c['correction'],{'source':'executor','untrusted_content':False})
         self.assertEqual(a[1]['outside']['provenance']['correction_diagnostics'],{'source':'handler_output','untrusted_content':True})
+
+
+class SnapshotLock(unittest.TestCase):
+    """XE-054: snapshot and teardown take turns, so one node's prune can't land inside another
+    node's worktree add (issue #440: 'failed to read .git/worktrees/0-repo/commondir')."""
+    def test_a_teardown_runs_no_git_while_a_snapshot_is_adding_its_worktree(self):
+        import threading
+        from unittest import mock
+        import peer_review as peer
+        tmp = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, tmp, True)
+        repo = tmp / 'repo'; repo.mkdir()
+        g = lambda *a: subprocess.check_output(['git', '-C', str(repo), *a], text=True).strip()
+        g('init', '-q'); g('config', 'user.email', 't@t'); g('config', 'user.name', 't')
+        (repo / 'v').write_text('1'); g('add', '.'); g('commit', '-qm', '1')
+        repos = [{'path': str(repo), 'head': g('rev-parse', 'HEAD')}]
+        adding, release, calls, errors = threading.Event(), threading.Event(), [], []
+        real_git, real_run = peer.git, peer.subprocess.run
+        def held_git(*a, **k):                 # the snapshot's worktree add, held open until released
+            adding.set(); release.wait(10)
+            try: return real_git(*a, **k)
+            finally: adding.clear()
+        def watched_run(argv, *a, **k):
+            calls.append((threading.current_thread().name, list(argv)[:1], adding.is_set())); return real_run(argv, *a, **k)
+        def guarded(fn, *a):
+            try: fn(*a)
+            except Exception as e: errors.append(repr(e))
+        with mock.patch.object(peer, 'git', held_git), mock.patch.object(peer.subprocess, 'run', watched_run):
+            s = threading.Thread(target=guarded, args=(peer.snapshot, repos, tmp / 'a')); s.start()
+            self.assertTrue(adding.wait(10), 'the snapshot never reached its worktree add')
+            t = threading.Thread(target=guarded, args=(peer.teardown, repos, tmp / 'b'), name='teardown'); t.start()
+            t.join(0.5)
+            waited = t.is_alive()              # with the lock, teardown is still queued behind the snapshot
+            release.set(); s.join(10); t.join(10)
+        self.assertFalse(s.is_alive() or t.is_alive(), 'a thread did not finish')
+        self.assertEqual(errors, [])
+        self.assertTrue(waited, 'teardown finished while a snapshot was still adding its worktree')
+        teardown_git = [during for who, argv, during in calls if who == 'teardown' and argv == ['git']]
+        self.assertTrue(teardown_git, 'teardown ran no git at all')
+        self.assertFalse(any(teardown_git), 'teardown ran git while a snapshot was still adding its worktree')
+        peer.teardown(repos, tmp / 'a')
 
 if __name__=='__main__':unittest.main(testRunner=unittest.TextTestRunner(stream=sys.stdout,verbosity=2))   # goal gstack-delivery-through-merge-3 item 1: counts on stdout

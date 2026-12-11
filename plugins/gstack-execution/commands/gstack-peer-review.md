@@ -75,11 +75,24 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/peer_review.py" open --builder <claude|co
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/peer_review.py" round <review-id>
 ```
 
-The reviewer runs non-interactively in a fresh session against a detached read-only snapshot of the head commit. Report the outcome exactly as the dispatcher names it. `review_unavailable`, `missing_commits`, `timeout`, `malformed_output`, `model_below_floor`, and `unusable` are results, not passes; say what they mean (for `review_unavailable`: which tool is missing and that no same-tool substitute was made).
+Before it makes a review id, a review folder or any reviewer call, `open` refuses a packet that isn't ready, on standard error with exit code 2, writing nothing. It checks in this order, before any check it made before, and prints only the first that fails:
+
+| Check | Message |
+|---|---|
+| `data_use` missing or with no keys | `refused: data_use: missing` |
+| `data_use` denies the reviewer `open` would choose | `refused: data_use: denied: <reason>` (the message `governance.data_permission` raises) |
+| no attached coverage report (`coverage` absent or empty), without `--accept-narrow-packet` | `refused: coverage: not attached` |
+| a `tests.ledger_runs` run whose recorded commit isn't the packet's head (full 40-character SHAs; an abbreviated commit counts as behind, a missing one prints `none`) | `refused: tests.ledger_runs: run <id> is at <sha\|none>, head is <sha>` |
+
+`round` makes only the ledger check, for the runs its `--ledger-run` names, against the head it sends (the packet's head after any `--head` the round gives, a first round's included), before its other checks, its reviewer call or any record: same message, exit 2. Its `data_use` check at the round stays as it was. `task_graph.py` peer nodes open with `--accept-narrow-packet` and say why in `exclusions`.
+
+The reviewer runs non-interactively in a fresh session against the head commit: every surfaced file is read with `git show <head>:<path>`, never from the working tree (MOXY-159). Report the outcome exactly as the dispatcher names it. `review_unavailable`, `missing_commits`, `timeout`, `malformed_output`, `model_below_floor`, and `unusable` are results, not passes; say what they mean (for `review_unavailable`: which tool is missing and that no same-tool substitute was made).
 
 ## Step 3: Substantiate, fix, disposition
 
-For each `blocking` finding, reproduce it or show why it does not hold, then apply the Fix Contract from `/gstack-ship`: fix in scope, run the focused check, commit. Record one disposition per blocking finding before the next round:
+**Wide lane (XE-056).** Before `open`, read the lane the packet will open in: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/peer_review.py" lane --packet <packet>` (it reads the diff and writes nothing). When it says `wide`, run `${CLAUDE_PLUGIN_ROOT}/pstack/skills/blast-radius/SKILL.md` on the change and put what it proved (the callers and paths it ran) into the packet's `tests.results`, then `open`. `open` snapshots the packet, so evidence added after it never reaches the reviewer.
+
+A blocking finding is held to `${CLAUDE_PLUGIN_ROOT}/pstack/skills/interrogate/SKILL.md`'s rule: it stands when a run shows it (a failing test, a repro command and its output), and a run that doesn't reproduce it is the evidence for `disproved`. For each `blocking` finding, reproduce it or show why it does not hold, then apply the Fix Contract from `/gstack-ship`: fix in scope, run the focused check, commit. Record one disposition per blocking finding before the next round:
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/peer_review.py" disposition <review-id> F1=fixed F2=disproved:"repro at file:line shows X"

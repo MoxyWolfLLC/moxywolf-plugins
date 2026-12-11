@@ -20,3 +20,16 @@ Additionally includes three commands merged and adapted from:
 
 ecc's 67 agents / 271 skills were NOT vendored; only these three
 genuinely-new, low-coupling commands were merged (DR-011).
+
+Also vendors, unmodified and pinned (XE-056; scripts/vendor_sync.py check refuses a local edit):
+
+  pstack/: a subset of pstack by Lauren Tan (poteto),
+            https://github.com/cursor/plugins/tree/main/pstack, MIT License,
+            Copyright (c) 2026 Lauren Tan (pstack/LICENSE), taken from the
+            harness-neutral mirror https://github.com/backnotprop/pstack kept by
+            Michael Ramos. Commit pinned in pstack/MANIFEST.json.
+
+  grill/: the grilling skill by Matt Pocock, https://github.com/mattpocock/skills,
+            MIT License, Copyright (c) 2026 Matt Pocock (grill/LICENSE).
+            Commit pinned in grill/MANIFEST.json.
+Ideas (no code) from github.com/DeadInternetStudios/100x-engineer-skill, MIT licence.

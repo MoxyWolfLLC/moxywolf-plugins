@@ -58,7 +58,7 @@ Dorian set this on 2026-10-06. When an action isn't listed, treat it as the next
 
 | Level | What it covers |
 |---|---|
-| **Autonomous**, do it and report | Reading Jira MOXY, session handoffs, calendar, mail, Drive and the vault. Dispatching any department for analysis. Filing or commenting on Jira MOXY tickets, using the label the project declares. Writing deliverables into a Taskade project's numbered folders. |
+| **Autonomous**, do it and report | Reading Jira MOXY, session handoffs, calendar, mail, Drive and the vault. Dispatching any department for analysis. Filing or commenting on Jira MOXY tickets, using the label the project declares. Writing deliverables into a project's numbered folders under `GitHub/Projects/<project>`. |
 | **Proposes**, show it and wait for yes | Edits to the vault's shared knowledge. Changes to a ticket someone else owns. Anything that needs code, which goes to `/gstack-build`. |
 | **Escalates**, stop and write a decision memo | Anything that leaves MoxyWolf: email, Slack, posts, invites to other people. Any spend: credits, purchases, subscriptions. Two departments disagreeing. A blocking finding from security. |
 
@@ -84,7 +84,7 @@ There's one exception, and Dorian set it on 2026-10-07. A disagreement that invo
 
 1. Name the departments you're sending the ask to, and why, before you send it.
 2. Run departments that don't depend on each other in parallel, in one message.
-3. Every dispatch carries five things: the context card's path, the ask in Dorian's words, the success criteria (what a good answer has to settle, stated so it can be checked), the authorized scope, and the evidence you already hold.
+3. Every dispatch carries five things: the context card's path, the ask in Dorian's words, the success criteria (what a good answer has to settle, stated so it can be checked), the authorized scope, and the evidence you already hold. Before sending, rewrite the success criteria with the `asd-ste100` skill's Strict mode (ST-003). If the skill isn't installed, leave the success criteria as written, send the dispatch anyway, and log `asd-ste100: not installed`. The ask stays in Dorian's words, and nothing in a result, memo or report that goes back to Dorian is rewritten. Text that quotes Dorian or a user's answer stays verbatim. The skill's suggestions and `ste-lint.py`'s findings are advice and never gate design, review, merge or release.
 4. A goal hands a department which item to work on. It doesn't hand it more authority than a plain dispatch has. No department starts a goal run, and none claims a goal was approved.
 
 ## The return contract
@@ -161,7 +161,7 @@ When the memo is about departments that disagree, two more rules hold:
 
 ## The decision log
 
-Every `/cos` run appends one entry to `<workspace>/00 – Project Hub/chief-of-staff-log.md`, where `<workspace>` is the attached project's `workspace.path` from its `project-surfaces.json` (`GitHub/Projects/<project>` for an org-shared project, `Taskade/<project>` for a personal one). With no project attached, it goes to `GitHub/Projects/MoxyWolf LLC/00 – Project Hub/chief-of-staff-log.md`; MoxyWolf LLC moved there from Taskade on 2026-10-23, and the old Taskade folder is frozen. On a cloud run with no computer linked, read and write the file in `MoxyWolfLLC/Projects` through the GitHub connector. Create the file if it's missing. The entry is written on every exit. The outcome is one of three words: done, proposed or escalated. A stop for a missing context card and a result still incomplete after one send-back are both escalated, because both need Dorian, and the reason goes in brackets after the word.
+Every `/cos` run appends one entry to `<workspace>/00 – Project Hub/chief-of-staff-log.md`, where `<workspace>` is the attached project's `workspace.path` from its `project-surfaces.json` (`GitHub/Projects/<project>` for an org-shared project, `MoxyWolf Vault/Projects/<project>` for a vault-only one). With no project attached, it goes to `GitHub/Projects/MoxyWolf LLC/00 – Project Hub/chief-of-staff-log.md` On a cloud run with no computer linked, read and write the file in `MoxyWolfLLC/Projects` through the GitHub connector. Create the file if it's missing. The entry is written on every exit. The outcome is one of three words: done, proposed or escalated. A stop for a missing context card and a result still incomplete after one send-back are both escalated, because both need Dorian, and the reason goes in brackets after the word.
 
 ```
 ## <YYYY-MM-DD> <short ask>
@@ -170,7 +170,10 @@ Every `/cos` run appends one entry to `<workspace>/00 – Project Hub/chief-of-s
 - Sent to: <departments>, <parallel or in order>
 - Outcome: done | proposed | escalated (<reason, when escalated>)
 - Decision: <what Dorian decided, or "pending">
+- asd-ste100: <n> rewritten, <m> kept as-is | not installed   (only when a dispatch was sent)
 ```
+
+The `asd-ste100` line (ST-003) counts the success criteria rewritten across the run's dispatches, followed by upstream's `Kept as-is:` line for each kept phrase. It goes in this log only, never in a result, memo or report to Dorian. An exit before any dispatch, such as a stop for a missing context card, leaves the line out.
 
 Know what this log is. It's a record you wrote from memory of the run, not one captured by code, so treat it as a summary. The session transcript is the full trace. The `Run:` line joins it to the code-captured records: the model-router ledger (every dispatch with its department and model) and `claim-checks.jsonl` (every check with its department, model and result), which the after-action report reads (CS-007). Moving to Managed Agents tracing is the planned upgrade.
 

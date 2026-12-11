@@ -373,14 +373,23 @@ class Workflows(unittest.TestCase):
         for name in ("goal-envelope", "goal-tests", "goal-holdout"):
             with self.subTest(name=name):
                 text = (ROOT / ".github" / "workflows" / f"{name}.yml").read_text()
-                self.assertIn("pull_request_target:", text)
-                self.assertIn("types: [opened, synchronize, reopened, edited]", text)      # a retarget is an edit
-                self.assertNotIn("github.event.pull_request.base", text)                 # the PR is read at job start
+                on = text.split("\non:\n", 1)[1].split("\n\n", 1)[0]
+                self.assertEqual(on, "  workflow_run:\n    workflows: [goal-pr]\n    types: [requested]")   # GO-029.2
+                self.assertNotIn("pull_request_target", text)
+                self.assertNotIn("github.event.pull_request", text)                      # the PR is resolved at job start
+                self.assertNotIn("workflow_run.pull_requests", text)                     # empty for forks (GO-029.3)
+                for untrusted in ("download-artifact", "actions/cache", "/logs", "workflow_run.id", "workflow_run.outputs"):
+                    self.assertNotIn(untrusted, text)                                    # the trigger run is the PR's
+                self.assertIn("group: ${{ github.workflow }}-${{ github.event.workflow_run.head_sha }}", text)
                 self.assertIn("\npermissions: {}\n", text)
                 self.assertIn("ref: ${{ steps.r.outputs.main }}", text)
                 self.assertIn("persist-credentials: false", text)
+                self.assertIn("goal_checks.py resolve --sha \"$HEAD_SHA\" --head-repo \"$HEAD_REPO\"", text)
+                self.assertIn("HEAD_SHA: ${{ github.event.workflow_run.head_sha }}", text)   # by env, never inline
+                self.assertIn("HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}", text)
+                self.assertNotIn("run: ${{", text)
                 self.assertIn(f"publish --name {name} ", text)
-                self.assertNotIn("github.event.pull_request.head.ref", text)    # never checked out by name
+                self.assertNotIn("head.ref", text)                                       # never checked out by name
                 steps = text.split("      - ")
                 judge = [s for s in steps if s.startswith(("name: Run the goal tests", "name: Judge the envelope", "name: Run the holdout"))]
                 self.assertEqual(len(judge), 1)
@@ -389,10 +398,79 @@ class Workflows(unittest.TestCase):
                 if name == "goal-holdout":                                       # the secret: one step, by name, in the environment
                     self.assertEqual(text.count("secrets["), 1)
                     self.assertIn("GOAL_HOLDOUT: ${{ secrets[needs.classify.outputs.secret] }}", judge[0])
-                    self.assertIn("environment: goal-holdout", text)
-                    self.assertIn("branches: [main]", text)
+                    self.assertEqual(text.count("environment: goal-holdout"), 1)
+                    self.assertIn("--base main", text)                           # a goal/** base posts nothing
+                    self.assertIn("if: needs.classify.outputs.kind == 'goal'", text)
                 else:
                     self.assertNotIn("env:", judge[0])
+                    self.assertNotIn("environment:", text)
+
+    def test_the_trigger_holds_nothing_and_runs_nothing(self):  # GO-029.1
+        text = (ROOT / ".github" / "workflows" / "goal-pr.yml").read_text()
+        self.assertIn("\nname: goal-pr\n", text)
+        self.assertIn("\non:\n  pull_request:\n    types: [opened, synchronize, reopened, edited]\n"
+                      "    branches: [main, 'goal/**']\n\npermissions: {}\n", text)
+        jobs = text.split("\njobs:\n", 1)[1]
+        self.assertEqual(jobs, "  trigger:\n    runs-on: ubuntu-latest\n    steps:\n      - run: 'true'\n")
+        for judge in ("goal-envelope", "goal-tests", "goal-holdout"):
+            self.assertNotIn(judge, jobs)
+
+
+class Resolve(unittest.TestCase):  # GO-029.3
+    def call(self, prs):
+        def call(m, p, d=None):
+            self.assertEqual(m, "GET")
+            self.assertTrue(p.startswith("repos/o/r/pulls?state=open&per_page=100&page="), p)
+            page = int(p.rsplit("=", 1)[1])
+            return prs[(page - 1) * 100:page * 100]
+        return call
+
+    @staticmethod
+    def open_pr(number, base="main", sha="a" * 40, repo="o/r"):
+        p = pr(base=base, head="build/x", number=number, head_sha=sha)
+        p["head"]["repo"] = None if repo is None else {"full_name": repo}
+        return p
+
+    def test_one_open_pull_request_at_the_head_is_the_one_judged(self):
+        prs = [self.open_pr(n, sha="c" * 40) for n in range(1, 150)] + [self.open_pr(200)]   # past the first page
+        got, skip = gc.resolve("a" * 40, "o/r", "o/r", self.call(prs))
+        self.assertEqual((got["number"], skip), (200, False))
+
+    def test_none_or_two_posts_nothing_and_names_the_sha(self):
+        for prs in ([], [self.open_pr(1, base="release")], [self.open_pr(1), self.open_pr(2, base="goal/g1")]):
+            with self.subTest(n=len(prs)):
+                with self.assertRaises(SystemExit) as e:
+                    gc.resolve("a" * 40, "o/r", "o/r", self.call(prs))
+                self.assertIn("a" * 40, str(e.exception))
+
+    def test_a_fork_head_is_found_from_the_event_not_the_pull_requests_list(self):
+        prs = [self.open_pr(1, repo="o/r"), self.open_pr(2, repo="fork/r"), self.open_pr(3, repo=None)]
+        got, _ = gc.resolve("a" * 40, "fork/r", "o/r", self.call(prs))
+        self.assertEqual(got["number"], 2)
+
+    def test_the_holdout_skips_a_goal_branch_base(self):
+        got, skip = gc.resolve("a" * 40, "o/r", "o/r", self.call([self.open_pr(4, base="goal/g1")]), base="main")
+        self.assertEqual((got["number"], skip), (4, True))
+        got, skip = gc.resolve("a" * 40, "o/r", "o/r", self.call([self.open_pr(4)]), base="main")
+        self.assertEqual((got["number"], skip), (4, False))
+
+    def test_the_cli_writes_the_pull_request_and_its_outputs(self):
+        d = Path(tempfile.mkdtemp())
+        out = d / "pr.json"
+        orig = gc.api
+        gc.api = lambda token, m, p, data=None: [self.open_pr(7)] if p.endswith("page=1") else []
+        os.environ["GITHUB_TOKEN"] = "t"
+        try:
+            import contextlib, io
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = gc.main(["resolve", "--sha", "a" * 40, "--head-repo", "o/r", "--repo", "o/r", "--out", str(out)])
+        finally:
+            gc.api = orig
+            del os.environ["GITHUB_TOKEN"]
+        self.assertEqual(rc, 0)
+        self.assertEqual(buf.getvalue(), "pr=7\nskip=false\n")
+        self.assertEqual(json.loads(out.read_text())["number"], 7)
 
 
 class Sandbox(unittest.TestCase):
@@ -423,6 +501,27 @@ class Sandbox(unittest.TestCase):
         r = subprocess.run(gc.sandbox_cmd(main, main, "g1"), capture_output=True, text=True, timeout=600)
         results = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual({k.split(".")[-1]: v["result"] for k, v in results.items()}, {"test_stub_runs": "passed"})
+
+    def test_a_goal_test_can_run_pytest_in_the_sandbox(self):
+        """Amended 2026-11-25: pytest is in the image (python3-pytest, pinned), so a goal test may run the
+        candidate's pytest suites inside the sandbox, as walkthrough-questions--s1b's controls test does."""
+        t = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, t, True)
+        main = t / "main"
+        shutil.copytree(HERE, main / "plugins" / "gstack-execution" / "scripts",
+                        ignore=shutil.ignore_patterns("__pycache__", "node_modules"))
+        (main / ".github").mkdir(); shutil.copy(ROOT / ".github" / "test_codeowners.py", main / ".github")
+        shutil.copy(ROOT / ".github" / "CODEOWNERS", main / ".github")
+        (main / "goals" / "g1" / "tests").mkdir(parents=True)
+        (main / "goals" / "g1" / "GOAL.md").write_text("## Goal tests\n- `tests/test_p.py::P.test_pytest_runs` (invariant)\n")
+        (main / "goals" / "g1" / "tests" / "test_p.py").write_text(
+            "import os, subprocess, sys, tempfile, unittest\n\n\nclass P(unittest.TestCase):\n"
+            "    def test_pytest_runs(self):\n        d = tempfile.mkdtemp()\n"
+            "        open(os.path.join(d, 'test_one.py'), 'w').write('def test_one():\\n    assert 1 + 1 == 2\\n')\n"
+            "        r = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', d], capture_output=True, text=True, timeout=120)\n"
+            "        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)\n")
+        r = subprocess.run(gc.sandbox_cmd(main, main, "g1"), capture_output=True, text=True, timeout=600)
+        results = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertEqual({k.split(".")[-1]: v["result"] for k, v in results.items()}, {"test_pytest_runs": "passed"})
 
     def test_a_node_candidate_builds_with_its_locked_dependencies_and_no_network(self):
         """GO-002.6: the dependencies install from the lockfile in their own container; the goal test

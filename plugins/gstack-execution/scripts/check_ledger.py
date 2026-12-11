@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """XE-034: a check that failed stays failed until the same check passes.
 
-  check_ledger.py run --repo <path> -- <argv...>
+  check_ledger.py run --repo <path> [--covers <path>]... -- <argv...>
       run argv with no shell from the current directory, pass its output through, keep a copy of it as
       the run's receipt (EV-014), append one line to the branch's ledger with the receipt's sha256, and
       exit with the command's own exit code. A shell `-c` script containing `|`
       is refused (exit 2) unless it starts with `set -o pipefail`: without it the pipeline reports its
       last stage, and the ledger would record a pass the check never earned.
+      --covers (repeatable, a file or a folder, relative to the repo root) adds `covers` and `covers_sha256`
+      to the line: a hash of the covered files as they were when the check ran.
+  check_ledger.py status --repo <path>
+      one line per check, `<state>  <cwd>: <argv>  (run <id>)`, state current, stale or unproven (100x-ideas
+      item 2). Exit 0 when every line is current, 1 otherwise, 2 when the ledger can't be read.
   check_ledger.py open-issues --repo <path> --branch <name>
       every open issue, then a count, then every retired one. Exit 0 with none open, 1 otherwise.
   check_ledger.py retire --repo <path> --run <id> --reason "<why the check was wrong>" --approval "<words>"
@@ -34,6 +39,7 @@ import json
 import os
 import re
 import selectors
+import shlex
 import subprocess
 import sys
 import time
@@ -90,7 +96,11 @@ def ledger_path(repo, branch, root):
 def read(path):
     """Every run, in order. A line that isn't JSON stops the read: a ledger we can't read is not clear."""
     runs = []
-    for n, line in enumerate(path.read_text().splitlines(), 1):
+    try:
+        text = path.read_text()
+    except (OSError, UnicodeDecodeError) as e:
+        raise SystemExit(f"refused: {path} can't be read ({type(e).__name__}); the ledger can't be read as clear")
+    for n, line in enumerate(text.splitlines(), 1):
         if line.strip():
             try:
                 runs.append(json.loads(line))
@@ -157,7 +167,90 @@ def unsafe_pipe(argv):
     return False
 
 
-def cmd_run(repo, argv):
+def normal_cover(path):
+    """A covered path without a leading ./ or a trailing /; None when it is absolute or climbs out (exit 2)."""
+    p = path
+    while p.startswith("./"):
+        p = p[2:]
+    p = p.rstrip("/")
+    if os.path.isabs(path) or ".." in p.split("/"):
+        return None
+    return "" if p in ("", ".") else p
+
+
+def covered_files(top, covers):
+    """The sorted, de-duplicated repo-relative files the covers name: a file as itself, a folder as the files
+    git lists under it (tracked, and untracked but not ignored)."""
+    files = set()
+    for c in covers:
+        n = normal_cover(c)
+        here = os.path.join(top, n) if n else top
+        if n and (os.path.isfile(here) or os.path.islink(here) or not os.path.lexists(here)):
+            files.add(n)   # a file, or a path that is gone (it hashes as empty, so its going changes the hash)
+            continue
+        out = subprocess.run(["git", "-C", top, "ls-files", "--cached", "--others", "--exclude-standard", "-z",
+                              "--", n or "."], capture_output=True).stdout
+        files.update(f.decode() for f in out.split(b"\0") if f)
+    return sorted(files, key=lambda f: f.encode())
+
+
+def covers_hash(top, covers):
+    """sha256 of `<path> TAB <sha256 of the bytes>` lines, a file that isn't there counting as empty bytes."""
+    text = ""
+    for f in covered_files(top, covers):
+        try:
+            data = (Path(top) / f).read_bytes()
+        except OSError:
+            data = b""
+        text += f"{f}\t{hashlib.sha256(data).hexdigest()}\n"
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def cmd_status(repo):
+    top = _git(repo, "rev-parse", "--show-toplevel")
+    b = branch_of(repo)
+    if not top or not b:
+        print(f"refused: {repo} is not a git checkout on a branch", file=sys.stderr)
+        return 2
+    path = ledger_path(repo, b, pr.review_root())
+    if not path.exists():
+        print(f"no checks recorded for branch {b}", file=sys.stderr)
+        return 0
+    try:
+        rid = repo_id(repo)
+        runs = [r for r in read(path) if r.get("kind") != "retire" and r.get("repo") == rid]
+        for r in runs:
+            r["identity"]["cwd"], r["identity"]["argv"], r["id"], r["head"], r["exit_code"]
+    except (SystemExit, KeyError, TypeError, AttributeError) as e:
+        print(f"unreadable: {path}: {e}", file=sys.stderr)
+        return 2
+    if not runs:
+        print(f"no checks recorded for branch {b}", file=sys.stderr)
+        return 0
+    head = _git(repo, "rev-parse", "HEAD")
+    order, lines, ok = [], {}, True
+    for r in runs:
+        k = key(r["identity"])
+        if k not in lines:
+            order.append(k)
+        lines.setdefault(k, []).append(r)
+    for k in order:
+        rs = lines[k]
+        passed = [r for r in rs if r["exit_code"] == 0]
+        if not passed:
+            state, r = "unproven", rs[-1]
+        else:
+            r = passed[-1]
+            if "covers_sha256" in r:
+                state = "current" if covers_hash(top, r.get("covers", [])) == r["covers_sha256"] else "stale"
+            else:
+                state = "current" if r["head"] == head else "stale"
+        ok &= state == "current"
+        print(f"{state}  {r['identity']['cwd']}: {shlex.join(r['identity']['argv'])}  (run {r['id']})")
+    return 0 if ok else 1
+
+
+def cmd_run(repo, argv, covers=()):
     if not argv:
         return print("refused: nothing to run after --", file=sys.stderr) or 2
     if unsafe_pipe(argv):
@@ -173,6 +266,12 @@ def cmd_run(repo, argv):
     if cwd == ".." or cwd.startswith(".." + os.sep):
         print(f"refused: the current directory is outside {top}", file=sys.stderr)
         return 2
+    for c in covers:
+        n = normal_cover(c)
+        if n is None or not os.path.lexists(os.path.join(top, n)):
+            print(f"refused: --covers {c}: not a path inside the repository that exists", file=sys.stderr)
+            return 2
+    before = covers_hash(top, covers) if covers else None
     path = ledger_path(repo, b, pr.review_root())
     run_id = uuid.uuid4().hex[:12]
     rdir = receipts_dir(path)
@@ -185,7 +284,9 @@ def cmd_run(repo, argv):
     with path.open("a") as f:
         f.write(json.dumps({"id": run_id, "repo": repo_id(repo), "identity": {"cwd": cwd, "argv": argv},
                             "head": _git(repo, "rev-parse", "HEAD"), "exit_code": rc,
-                            "started": started, "ended": time.time(), "receipt": receipt}) + "\n")
+                            "started": started, "ended": time.time(), "receipt": receipt,
+                            **({"covers": sorted(covers, key=lambda c: c.encode()), "covers_sha256": before}
+                               if covers else {})}) + "\n")
     return rc
 
 
@@ -293,10 +394,16 @@ def cmd_retire(repo, run_id, reason, approval):
 
 def main(argv):
     if len(argv) >= 3 and argv[0] == "run" and argv[1] == "--repo":
-        rest = argv[3:]
+        rest, covers = argv[3:], []
+        while rest[:1] == ["--covers"] and len(rest) >= 2:
+            covers.append(rest[1])
+            rest = rest[2:]
         if rest[:1] != ["--"]:
-            return print("usage: check_ledger.py run --repo <path> -- <argv...>", file=sys.stderr) or 2
-        return cmd_run(argv[2], rest[1:])
+            return print("usage: check_ledger.py run --repo <path> [--covers <path>]... -- <argv...>",
+                         file=sys.stderr) or 2
+        return cmd_run(argv[2], rest[1:], covers)
+    if len(argv) == 3 and argv[0] == "status" and argv[1] == "--repo":
+        return cmd_status(argv[2])
     if len(argv) == 5 and argv[0] == "open-issues" and argv[1] == "--repo" and argv[3] == "--branch":
         return cmd_open_issues(argv[2], argv[4])
     if argv[:1] == ["retire"] and len(argv) == 9:

@@ -10,6 +10,23 @@ them (GO-002, GO-003.3):
                                   only its hash entering the folder; the source is never printed
   goal_new.py read <goal dir>     the plain-English reading, by the gemini family through OpenRouter,
                                   printed as the goal pull request's `## Plain-English reading` section
+  goal_new.py brief-check <goal dir> [--dorian <json file> | --council <json file>]
+                                  XE-049.16, at draft time: each PLAN.md item's brief goes to brief_check.py and
+                                  the entries print. GO-027: --council (a JSON list of {item, quote, question,
+                                  answer, line, votes}) writes what the decider council settled into GOAL.md's
+                                  `## Settled by the council`; --dorian writes `## Questions for Dorian` and
+                                  takes only entries marked `reserved: <category in ask_gate.py RESERVED>` or
+                                  `escalated: <council line id>` (with votes) or `escalated: unrun|not_choice`
+                                  (with a reason), so a question the council can settle never reaches him
+  goal_new.py map <goal dir>      GO-028: check goals/<id>/MAP.md, write nothing, print
+                                  {open: [ticket ids], resolved, invalid, fog}; exit 0 no open ticket, 3 open
+                                  tickets, 1 refused. No dependency graph. Local markdown only (no Jira or GitHub sync)
+  goal_new.py intake <goal dir>   GO-030: check goals/<id>/INTAKE.md (Grill, Swimlane, Dorian's entries), write
+                                  nothing, print {grill, entries, status, waiting}; exit 0 settled, 3 an entry
+                                  waits on Dorian (listed), 1 refused: an unchecked
+                                  entry, no mermaid swimlane or a missing lane, a Grill line no one settled
+  goal_new.py successor ...       refused: GO-011.9's successors are retired (XE-049.6); a failed goal's
+                                  next goal is drafted with Dorian and approved like any goal
 
 Each refuses (exit 1) rather than write a partial folder. `goal_brief.py check` and `baseline` still
 decide whether the folder is a goal; nothing here replaces them.
@@ -252,7 +269,296 @@ The brief:
     return 0
 
 
+QUESTIONS = "## Questions for Dorian"
+SETTLED = "## Settled by the council"
+# GO-027: the reserved list has one home, DC-004's ask gate in the council plugin, read by path.
+ASK_GATE = Path(__file__).resolve().parents[2] / "council" / "scripts" / "ask_gate.py"
+ESCALATED_WITHOUT_VOTES = {"unrun", "not_choice"}
+
+
+def reserved_categories():
+    """`RESERVED` from ask_gate.py, parsed rather than imported: the file is another plugin's code."""
+    tree = ast.parse(ASK_GATE.read_text())
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "RESERVED" for t in node.targets):
+            return set(ast.literal_eval(node.value))
+    raise Refused(f"no RESERVED in {ASK_GATE}")
+
+
+def _replace_section(text, heading, lines):
+    text = re.sub(rf"\n{re.escape(heading)}\n.*?(?=\n## |\Z)", "", text, flags=re.S).rstrip("\n")
+    return text + f"\n\n{heading}\n\n" + "\n".join(lines) + "\n"
+
+
+def _votes(v, name):
+    """Each voice's answer as text (review 4rg0plun F1): a map of voice to a non-empty string."""
+    if not (isinstance(v, dict) and v and all(isinstance(k, str) and k.strip() and isinstance(a, str) and a.strip()
+                                             for k, a in v.items())):
+        raise Refused(f"{name}: votes must map each voice to its answer as text")
+    return "; ".join(f"{k}: {a}" for k, a in v.items())
+
+
+def dorian_lines(dorian):
+    """GO-027.1: an entry reaches Dorian only when it's reserved, or the council couldn't settle it."""
+    cats = reserved_categories()
+    lines = []
+    for i, q in enumerate(dorian, 1):
+        name = f"entry {i} (item {q.get('item')})"
+        res, esc = q.get("reserved"), q.get("escalated")
+        if res and esc:
+            raise Refused(f"{name}: set reserved or escalated, not both")
+        if res:
+            if res not in cats:
+                raise Refused(f"{name}: reserved {res!r} isn't in ask_gate.py RESERVED {sorted(cats)}")
+            why = f"reserved: {res}"
+        elif isinstance(esc, str) and esc.strip():
+            if esc in ESCALATED_WITHOUT_VOTES:
+                if not str(q.get("reason") or "").strip():
+                    raise Refused(f"{name}: escalated {esc} needs a reason")
+                why = f"escalated, {esc}: {q['reason']}"
+            else:
+                if "votes" not in q:
+                    raise Refused(f"{name}: escalated {esc} needs the votes")
+                why = f"council line {esc} couldn't settle it ({_votes(q['votes'], name)})"
+        else:
+            raise Refused(f"{name}: not reserved and not escalated; put it to the council (decider_council.py ask --caller goal_brief)")
+        lines.append(f"- Item {q['item']}, \u201c{q['quote']}\u201d: {q['question']} ({why})")
+    return lines
+
+
+def council_lines(council):
+    """GO-027.2: what the council settled, so Dorian sees it in the brief he approves."""
+    lines = []
+    for i, q in enumerate(council, 1):
+        missing = [k for k in ("item", "quote", "question", "answer", "line", "votes") if k not in q]
+        if missing or not str(q.get("line") or "").strip():
+            raise Refused(f"entry {i}: needs item, quote, question, answer, votes and a non-empty line (missing {missing or ['line']})")
+        lines.append(f"- Item {q['item']}, \u201c{q['quote']}\u201d: {q['question']} Settled: {q['answer']} "
+                     f"(council line {q['line']}; {_votes(q['votes'], f'entry {i}')})")
+    return lines
+
+
+def cmd_brief_check(goal_dir, dorian=None, call=None, council=None):
+    import brief_check
+    import goal_run
+    g = Path(goal_dir)
+    for flag, val in (("--dorian", dorian), ("--council", council)):
+        if val is not None and not (isinstance(val, list) and all(isinstance(q, dict) and {"item", "quote", "question"} <= set(q) for q in val)):
+            raise Refused(f"{flag} is a JSON list of {{item, quote, question, ...}}")
+    if dorian is not None:
+        lines = dorian_lines(dorian)          # refuses before anything is written
+        (g / "GOAL.md").write_text(_replace_section((g / "GOAL.md").read_text(), QUESTIONS, lines))
+        return {"questions": len(lines)}
+    if council is not None:
+        lines = council_lines(council)
+        (g / "GOAL.md").write_text(_replace_section((g / "GOAL.md").read_text(), SETTLED, lines))
+        return {"settled": len(lines)}
+    out = {}
+    for n, (title, criteria) in enumerate(goal_run.plan_items((g / "PLAN.md").read_text()), 1):
+        brief = f"{title}\n\nAcceptance criteria:\n" + "\n".join(f"- {c}" for c in criteria)
+        try:
+            out[str(n)] = brief_check.check(brief, call)
+        except brief_check.Refused as e:
+            raise Refused(f"item {n}: {e}")
+    return out
+
+
+# ---------- GO-028: the goal map ----------
+# Idea from Matt Pocock's wayfinder skill (github.com/mattpocock/skills, skills/engineering/wayfinder); no text copied.
+MAP_SECTIONS = ("Destination", "Decisions so far", "Not yet specified", "Out of scope", "Tickets")
+TICKET_TYPES = {"research", "prototype", "grilling", "task"}
+TICKET_STATUSES = {"open", "resolved", "invalid"}
+TICKET_FIELDS = ("Type", "Decides", "Status")   # no Blocked by: Dorian ruled it graph work (2026-12-02)
+POINTER = re.compile(r"^-\s+(T\d+):\s*\S")
+FOG = re.compile(r"^-\s+(F\d+):\s*\S")
+SETTLED_BY = re.compile(r"council line \S+|\bDorian\b")
+
+
+def parse_map(text):
+    """GO-028.2/.3: {decisions: {T: line}, fog: {F: line}, tickets: {T: fields}}, or Refused naming what's wrong.
+    ponytail: one file, no tracker sync; a Jira mirror is added when a map outgrows one file."""
+    secs = gb.sections(text)
+    order = [s for s in secs if s in MAP_SECTIONS]
+    missing = [s for s in MAP_SECTIONS if s not in secs]
+    if missing or order != list(MAP_SECTIONS):
+        raise Refused(f"MAP.md needs the sections {', '.join(MAP_SECTIONS)} in that order (missing {missing or 'none'})")
+    if not secs["Destination"]:
+        raise Refused("MAP.md's Destination is empty")
+
+    def lines(name, pat):
+        out = {}
+        for ln in filter(str.strip, secs[name].splitlines()):
+            m = pat.match(ln.strip())
+            if not m:
+                raise Refused(f"{name}: {ln.strip()!r} isn't `- <id>: <text>`")
+            if m.group(1) in out:
+                raise Refused(f"{name}: {m.group(1)} is used twice")
+            out[m.group(1)] = ln.strip()
+        return out
+    decisions, fog = lines("Decisions so far", POINTER), lines("Not yet specified", FOG)
+    tickets, cur = {}, None
+    for ln in secs["Tickets"].splitlines():
+        h = re.match(r"^###\s+(T\d+)\b", ln)
+        if h:
+            cur = h.group(1)
+            if cur in tickets:
+                raise Refused(f"ticket {cur} is used twice")
+            tickets[cur] = {}
+        elif cur and (f := re.match(r"^(Type|Decides|Status|Resolution):\s*(.*?)\s*$", ln)):
+            tickets[cur][f.group(1)] = f.group(2)
+    for tid, f in tickets.items():
+        gone = [k for k in TICKET_FIELDS if not f.get(k)]
+        if gone:
+            raise Refused(f"ticket {tid} has no {', '.join(gone)}")
+        if f["Type"] not in TICKET_TYPES:
+            raise Refused(f"ticket {tid}: type {f['Type']!r} isn't one of {sorted(TICKET_TYPES)}")
+        if f["Status"] not in TICKET_STATUSES:
+            raise Refused(f"ticket {tid}: status {f['Status']!r} isn't one of {sorted(TICKET_STATUSES)}")
+        if f["Status"] == "resolved":
+            if not f.get("Resolution"):
+                raise Refused(f"ticket {tid} is resolved with no Resolution")
+            if f["Type"] == "grilling" and not SETTLED_BY.search(f["Resolution"]):
+                raise Refused(f"grilling ticket {tid}'s Resolution names neither a council line nor Dorian (GO-027 route)")
+            if tid not in decisions:
+                raise Refused(f"ticket {tid} is resolved but has no Decisions so far line")
+    for tid in decisions:
+        if tickets.get(tid, {}).get("Status") != "resolved":
+            raise Refused(f"Decisions so far names {tid}, which isn't a resolved ticket")
+    return {"decisions": decisions, "fog": fog, "tickets": tickets}
+
+
+def cmd_map(goal_dir):
+    """GO-028.3: exit 0 when no ticket is open, 3 when one is, listing the open tickets. Writes nothing."""
+    p = Path(goal_dir) / "MAP.md"
+    if not p.is_file():
+        raise Refused(f"no MAP.md in {goal_dir}")
+    m = parse_map(p.read_text())
+    t = m["tickets"]
+    count = {s: sum(1 for f in t.values() if f["Status"] == s) for s in TICKET_STATUSES}
+    print(json.dumps({"open": [k for k, f in t.items() if f["Status"] == "open"], "resolved": count["resolved"],
+                      "invalid": count["invalid"], "fog": len(m["fog"])}))
+    return 3 if count["open"] else 0
+
+
+# ---------- GO-030: the intake, a goal settled before building starts ----------
+# Grilling idea from Matt Pocock's grill-with-docs skill (github.com/mattpocock/skills, skills/engineering/grill-with-docs); no text copied.
+INTAKE_SECTIONS = ("Grill", "Swimlane", "Dorian's entries")
+LANES = ("Dorian", "Lead", "Helpers", "Council", "GitHub/CI")
+ENTRY_KINDS = {"secret", "sign-in", "permission", "ruleset", "merge"}
+ENTRY_STATUSES = {"done", "pre-approved", "clear", "waiting"}
+GRILL = re.compile(r"^-\s+(Q\d+):\s*(.+?)\s+Answer:\s*(.+)\((.+)\)\s*$")
+WHERE = re.compile(r"\bDESIGN\.md\b|\bDR-\d+\b|\bGOAL\.md\b|\bPLAN\.md\b")
+ENTRY = re.compile(r"^-\s+(E\d+)\s+\(([\w-]+)\):\s*(.+?)\s*$")
+CHECKED = re.compile(r"Checked:\s*`([^`]+)`\s+returned\s+(\S.*?)\.\s+Status:\s*([\w-]+)\.?\s*$")
+
+
+def cmd_intake(goal_dir):
+    """GO-030.3: exit 0 when the intake is settled, 3 when an entry waits on Dorian (ids listed), printing the counts.
+    Writes nothing.
+    ponytail: the swimlane is checked for its five lanes, not its edges; nothing reads the picture's flow."""
+    g = Path(goal_dir)
+    p = g / "INTAKE.md"
+    if not p.is_file():
+        raise Refused(f"no INTAKE.md in {goal_dir}")
+    secs = gb.sections(p.read_text())
+    order = [s for s in secs if s in INTAKE_SECTIONS]
+    missing = [s for s in INTAKE_SECTIONS if s not in secs]
+    if missing or order != list(INTAKE_SECTIONS):
+        raise Refused(f"INTAKE.md needs the sections {', '.join(INTAKE_SECTIONS)} in that order (missing {missing or 'none'})")
+
+    grill, seen = 0, set()
+    rows = [ln.strip() for ln in secs["Grill"].splitlines() if ln.strip()]
+    if not (len(rows) == 1 and re.match(r"^-\s+none:\s*\S", rows[0])):
+        for ln in rows:
+            m = GRILL.match(ln)
+            if not m:
+                raise Refused(f"Grill: {ln!r} isn't `- Q<n>: <question> Answer: <answer> (<who>, <where>)`")
+            qid, who = m.group(1), m.group(4)
+            if qid in seen:
+                raise Refused(f"Grill: {qid} is used twice")
+            seen.add(qid)
+            if not SETTLED_BY.search(who):
+                raise Refused(f"Grill: {qid} names neither a council line nor Dorian as who settled it")
+            if not WHERE.search(who):
+                raise Refused(f"Grill: {qid} doesn't say where the answer went (DESIGN.md, DR-<n>, GOAL.md or PLAN.md)")
+            grill += 1
+
+    block = re.search(r"```mermaid\s*\n(.*?)```", secs["Swimlane"], re.S)
+    if not block:
+        raise Refused("Swimlane has no ```mermaid block")
+    chart = block.group(1)
+    if not re.match(r"\s*flowchart\b", chart):
+        raise Refused("Swimlane's mermaid block isn't a flowchart")
+    titles = set()
+    for ln in chart.splitlines():                # review 2u0_valc F2: a lane is one subgraph titled with its name
+        m = re.match(r'\s*subgraph\s+(\S+?)(?:\s*\[\s*"?(.*?)"?\s*\])?\s*$', ln)
+        if m:
+            titles.add((m.group(2) or m.group(1)).strip().lower())
+    gone = [lane for lane in LANES if lane.lower() not in titles]
+    if gone:
+        raise Refused(f"Swimlane has no subgraph for {', '.join(gone)}")
+
+    entries, status, kinds, secrets, waiting = {}, {}, set(), "", []
+    for ln in filter(str.strip, secs["Dorian's entries"].splitlines()):
+        m = ENTRY.match(ln.strip())
+        if not m:
+            raise Refused(f"Dorian's entries: {ln.strip()!r} isn't `- E<n> (<kind>): <what>. Checked: ...`")
+        eid, kind, rest = m.groups()
+        if eid in entries:
+            raise Refused(f"Dorian's entries: {eid} is used twice")
+        if kind not in ENTRY_KINDS:
+            raise Refused(f"Dorian's entries: {eid}'s kind {kind!r} isn't one of {sorted(ENTRY_KINDS)}")
+        c = CHECKED.search(rest)
+        if not c or not c.group(1).strip():          # review 2u0_valc F1: a blank command is no command
+            raise Refused(f"Dorian's entries: {eid} is unchecked: it needs Checked: `<command>` returned <result>. Status: <status>.")
+        if c.group(3) not in ENTRY_STATUSES:
+            raise Refused(f"Dorian's entries: {eid}'s status {c.group(3)!r} isn't one of {sorted(ENTRY_STATUSES)}")
+        if c.group(3) == "pre-approved" and kind != "merge":
+            raise Refused(f"Dorian's entries: {eid} is a {kind} entry marked pre-approved; only a merge entry may be, "
+                          "the rest are done or clear before approval")
+        entries[eid] = kind
+        if c.group(3) == "waiting":
+            waiting.append(eid)
+        kinds.add(kind)
+        status[c.group(3)] = status.get(c.group(3), 0) + 1
+        if kind == "secret":
+            secrets += " " + rest
+    need = [k for k in ("permission", "ruleset") if k not in kinds]
+    if need:
+        raise Refused(f"Dorian's entries: no {' or '.join(need)} entry; read it live and record it, status clear if nothing's needed")
+    holdout = goal_checks.secret_name(Path(goal_dir).resolve().name)
+    if not re.search(rf"\b{re.escape(holdout)}\b", secrets):
+        raise Refused(f"Dorian's entries: no secret entry names {holdout}, the goal's holdout secret")
+    print(json.dumps({"grill": grill, "entries": len(entries), "status": dict(sorted(status.items())), "waiting": waiting}))
+    return 3 if waiting else 0
+
+
 def main(argv):
+    if argv[:1] == ["brief-check"] and len(argv) in (2, 4) and (len(argv) == 2 or argv[2] in ("--dorian", "--council")):
+        try:
+            data = json.loads(Path(argv[3]).read_text()) if len(argv) == 4 else None
+            kw = {"council": data} if len(argv) == 4 and argv[2] == "--council" else {"dorian": data}
+            print(json.dumps(cmd_brief_check(argv[1], **kw), indent=1))
+            return 0
+        except Refused as e:
+            print(f"REFUSED: {e}")
+            return 1
+    if argv[:1] == ["map"] and len(argv) == 2:
+        try:
+            return cmd_map(argv[1])
+        except Refused as e:
+            print(e.code, file=sys.stderr)
+            return 1
+    if argv[:1] == ["intake"] and len(argv) == 2:
+        try:
+            return cmd_intake(argv[1])
+        except Refused as e:
+            print(e.code, file=sys.stderr)
+            return 1
+    if argv[:1] == ["successor"]:
+        print("successor goals are retired (XE-049.6): draft the next goal with Dorian and open it for his approval",
+              file=sys.stderr)
+        return 1
     if len(argv) != 2 or argv[0] not in ("tests", "holdout", "read"):
         print(__doc__, file=sys.stderr)
         return 2

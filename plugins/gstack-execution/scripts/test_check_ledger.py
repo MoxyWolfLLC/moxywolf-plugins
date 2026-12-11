@@ -263,7 +263,9 @@ def open_review(d, base, head, root, reason=None, ledger_runs=None):
     pk = {"outcome": "o", "acceptance_criteria": ["the README says y"],
           "repos": [{"path": str(d), "base": base, "head": head}], "changed_behavior": "b",
           "exclusions": [], "tests": {"ledger_runs": ledger_runs} if ledger_runs else {},
-          "release_owner": "dorianatmoxywolf"}
+          "release_owner": "dorianatmoxywolf", "coverage": {"status": "checked", "criteria": [{"item": "fixture", "criterion_no": 1, "declared": "fixture", "probability": 1.0}]},
+          "data_use": {"owner": "dorianatmoxywolf", "classification": "internal", "allow_repository": True,
+                       "allow_history": True, "allowed_tools": ["codex", "claude", "openrouter-gpt"]}}
     f = Path(tempfile.mkdtemp()) / "packet.json"; f.write_text(json.dumps(pk))
     pr.REVIEW_DIR = root
     a = SimpleNamespace(packet=str(f), builder="claude", max_rounds=3, timeout=900, accept_narrow_packet=False,
@@ -317,6 +319,89 @@ def test_the_surface_first_line_shows_the_ledger_status():
                                coverage="covered", ledger="none")
     assert (surf / "SURFACE.md").read_text().splitlines()[0] == \
         "# What this review can see (coverage: covered, ledger: none)"
+
+
+def status(d, root):
+    env = dict(os.environ, GSTACK_PEER_REVIEW_DIR=str(root))
+    r = subprocess.run([sys.executable, LEDGER, "status", "--repo", str(d)], env=env, capture_output=True, text=True)
+    return r.returncode, r.stdout, r.stderr
+
+
+def run_covering(d, root, cover, *argv):
+    env = dict(os.environ, GSTACK_PEER_REVIEW_DIR=str(root), R=str(d))
+    return subprocess.run([sys.executable, LEDGER, "run", "--repo", str(d), "--covers", cover, "--", *argv],
+                          cwd=str(d), env=env, capture_output=True, text=True).returncode
+
+
+def test_a_deleted_empty_untracked_covered_file_still_counts_as_empty():
+    d, _, _, root = fixture()
+    (d / "u.txt").write_text("")   # never added to git
+    assert run_covering(d, root, "u.txt", sys.executable, "-c", "pass") == 0
+    assert status(d, root)[0] == 0
+    (d / "u.txt").unlink()   # a missing covered file hashes as empty bytes, which is what it held
+    rc, out, _ = status(d, root)
+    assert rc == 0 and out.startswith("current"), (rc, out)
+
+
+def test_a_deleted_untracked_covered_file_with_content_makes_the_run_stale():
+    d, _, _, root = fixture()
+    (d / "u.txt").write_text("u\n")
+    assert run_covering(d, root, "u.txt", sys.executable, "-c", "pass") == 0
+    (d / "u.txt").unlink()
+    rc, out, _ = status(d, root)
+    assert rc == 1 and out.startswith("stale"), (rc, out)
+
+
+def test_a_deleted_untracked_covered_folder_makes_the_run_stale():
+    d, _, _, root = fixture()
+    (d / "u").mkdir()
+    (d / "u" / "a.txt").write_text("a\n")
+    assert run_covering(d, root, "u", sys.executable, "-c", "pass") == 0
+    assert status(d, root)[0] == 0
+    (d / "u" / "a.txt").unlink()
+    (d / "u").rmdir()
+    rc, out, _ = status(d, root)
+    assert rc == 1 and out.startswith("stale"), (rc, out)
+
+
+def test_an_unreadable_ledger_is_refused_without_a_traceback():
+    d, _, _, root = fixture()
+    path = cl.ledger_path(d, "build/x", root)
+    path.parent.mkdir(parents=True)
+    for make in (lambda: path.write_bytes(b"\xff\xfe\n"), lambda: (path.unlink(), path.mkdir())):
+        make()
+        for args in (["status", "--repo", str(d)], ["open-issues", "--repo", str(d), "--branch", "build/x"]):
+            env = dict(os.environ, GSTACK_PEER_REVIEW_DIR=str(root))
+            r = subprocess.run([sys.executable, LEDGER, *args], env=env, capture_output=True, text=True)
+            assert r.returncode != 0 and "Traceback" not in r.stderr and r.stderr.strip(), (args, r.returncode, r.stderr)
+
+
+def test_status_skips_runs_filed_under_a_colliding_name():
+    d, _, _, root = fixture()
+    assert ledger(d, root, sys.executable, "-c", "pass") == 0
+    other = {"id": "zzz000000000", "repo": "local:/elsewhere", "identity": {"cwd": ".", "argv": ["other-check"]},
+             "head": "0" * 40, "exit_code": 1}
+    with cl.ledger_path(d, "build/x", root).open("a") as f:
+        f.write(json.dumps(other) + "\n")
+    rc, out, _ = status(d, root)
+    assert rc == 0 and "other-check" not in out, (rc, out)
+
+
+def test_status_says_so_when_the_branch_has_no_checks_recorded():
+    d, _, _, root = fixture()
+    rc, out, err = status(d, root)   # no ledger file yet
+    assert rc == 0 and out == "" and err.strip() == "no checks recorded for branch build/x", (rc, out, err)
+    other = {"id": "zzz000000000", "repo": "local:/elsewhere", "identity": {"cwd": ".", "argv": ["other-check"]},
+             "head": "0" * 40, "exit_code": 1}
+    lp = cl.ledger_path(d, "build/x", root)
+    lp.parent.mkdir(parents=True, exist_ok=True)
+    with lp.open("a") as f:
+        f.write(json.dumps(other) + "\n")
+    rc, out, err = status(d, root)   # a ledger that holds only another repository's check
+    assert rc == 0 and out == "" and err.strip() == "no checks recorded for branch build/x", (rc, out, err)
+    assert ledger(d, root, sys.executable, "-c", "pass") == 0
+    rc, out, err = status(d, root)
+    assert rc == 0 and out.startswith("current") and err == "", (rc, out, err)
 
 
 if __name__ == "__main__":

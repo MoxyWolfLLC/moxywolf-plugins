@@ -34,23 +34,27 @@ If the user wants an explicit dated archive in addition to the canonical file, t
 
 ## Steps
 
+### Step 0: Leave lead mode
+
+Before any other step, run exactly `true lead-mode off` as a Bash call (DC-005.11). The lead gate always lets that command run and deletes this session's lead-mode marker, so it's harmless when lead mode is off, and the handoff, README and vault writes below aren't refused. Don't report it unless it fails. `/session-end` never switches lead mode back on.
+
 ### Step 1: Resolve which project
 
 If the user passed a project name with the slash command (e.g. `/session-end Nexus`), use it directly. Otherwise, in order:
 
-a. Check the currently-mounted folders. If exactly one project folder is mounted (e.g. `GitHub/Projects/MW Plugins` or `Taskade/Nexus`), assume that's the project. Confirm via a single AskUserQuestion before proceeding.
+a. Check the currently-mounted folders. If exactly one project folder is mounted (e.g. `GitHub/Projects/MW Plugins`), assume that's the project. Confirm via a single AskUserQuestion before proceeding.
 
-b. If none is obviously mounted, scan `GitHub/Projects/` (org-shared; skip `Directory Template`), `Taskade/` and `MoxyWolf Vault/Projects/` for subfolders that contain `00 – Project Hub/cowork-project-instructions.md`. Sort by recency of modification of the saved instructions file. Present the top ~6 candidates via AskUserQuestion.
+b. If none is obviously mounted, scan `GitHub/Projects/` (org-shared; skip `Directory Template`) and `MoxyWolf Vault/Projects/` for subfolders that contain `00 – Project Hub/cowork-project-instructions.md`. Sort by recency of modification of the saved instructions file. Present the top ~6 candidates via AskUserQuestion.
 
 c. If the user passes a name that doesn't match any folder, list available project folders and ask them to pick (don't create new ones — that's `/init-project`'s job).
 
 ### Step 2: Read the saved Project Instructions (for context)
 
-Read `[WORKSPACE]/00 – Project Hub/cowork-project-instructions.md`, where `[WORKSPACE]` is `GitHub/Projects/[PROJECT_NAME]` for an org-shared project, `Taskade/[PROJECT_NAME]` for a personal one, or `MoxyWolf Vault/Projects/[PROJECT_NAME]` for a vault-only one. Org-shared projects are never stored in Taskade. Every handoff path below uses the same `[WORKSPACE]`.
+Read `[WORKSPACE]/00 – Project Hub/cowork-project-instructions.md`, where `[WORKSPACE]` is `GitHub/Projects/[PROJECT_NAME]` for an org-shared project, or `MoxyWolf Vault/Projects/[PROJECT_NAME]` for a vault-only one. Every handoff path below uses the same `[WORKSPACE]`.
 
 This gives you:
 
-- The active Taskade subfolder name
+- The workspace (org-shared or vault-only)
 - The list of active GitHub repo(s)
 - Any project-specific overrides
 
@@ -114,12 +118,11 @@ A short quoted paragraph the user can paste into a fresh Cowork chat as the firs
 **Always end this paragraph with a final sentence pointing to the full handoff file's path**, so next-Cowork knows where to read the full detail rather than working from the opening-line alone. Use the path relative to the mounted Cowork roots:
 
 - Org-shared project: `GitHub/Projects/[PROJECT_NAME]/00 – Project Hub/cowork-session-handoff.md`
-- Taskade-based project: `Taskade/[PROJECT_NAME]/00 – Project Hub/cowork-session-handoff.md`
 - Vault-only project: `MoxyWolf Vault/Projects/[PROJECT_NAME]/00 – Project Hub/cowork-session-handoff.md`
 
 The pointer sentence should be formatted exactly as: *"The full handoff is at `[WORKSPACE]/00 – Project Hub/cowork-session-handoff.md`."* (backticks around the path). This wording is what `/session-start` looks for — keep it predictable.
 
-Example: *"Picking up after the multi-axis classifier landed. Two commits to push (Bloom's importer + term-def backfill), then run the term-def backfill, then we can spec variant morphology. The full handoff is at `Taskade/Nexus/00 – Project Hub/cowork-session-handoff.md`."*
+Example: *"Picking up after the multi-axis classifier landed. Two commits to push (Bloom's importer + term-def backfill), then run the term-def backfill, then we can spec variant morphology. The full handoff is at `GitHub/Projects/Nexus/00 – Project Hub/cowork-session-handoff.md`."*
 
 ### Step 3.5: Capture the handoff author and (optional) baton-pass target
 
@@ -187,9 +190,21 @@ Run the session review exactly as `commands/session-review.md` steps 1 to 4 desc
 - If the session was already captured, the capture is reused and says the line it ends at; say that the review covers the session only up to that line.
 - If the capture or finalize refuses (no hook record, no user messages, a validation failure), put its reason in one line in the Step 8 report and carry on. The handoff is still written; a failed review never blocks it.
 
+### Step 3.8: Close this session's council decisions (DC-004.5)
+
+The ask gate sent this session's routine question cards to the decider council as caller `ask_gate`. For each `ask_gate` line this session wrote (match its `ref`) that still has no outcome, write what was done, from the same shell the session used for `ask` (the device shell in a cloud session, with `GSTACK_HISTORY_DIR` set to `GitHub/Projects/MW Plugins/06 – Engineering/peer-reviews` as MR-006 says):
+
+```bash
+python3 "<moxywolf-plugins>/plugins/council/scripts/decider_council.py" outcome --line <id> --result '{"chosen": {"q1": "<the answer acted on>"}, "reversed": false}'
+```
+
+A line Dorian reversed already has `reversed: true` with his pick; an escalated line already has `{"escalated": true}`. Leave both alone. Then list the session's council decisions in the handoff (Step 4, *Council decisions*): line id, the question, what was decided, and whether it was reversed or escalated, plus each card re-sent as `escalated:unrun` with its reason. No `ask_gate` lines this session: write _(none)_.
+
 ### Step 4: Compose the handoff document
 
 Use this exact structure. The frontmatter format is fixed so `/session-start` can parse it.
+
+Once the handoff is drafted, load the `asd-ste100` skill (ST-003) and rewrite its "Open work" and "Procedural reminders" sections in the skill's STE-flavored mode. Leave "What landed", "Mistakes" and the suggested opening line as written. Text that quotes Dorian or a user's answer stays verbatim. The skill's suggestions and `ste-lint.py`'s findings are advice and never gate design, review, merge or release.
 
 ```markdown
 ---
@@ -250,6 +265,11 @@ Description:
 - [M-00N]: [disposition] -> [target] (ledger: `MoxyWolf Vault/Projects/[PROJECT_NAME]/11-Knowledge/mistake-ledger.md`)
 [If none: _(none found in N review rounds, M test/CI runs and the conversation)_]
 
+## Council decisions
+
+- [line id]: [question] -> [what was decided] ([acted on | reversed | escalated])
+[If none: _(none)_]
+
 ## Procedural reminders for next-Claude
 
 - **[Reminder title]:** [body]. (Memory: `GitHub/Projects/_shared-memory/feedback_xxx.md` — verified present at session-end.)
@@ -258,22 +278,22 @@ Description:
 
 ## Suggested opening line
 
-> *"[one- to three-sentence orientation paragraph]. The full handoff is at `Taskade/[PROJECT_NAME]/00 – Project Hub/cowork-session-handoff.md`."*
+> *"[one- to three-sentence orientation paragraph]. The full handoff is at `GitHub/Projects/[PROJECT_NAME]/00 – Project Hub/cowork-session-handoff.md`."*
 ```
 
-(For org-shared projects, substitute `GitHub/Projects/[PROJECT_NAME]/00 – Project Hub/cowork-session-handoff.md`; for vault-only projects, `MoxyWolf Vault/Projects/[PROJECT_NAME]/00 – Project Hub/cowork-session-handoff.md`.)
+(For vault-only projects, substitute `MoxyWolf Vault/Projects/[PROJECT_NAME]/00 – Project Hub/cowork-session-handoff.md`.)
 
 ### Step 5: Write the handoff file
 
 Use the `Write` tool to write the composed document to:
 
 ```
-[project's Taskade subfolder]/00 – Project Hub/cowork-session-handoff.md
+[WORKSPACE]/00 – Project Hub/cowork-session-handoff.md
 ```
 
-For org-shared projects: `GitHub/Projects/[PROJECT_NAME]/00 – Project Hub/cowork-session-handoff.md`. For vault-only projects: `MoxyWolf Vault/Projects/[PROJECT_NAME]/00 – Project Hub/cowork-session-handoff.md`.
+For org-shared projects that's `GitHub/Projects/[PROJECT_NAME]/00 – Project Hub/cowork-session-handoff.md`. For vault-only projects: `MoxyWolf Vault/Projects/[PROJECT_NAME]/00 – Project Hub/cowork-session-handoff.md`.
 
-**Org-shared projects: commit and push the handoff.** It lives in the `MoxyWolfLLC/Projects` repo, so teammates only see it once it's pushed. Stage that project's folder only (`git add "[PROJECT_NAME]/"`, never `git add -A` at the repo root, since other projects share the repo), commit, push as the `moxywolf-agent` GitHub App (`agent_token.py exec`, GA-005), verify with `git ls-remote`, then pull back so the local clone matches. If the push is rejected because a teammate pushed first, `git pull --ff-only` can't help: pull with rebase only when the rebase touches nothing but this project's folder; otherwise stop and report. Report the handoff commit's hash in the end-of-session summary.
+**Org-shared projects: commit and push the handoff.** It lives in the `MoxyWolfLLC/Projects` repo, so teammates only see it once it's pushed. Stage that project's folder only (`git add "[PROJECT_NAME]/"`, never `git add -A` at the repo root, since other projects share the repo), commit, push as the `moxywolf-agent` GitHub App (`agent_token.py exec`, GA-005), verify with `git ls-remote`, then pull back so the local clone matches. Run git on the Mac itself, through Desktop Commander's `start_process` (session-start Step 3b): `device_bash` is a Linux VM with no GitHub login. If the push is rejected because a teammate pushed first, `git pull --ff-only` can't help: pull with rebase only when the rebase touches nothing but this project's folder; otherwise stop and report. Report the handoff commit's hash in the end-of-session summary.
 
 Always overwrite. Drive versioning preserves the previous version. Don't ask the user to confirm overwrite — the canonical file is meant to be replaced each session.
 
@@ -282,7 +302,7 @@ Always overwrite. Drive versioning preserves the previous version. Don't ask the
 If the user passed `--archive` (e.g. `/session-end Nexus --archive`), also write a copy to:
 
 ```
-[project's Taskade subfolder]/00 – Project Hub/Session Handoffs/handoff-YYYY-MM-DD-HHMM.md
+[WORKSPACE]/00 – Project Hub/Session Handoffs/handoff-YYYY-MM-DD-HHMM.md
 ```
 
 Create the `Session Handoffs/` subfolder if it doesn't exist. Use the user's local time for the filename timestamp.
@@ -384,6 +404,8 @@ If the session produced significant new context that future Claude sessions shou
 
 - A rule the whole team should follow goes in `GitHub/Projects/_shared-memory/` with `scope: team-shared` and a one-line entry in its `INDEX.md`. Then, on the user's computer: commit only `_shared-memory/` in `GitHub/Projects`, push as the `moxywolf-agent` app (`agent_token.py exec -- git push`), check that `git ls-remote origin refs/heads/main` equals `git rev-parse HEAD`, and pull back. Teammates see a rule only once it is on the remote (SM-007). If the push doesn't land, say so in the handoff and the Step 8 report: the rule is local only, not shared.
 
+Before writing a new or edited `feedback_*.md` or shared-memory rule file, rewrite its rule text with the `asd-ste100` skill's Strict mode (ST-003). Text that quotes Dorian or a user's answer stays verbatim. The skill's suggestions and `ste-lint.py`'s findings are advice and never gate design, review, merge or release.
+
 This step is optional — only do it if the handoff alone won't carry the weight. Most session-end runs don't need a memory update.
 
 ### Step 7: Run `/obsidian-update` to persist cross-project knowledge to the vault
@@ -415,7 +437,7 @@ Write four files into the claude.ai Project attached to this session, with the P
 - `<WORKSPACE>/00 – Project Hub/cowork-session-handoff.md`
 - `GitHub/Projects/_shared-memory/INDEX.md`
 
-`<WORKSPACE>` is `GitHub/Projects/<PROJECT_NAME>` for an org-shared project, `Taskade/<SUBFOLDER>` for a personal one, or `MoxyWolf Vault/Projects/<PROJECT_NAME>` for a vault-only one. Pass `local_path` for a file in the session workspace (stage it from the computer first if that's where it lives), otherwise `content`. A file that doesn't exist is skipped and named. With no Project attached (no Projects tool in the session), write nothing and report `not mirrored: no Project attached`. The copies are one-way: never write a Project copy back to disk, because disk wins whenever both are readable.
+`<WORKSPACE>` is `GitHub/Projects/<PROJECT_NAME>` for an org-shared project, or `MoxyWolf Vault/Projects/<PROJECT_NAME>` for a vault-only one. Pass `local_path` for a file in the session workspace (stage it from the computer first if that's where it lives), otherwise `content`. A file that doesn't exist is skipped and named. With no Project attached (no Projects tool in the session), write nothing and report `not mirrored: no Project attached`. The copies are one-way: never write a Project copy back to disk, because disk wins whenever both are readable.
 
 ### Step 7c: Sweep the loop's scratch (SS-001)
 
@@ -443,7 +465,7 @@ Run this after the Project mirror; it changes no mirrored file. Count before cha
 
 ### Step 8: Report what was written
 
-Output a short summary in chat:
+Output a short summary in chat. Its last line is `asd-ste100: <n> rewritten, <m> kept as-is` (counts combined across this run), then upstream's `Kept as-is:` line for each kept phrase; or `asd-ste100: not installed` when the skill is missing, and go on. Leave the line out when the run never reached the pass (ST-003), counting Steps 4 and 6 together.
 
 ```
 ## Session handoff saved
@@ -494,7 +516,7 @@ Keep it factual. Dorian can open the file in Obsidian to review the full handoff
 - **Existing `cowork-session-handoff.md` from a previous session.** Overwrite. Drive versioning preserves the prior version. The canonical file is meant to reflect "the most recent handoff," not an append-only log.
 - **Session had no extractable handoff content.** This happens — quick clarifications, casual chat, no work shipped. Say so honestly: "This session didn't produce work that needs a handoff. Nothing to write." Don't manufacture content.
 - **Conversation referenced multiple projects.** Pick the dominant one and write the handoff there. If genuinely cross-project (rare), ask the user which project's handoff this should be. Don't write multiple handoffs from one session-end run.
-- **Mounting issues — project's Taskade subfolder isn't currently available.** Works online or offline: detect availability via `mcp__remote-devices__get_device_info` → `connectedFolders` when present, else probe the path by listing it. To get it mounted, auto-mount first: **online**, if `mcp__remote-devices__device_request_folder_access` is present, proactively request the exact absolute path (batch with any other missing roots in one call for a single approval dialog) — this is the default action, not a fallback; **on-computer**, call `mcp__cowork__request_cowork_directory` with the explicit path if present. Only fall back to asking the user to add the path manually (**online:** the desktop app's **Add folder** button; **offline:** Cowork → Folders → Add) if the relevant tool is unavailable or the user declines — then wait for the system-reminder / re-probe, then write. Don't hard-depend on any one mount tool.
+- **Mounting issues — the project's workspace root isn't currently available.** Works online or offline: detect availability via `mcp__remote-devices__get_device_info` → `connectedFolders` when present, else probe the path by listing it. To get it mounted, auto-mount first: **online**, if `mcp__remote-devices__device_request_folder_access` is present, proactively request the root's absolute path, resolved on this Mac by `drive_roots.py` as in session-start's *Standard mounted roots* (batch with any other missing roots in one call for a single approval dialog) — this is the default action, not a fallback; **on-computer**, call `mcp__cowork__request_cowork_directory` with the explicit path if present. Only fall back to asking the user to add the root manually, naming its tail (**online:** the desktop app's **Add folder** button; **offline:** Cowork → Folders → Add) if the relevant tool is unavailable or the user declines — then wait for the system-reminder / re-probe, then write. Don't hard-depend on any one mount tool.
 - **User pasted an `/obsidian-update` mid-session, then runs `/session-end`.** Fine. `/session-end` invokes `/obsidian-update` again at Step 7. The second run is idempotent on already-captured content — it'll find less to extract since the mid-session run already wrote the bulk of it. No deduplication needed; obsidian-update handles "I've already seen this" itself.
 - **`/obsidian-update` skill unavailable in this Cowork install.** Skip Step 7 with a one-line warning in the final report ("Vault update skipped: obsidian-update skill not available"). Don't abort — the handoff (Step 5) is the load-bearing artifact.
 - **No writable GitHub repos listed in project instructions.** Skip Step 5c entirely — don't ask the user to nominate a repo. Project instructions are the source of truth for repo posture.

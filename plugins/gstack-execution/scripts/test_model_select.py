@@ -23,6 +23,7 @@ PLUGIN = HERE.parent
 sys.path.insert(0, str(HERE))
 import peer_review as pr  # noqa: E402
 import spec_review as sr  # noqa: E402
+os.environ.pop("GSTACK_HISTORY_DIR", None)   # MR-006: tests never write into the real history folder
 
 DESIGN = """# Fixture
 
@@ -48,10 +49,13 @@ class Stub(http.server.BaseHTTPRequestHandler):
     per_voice = {}
     down = set()
     seen = []
+    auth = []                 # DC-008: the Authorization header of every request
+    cost = "0.00001"          # DC-008: what each voice is charged
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         Stub.seen.append(body)
+        Stub.auth.append(self.headers.get("Authorization"))
         m = body["model"]
         if m in Stub.down:
             raw = json.dumps({"error": {"message": "down"}}).encode()
@@ -61,7 +65,7 @@ class Stub(http.server.BaseHTTPRequestHandler):
         out = {"model": m, "answers": [{"type": "predicate", "name": q["name"],
                                         "probability": table[q["name"]] if isinstance(table.get(q["name"]), float) else (0.9 if table.get(q["name"]) else 0.1)}
                                        for q in body["questions"]],
-               "usage": {"input_tokens": 12, "output_tokens": 0}, "provider_metadata": {"gateway": {"cost": "0.00001"}}}
+               "usage": {"input_tokens": 12, "output_tokens": 0}, "provider_metadata": {"gateway": {"cost": Stub.cost}}}
         raw = json.dumps(out).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -91,7 +95,7 @@ def repo():
 def packet(d, base, head, **extra):
     pk = {"items": ["FX-001"], "outcome": "f adds one", "acceptance_criteria": ["`scripts/a.py` returns x + 1.", "`test_a.py` passes."],
           "repos": [{"path": str(d), "base": base, "head": head}], "changed_behavior": "f returns x+1", "exclusions": [],
-          "tests": {"commands": [], "results": "", "environment": "test"}, "release_owner": "fixture-human",
+          "tests": {"commands": [], "results": "", "environment": "test"}, "release_owner": "fixture-human", "coverage": {"status": "checked", "criteria": [{"item": "fixture", "criterion_no": 1, "declared": "fixture", "probability": 1.0}]},
           "data_use": {"owner": "fixture-human", "classification": "test", "allow_repository": True, "allow_history": True,
                        "allowed_tools": ["codex", "claude"]}}
     pk.update(extra)
@@ -121,12 +125,15 @@ class Selector(unittest.TestCase):
         self.pfile = self.root / "packet.json"
         self.design = self.root / "DESIGN.md"; self.design.write_text(DESIGN)
         self.pfile.write_text(json.dumps(packet(self.d, self.base, self.head)))
-        Stub.answers = {}; Stub.per_voice = {}; Stub.down = set(); Stub.seen = []
+        Stub.answers = {}; Stub.per_voice = {}; Stub.down = set(); Stub.seen = []; Stub.auth = []; Stub.cost = "0.00001"
 
     def run_select(self, *args, answers=None, **env):
         Stub.answers = answers or {}
-        e = {k: v for k, v in os.environ.items() if k not in {"AI_GATEWAY_API_KEY", "GSTACK_AIGATEWAY_ENV", "JEV_ENDPOINT", "GSTACK_MODEL_ROUTING"}}
-        e.update(AI_GATEWAY_API_KEY="k-env", JEV_ENDPOINT=self.endpoint, GSTACK_PEER_REVIEW_DIR=str(self.root / "reviews"), **env)
+        e = {k: v for k, v in os.environ.items() if k not in {"AI_GATEWAY_API_KEY", "GSTACK_AIGATEWAY_ENV", "JEV_ENDPOINT", "GSTACK_MODEL_ROUTING"}
+             and not k.startswith("GSTACK_COUNCIL_")}
+        e.update(AI_GATEWAY_API_KEY="k-env", JEV_ENDPOINT=self.endpoint, GSTACK_PEER_REVIEW_DIR=str(self.root / "reviews"),
+                 GSTACK_HISTORY_DIR=str(self.root / "reviews"))     # MR-006: the gates read the one ledger
+        e.update(env)
         r = subprocess.run(["node", str(SCRIPT), *args], capture_output=True, text=True, env=e, cwd=str(HERE))
         return r, json.loads(self.pfile.read_text()).get("model_selection")
 
@@ -245,6 +252,9 @@ class Selector(unittest.TestCase):
     def test_record_release_appends_a_ledger_line_with_the_outcome(self):
         saved = pr.REVIEW_DIR, pr.github_get
         pr.REVIEW_DIR = self.root / "reviews"
+        saved_done = pr.done_lines_missing   # XE-049.4: the fixture repo commits no DESIGN.md; not what this test reads
+        pr.done_lines_missing = lambda *a: []
+        self.addCleanup(setattr, pr, "done_lines_missing", saved_done)
         try:
             d = pr.REVIEW_DIR / "20260101-000000-abcdef0-fixture"; d.mkdir(parents=True)
             # a council line this recommendation came from (DC-001.7): record-release fills its outcome too
@@ -373,6 +383,41 @@ class Selector(unittest.TestCase):
         self.assertEqual(files["big.json"]["head_truncated_at_chars"], 8000)
         self.assertNotIn("head_truncated_at_chars", files["a.py"])
 
+    def test_mr007_the_inputs_fit_a_budget_by_shortening_heads_not_criteria(self):
+        # MR-007: Jev refused 124 KB of inputs (max_tokens_exceeded); the heads shrink until the sum fits
+        sh = lambda *c: subprocess.run(["git", "-C", str(self.d), *c], check=True, capture_output=True, text=True).stdout.strip()
+        names = [f"f{i}.txt" for i in range(6)]
+        for n in names:
+            (self.d / n).write_text("\n".join(["x" * 100] * 59) + "\n")   # 59 lines, ~6 KB each
+        sh("add", *names); sh("commit", "-qm", "six files")
+        crit = ["`" + n + "` is read whole, with this criterion kept word for word however large the heads are." for n in names]
+        pk = packet(self.d, self.base, sh("rev-parse", "HEAD"), acceptance_criteria=crit)
+        self.pfile.write_text(json.dumps(pk))
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={}, GSTACK_MODEL_SELECT_INPUT_BUDGET="12000")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        inp = ms["inputs"]
+        self.assertLessEqual(inp["input_bytes"], 12000)
+        self.assertEqual(inp["input_bytes"], len(json.dumps(inp, separators=(",", ":"), ensure_ascii=False)))   # the size as sent, the fields included
+        self.assertIn(inp["heads_truncated_to_chars"], (4000, 2000, 1000, 500))
+        self.assertEqual(inp["criteria"], crit)
+        self.assertNotIn("input_over_budget", inp)
+        for f in inp["files"]:
+            self.assertEqual((len(f["head"]), f["head_truncated_at_chars"]), (inp["heads_truncated_to_chars"], inp["heads_truncated_to_chars"]))
+        # a small packet records the size and no truncation
+        self.pfile.write_text(json.dumps(packet(self.d, self.base, self.head)))
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("heads_truncated_to_chars", ms["inputs"]); self.assertGreater(ms["inputs"]["input_bytes"], 0)
+        # an override that is not a positive integer leaves the constant in force: the big packet fits 96000 untouched
+        for bad in ("-5", "1e3", "abc", "0"):
+            r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={}, GSTACK_MODEL_SELECT_INPUT_BUDGET=bad)
+            self.assertEqual(r.returncode, 0, r.stderr); self.assertNotIn("heads_truncated_to_chars", ms["inputs"], bad)
+        # a budget the floor cannot reach is sent anyway and said so
+        self.pfile.write_text(json.dumps(pk))
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={}, GSTACK_MODEL_SELECT_INPUT_BUDGET="1000")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((ms["inputs"]["heads_truncated_to_chars"], ms["inputs"]["input_over_budget"]), (500, True))
+
     def test_a_selector_that_did_not_run_does_not_open(self):
         # F2 (review 20261013-175825): the gate is a checked recommendation, not the field's presence
         pk = packet(self.d, self.base, self.head, model_selection={"status": "unavailable", "mode": "shadow", "why": "no key"})
@@ -431,6 +476,54 @@ class Selector(unittest.TestCase):
         self.assertIn("standard 20 items, 18 cleared", r.stdout)
         self.assertIn("agreement 0.9 over 20", r.stdout)
 
+    def test_route_gate_counts_cheaper_tier_recommendations_not_every_line(self):
+        # MR-005: twenty floor lines and one cleared standard line read agreement 1 over 1; that is one case, not twenty
+        floor = json.dumps({"review_id": "f", "recommendation": {"tier": "floor", "rule": "cross_file", "mode": "shadow"},
+                            "declared_tier": "floor", "override": None,
+                            "outcome": {"rounds_used": 1, "blocking_findings": 0, "unknowns_raised": 0, "release_outcome": "agent_merge_autonomous"}}) + "\n"
+        self.ledger().write_text(floor * 20 + self._lines(1, 1))
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={}, GSTACK_MODEL_ROUTING="route")
+        self.assertEqual((r.returncode, ms["mode"], ms["route_refused"]["reason"]), (5, "shadow", "insufficient_history"), r.stderr)
+        self.assertEqual((ms["route_refused"]["lines"], ms["route_refused"]["cheap_recommended"], ms["route_refused"]["agreement"]), (21, 1, 1), r.stderr)
+        self.assertIn("1 of them standard or light", r.stderr)
+
+    def test_history_dir_is_the_one_ledger_and_the_gates_refuse_without_it(self):
+        # MR-006.1: the ledger under GSTACK_HISTORY_DIR wins over the review root's
+        hist = self.root / "hist"
+        f = hist / "model-selection" / "fixture-org-fixture-repo.jsonl"; f.parent.mkdir(parents=True)
+        f.write_text(self._lines(20, 18))
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={}, GSTACK_MODEL_ROUTING="route", GSTACK_HISTORY_DIR=str(hist))
+        self.assertEqual((r.returncode, ms["mode"]), (0, "route"), r.stderr)
+        # MR-006.3: unset, both gates refuse, even with a full ledger under the review root
+        self.ledger().write_text(self._lines(20, 18))
+        for mode, key in (("route", "route_refused"), ("quorum", "quorum_refused")):
+            r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={}, GSTACK_MODEL_ROUTING=mode, GSTACK_HISTORY_DIR="")
+            self.assertEqual((r.returncode, ms["mode"], ms[key]["reason"], ms[key]["history"]), (5, "shadow", "insufficient_history", "unset"), (mode, r.stderr))
+            self.assertIn("history unset", r.stderr)
+        # MR-006.1 (review F1): the selector's own fallback. Unset, `score` reads the review root's ledger;
+        # set to an empty history folder, it reads that folder and nothing under the review root
+        r, _ = self.run_select("score", "--repo", str(self.d), GSTACK_HISTORY_DIR="")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(str(self.ledger()), r.stdout + r.stderr)
+        self.assertIn("standard 20 items, 18 cleared", r.stdout)
+        empty = self.root / "empty-hist"; empty.mkdir()
+        r, _ = self.run_select("score", "--repo", str(self.d), GSTACK_HISTORY_DIR=str(empty))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("standard 0 items", r.stdout)
+        # MR-006.1: record-release's resolver, the writer side of the same ledger
+        saved = pr.REVIEW_DIR, os.environ.get("GSTACK_HISTORY_DIR")
+        pr.REVIEW_DIR = self.root / "reviews"
+        try:
+            os.environ["GSTACK_HISTORY_DIR"] = str(hist)
+            self.assertEqual(pr.history_root(), hist)
+            del os.environ["GSTACK_HISTORY_DIR"]
+            self.assertEqual(pr.history_root(), self.root / "reviews")
+        finally:
+            pr.REVIEW_DIR = saved[0]
+            os.environ.pop("GSTACK_HISTORY_DIR", None)
+            if saved[1] is not None:
+                os.environ["GSTACK_HISTORY_DIR"] = saved[1]
+
     # ---- MR-001.7: an override wins, is recorded, and may not go below light ----
 
     # ---- DC-001.7: the selector calls the council; shadow reads Jev, quorum reads the majority, a tie is the dearer tier ----
@@ -487,6 +580,111 @@ class Selector(unittest.TestCase):
         self.pfile.write_text(json.dumps(pk))
         r, _ = self.run_select("recommend", str(self.pfile), str(self.design), answers={"docs_only": 1}, GSTACK_MODEL_ROUTING="quorum")
         self.assertEqual(r.returncode, 2, r.stderr); self.assertIn("override_below_floor", r.stderr)
+
+    # ---- DC-008: model selection spends only through the run's council budget ----
+
+    COUNCIL_KEY = "offline-dc008-council-key"
+
+    def council_budget(self, limit="1"):
+        """A fixture council key file, a saved pricing file and a budget from `decider_council.py budget init`."""
+        d = Path(tempfile.mkdtemp(prefix="dc008-"))
+        key = d / "council.env"; key.write_text(f"AI_GATEWAY_API_KEY={self.COUNCIL_KEY}\n")
+        other = d / "gateway.env"; other.write_text("AI_GATEWAY_API_KEY=uncapped-dc008-key\n")
+        pricing = d / "models.json"
+        pricing.write_text(json.dumps({"data": [
+            {"id": V[0], "pricing": {"input": "0.000001", "output": "0.000001"}},
+            {"id": V[2], "pricing": {"input": "0.000001", "output": "0.000001"}},
+            {"id": V[1], "pricing": {"input": "0.000001", "output": "0.000001", "web_search": "0.005"}}]}))
+        budget = d / "budget.json"
+        r = subprocess.run([sys.executable, str(PLUGIN.parent / "council" / "scripts" / "decider_council.py"), "budget", "init",
+                            "--budget", str(budget), "--run", "dc008-test", "--limit-usd", limit, "--key-id", "kid-dc008"],
+                           capture_output=True, text=True, env={**os.environ, "GSTACK_COUNCIL_AIGATEWAY_ENV": str(key)})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return {"GSTACK_COUNCIL_BUDGET": str(budget), "GSTACK_COUNCIL_RUN": "dc008-test", "GSTACK_COUNCIL_PRICING": str(pricing),
+                "GSTACK_COUNCIL_AIGATEWAY_ENV": str(key), "GSTACK_AIGATEWAY_ENV": str(other)}
+
+    def assert_nothing_sent(self, ms, why, r):
+        self.assertEqual((r.returncode, ms["status"], ms["why"]), (4, "unusable", why), r.stderr)
+        self.assertEqual(Stub.seen, [], "nothing may reach the gateway")
+        self.assertEqual(self.council_ledger(), [], "no council process may run")
+
+    def test_dc008_a_required_budget_that_is_not_named_sends_nothing(self):
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={"docs_only": 1}, GSTACK_COUNCIL_BUDGET_REQUIRED="1")
+        self.assert_nothing_sent(ms, "council_budget_required", r)
+        # DC-008.2: the check runs before the route gate and before the council script's own check
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), GSTACK_COUNCIL_BUDGET_REQUIRED="1", GSTACK_MODEL_ROUTING="route")
+        self.assert_nothing_sent(ms, "council_budget_required", r)
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), GSTACK_COUNCIL_BUDGET_REQUIRED="1", GSTACK_DECIDER_SCRIPT="/nonexistent/decider.py")
+        self.assert_nothing_sent(ms, "council_budget_required", r)
+        # and before the credential: with no key anywhere it still refuses as required, not as unavailable
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), GSTACK_COUNCIL_BUDGET_REQUIRED="1", AI_GATEWAY_API_KEY="", HOME=str(self.root))
+        self.assert_nothing_sent(ms, "council_budget_required", r)
+
+    def test_dc008_half_a_budget_is_incomplete_required_or_not(self):
+        b = self.council_budget()
+        for env in ({"GSTACK_COUNCIL_BUDGET": b["GSTACK_COUNCIL_BUDGET"]}, {"GSTACK_COUNCIL_RUN": "dc008-test"},
+                    {"GSTACK_COUNCIL_BUDGET": b["GSTACK_COUNCIL_BUDGET"], "GSTACK_COUNCIL_BUDGET_REQUIRED": "1"}):
+            r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={"docs_only": 1}, **env)
+            self.assert_nothing_sent(ms, "council_budget_incomplete", r)
+
+    def test_dc008_a_budgeted_call_spends_only_the_council_key_and_records_the_budget(self):
+        b = self.council_budget()
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={"docs_only": 1}, GSTACK_COUNCIL_BUDGET_REQUIRED="1", **b)
+        self.assertEqual((r.returncode, ms["status"], ms["tier"], ms["credential_source"]), (0, "checked", "light", "council_budget"), r.stderr)
+        # the uncapped key in AI_GATEWAY_API_KEY and in GSTACK_AIGATEWAY_ENV is never used
+        self.assertTrue(Stub.auth); self.assertEqual(set(Stub.auth), {f"Bearer {self.COUNCIL_KEY}"})
+        # Perplexity's unbounded fee keeps it unsent in a budgeted call (DC-003.4)
+        self.assertEqual({s["model"] for s in Stub.seen}, {V[0], V[2]})
+        cb = ms["council_budget"]
+        self.assertEqual((cb["run"], cb["budget_file"]), ("dc008-test", b["GSTACK_COUNCIL_BUDGET"]))
+        self.assertIsInstance(cb["left_usd"], (int, float))
+        sent = {v["model"]: v for v in cb["voices"]}
+        self.assertEqual(set(sent), {V[0], V[2]}, cb)
+        for v in sent.values():
+            self.assertEqual(set(v), {"model", "reserved_usd", "settled_usd", "budget_state"}, v)
+            self.assertEqual(v["budget_state"], "settled"); self.assertLessEqual(v["settled_usd"], v["reserved_usd"])
+        line = self.council_ledger()[0]
+        self.assertEqual(cb["left_usd"], line["budget"]["left_usd"], "copied from the council, never computed here")
+
+    def test_dc008_a_council_refusal_is_typed_and_not_retried(self):
+        b = self.council_budget(limit="0.01")       # two voices at $0.05 each don't fit
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={"docs_only": 1}, **b)
+        self.assertEqual((r.returncode, ms["status"], ms["why"]), (4, "unusable", "council refused: budget_exhausted"), r.stderr)
+        self.assertEqual(ms["council_budget"], {"run": "dc008-test", "refused": "budget_exhausted"})
+        self.assertEqual(Stub.seen, [])
+        b = self.council_budget()
+        Path(b["GSTACK_COUNCIL_AIGATEWAY_ENV"]).write_text("AI_GATEWAY_API_KEY=a-different-key\n")
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={"docs_only": 1}, **b)
+        self.assertEqual((r.returncode, ms["why"], ms["council_budget"]["refused"]), (4, "council refused: budget_key_mismatch", "budget_key_mismatch"), r.stderr)
+        self.assertEqual(Stub.seen, [])
+
+    def test_dc008_an_overrun_keeps_the_answers_and_exits_6(self):
+        b = self.council_budget()
+        Stub.cost = "0.2"                            # above a $0.05 reservation
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={"docs_only": 1}, **b)
+        self.assertEqual(r.returncode, 6, r.stderr); self.assertIn("council budget overrun", r.stderr)
+        self.assertEqual((ms["status"], ms["tier"]), ("checked", "light"))
+        self.assertIs(ms["council_budget"]["ceiling_exceeded"], True)
+        self.assertIn("ceiling_exceeded", {v["budget_state"] for v in ms["council_budget"]["voices"]})
+
+    def test_dc008_an_overrun_is_exit_6_on_every_path_after_the_council(self):
+        # review t7720omy F1: Jev down while Luna is charged over its reservation
+        b = self.council_budget()
+        Stub.cost = "0.2"; Stub.down = {V[0]}
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={"docs_only": 1}, **b)
+        self.assertEqual((r.returncode, ms["status"]), (6, "unusable"), r.stderr)
+        self.assertIn("council budget overrun", r.stderr)
+        self.assertIs(ms["council_budget"]["ceiling_exceeded"], True)
+        # an override refused below the floor still records the budget and exits 6
+        Stub.down = set()
+        pk = json.loads(self.pfile.read_text()); pk["model_selection"] = {"override": {"tier": "light", "reason": "cheaper"}}
+        self.pfile.write_text(json.dumps(pk))
+        b = self.council_budget()
+        r, ms = self.run_select("recommend", str(self.pfile), str(self.design), answers={"risky": 1}, **b)
+        self.assertEqual(r.returncode, 6, r.stderr)
+        self.assertIn("override_below_floor", r.stderr); self.assertIn("council budget overrun", r.stderr)
+        self.assertIs(ms["council_budget"]["ceiling_exceeded"], True)
+        self.assertEqual(ms["override"], {"tier": "light", "reason": "cheaper"})
 
     def write_council_history(self, n):
         """n scored council lines for model_select where the majority and Jev both said a cheap tier and the item cleared."""

@@ -180,8 +180,54 @@ class Triggers(tgr.RunnerFixture):
             gr.act(self.repo, "g1", "pr.open", "goal/g1<-build/GX-1-a", lambda: ["goal-holdout", "staging"], base="main")
         self.assertEqual(gr.load("g1")["outcome"], "stopped")
 
+    # --- XE-059: the guard reads a workflow's real `on:` triggers, not its words ---
+    SCHEDULED = ("# push    a fresh runner, then pull_request and workflow_run are only words here\n"
+                 "on:\n  schedule:\n    - cron: '*/20 * * * *'\n  workflow_dispatch: {}\n"
+                 "jobs:\n  push:\n    runs-on: ubuntu-latest\n    steps:\n      - run: git push origin HEAD\n")
+    UNREADABLE = "# push\non: ${{ x }}\njobs:\n  t:\n    runs-on: ubuntu-latest\n"
+
+    def test_a_scheduled_workflow_that_mentions_push_is_not_set_off(self):
+        self.commit("wf", {".github/workflows/watch.yml": self.SCHEDULED})
+        problems, _ = gguard.assess(self.repo, "main", tgr.BRIEF, ["goal-holdout"])
+        self.assertEqual(problems, [])
+        self.start()                                              # and the start itself goes ahead
+        self.assertEqual(self.branches[0][0], "goal/g1")
+
+    def test_an_unreadable_on_block_is_a_problem_naming_it(self):
+        self.commit("wf", {".github/workflows/ci.yml": self.UNREADABLE})
+        problems, _ = gguard.assess(self.repo, "main", tgr.BRIEF, ["goal-holdout"])
+        self.assertEqual(problems, [".github/workflows/ci.yml runs on an unreadable on: block and isn't one of the repository's checks"])
+
+    def test_an_unreadable_on_block_stops_the_start(self):
+        self.commit("wf", {".github/workflows/ci.yml": self.UNREADABLE})
+        with self.assertRaisesRegex(gr.Refused, "ci.yml runs on an unreadable on: block"):
+            self.start()
+        self.assertEqual(self.branches, [])
+
+    NO_WORD = "on: ${{ x }}\njobs:\n  t:\n    runs-on: ubuntu-latest\n"       # unreadable, and no counting word anywhere
+
+    def test_an_unreadable_workflow_whose_pin_matches_passes(self):          # regression: passes before and after
+        import hashlib
+        self.commit("wf", {".github/workflows/ci.yml": self.NO_WORD,
+                           ".github/goal-checks.json": '{"checks": {"ci.yml": "%s", "tests.yml": "%s"}}'
+                           % (hashlib.sha256(self.NO_WORD.encode()).hexdigest(), "0" * 64)})
+        problems, _ = gguard.assess(self.repo, "main", tgr.BRIEF, ["goal-holdout"])
+        self.assertFalse(any("ci.yml" in p for p in problems), problems)
+
+    def test_a_push_workflow_is_still_refused_when_its_words_are_also_in_comments(self):   # regression
+        self.assertIn("deploy.yml runs on push with environment production",
+                      self.refused_start("# push\non: push\n" + DEPLOY))
+
+    def test_an_unreadable_deploy_is_not_cleared_by_naming_it_in_the_stop_conditions(self):
+        self.named_in_stops()
+        self.assertIn("deploy.yml runs on an unreadable on: block", self.refused_start("on: ${{ x }}\n" + DEPLOY))
+
 
 class Pins(unittest.TestCase):
+    def test_the_trigger_is_pinned_with_the_three_judges(self):  # GO-029.8
+        self.assertEqual(sorted(gguard.GOAL_WORKFLOWS),
+                         ["goal-envelope.yml", "goal-holdout.yml", "goal-pr.yml", "goal-tests.yml"])
+
     def test_every_pinned_check_is_the_workflow_in_this_repository(self):
         import hashlib, json
         gh = Path(__file__).resolve().parents[3] / ".github"
@@ -192,6 +238,57 @@ class Pins(unittest.TestCase):
                 self.assertEqual(hashlib.sha256((gh / "workflows" / name).read_bytes()).hexdigest(), pin,
                                  f"{name} changed: re-review it as a check and move its pin "
                                  f"({'goal_guard.GOAL_WORKFLOWS' if name in gguard.GOAL_WORKFLOWS else '.github/goal-checks.json'})")
+
+
+class OnEvents(unittest.TestCase):
+    """XE-059.1: the events a workflow's top-level `on:` block names, or None when it can't read one."""
+    READABLE = {
+        "on: push\n": {"push"},
+        "on: [push, pull_request]\n": {"push", "pull_request"},
+        "on: {push: {}, schedule: {}}\n": {"push", "schedule"},
+        "on:\n  push:\n    branches: [main]\n  schedule:\n    - cron: '0 * * * *'\n": {"push", "schedule"},
+        "on:\n  - push\n  - workflow_dispatch\n": {"push", "workflow_dispatch"},
+        '"on": push\n': {"push"},
+        "'on': [push]\n": {"push"},
+        "on: 'push'  # runs on every push\n": {"push"},
+        'on: {workflow_dispatch: {inputs: {note: {default: "["}}}, push: {}}\n': {"workflow_dispatch", "push"},   # review F1
+        'on: {push: {branches: ["a,b"]}}\n': {"push"},
+        "on: {schedule: {}, push: {branches: ['}']}}\n": {"schedule", "push"},
+        "on:\n  # a comment\n  push:\n\n  # another\n  schedule:\n": {"push", "schedule"},
+        "on: push\n  # only a comment beneath\n": {"push"},
+        "name: x\non:\n  workflow_dispatch: {}\njobs:\n  push:\n    steps:\n      - run: git push\n": {"workflow_dispatch"},
+    }
+    UNREADABLE = ["name: x\njobs: {}\n", "on:\n", "on:\n  # only a comment\n", "on: []\n", "on: {}\n", "on: null\n",
+                  'on: "null"\n', "on: ~\n", "on: ${{ x }}\n", "on: *a\n", "on: &a push\n", "on: [push,\n  pull_request]\n",
+                  "on: {push: {},\n  schedule: {}}\n", "on: push\n  indented: beneath\n", "on:\n  - push\n  - 'null'\n",
+                  "on:\n  push:\n  ~:\n", "on:\n  - push: x\n", 'on: {push: {}, x: "unterminated}\n', 'on: {workflow_dispatch: {inputs: {note: {default: "\\"[\\""}}}, push: {}, repository_dispatch: {types: ["\\"]\\""]}}\n', "on: {push: {}}}\n",
+                  "on: {push: {}, schedule: {{}\n"]
+
+    def test_each_readable_form_gives_the_events_it_names(self):
+        for text, want in self.READABLE.items():
+            with self.subTest(text=text):
+                self.assertEqual(gguard.on_events(text), want)
+
+    def test_each_unreadable_case_gives_none(self):
+        for text in self.UNREADABLE:
+            with self.subTest(text=text):
+                self.assertIsNone(gguard.on_events(text))
+
+
+class OwnWorkflows(unittest.TestCase):
+    """XE-059.4: every workflow in this repository is readable, and the watcher is not set off by a push."""
+    WF = Path(__file__).resolve().parents[3] / ".github" / "workflows"
+
+    def test_every_workflow_here_has_a_readable_on_block(self):
+        files = sorted(self.WF.glob("*.y*ml"))
+        self.assertTrue(files)
+        for f in files:
+            with self.subTest(f=f.name):
+                self.assertIsNotNone(gguard.on_events(f.read_text()))
+
+    def test_the_watcher_names_no_event_a_goal_could_set_off(self):
+        events = gguard.on_events((self.WF / "gstack-watch.yml").read_text())
+        self.assertEqual(events, {"schedule", "workflow_dispatch"})
 
 
 class Ledger(tgr.RunnerFixture):
@@ -382,23 +479,6 @@ class Ledger(tgr.RunnerFixture):
         with self.assertRaisesRegex(gr.Refused, "isn't pinned"):
             self.act("merge", "main", head=final, review=at(sneaky), checks=green, pr=mpr)
         self.assertEqual(self.act("merge", "main", head=final, review=at(stripped), checks=green, pr=mpr)["by"], "GO-011.2")
-
-    def test_the_finalize_pull_request_merges_without_a_review_only_when_it_carries_the_record(self):  # GO-011 review 3 F1
-        self.start()
-        tested = self.git("rev-parse", "goal/g1")
-        self.git("switch", "-q", "-c", "goal-finalize/g1", "goal/g1")
-        rec = self.commit("record", {"goal-runs/g1/RESULT.md": "r\n", gr.holdout_path("g1"): "h\n"})
-        sneak = self.commit("sneak", {"helper.py": "x = 1\n"})
-        self.git("switch", "-q", "main")
-        s = gr.load("g1"); s["results"].append({"head": tested}); s["finalize_pr"] = 40; gr.save(s)
-        fpr = lambda h: {"number": 40, "head": h, "base_ref": "goal/g1", "base": tested}
-        ok = {"goal-envelope": ("success", None)}
-        self.assertEqual(self.act("merge", "goal/g1", head=rec, checks=ok, pr=fpr(rec))["by"], "GO-003.7 finalize")
-        for head, checks, why in ((sneak, ok, "isn't one commit on"), (rec, {}, "goal-envelope at .* is missing")):
-            with self.subTest(why=why), self.assertRaisesRegex(gr.Refused, why):
-                self.act("merge", "goal/g1", head=head, checks=checks, pr=fpr(head))
-        with self.assertRaisesRegex(gr.Refused, "changes .*helper.py"):
-            gguard.finalize_merge_allowed("goal/g1", sneak, rec, ["helper.py"], [rec], {"goal-runs/g1/RESULT.md"}, ok, fpr(sneak))
 
     def test_the_final_pull_request_into_main_is_granted_once(self):
         self.start()

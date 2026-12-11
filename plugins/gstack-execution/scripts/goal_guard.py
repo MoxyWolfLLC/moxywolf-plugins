@@ -17,18 +17,21 @@ import goal_brief as gb
 import goal_envelope as ge
 import governance as gov
 
-# The goal checks are the same three files in every governed repository, so they're pinned here.
+# The goal checks are the same three files in every governed repository, plus goal-pr.yml, the
+# trigger they run on (GO-029), so all four are pinned here.
 # The repository's own checks (its `tests` workflow and anything else that runs on a push or pull
 # request) differ per repository, so they're pinned in PIN_FILE on that repository's main, a
 # CODEOWNERS path (GO-005.5 as amended 2026-10-05). A file name proves nothing about what a workflow
 # does: a changed check is a new workflow until its pin moves with it, in a change Dorian approves,
 # and test_goal_guard fails CI while a pin and its workflow disagree.
 GOAL_WORKFLOWS = {
-    "goal-envelope.yml": "03c4d6e7e6ee8a5aca467cbea7899b22f1a00b1cae72d36b0d65bbfe412823d5",
-    "goal-tests.yml": "27bfd7ad9b61ee9cb491ee5abee6b9b8899af7a616ea851da7c92004900460a5",
-    "goal-holdout.yml": "76ab3029baef7a5b42911dcd9eb0071992260c79fe71a328ba926a2e1192f21b",
+    "goal-envelope.yml": "077e566f0a6464ea9f32626941ec92e1c39641072425e2127ab6eb4eb8178176",
+    "goal-tests.yml": "a7512f0c29c34c8db1eeff7a46de5860830da201d25292c76dbd45ce5fc8163a",
+    "goal-holdout.yml": "c3c10ba827bb774f5d0185ee96e1a4a2e6997735097691772d2c71c893e0931f",
+    "goal-pr.yml": "a98daaac5ac46434c6e68e3a134d1b610fcbfeba30d470ffb6302a03427fd3ac",
 }
 PIN_FILE = ".github/goal-checks.json"
+TRIGGER = "goal-pr.yml"   # GO-029: pinned like a check, but it posts no check of its own
 SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
@@ -61,9 +64,10 @@ def checks(repo, ref):
 
 
 CHECK_ENVS = {"goal-holdout"}
-# Any of these anywhere in a workflow counts as a trigger. ponytail: `git push` in a step counts
-# too, which refuses on the safe side; a real parse is the upgrade if that ever bites.
-EVENTS = re.compile(r"\b(push|pull_request_target|pull_request|workflow_run|merge_group)\b")
+# XE-059: a workflow is set off by a goal only through one of these events in its top-level `on:`
+# block (on_events); the same words in a comment, a job name or a step don't count.
+TRIGGERS = {"push", "pull_request", "pull_request_target", "workflow_run", "merge_group"}
+UNREADABLE_ON = "an unreadable on: block"
 ENV_USE = re.compile(r"^\s*environment:\s*(?:\n\s*name:\s*)?['\"]?([\w.-]+)", re.M)
 # Hosts each reviewer reaches: OpenRouter for the openrouter transport, the vendor for a CLI.
 CLI_HOSTS = {"gpt": ["api.openai.com", "chatgpt.com"], "claude": ["api.anthropic.com"],
@@ -95,7 +99,6 @@ def open_ledger(path, goal_id, pr, builder):
     item merge into goal/<id> rests on DR-113 (merge_allowed), not on the ledger."""
     who = f"Dorian, approving goal {goal_id} in PR #{pr}"
     rows = [("vcs.push", f"goal/{goal_id}", "project"), ("vcs.push", "build/*", "project"),
-            ("vcs.push", f"goal-finalize/{goal_id}", "project"),
             ("pr.open", f"goal/{goal_id}<-*", "project"), ("pr.open", f"main<-goal/{goal_id}", "once")]
     for tool, model, _, hosts in reviewers(builder):
         rows += [("review.send_code", tool, "project"), ("external.model_call", model, "project")]
@@ -189,23 +192,6 @@ def checks_green(target, head, checks, pr):
 
 
 FINAL_CHECKS = ("goal-holdout",)
-
-
-def finalize_merge_allowed(branch, head, tested, changed, parents, record_files, checks, pr):
-    """GO-003.7: the finalize pull request merges into the goal branch as the bot without a review, so
-    the holdout never enters a review surface. It may carry only the run record and the approved
-    holdout, as one commit on the head where the goal tests passed, with goal-envelope green there."""
-    problems = []
-    if (pr.get("head"), pr.get("base_ref")) != (head, branch):
-        problems.append(f"PR #{pr.get('number')} is at {str(pr.get('head'))[:12]} into {pr.get('base_ref')}, not {head[:12]} into {branch}")
-    if parents != [tested]:
-        problems.append(f"{head[:12]} isn't one commit on {tested[:12]}, where the goal tests passed")
-    if set(changed) != set(record_files):
-        problems.append(f"{head[:12]} changes {sorted(changed)}, not only {sorted(record_files)}")
-    if (checks.get("goal-envelope") or (None,))[0] != "success":
-        problems.append(f"goal-envelope at {head[:12]} is {(checks.get('goal-envelope') or ('missing',))[0] or 'missing'}, not success")
-    if problems:
-        raise Refused("; ".join(problems))
 
 
 def release_relationship(state, head, pr, pinned, scope_problems=()):
@@ -305,6 +291,83 @@ MAIN_ONLY = ([["push:", "branches: [main]"]] + [["push:", f"branches: [{q}main{q
              + [["push:", "branches:", f"- {q}main{q}"] for q in ("", "'", '"')])
 
 
+def _code(line):
+    """A line without its comment (a `#` at the start or after a space)."""
+    return "" if line.lstrip().startswith("#") else re.sub(r"\s+#.*$", "", line).rstrip()
+
+
+def _word(tok):
+    """A plain word (letters, digits, `_`, `-`), optionally quoted; None for anything else, `null` included."""
+    m = re.fullmatch(r"""(["']?)([\w-]+)\1""", tok.strip())
+    return m.group(2) if m and m.group(2) != "null" else None
+
+
+def _split(body):
+    """body split at the commas outside any [] or {} or quotes; None when the brackets or quotes
+    don't balance (review F1: a quoted bracket must not shift the depth, and a guess is a fail-open)."""
+    parts, depth, cur, quote = [], 0, "", ""
+    for ch in body:
+        if quote:
+            if ch == "\\" and quote == '"':
+                return None  # an escape could close or hide a quote: not read, so refused (review round 2 F1)
+            quote = "" if ch == quote else quote
+        elif ch in "\"'":
+            quote = ch
+        else:
+            depth += ch in "[{"
+            depth -= ch in "]}"
+            if depth < 0:
+                return None
+            if ch == "," and depth == 0:
+                parts.append(cur)
+                cur = ""
+                continue
+        cur += ch
+    return None if depth or quote else parts + [cur]
+
+
+def _names(entries, key):
+    """The word of each entry, or None when an entry or the list itself is no good (XE-059.1)."""
+    words = [_word(key(e)) for e in entries] if entries else None
+    return None if not words or None in words else set(words)
+
+
+def on_events(text):
+    """XE-059.1: the event names in a workflow's top-level `on:` block, or None when it can't be read.
+    Reads `on: push`, `on: [a, b]`, `on: {a: .., b: ..}`, a block mapping and a block list; a name is a
+    mapping key or a list entry, never a nested value. Anything else, an empty value included, is None,
+    so the guard fails closed. ponytail: no YAML parser; multi-line flow forms and anchors read as None."""
+    lines = text.splitlines()
+    start = next((n for n, ln in enumerate(lines) if re.match(r"""(?:on|"on"|'on')\s*:""", ln)), None)
+    if start is None:
+        return None
+    inline = _code(re.sub(r"""^(?:on|"on"|'on')\s*:""", "", lines[start])).strip()
+    rest = []
+    for ln in lines[start + 1:]:
+        if not _code(ln).strip():
+            continue                                     # blank or comment only
+        if ln[:1] not in (" ", "\t", "-"):
+            break                                        # the next top-level key
+        rest.append(_code(ln))
+    if inline:
+        if rest:
+            return None                                  # a value with indented lines beneath it
+        if inline.startswith("[") and inline.endswith("]"):
+            return _names(_split(inline[1:-1]), lambda e: e)
+        if inline.startswith("{") and inline.endswith("}"):
+            return _names(_split(inline[1:-1]), lambda e: e.split(":", 1)[0] if ":" in e else "?")
+        w = _word(inline)
+        return {w} if w else None
+    indent = min((len(ln) - len(ln.lstrip()) for ln in rest), default=None)
+    entries = [ln.strip() for ln in rest if len(ln) - len(ln.lstrip()) == indent]
+    def key(e):
+        if e.startswith("- "):
+            return e[2:]
+        m = re.match(r"""(["']?[\w-]+["']?)\s*:(?:\s|$)""", e)
+        return m.group(1) if m else "?"
+    return _names(entries, key)
+
+
 def main_only(text, events):
     """A workflow that runs only on a push to main: its deploy is the goal pull request's merge.
     Read from the top-level on: block with comments and blank lines dropped, which must be exactly
@@ -336,14 +399,16 @@ def assess(repo, ref, brief, environments):
         problems.append(str(e))
         pins, pin_state = dict(GOAL_WORKFLOWS), f"defective: {e}"
     for name, text in sorted(workflows(repo, ref).items()):
-        events = set(EVENTS.findall(text))
+        read = on_events(text)
+        unreadable = read is None                        # XE-059.2: fails closed, as a trigger it can't rule out
+        events = {UNREADABLE_ON} if unreadable else read & TRIGGERS
         if not events:
             continue                                     # schedule or manual only
         seen[name] = hashlib.sha256(text.encode()).hexdigest()
         envs = sorted(set(ENV_USE.findall(text)) - CHECK_ENVS)
         if pins.get(name) == seen[name]:
             continue
-        if main_only(text, events) and name in stops:
+        if not unreadable and main_only(text, events) and name in stops:
             continue
         problems.append(f".github/workflows/{name} runs on {', '.join(sorted(events))}"
                         + (f" with environment {', '.join(envs)}" if envs else "")

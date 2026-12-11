@@ -1,0 +1,97 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "510b5478e2df4326a5b94ad51956a6d3",
+  "doc": "DESIGN.md",
+  "item": "XE-052",
+  "scope_sha256": "67f57426045813a0e2494de4d667c38bcb896c8694c7ec2308e3c39377fbf615",
+  "reviewed_at": "2026-12-02T15:35:22+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 3831,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 7998,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 7998,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 7998,
+      "cache_creation_input_tokens": 3871,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3871,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 13509,
+      "output_tokens": 1873,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1569,
+      "cache_read_input_tokens": 11869,
+      "cache_creation_input_tokens": 507,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 507,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 19867,
+    "write": 12376
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-052",
+        "Test the boundaries before adding item IDs"
+      ],
+      "question": "Does the new coverage status `not_applicable` count as vocabulary work barred until the boundary tests run? XE-049 has an explicit exemption for its new words and XE-052 does not. Decide whether XE-052 needs a waiver, or whether `not_applicable` falls outside the ban because it is not a `vocabulary.json` entry."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-052.1",
+        "XE-052 Links introduced"
+      ],
+      "question": "Criterion 1 sets `not_applicable` only when there is no coverage report and no exception. What does `release` write for a light-lane, empty-`items` review when a coverage report or an owner exception is supplied? If the supplied status is kept, is the claim that `not_applicable` appears only for such a review still true, and does a `not_applicable` recorded with a report or exception count?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-052.1",
+        "XE-052.3"
+      ],
+      "question": "Criterion 1 says `release` writes the handoff with `not_applicable` for a light-lane, empty-`items` review and does not mention the check ledger. Criterion 3 refuses the same release while the ledger has an open failure. Is criterion 1 conditioned on a clear ledger, and does a refusal under criterion 3 mean no handoff is written and no `coverage: not_applicable` line is printed?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-052.4",
+        "XE-052.2"
+      ],
+      "question": "Step 4 tells `/correct` to stop 'if `release` reports a lane other than light'. Criterion 2 says a non-light, no-items review refuses with `coverage was not checked`. Does a refused release still report the lane, and if not, what should `/correct` do on that refusal to tell 'edit touched more than the table' from a coverage refusal?"
+    }
+  ]
+}

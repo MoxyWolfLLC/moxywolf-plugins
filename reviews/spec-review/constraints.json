@@ -1,0 +1,87 @@
+{
+  "schema": "spec-review/3",
+  "doc": "DESIGN.md",
+  "item": null,
+  "scope_sha256": "66acfcef272bb98d39397c5be863c0fe59c2e6d04c974c1b666eb308dea8064a",
+  "reviewed_at": "2026-11-18T04:32:03+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 5585,
+      "cache_read_input_tokens": 5767,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 5767,
+      "cache_creation_input_tokens": 5625,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 5625,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 13032,
+      "output_tokens": 3351,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1743,
+      "cache_read_input_tokens": 11392,
+      "cache_creation_input_tokens": 688,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 688,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 22926,
+    "write": 6313
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "The pre-merge gate is GitHub's, sized to the stakes",
+        "A goal delegates item selection, not authority"
+      ],
+      "question": "`goals/` is a CODEOWNERS path that GA-008's test requires to stay owned, but successor folders `goals/<id>--s1/` and `--s2/` under it must be unowned. Does `test_codeowners.py` accept an override for successor folders, and what is the exact pattern?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "One release path, checked by code"
+      ],
+      "question": "The plan says each state move has 'one condition a script can check', but `review` \u2192 `released` needs a clean cross-vendor review at the head, `record-release` success, Dorian's approving review for a CODEOWNERS path, and a recorded exception when coverage isn't `checked`. Is that one composite condition or several, and which script checks which?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "Keep `/gstack-verify` advisory; incomplete verification must remain visible",
+        "Coverage is mandatory"
+      ],
+      "question": "Does the 'visible block, not a pass' rule for non-`checked` coverage apply to `/gstack-verify` results, or only to peer-review coverage? If it applies, `/gstack-verify` is no longer advisory."
+    }
+  ]
+}

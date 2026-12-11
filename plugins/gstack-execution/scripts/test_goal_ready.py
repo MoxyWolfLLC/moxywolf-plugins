@@ -18,6 +18,11 @@ def content(path):
     return {"content": base64.b64encode((gr.ROOT / path).read_bytes()).decode()}
 
 
+class Checks(unittest.TestCase):
+    def test_the_required_checks_are_the_judges_not_the_trigger(self):  # GO-029.5
+        self.assertEqual(gr.CHECKS, ["tests", "goal-envelope", "goal-tests", "goal-holdout"])
+
+
 class Stub:
     """A repository set up exactly as moxywolf-plugins is; each test breaks one thing."""
 
