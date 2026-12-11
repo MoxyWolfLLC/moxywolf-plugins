@@ -261,7 +261,8 @@ def scoped(doc, text, item=None, constraints=False):
 PRICES = Path(__file__).resolve().with_name("spec_review_prices.json")
 RATE_KEYS = ("input", "output", "cache_read", "cache_write")
 # SR-003.3, frozen on Dorian's choice of 2026-11-21 ("Tight formula + allowance"); see worst_case_usd.
-N_ITER, O_TOK, A_CALLS, M_TOK, K_TOK, M_REMIND, F_E, F_A = 10, 20000, 3, 4096, 4160, 200, 10000, 10000
+# SR-004: O_TOK raised from 20000 to 32000 (Dorian, 2026-12-11); review() sends it as max_tokens
+N_ITER, O_TOK, A_CALLS, M_TOK, K_TOK, M_REMIND, F_E, F_A = 10, 32000, 3, 4096, 4160, 200, 10000, 10000
 R_REQ = 1 + MAX_RESUMES + 1   # the first request, six resumptions, one reminder
 
 
@@ -502,7 +503,7 @@ def review(scope_text, post=post):
     cache = {"read": 0, "write": 0}
     while True:
         # ME-002.1: automatic caching; tools and thinking never change mid-run, so resends read the prefix
-        resp = post({"model": EXECUTOR, "max_tokens": 20000, "system": SYSTEM, "cache_control": {"type": "ephemeral"},
+        resp = post({"model": EXECUTOR, "max_tokens": O_TOK, "system": SYSTEM, "cache_control": {"type": "ephemeral"},
                      "thinking": {"type": "adaptive"}, "tools": tools, "messages": messages})
         u = resp.get("usage") or {}
         if isinstance(cache, dict):   # one response without the fields makes the run's cache unknown, never 0
@@ -522,7 +523,9 @@ def review(scope_text, post=post):
             messages.append({"role": "assistant", "content": content})   # unchanged; the server resumes
             continue
         if resp.get("stop_reason") == "max_tokens":
-            raise Refused("executor hit max_tokens before closing its findings block")
+            n = u.get("output_tokens")
+            raise Refused(f"executor hit max_tokens {O_TOK} before closing its findings block; "
+                          f"output_tokens {n if isinstance(n, int) and not isinstance(n, bool) else 'unknown'}")
         if advisor_calls == 0 and not reminded:   # findings come from the reply after the reminder
             messages += [{"role": "assistant", "content": content}, {"role": "user", "content": REMINDER}]
             text, reminded = [], True
