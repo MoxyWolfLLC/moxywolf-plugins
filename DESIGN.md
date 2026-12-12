@@ -3990,7 +3990,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-069 – /analyze-repo draws the repository's architecture with Archify when it is installed
 
-**Status:** building. Approved by Dorian 2026-12-12 (about 2:50 PM PT), "Approve both", on the design card naming XE-069 and XE-070.
+**Status:** done on merge of #512. Approved by Dorian 2026-12-12 (about 2:50 PM PT), "Approve both", on the design card naming XE-069 and XE-070.
 
 **Spec:** The repository analyzer writes a health report in Markdown, and its Architecture section is prose. After this item it has one more optional step. When the third-party Archify skill (tt-a1i/archify, Apache-2.0) is offered in the session, the step asks it for one native architecture diagram traced from the local clone, saves it as a standalone HTML page beside the report, and the report's Architecture section names that page, so a reader sees the structure the prose describes. When the skill is not offered, or fails, the report carries one line that says so and the analysis goes on. Archify is not vendored and none of its text is copied.
 
