@@ -22,3 +22,7 @@ The optional Claude Code automation step (XE-067) calls the claude-automation-re
 Anthropic's claude-code-setup plugin (github.com/anthropics/claude-plugins-official, plugins/claude-code-setup)
 when the user has it installed. It is a separate install and an optional dependency. No text or code of it
 is copied here.
+
+The optional architecture diagram step (XE-069) calls the archify skill of Archify
+(github.com/tt-a1i/archify, Apache License 2.0) when the user has it installed. It is a
+separate install and an optional dependency. No text or code of it is copied here.
