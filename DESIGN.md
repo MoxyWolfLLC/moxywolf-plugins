@@ -3988,6 +3988,31 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** changing `record-release`, and editing a status line for the builder.
 
+### XE-069 – /analyze-repo draws the repository's architecture with Archify when it is installed
+
+**Status:** done on merge of #512. Approved by Dorian 2026-12-12 (about 2:50 PM PT), "Approve both", on the design card naming XE-069 and XE-070.
+
+**Spec:** The repository analyzer writes a health report in Markdown, and its Architecture section is prose. After this item it has one more optional step. When the third-party Archify skill (tt-a1i/archify, Apache-2.0) is offered in the session, the step asks it for one native architecture diagram traced from the local clone, saves it as a standalone HTML page beside the report, and the report's Architecture section names that page, so a reader sees the structure the prose describes. When the skill is not offered, or fails, the report carries one line that says so and the analysis goes on. Archify is not vendored and none of its text is copied.
+
+**Complexity:**
+
+- Future-proofing: none. The step runs only when there is a local clone and `--quick` is not set, and it has no flag of its own.
+- Direct use: `plugins/github-repo-analyzer/commands/analyze-repo.md` (one new step after step 5b, and step 7 delivers the HTML file with the report) and the skill's report structure, where the Architecture section gains the diagram line.
+- Interfaces: the report's Architecture section gains one line, and one HTML file is written beside the report. Other plugins are not changed.
+
+**Links introduced:** one optional skill call, `archify`, given the local clone as its input and read-only on it. One new file, `{repo-name}-architecture.html`, written beside `{repo-name}-health-report.md` and named by the report's Architecture section. When the skill is absent or fails, no file is written and the report says so (criteria 2 and 3).
+
+**Acceptance criteria**
+
+1. `commands/analyze-repo.md` has a step, after step 5b, that runs the `archify` skill on the local clone when the skill is in the session's skill list, asks for one native architecture diagram (not Archify's Code Analysis mode), and saves it as `{repo-name}-architecture.html` beside the health report; step 7 delivers that file with the report.
+2. The step says that when it would run and the skill is not in the session's skill list, the report carries the line `Architecture diagram: not drawn (archify not installed)`. When the skill runs and produces no HTML file, the line reads `Architecture diagram: not drawn (archify failed)`. Neither blocks the analysis.
+3. The step does not run in `--quick` mode, and the line reads `Architecture diagram: not drawn (quick mode)`. It does not run in path B (no clone), and the line reads `Architecture diagram: not drawn (no local clone)`. When both apply, the quick-mode line is used. These two lines are used whether or not the skill is installed.
+4. The skill's report structure says the Architecture section carries either `Architecture diagram: {repo-name}-architecture.html` or one of the not-drawn lines.
+5. `plugins/github-repo-analyzer/NOTICE` credits tt-a1i/archify (Apache-2.0) as an optional dependency and states that no text or code is copied.
+6. The plugin version moves from 0.14.0 to 0.15.0 in `plugin.json`, its marketplace entry and the README Version History, and the marketplace top-level version moves above `main`'s.
+
+**Not in this item:** installing Archify, Archify's Code Analysis mode (graphify covers that ground), its story video and share-card exports, and any change to the other analyzer commands.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -4383,3 +4408,4 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-08: XE-065 added to the twentieth objective on Dorian's usability sheet for 100x-ideas (13:29 PT): the ledger status now says in a line on standard error when it reports nothing. XE-066 (the same for the property check) is held for a later pull request; its spec review awaits the spend cap.
 - 2026-12-08: XE-067 added on Dorian's request (13:39 PT) that /analyze-repo run the official claude-code-setup recommender as an optional step.
 - 2026-12-10: XE-068 added on Dorian's "Approve both" (about 8:35 AM PT): `release` checks the `done on merge of #<pr>` status line before the merge, after cki #793 lost its release record for want of it.
+- 2026-12-12: XE-069 and XE-070 added on Dorian's "Approve both" (about 2:50 PM PT): /analyze-repo draws an Archify architecture diagram, and the review commands build an Archify PR walkthrough for the Release Owner, both optional and only when Archify is installed.
