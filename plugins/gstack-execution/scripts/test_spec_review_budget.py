@@ -42,6 +42,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import spec_review as sr  # noqa: E402
+REAL_HEADERS = sr.headers   # SR-005: setUp stubs headers; these tests put the real one back
 
 DESIGN = """# Fixture
 
@@ -479,6 +480,49 @@ class Budget(unittest.TestCase):
             self.run_real(("FX-002",))
         self.assertTrue(str(cm.exception).startswith("budget_refused:"), str(cm.exception))
         self.assertEqual(len(net2.calls), 0)
+
+    # --- SR-005: the credential is read before anything is reserved ---
+
+    def test_sr005_missing_credential_sends_nothing_and_charges_nothing(self):
+        self.init(100)
+        before = self.ledger.read_bytes()
+        nokey = self.d / "nokey.env"
+        nokey.write_text("OTHER=1\n")
+        for env in (None, str(self.d / "missing.env"), str(nokey)):
+            with self.subTest(env=env), mock.patch.object(sr, "headers", REAL_HEADERS):
+                os.environ.pop("GSTACK_ANTHROPIC_ENV", None)
+                if env:
+                    os.environ["GSTACK_ANTHROPIC_ENV"] = env
+                try:
+                    self.assertRefusedBeforeAnyRequest()
+                finally:
+                    os.environ.pop("GSTACK_ANTHROPIC_ENV", None)
+                self.assertEqual(self.ledger.read_bytes(), before, "the ledger changed")
+
+    def test_sr005_an_earlier_success_stays_charged_after_a_timeout(self):
+        self.init(100)
+        first = [it(EX, inp=1000, out=500)]
+        self.use_net(Urlopen([pause(first), socket.timeout("timed out")]))
+        with self.assertRaises(Exception):
+            self.run_real()
+        self.assertEqual(len(self.net.calls), 2)
+        row = self.settled_row()
+        self.assertGreaterEqual(row["actual_usd"], cost(first))
+        self.assertAlmostEqual(self.read()["spent_usd"], row["actual_usd"], places=12)
+
+    def test_sr005_a_failure_after_dispatch_with_no_response_settles_the_reservation(self):
+        for exc in (socket.timeout("timed out"), urllib.error.URLError("connection reset")):
+            with self.subTest(exc=type(exc).__name__):
+                self.ledger.unlink(missing_ok=True)
+                self.init(100)
+                self.use_net(Urlopen([exc]))
+                with self.assertRaises(Exception):
+                    self.run_real()
+                self.assertEqual(len(self.net.calls), 1)
+                row = self.settled_row()
+                self.assertGreater(row["actual_usd"], 0)
+                self.assertEqual(row["actual_usd"], row["reserved_usd"])
+                self.assertEqual(self.read()["spent_usd"], row["actual_usd"])
 
     # --- concurrency: two processes, and a lock holder killed with SIGKILL ---
 

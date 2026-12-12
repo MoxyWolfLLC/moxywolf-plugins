@@ -475,6 +475,8 @@ class Metered:
         if self.rid is None:
             return False
         known, certain = charged(self.responses, self.prices)
+        # SR-005: an empty or partial response list after a failed transport call never means nothing was
+        # spent; a request may have been sent, so the scope settles at max(reservation, known charge).
         actual = known if (certain and self.certain) else None
         path = ledger_path(self.ledger)
         with _locked()(path) as db:
@@ -614,6 +616,8 @@ def cmd_run(doc, items=None, post=post, constraints=False, ledger=None, prices=N
         _rates(prices, EXECUTOR), _rates(prices, ADVISOR)
         if not ledger_path(ledger).exists():
             raise Refused(f"budget_refused: no spend ledger at {ledger_path(ledger)}; a person creates one with `budget init`")
+    if real:   # SR-005: a missing or unusable credential refuses here, before any scope reserves money
+        headers()
     for name, sent, map_ids in scopes:
         meter = Metered(post, ledger, name, doc.name, prices) if metered else None
         try:   # SR-003.4: whatever ends the scope, including a failed record write, settles it once
