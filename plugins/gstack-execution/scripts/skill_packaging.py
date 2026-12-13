@@ -257,6 +257,14 @@ def _selftest():
     d = fm("---\ndescription: >\n  Audit vault health: links, orphans.\n---\n")
     assert d["description"] == "Audit vault health: links, orphans.\n", d
 
+    # 4b. XE-071: a one-level nested map (Archify's `metadata:`), as YAML reads it
+    d = fm('---\nname: a\ndescription: "d"\nmetadata:\n  version: "3.3"\n  author: tt-a1i\n---\n')
+    assert d["metadata"] == {"version": "3.3", "author": "tt-a1i"}, d
+    assert d["description"] == "d", d
+    unreadable("---\nmetadata:\n  a:\n    b: c\n---\n", "a map nested deeper than one level")
+    unreadable("---\nmetadata:\n  a: b: c\n---\n", "an unquoted ': ' inside a nested value")
+    unreadable("---\nmetadata:\n  a: 1\n  a: 2\n---\n", "a repeated key inside the nested map")
+
     # 5. quoted scalars
     assert fm('---\ndescription: "a: b"\n---\n')["description"] == "a: b"
     assert fm("---\ndescription: ''\n---\n")["description"] == ""
