@@ -4049,6 +4049,33 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** installing Archify, attaching walkthroughs to pull requests, sending a walkthrough to the reviewer, and any change to `peer_review.py`, the review contract or `/gstack-build`.
 
+### XE-071 – Archify ships as its own plugin, so a plugin update installs it
+
+**Status:** done on merge of #514. Approved by Dorian 2026-12-12 (5:05 PM PT), "Approve as drafted", on the design card naming XE-071.
+
+**Spec:** XE-069 and XE-070 use Archify only when a person has installed it separately, so most of the team never gets the diagrams or the walkthroughs. After this item the marketplace carries Archify as its own small plugin: an exact copy of the two upstream skills at one pinned commit, kept exact by the same vendored-folder check that guards the other vendored skills, and refreshed only by a reviewed sync from upstream. The analyzer and both review commands recognize the skills under the names a plugin gives them. A plugin update then installs Archify wherever the marketplace is installed. Nothing of Archify is edited, trimmed or rewritten.
+
+**Complexity:**
+
+- Future-proofing: none. One pinned commit; a refresh is a later reviewed sync on request.
+- Direct use: a new plugin folder with its manifest, README and the two vendored skills; `plugins/gstack-execution/scripts/vendor_sync.py` and its test (the vendored folders become a name-to-path table, and the link check stops reading example syntax as links); one sentence each in `/analyze-repo` step 5c, `/gstack-review` Step 6b and `/gstack-peer-review` Step 4b; `plugins/gstack-execution/scripts/skill_packaging.py` (nested maps in frontmatter) and `plugins/gstack-execution/scripts/run_all_tests.py` (vendored folders are not discovered), added by the amendment of 2026-12-12.
+- Interfaces: a new marketplace entry. `vendor_sync.py check` with no arguments also checks the Archify folder, and `sync` accepts `archify`. `skill_packaging.py` accepts one more frontmatter shape, a nested map (criterion 7). `run_all_tests.py` no longer discovers files inside vendored folders and prints how many it skipped (criterion 8). Nothing else changes.
+
+**Links introduced:** one pinned upstream commit, `e49d268e89f10970039b2e14975a2da39720fa73` of tt-a1i/archify (v3.3.5), named in the vendored folder's manifest with the sha256 of each of its files. The plugin's skills are named `archify:archify` and `archify:archify-pr` in a session; the three command steps read either that name or the bare one. The PR skill finds the core skill as its sibling folder, which the layout keeps. `run_all_tests.py` reads `vendor_sync.FOLDERS`, the name-to-path table of criterion 2 (a dict from folder name to its absolute path), to decide which paths it does not discover; it reads only the paths and writes nothing back.
+
+**Acceptance criteria**
+
+1. `plugins/archify/` holds `.claude-plugin/plugin.json` (name `archify`, version 0.1.0), a `README.md` of ours, and `skills/` with `MANIFEST.json` (source `https://github.com/tt-a1i/archify`, license `Apache-2.0`, commit `e49d268e89f10970039b2e14975a2da39720fa73`, map `archify` to `archify` and `archify-pr` to `archify-pr`) and the folders `skills/archify` and `skills/archify-pr` exactly as `vendor_sync.py sync archify --from <checkout>` writes them from that commit.
+2. In `vendor_sync.py` the vendored folders are a table of name to path that includes `archify` at `plugins/archify/skills`; `check` with no arguments checks `pstack`, `grill` and `archify` and passes; `sync` accepts `archify`. `test_vendor_sync.py` checks every folder in the table.
+3. `vendor_sync.broken_links` does not report a link target that starts with a URI scheme (`name:`), an absolute path, or an ellipsis placeholder (`...` or `…`), and still reports a relative path that points at nothing. A test shows both.
+4. `/analyze-repo` step 5c accepts the core skill as `archify` or `archify:archify`, and `/gstack-review` Step 6b and `/gstack-peer-review` Step 4b accept the PR skill as `archify-pr` or `archify:archify-pr`. The not-built and not-drawn lines are unchanged.
+5. `plugins/archify/README.md` credits tt-a1i/archify (Apache-2.0), names the pinned commit and version, says the skills are an exact copy changed only by `vendor_sync.py sync`, and says how to refresh. Upstream's LICENSE, LICENSE-MIT, NOTICE and THIRD_PARTY_NOTICES.md ship unchanged inside `skills/archify`.
+6. The marketplace gains an `archify` entry at 0.1.0; github-repo-analyzer moves from 0.15.0 to 0.16.0 and gstack-execution from 0.144.0 to 0.145.0, each in `plugin.json`, its marketplace entry and its README history; the marketplace top-level version moves from 1.230.0 to 1.231.0.
+7. `skill_packaging.py` reads a key with no value followed by indented `key: value` lines as a nested map, as YAML does; every other shape it refused before (an indented line with no key above it, a deeper indent inside the nested map, an unquoted `: ` inside a plain value, an unclosed quote, a duplicate key) it still refuses. Its selftest shows a nested `metadata:` block parsing, and where PyYAML is installed its keys and description agree with PyYAML's on every SKILL.md in the repository.
+8. `run_all_tests.py` does not discover test files or `--selftest` entry points inside a vendored folder (the folders in `vendor_sync.FOLDERS`), which hold upstream's own tests and fixtures, and it prints how many files it skipped there. Today only the archify folder holds Python files; pstack and grill hold none, so nothing discovered there before is dropped. `run_all_tests.py` is a CODEOWNERS path, so the pull request merges only on Dorian's approving review.
+
+**Not in this item:** trimming upstream files, refreshing automatically, Archify's own update notices, and checking its browser-based exports (image, video) on team machines.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -4446,3 +4473,5 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-10: XE-068 added on Dorian's "Approve both" (about 8:35 AM PT): `release` checks the `done on merge of #<pr>` status line before the merge, after cki #793 lost its release record for want of it.
 - 2026-12-12: XE-069 and XE-070 added on Dorian's "Approve both" (about 2:50 PM PT): /analyze-repo draws an Archify architecture diagram, and the review commands build an Archify PR walkthrough for the Release Owner, both optional and only when Archify is installed.
 - 2026-12-12: XE-070 build started on Dorian's "Yes" (4:39 PM PT), after XE-069 merged as #512.
+- 2026-12-12: XE-071 added on Dorian's "Approve as drafted" (5:05 PM PT): Archify ships as its own vendored plugin at a pinned commit, so a plugin update installs it, and the three command steps accept its plugin skill names.
+- 2026-12-12: XE-071 amended on Dorian's "Approve both" (about 5:50 PM PT): criteria 7 and 8, after the full suite showed the packaging check could not read Archify's nested `metadata:` frontmatter (valid YAML) and the suite runner ran a test inside Archify's fixture project.

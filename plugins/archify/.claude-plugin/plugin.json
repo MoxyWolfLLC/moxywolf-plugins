@@ -1,0 +1,15 @@
+{
+  "name": "archify",
+  "version": "0.1.0",
+  "description": "Archify (tt-a1i/archify, Apache-2.0) v3.3.5, vendored unchanged at a pinned commit: validated architecture, workflow, sequence, ERD and other diagrams as standalone HTML, and visual pull-request walkthroughs (archify-pr). Used by /analyze-repo and the gstack review commands when present.",
+  "author": {
+    "name": "MoxyWolf LLC"
+  },
+  "keywords": [
+    "archify",
+    "diagrams",
+    "architecture",
+    "pull-request",
+    "walkthrough"
+  ]
+}

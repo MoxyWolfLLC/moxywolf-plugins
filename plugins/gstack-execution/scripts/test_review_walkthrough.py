@@ -68,11 +68,13 @@ class ReviewWalkthrough(unittest.TestCase):
         self.assertIn("github.com/tt-a1i/archify", notice)
         self.assertIn("No text or code of it is copied here.", notice)
 
-    def test_6_version_sites(self):
-        self.assertEqual(json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())["version"], "0.144.0")
+    def test_6_version_sites_agree_and_xe_070_is_in_the_history(self):
+        # XE-071: the sites must agree with each other; pinning 0.144.0 broke on the next bump
+        version = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())["version"]
+        self.assertGreaterEqual(tuple(map(int, version.split("."))), (0, 144, 0))
         market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
-        self.assertEqual([p for p in market["plugins"] if p["name"] == "gstack-execution"][0]["version"], "0.144.0")
-        self.assertEqual(market["version"], "1.230.0")
+        self.assertEqual([p for p in market["plugins"] if p["name"] == "gstack-execution"][0]["version"], version)
+        self.assertGreaterEqual(tuple(map(int, market["version"].split("."))), (1, 230, 0))
         self.assertIn("- **0.144.0**: XE-070.", (PLUGIN / "README.md").read_text())
 
 

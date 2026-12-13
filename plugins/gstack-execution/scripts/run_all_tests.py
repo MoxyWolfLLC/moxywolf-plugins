@@ -25,6 +25,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vendor_sync import FOLDERS as VENDORED   # noqa: E402  XE-071: upstream's own tests are not ours to run
 TIMEOUT = 600
 
 
@@ -35,13 +37,25 @@ def goal_test(path, root):
     return len(rel) > 1 and rel[0] == "goals"
 
 
+def vendored(path):
+    """XE-071: inside a vendored folder (vendor_sync.FOLDERS), an exact upstream copy we don't edit."""
+    p = path.resolve()
+    return any(p.is_relative_to(f.resolve()) for f in VENDORED.values())
+
+
+def vendored_skips(root):
+    """How many *.py files discovery passes over because they sit inside a vendored folder."""
+    return sum(1 for p in root.rglob("*.py") if "__pycache__" not in p.parts and vendored(p))
+
+
 def discover(root):
     """(suites, selftests) -- every runnable check in the repository."""
     suites = sorted(p for p in root.rglob("test_*.py")
-                    if "__pycache__" not in p.parts and ".git" not in p.parts and not goal_test(p, root))
+                    if "__pycache__" not in p.parts and ".git" not in p.parts and not goal_test(p, root)
+                    and not vendored(p))
     selftests = sorted(p for p in root.rglob("*.py")
                        if "__pycache__" not in p.parts and ".git" not in p.parts
-                       and not p.name.startswith("test_") and not goal_test(p, root)
+                       and not p.name.startswith("test_") and not goal_test(p, root) and not vendored(p)
                        and "--selftest" in p.read_text(errors="replace"))
     return suites, selftests
 
@@ -70,6 +84,7 @@ def main(argv=None):
     goal_tests = sorted(p for p in root.rglob("*.py") if "__pycache__" not in p.parts and goal_test(p, root))
     print(f"discovered {len(suites)} test suites and {len(selftests)} selftest entry points "
           f"under {root}; left {len(goal_tests)} goal test files under goals/ to the goal-tests check")
+    print(f"skipped {vendored_skips(root)} files inside vendored folders ({', '.join(VENDORED)})")
     for p, args in jobs:
         print(f"  - {p.relative_to(root)}{' --selftest' if args else ''}")
     if a.list:

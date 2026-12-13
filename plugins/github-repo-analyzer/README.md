@@ -97,5 +97,6 @@ Never opens a PR, pushes a file, or files an issue without explicit approval of 
 
 ## Changelog
 
+- **0.16.0**: XE-071. The Archify step accepts the skill under its plugin name, `archify:archify`, now that the marketplace ships Archify as its own plugin.
 - **0.15.0**: XE-069. `/analyze-repo` has an optional step that runs the third-party `archify` skill (tt-a1i/archify) on the clone and saves one architecture diagram, `{repo-name}-architecture.html`, beside the health report. It is skipped, with a line in the Architecture section saying so, in quick mode, without a clone, or when Archify is not installed.
 - **0.14.0**: XE-067. `/analyze-repo` has an optional step that runs the official `claude-code-setup` plugin's `claude-automation-recommender` skill on the clone and adds a "Claude Code Automation" section with only what the repository does not already have. It is skipped, with a line saying so, in quick mode, without a clone, or when that plugin is not installed.

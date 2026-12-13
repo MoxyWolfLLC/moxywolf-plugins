@@ -17,8 +17,8 @@ SKILL = PLUGIN / "skills" / "gstack-execution" / "SKILL.md"
 
 class VendoredFolders(unittest.TestCase):
     def test_both_folders_match_their_manifests(self):
-        for name in vendor_sync.FOLDERS:
-            self.assertEqual(vendor_sync.check(PLUGIN / name), [], name)
+        for name, path in vendor_sync.FOLDERS.items():
+            self.assertEqual(vendor_sync.check(path), [], name)
 
     def test_hand_edit_missing_and_extra_files_are_named(self):
         with tempfile.TemporaryDirectory() as t:
@@ -33,8 +33,8 @@ class VendoredFolders(unittest.TestCase):
             self.assertIn("skills/stray.md: not in MANIFEST.json", problems)
 
     def test_licences_ship(self):
-        for name in vendor_sync.FOLDERS:
-            text = (PLUGIN / name / "LICENSE").read_text()
+        for name in ("pstack", "grill"):   # archify is Apache-2.0; test_archify_plugin checks its licences
+            text = (vendor_sync.FOLDERS[name] / "LICENSE").read_text()
             self.assertIn("MIT License", text, name)
 
     def test_sync_takes_the_pinned_commit_not_working_edits(self):

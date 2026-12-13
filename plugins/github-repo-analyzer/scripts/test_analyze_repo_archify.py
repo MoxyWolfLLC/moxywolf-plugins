@@ -55,11 +55,13 @@ class ArchifyStep(unittest.TestCase):
         self.assertIn("Apache License 2.0", notice)
         self.assertIn("No text or code of it is copied here.", notice)
 
-    def test_6_version_sites_agree_on_0_15_0(self):
-        self.assertEqual(json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())["version"], "0.15.0")
+    def test_6_version_sites_agree_and_xe_069_is_in_the_changelog(self):
+        # XE-071: the sites must agree with each other; pinning 0.15.0 broke on the next bump
+        version = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())["version"]
+        self.assertGreaterEqual(tuple(map(int, version.split("."))), (0, 15, 0))
         market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
         entry = [p for p in market["plugins"] if p["name"] == "github-repo-analyzer"][0]
-        self.assertEqual(entry["version"], "0.15.0")
+        self.assertEqual(entry["version"], version)
         self.assertIn("- **0.15.0**: XE-069.", (PLUGIN / "README.md").read_text())
 
 
