@@ -4015,7 +4015,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-070 – The review commands build an Archify walkthrough of the reviewed diff for the Release Owner
 
-**Status:** building. Approved by Dorian 2026-12-12 (about 2:50 PM PT), "Approve both", on the design card naming XE-069 and XE-070; build started on his "Yes" (4:39 PM PT).
+**Status:** done on merge of #513. Approved by Dorian 2026-12-12 (about 2:50 PM PT), "Approve both", on the design card naming XE-069 and XE-070; build started on his "Yes" (4:39 PM PT).
 
 **Spec:** A review report tells the Release Owner what was found, but not what the change does to the system's shape, so the owner reads the diff by hand before merging. After this item both review commands, the structured pre-landing review and the cross-tool peer review, have one more optional step. When the third-party Archify PR skill (tt-a1i/archify, Apache-2.0) is offered in the session, the step builds one visual walkthrough of the reviewed diff as a standalone HTML page and the report names it. The walkthrough is for the human only: the reviewer never receives it, it is never evidence for a criterion, it never reaches GitHub, and it never changes or blocks an outcome. When the skill is not offered, or fails, the report says so in one line. Archify is not vendored and none of its text is copied.
 
