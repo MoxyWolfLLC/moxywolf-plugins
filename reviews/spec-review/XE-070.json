@@ -1,0 +1,98 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "e5b6ef2d21a240d0840fc6841f7f12ab",
+  "doc": "DESIGN.md",
+  "item": "XE-070",
+  "scope_sha256": "24e1d840fb751af343893d7ff7f0ea75a1261a7a933156626cd6d596ebc8e5da",
+  "reviewed_at": "2026-12-13T00:46:21+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 3073,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9490,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9490,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9490,
+      "cache_creation_input_tokens": 3113,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3113,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11700,
+      "output_tokens": 2585,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1638,
+      "cache_read_input_tokens": 12603,
+      "cache_creation_input_tokens": 604,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 604,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 22093,
+    "write": 13207
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-070.2",
+        "XE-070 Complexity (Links introduced)"
+      ],
+      "question": "What counts as the 'final round' when an escalated or blocked review can still continue? If Dorian orders another round after the walkthrough is written, is the file rebuilt or deleted, or does it stay and describe a stale range?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-070 Spec",
+        "XE-070.3",
+        "XE-070 Clarifications (A5)"
+      ],
+      "question": "The Spec says the walkthrough never reaches GitHub, but A5 allows another process to commit the review folder later. Is $GSTACK_PEER_REVIEW_DIR inside a repository working tree? May the walkthrough be committed or pushed by that process, or must it be excluded?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-070.2",
+        "XE-070.4"
+      ],
+      "question": "If no round completed and archify-pr is not installed, does the peer-review report carry no Walkthrough line (XE-070.2) or the 'not built (archify-pr not installed)' line (XE-070.4)?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-070.1",
+        "Constraints: Preserve pinned commits"
+      ],
+      "question": "Is the /gstack-review walkthrough range the merge-base..HEAD recomputed at the new step, or the exact range Step 3 reviewed? If HEAD moved in between, which range and which short-head name the file?"
+    }
+  ]
+}
