@@ -316,7 +316,7 @@ def _selftest():
         assert run(t) == []
         assert main(["--root", t]) == 1, "examining zero packages must FAIL, not pass"
 
-    print("skill_packaging selftest OK: 12 fixtures, 28 assertions")
+    print("skill_packaging selftest OK: 13 fixtures, 33 assertions")
     return 0
 
 
