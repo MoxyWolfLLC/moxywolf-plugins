@@ -33,3 +33,7 @@ Also vendors, unmodified and pinned (XE-056; scripts/vendor_sync.py check refuse
             MIT License, Copyright (c) 2026 Matt Pocock (grill/LICENSE).
             Commit pinned in grill/MANIFEST.json.
 Ideas (no code) from github.com/DeadInternetStudios/100x-engineer-skill, MIT licence.
+
+The optional walkthrough step in /gstack-review and /gstack-peer-review (XE-070) calls the
+archify-pr skill of Archify (github.com/tt-a1i/archify, Apache License 2.0) when the user has it
+installed. It is a separate install and an optional dependency. No text or code of it is copied here.
