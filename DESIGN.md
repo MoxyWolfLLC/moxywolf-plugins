@@ -4051,7 +4051,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-071 – Archify ships as its own plugin, so a plugin update installs it
 
-**Status:** building. Approved by Dorian 2026-12-12 (5:05 PM PT), "Approve as drafted", on the design card naming XE-071.
+**Status:** done on merge of #514. Approved by Dorian 2026-12-12 (5:05 PM PT), "Approve as drafted", on the design card naming XE-071.
 
 **Spec:** XE-069 and XE-070 use Archify only when a person has installed it separately, so most of the team never gets the diagrams or the walkthroughs. After this item the marketplace carries Archify as its own small plugin: an exact copy of the two upstream skills at one pinned commit, kept exact by the same vendored-folder check that guards the other vendored skills, and refreshed only by a reviewed sync from upstream. The analyzer and both review commands recognize the skills under the names a plugin gives them. A plugin update then installs Archify wherever the marketplace is installed. Nothing of Archify is edited, trimmed or rewritten.
 
