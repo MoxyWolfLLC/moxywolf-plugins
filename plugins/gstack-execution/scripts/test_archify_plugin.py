@@ -79,5 +79,63 @@ class ArchifyPlugin(unittest.TestCase):
             self.assertIn(f"**{v}**: XE-071.", (ROOT / "plugins" / plugin / "README.md").read_text(), plugin)
 
 
+class AmendedChecks(unittest.TestCase):
+    """XE-071 criteria 7 and 8, added on Dorian's amendment of 2026-12-12."""
+
+    def test_7_nested_frontmatter_map_reads_as_yaml_does(self):
+        import skill_packaging
+        fm = skill_packaging.frontmatter('---\nname: x\ndescription: "d"\nmetadata:\n  version: "3.3"\n  author: someone\n---\n')
+        self.assertEqual(fm["metadata"], {"version": "3.3", "author": "someone"})
+        self.assertEqual(fm["description"], "d")
+        for bad in ('---\nmetadata:\n  a:\n    b: c\n---\n',          # deeper indent inside the map
+                    '---\n  version: "1"\n---\n',                       # indented line with no key above it
+                    '---\ndescription: a: b\n---\n',                    # unquoted ': ' in a plain value
+                    '---\nmetadata:\n  a: "b\n---\n',                   # unclosed quote inside the map
+                    '---\nname: a\nname: b\n---\n'):                   # duplicate key
+            with self.assertRaises(skill_packaging.Unreadable, msg=bad):
+                skill_packaging.frontmatter(bad)
+        failed = [r for r in skill_packaging.run(ROOT) if r["status"] == skill_packaging.FAIL]
+        self.assertEqual(failed, [])
+
+    def test_7_agrees_with_pyyaml_where_installed(self):
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("PyYAML not installed here; the nested-map case above still ran")
+        import skill_packaging
+        checked = 0
+        for md in sorted(ROOT.rglob("SKILL.md")):
+            if "node_modules" in md.parts or ".git" in md.parts:
+                continue
+            text = md.read_text(errors="replace")
+            try:
+                ours = skill_packaging.frontmatter(text)
+            except skill_packaging.Unreadable:
+                continue
+            theirs = yaml.safe_load(text.split("\n---", 1)[0][3:]) or {}
+            self.assertEqual(set(ours), set(theirs), str(md))
+            if "description" in theirs:
+                self.assertEqual(str(ours["description"]).strip(), str(theirs["description"]).strip(), str(md))
+            checked += 1
+        self.assertGreater(checked, 100)
+        archify = ROOT / "plugins" / "archify" / "skills"
+        for name in ("archify", "archify-pr"):
+            self.assertIsInstance(skill_packaging.frontmatter((archify / name / "SKILL.md").read_text())["metadata"], dict)
+
+    def test_8_suite_runner_skips_vendored_folders_and_says_how_many(self):
+        import io
+        import contextlib
+        import run_all_tests
+        suites, selftests = run_all_tests.discover(ROOT)
+        for p in suites + selftests:
+            for folder in vendor_sync.FOLDERS.values():
+                self.assertFalse(p.resolve().is_relative_to(folder.resolve()), str(p))
+        self.assertTrue(any(p.name == "test_archify_plugin.py" for p in suites))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            run_all_tests.main(["--root", str(ROOT), "--list"])
+        self.assertRegex(out.getvalue(), r"skipped \d+ files? inside vendored folders")
+
+
 if __name__ == "__main__":
     unittest.main()
