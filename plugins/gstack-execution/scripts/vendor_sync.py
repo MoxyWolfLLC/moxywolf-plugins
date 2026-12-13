@@ -2,7 +2,8 @@
 """XE-056: vendored skill folders stay exact copies of a pinned upstream commit.
 
 gstack-execution carries two vendored folders, `pstack/` (Lauren Tan's pstack, MIT, through
-the backnotprop/pstack mirror) and `grill/` (Matt Pocock's grilling skill, MIT). Each holds a
+the backnotprop/pstack mirror) and `grill/` (Matt Pocock's grilling skill, MIT); the archify plugin
+carries a third, `plugins/archify/skills/` (tt-a1i/archify, Apache-2.0; XE-071). Each holds a
 MANIFEST.json naming its source repository, the pinned commit, a map from source paths to
 folder paths, and the sha256 of every file it ships.
 
@@ -29,7 +30,8 @@ import tempfile
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent
-FOLDERS = ("pstack", "grill")
+FOLDERS = {"pstack": PLUGIN / "pstack", "grill": PLUGIN / "grill",
+           "archify": PLUGIN.parent / "archify" / "skills"}   # XE-071: name -> vendored folder
 OWN = {"MANIFEST.json", "README.md"}  # written by us, not copied from upstream
 
 
@@ -98,7 +100,8 @@ def broken_links(folder):
     bad = []
     for md in sorted(folder.rglob("*.md")):
         for target in re.findall(r"\]\(([^)#\s]+)", md.read_text(errors="replace")):
-            if "://" in target or target.startswith(("mailto:", "#")):
+            # XE-071: a URI of any scheme, an absolute path or an ellipsis is example syntax, not a file link
+            if re.match(r"[A-Za-z][\w+.-]*:", target) or target.startswith(("/", "#")) or target.strip(".\u2026") == "":
                 continue
             if not (md.parent / target).exists():
                 bad.append(f"{md.relative_to(folder).as_posix()} -> {target}")
@@ -111,18 +114,18 @@ def main(argv=None):
     c = sub.add_parser("check")
     c.add_argument("folders", nargs="*", default=list(FOLDERS))
     s = sub.add_parser("sync")
-    s.add_argument("folder", choices=FOLDERS)
+    s.add_argument("folder", choices=list(FOLDERS))
     s.add_argument("--from", dest="source", required=True, type=Path)
     a = ap.parse_args(argv)
     if a.cmd == "sync":
-        n = sync(PLUGIN / a.folder, a.source)
+        n = sync(FOLDERS[a.folder], a.source)
         print(f"{a.folder}: {n} files written from {a.source}")
         return 0
-    problems = [p for name in a.folders for p in check(PLUGIN / name)]
+    problems = [p for name in a.folders for p in check(FOLDERS[name])]
     for p in problems:
         print(p)
     if not problems:
-        counts = ", ".join(f"{n} {len(load(PLUGIN / n)['files'])} files" for n in a.folders)
+        counts = ", ".join(f"{n} {len(load(FOLDERS[n])['files'])} files" for n in a.folders)
         print(f"vendored folders match their manifests ({counts})")
     return 1 if problems else 0
 
