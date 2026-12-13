@@ -69,6 +69,12 @@ Format each finding as:
 **Fix:** {specific remediation with code example}
 ```
 
+### Step 6b: Walkthrough for the Release Owner (optional)
+
+If the `archify-pr` skill (tt-a1i/archify, with its core `archify` skill) is in the session's skill list, run it on the range Step 3 reviewed (`$(git merge-base HEAD origin/main)..HEAD`, the same base and head) and save one walkthrough as `~/.gstack/walkthroughs/<repo>-<branch>-<short-head>.html`, outside the repository's working tree: `<repo>` is the repository directory's name, each `/` in the branch name becomes `-`, and a detached HEAD writes `detached`. The summary's line is `Walkthrough: <that path>`. If the skill is not in the list, the line is `Walkthrough: not built (archify-pr not installed)`. If it does not complete without error with a non-empty HTML file, delete any partial file and the line is `Walkthrough: not built (archify-pr failed)`.
+
+The walkthrough is for the Release Owner only. It is not put in a packet, the reviewer's surface or prompt, a disposition or a release handoff, and it is not evidence for any acceptance criterion. Do not run Archify's `pr attach`: this step posts to no pull request, issue or comment and commits or pushes nothing. It never changes an outcome or blocks a step. Do not copy Archify's text into the report.
+
 ### Step 7: Summary
 
 ```
@@ -82,6 +88,7 @@ CRITICAL: {N findings — must fix before merge}
 INFO: {N findings — recommended improvements}
 
 Ship readiness: {READY | NEEDS FIXES | BLOCKED}
+Walkthrough: {path | not built (<reason>)}
 ```
 
 Present all findings. Offer to auto-fix mechanical issues (missing null checks, unused imports, missing error handling) if the user approves.

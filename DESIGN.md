@@ -4013,6 +4013,42 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** installing Archify, Archify's Code Analysis mode (graphify covers that ground), its story video and share-card exports, and any change to the other analyzer commands.
 
+### XE-070 – The review commands build an Archify walkthrough of the reviewed diff for the Release Owner
+
+**Status:** done on merge of #513. Approved by Dorian 2026-12-12 (about 2:50 PM PT), "Approve both", on the design card naming XE-069 and XE-070; build started on his "Yes" (4:39 PM PT).
+
+**Spec:** A review report tells the Release Owner what was found, but not what the change does to the system's shape, so the owner reads the diff by hand before merging. After this item both review commands, the structured pre-landing review and the cross-tool peer review, have one more optional step. When the third-party Archify PR skill (tt-a1i/archify, Apache-2.0) is offered in the session, the step builds one visual walkthrough of the reviewed diff as a standalone HTML page and the report names it. The walkthrough is for the human only: the reviewer never receives it, it is never evidence for a criterion, it never reaches GitHub, and it never changes or blocks an outcome. When the skill is not offered, or fails, the report says so in one line. Archify is not vendored and none of its text is copied.
+
+**Complexity:**
+
+- Future-proofing: none. The step has no flag of its own and runs once per review.
+- Direct use: `plugins/gstack-execution/commands/gstack-review.md` (one step before the summary) and `plugins/gstack-execution/commands/gstack-peer-review.md` (one step before the report, and a `Walkthrough:` line in the report block).
+- Interfaces: each report gains one `Walkthrough:` line per repository; one HTML file per repository reviewed is written, for `/gstack-review` outside the repository's working tree and for `/gstack-peer-review` in the review's own folder. `peer_review.py` and the review contract (`references/peer-review-contract.md`) are not changed; the Step 5 report block is command-file text, not part of the contract.
+
+**Links introduced:** one optional skill call, `archify-pr` (with its core `archify` skill), read-only on the repository and the reviewed range. One new file per repository reviewed: for `/gstack-peer-review`, `$GSTACK_PEER_REVIEW_DIR/<review-id>/walkthrough-<index>-<repo>.html`, written after the final round, when no further round of that review runs; for `/gstack-review`, `~/.gstack/walkthroughs/<repo>-<branch>-<short-head>.html`. Each is named by its report's `Walkthrough:` line and read by nothing else: no packet, surface, round record, release handoff or GitHub call reads it (criterion 3). When the skill is absent or fails, no file is written and the line says why (criterion 4).
+
+**Acceptance criteria**
+
+1. `commands/gstack-review.md` has a step before Step 7 (the summary) that, when `archify-pr` is in the session's skill list, runs it on the reviewed range (`$(git merge-base HEAD origin/main)..HEAD`, the range Step 3 reviewed) and saves one walkthrough as `~/.gstack/walkthroughs/<repo>-<branch>-<short-head>.html`, outside the repository's working tree, where `<repo>` is the repository directory's name, each `/` in the branch name becomes `-` and a detached HEAD writes `detached`; the summary carries `Walkthrough: <that path>`.
+2. `commands/gstack-peer-review.md` has a step, once after the final round of a review whatever its outcome, provided at least one round completed (otherwise the report carries no `Walkthrough:` line), that, when `archify-pr` is in the session's skill list, runs it on each repository's final reviewed range (base..head from the last completed round) and saves one walkthrough per repository as `$GSTACK_PEER_REVIEW_DIR/<review-id>/walkthrough-<index>-<repo>.html`, where `<index>` is the repository's zero-based position in the packet's `repos` and `<repo>` its directory's name; the Step 5 report block has one `Walkthrough:` line per repository, each naming its file or its not-built reason.
+3. Both steps say the walkthrough is for the Release Owner only: it is not put in the packet, the reviewer's surface or prompt, a disposition or a release handoff, it is not evidence for any acceptance criterion, Archify's `pr attach` is not run, the step posts to no pull request, issue or comment and commits or pushes nothing, and it never changes an outcome or blocks a step.
+4. Both steps say that when `archify-pr` is not in the session's skill list the line reads `Walkthrough: not built (archify-pr not installed)`, and that when it runs and does not complete without error with a non-empty HTML file for a repository, any partial file is deleted and that repository's line reads `Walkthrough: not built (archify-pr failed)`; each repository's line stands on its own, so one can be built while another failed.
+5. `plugins/gstack-execution/NOTICE` credits tt-a1i/archify (Apache-2.0) as an optional dependency and states that no text or code is copied.
+6. The plugin version moves from 0.143.0 to 0.144.0 in `plugin.json`, its marketplace entry and the README Version History, and the marketplace top-level version moves from 1.229.0 to 1.230.0.
+
+**Clarifications:**
+
+- A peer review over two repositories writes one walkthrough per repository, with one `Walkthrough:` line each (spec review C1; Dorian, 2026-12-12). The file is `walkthrough-<index>-<repo>.html`, so two repositories with the same directory name stay apart (A3; decider council, ledger 2d8fc105c23e).
+- In the `/gstack-review` file name each `/` in the branch becomes `-`, and a detached HEAD writes `detached` (A1; decider council, ledger 2d8fc105c23e).
+- The peer-review step runs only when at least one round completed; otherwise there is no `Walkthrough:` line (A2; same line).
+- The review contract is `references/peer-review-contract.md` and `peer_review.py`; the Step 5 report block is command-file text (A4; same line).
+- The step itself posts to no pull request, issue or comment and commits or pushes nothing; a later commit of the review folder by another process is outside the step (A5; same line).
+- A run counts as built only when the skill completes without error and the file is non-empty; a partial file is deleted (A6; same line).
+- The `/gstack-review` step runs before the summary, so the summary can name the file (spec review A1; Dorian, 2026-12-12).
+- The `/gstack-review` file goes outside the working tree; the peer-review file goes in the review's own folder, written after the final round, and no packet, surface or round record reads it (spec review A2; Dorian, 2026-12-12).
+
+**Not in this item:** installing Archify, attaching walkthroughs to pull requests, sending a walkthrough to the reviewer, and any change to `peer_review.py`, the review contract or `/gstack-build`.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -4409,3 +4445,4 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-08: XE-067 added on Dorian's request (13:39 PT) that /analyze-repo run the official claude-code-setup recommender as an optional step.
 - 2026-12-10: XE-068 added on Dorian's "Approve both" (about 8:35 AM PT): `release` checks the `done on merge of #<pr>` status line before the merge, after cki #793 lost its release record for want of it.
 - 2026-12-12: XE-069 and XE-070 added on Dorian's "Approve both" (about 2:50 PM PT): /analyze-repo draws an Archify architecture diagram, and the review commands build an Archify PR walkthrough for the Release Owner, both optional and only when Archify is installed.
+- 2026-12-12: XE-070 build started on Dorian's "Yes" (4:39 PM PT), after XE-069 merged as #512.
