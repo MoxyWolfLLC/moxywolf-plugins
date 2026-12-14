@@ -368,11 +368,21 @@ earned_secret: <one line, filled by Phase 1>
 
 Every phase updates `current_phase` and appends to `gates_passed` when its gate passes. The status command reads from this file.
 
+## Rewriting a document that already exists
+
+When the work is a rewrite of a document Dorian already has (a Claude Doc, a paper, a post, a write-up), not a new piece, the content he approved comes through whole (XE-072). Restructure it; don't cut it.
+
+1. Before changing anything, get the current version as a markdown file (export a Claude Doc to markdown) and save it: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/rewrite_guard.py" save <file>`. The copy lands in a `versions` folder beside the file; say where.
+2. Rewrite.
+3. Check the rewrite against the saved copy, with the approved content map when there is one: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/rewrite_guard.py" check <saved copy> <rewrite> --map <content map>`.
+4. A failed check is a stop. Put every missing part back and check again; nothing goes to Dorian until it passes. A version more than 10% shorter needs his own words, passed as `--trim-approved "<his words>"`; a word count you chose is never a reason to cut.
+
 ## Hard rules
 
 - **Never publish an unsigned post.** After the Release Owner signs, `/blog-publish` commits, pushes, merges and verifies the live page itself (BP-001); the writer never pushes.
 - **Never auto-publish to LinkedIn.** Phase 4 writes the article and teaser to disk; the user posts them by hand.
 - **Never fabricate citations.** Tier 1-3 sources only; `[F]` data is forbidden in body; unverifiable claims get `[CITATION NEEDED]`.
+- **Never cut approved content in a rewrite.** Save the version before, restructure, and run `rewrite_guard.py check` until it passes (XE-072).
 - **Never skip the Release Owner Gate.** The gate is the whole point of the framework.
 - **Never assume the active project.** Always run the discovery walk in STEP 1 and report the resolved project to the user.
 - **Never load voice silently.** STEP 0 loads voice anchor + reports back what was loaded.
