@@ -113,9 +113,10 @@ Mostly not dated, and that is worth stating plainly rather than inventing dates 
 
 ### `search-visibility`
 
-- **pull** — `mcp__Ahrefs__rank-tracker-overview` and `mcp__Ahrefs__site-audit-issues` for the configured projects; `mcp__Ahrefs__brand-radar-mentions-overview` if brand tracking is on.
-- **dated** — a scheduled site-audit crawl, if one is configured. Little else here is a date.
-- **undated** — new critical site-audit issues since the last briefing, and material rank movement on tracked terms. Both are *Open loops* entries, capped at the top few so the section stays readable.
+- **pull** — the seo-research plugin's snapshots, read-only: `get_snapshots` on its MCP server (`kind: "sites"`, then `kind: "site"` with `check` `rank`, `links`, `crawl` and `ai` and `limit: 2` for each site), or the files themselves under `Projects/MW Plugins/seo-research-data/sites/<domain>/<check>/` as that plugin's `references/snapshots.md` lays out. Compare the newest file with the one before it. The briefing never runs a seo-research skill, so it never spends.
+- **dated** — none. A crawl or rank check happens when a seo-research skill runs, not on a calendar.
+- **undated** — new broken or non-indexable pages since the last crawl, material rank movement on tracked keywords, referring domains won or lost, and AI-answer prompts where the site stopped or started being cited. All are *Open loops* entries, capped at the top few so the section stays readable.
+- **no snapshot yet** — a site with no file for a check reads "no snapshot yet" for that line. A site list that can't be read is *not checked*, never empty.
 - **category** — Marketing.
 - **tier** — `weekly`.
 - **honesty note** — rank movement is noisy over a two-week window. Report movement only past the threshold in `surfaces.searchVisibility.minRankDelta`, and say what the threshold was. A briefing that reports every wobble teaches its reader to skim it.
