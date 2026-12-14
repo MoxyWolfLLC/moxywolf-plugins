@@ -4076,6 +4076,29 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** trimming upstream files, refreshing automatically, Archify's own update notices, and checking its browser-based exports (image, video) on team machines.
 
+### XE-072 – A rewrite of a document is checked against the version before it, and nothing approved goes missing
+
+**Status:** planned. Approved by Dorian 2026-12-14 (10:01 AM PT), "Build it", on the design summary naming this check. Drafted the same day on his "Build that check", for the /correct rule "Rewrites keep approved content: save the prior version, never cut or trim unasked, check the content map" (Projects #59, moxywolf-plugins #515). The incident: a 4D blog-engine rewrite of the "Gravity and Gates" document cut the six ideas and all of Yu's material to a skeleton, though Dorian had approved a content map that kept all of it ("And where the fuck is all of the earlier content we had about the six stages and all of Yu's material? WTF are you doing to me?").
+
+**Spec:** When Claude rewrites a document Dorian already has, he gets back the same content in a better shape, never a shorter document missing parts he approved. The version before the rewrite is kept where he can open it, and if the rewrite drops an approved part or shrinks the document without his say-so, Claude is stopped and has to put it back before he sees it.
+
+**Complexity:** No future-proofing: one script with two commands and one test file. Direct use: stdlib only (`shutil`, `re`); `rewrite_text.py` measures how much wording survives (for watermark resampling) and `prose_lint.py` grades register, neither says whether content is still present, so neither is wrapped. Interfaces: the links below each have a declared shape.
+
+**Links introduced:** a saved copy beside the document, `versions/<name> (before rewrite <YYYY-MM-DD HHMM>)<ext>`, which a reader assumes is the document exactly as it stood before the rewrite; a content map, any markdown file whose list items and headings are the approved parts, which `check` reads as the list it must find in the rewrite.
+
+**Acceptance criteria**
+
+1. `plugins/4d-blog-engine/scripts/rewrite_guard.py save <file>` copies the file, byte for byte, to `versions/<stem> (before rewrite <YYYY-MM-DD HHMM>)<ext>` beside it (a visible folder, created if missing), prints the copy's path and exits 0; it refuses, exit 2, when the file doesn't exist or the copy's name is taken.
+2. `rewrite_guard.py check <before> <after> [--map <content-map>] [--trim-approved "<Dorian's words>"]` exits 1 and names each problem when: (a) a content-map item (each list item or heading line in the map) is missing from the rewrite, meaning a word of four or more letters in it, outside a short stopword list, appears nowhere in the rewrite; or (b) the rewrite has fewer than 90% of the words of the version before it and `--trim-approved` wasn't given. Otherwise it exits 0 and prints the word counts, the map items found and the headings of the version before that the rewrite no longer has, listed as moved or renamed, not as a failure, since restructuring is allowed. With `--trim-approved` it prints the words it was given beside the counts.
+3. The 4D blog-engine skill (`plugins/4d-blog-engine/skills/4d-blog-engine/SKILL.md`) gets a section "Rewriting a document that already exists": export or read the current version to markdown and run `save` before changing anything; after the rewrite, run `check` with the approved content map when there is one; a failed check is a stop, the rewrite goes back to put the missing parts in, and nothing is shown to Dorian until `check` passes; a shorter document needs his own words in `--trim-approved`.
+4. Tests: `plugins/4d-blog-engine/scripts/test_rewrite_guard.py`: the incident's shape (a version with six idea sections and an author's material, a rewrite cut to a skeleton) fails on the map and on length; the same content restructured under new headings passes and lists the old headings as moved; a cut with `--trim-approved` passes and prints the words; `save` writes an identical copy and refuses a second save into a taken name. `run_all_tests.py`, unedited, discovers and names them in CI.
+5. The /correct row for the rule in `docs/corrections.md` moves to `enforced`, with `check` naming `rewrite_guard.py check` and its scope (rewrites run through the 4D blog-engine skill), and the feedback file's Enforcement section in Projects says the same.
+6. 4d-blog-engine moves a minor version in `plugin.json`, its marketplace entry and its README Version History, and the top-level marketplace version moves.
+
+**Not in this item:** a hook that intercepts edits to Claude Docs or other files (the doc lives on a server, and a hook can't know which content map applies); a check on wording quality.
+
+**Known limits, stated:** a map item counts as present when its key words are, so a rewrite that keeps the words but changes the meaning passes; the check runs only where the skill calls it, so a rewrite done outside the 4D skill isn't checked unless someone runs the script.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -4475,3 +4498,4 @@ Test stale approvals, incomplete acceptance, dropped blockers, failed branches, 
 - 2026-12-12: XE-070 build started on Dorian's "Yes" (4:39 PM PT), after XE-069 merged as #512.
 - 2026-12-12: XE-071 added on Dorian's "Approve as drafted" (5:05 PM PT): Archify ships as its own vendored plugin at a pinned commit, so a plugin update installs it, and the three command steps accept its plugin skill names.
 - 2026-12-12: XE-071 amended on Dorian's "Approve both" (about 5:50 PM PT): criteria 7 and 8, after the full suite showed the packaging check could not read Archify's nested `metadata:` frontmatter (valid YAML) and the suite runner ran a test inside Archify's fixture project.
+- 2026-12-14: XE-072 added on Dorian's "Build it" (10:01 AM PT): a rewrite of a document is saved first and checked against the version before it, failing on a missing content-map item or a cut of more than 10% he didn't approve, for the /correct rule from the Gravity and Gates rewrite.
