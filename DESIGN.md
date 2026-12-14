@@ -4154,7 +4154,7 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 
 ### SEO-001 – A topic-first SEO and audience research plugin on Composio per-call data, with an MCP-app dashboard
 
-**Status:** building.
+**Status:** done on merge of #517.
 
 **Spec:** Dorian stops paying for Ahrefs, Semrush and SparkToro. He types a topic like ODRL and finds out who searches it and how many: monthly searches and trend, the surrounding searches and questions with their volumes, how much search sits at each of Schwartz’s five awareness stages and the topic’s overall awareness level, the clusters it sits in, who searches it and where they gather, who ranks, and what AI answers cite. Saved topics come back with what changed since the last run. His own sites get rank checks, backlink counts with new and lost links, competitor keyword gaps, a site crawl and AI-answer checks on a second tab. The audience part stands in for SparkToro and says so. The data comes from Composio tools on its instant accounts, one call at a time, billed to his Composio wallet: no vendor signup, no API key. Every skill states a run’s cost before it spends over $1, and none lets the month pass $25. He runs it from a dashboard that opens inside Claude as an MCP app, served by a small server in the plugin that reads the snapshot files and the spend log, holds no key and makes no network call. The commitment calendar stops calling three Ahrefs tools his Free workspace can’t serve and reads the new snapshots. Why: the subscriptions billed $179 a month when both ran, and his mail shows he mostly got alerts from one and used the other for one project.
 
