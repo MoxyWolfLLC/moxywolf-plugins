@@ -12,10 +12,11 @@ MW Plugins/seo-research-data/
   sites.json                      my sites, their keywords, competitors and AI prompts
   spend/<YYYY-MM>.jsonl           one line per paid run; the $25 cap reads this
   topics/<topic-slug>/<YYYY-MM-DD>.json
+  topics/<topic-slug>/audience/<YYYY-MM-DD>.json   audience-map run on its own
   sites/<domain>/<check>/<YYYY-MM-DD>.json   check is rank, links, gap, crawl or ai
 ```
 
-A second run on the same day writes `<YYYY-MM-DD>-2.json`, then `-3`, and so on. Files are never edited after they're written. The newest file in a folder is the latest run; the one before it is "last time".
+A second run on the same day writes `<YYYY-MM-DD>-2.json`, then `-3`, and so on. Files are never edited after they're written. The newest file in a folder is the latest run; the one before it is "last time". A file directly in `topics/<topic-slug>/` is always a full topic-research run. audience-map run on its own writes only to `audience/` beneath it, and the dashboard shows that audience in place of the snapshot's when it is newer.
 
 `<topic-slug>` is the topic lowercased, with every run of characters other than `a-z` and `0-9` turned into one hyphen and hyphens trimmed from both ends: `ODRL` is `odrl`, `policy as code` is `policy-as-code`. `<domain>` is the bare host, lowercased, without `www.`: `stigviewer.com`.
 

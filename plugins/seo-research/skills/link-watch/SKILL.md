@@ -38,8 +38,8 @@ Before any paid call:
 3. If this month's spend plus the estimate would pass $25, stop. Say how much
    is left and what the run needs.
 4. If the run is over $1, state the total and the calls behind it and wait for
-   a yes. Lists are decided after the summaries, so re-check the total before
-   pulling them.
+   a yes. Lists are decided after the summaries, so re-check the total, and the
+   $25 cap, before pulling them.
 5. In a scheduled run, still do steps 1 to 3. Never ask: if the run is over $1,
    stop and report what it would have cost.
 6. After the run, call `log_spend` with the skill (`link-watch`), the target,

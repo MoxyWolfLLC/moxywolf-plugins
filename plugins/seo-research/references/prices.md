@@ -17,8 +17,8 @@ A price marked *not shown* wasn't listed by Composio on 2026-12-14. Budget it at
 |---|---|---|---|
 | `DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE` | topic-research | $0.09 a task, up to 1,000 keywords | $0.09 |
 | `DATAFORSEO_POST_DATAFORSEO_LABS_BULK_KEYWORD_DIFFICULTY_LIVE` | topic-research | about $0.012 a request plus $0.001 per 10 keywords | $0.02 |
-| `DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST` | topic-research, rank-watch | $0.006 per 10 searches, 10 results each | $0.0006 a keyword |
-| `DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID` | topic-research, rank-watch | not shown; reads a task already paid for | $0 |
+| `DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST` | topic-research, rank-watch, audience-map | $0.006 per 10 searches, 10 results each | $0.0006 a keyword |
+| `DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID` | topic-research, rank-watch, audience-map | not shown; reads a task already paid for | $0 |
 | `DATAFORSEO_CREATE_SERP_GOOGLE_AUTOCOMPLETE_TASK` | topic-research | not shown | $0.005 |
 | `DATAFORSEO_GET_SERP_GOOGLE_AUTOCOMPLETE_TASK_ADVANCED_BY_ID` | topic-research | not shown; reads a task already paid for | $0 |
 | `DATAFORSEO_CREATE_KEYWORDS_DATA_GOOGLE_TRENDS_EXPLORE_TASK` | topic-research | $0.002 a request, up to 5 keywords | $0.002 |

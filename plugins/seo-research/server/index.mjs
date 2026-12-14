@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 
 const SERVER = { name: "seo-research", version: "0.1.0" };
 const PROTOCOL = "2025-06-18";
+const SUPPORTED = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const UI_URI = "ui://seo-research/dashboard";
 const UI_MIME = "text/html;profile=mcp-app";
 const CAP_USD = 25;
@@ -91,7 +92,7 @@ export function topicSummary(snap) {
   if (!snap) return null;
   const m = snap.metrics || {};
   return {
-    last_run: (snap.run_at || "").slice(0, 10) || null,
+    last_run: String(snap.run_at || "").slice(0, 10) || null,
     monthly_searches: val(m.monthly_searches) ?? null,
     change_pct: m.trend_12m && typeof m.trend_12m.change_pct === "number" ? m.trend_12m.change_pct : null,
     awareness: snap.awareness || null,
@@ -100,7 +101,11 @@ export function topicSummary(snap) {
 
 function listTopics(dir) {
   const saved = dir ? loadTopics(dir).topics : [];
-  const bySlug = new Map(saved.map((t) => [t.slug || slugify(t.name), { ...t, slug: t.slug || slugify(t.name) }]));
+  const bySlug = new Map();
+  for (const t of saved) {
+    const slug = slugify(t.slug || t.name || "");
+    if (slug) bySlug.set(slug, { ...t, slug });
+  }
   const root = dir ? path.join(dir, "topics") : null;
   if (root) {
     let folders = [];
@@ -118,7 +123,8 @@ const CHECKS = ["rank", "links", "gap", "crawl", "ai"];
 
 function listSites(dir) {
   const sites = dir ? loadSites(dir).sites : [];
-  return sites.map((s) => {
+  return sites.filter((s) => s && normDomain(s.domain || "")).map((s0) => {
+    const s = { ...s0, domain: normDomain(s0.domain) };
     const latest = {};
     for (const c of CHECKS) {
       const f = listSnapshots(path.join(dir, "sites", s.domain, c))[0];
@@ -222,7 +228,13 @@ function dashboardState(dir, args = {}) {
   let selected = null;
   if (pick) {
     const files = listSnapshots(path.join(dir, "topics", pick.slug));
-    selected = { slug: pick.slug, name: pick.name, snapshot: files[0] ? readJson(files[0], null) : null, runs: files.length };
+    let snapshot = files[0] ? readJson(files[0], null) : null;
+    const aud = listSnapshots(path.join(dir, "topics", pick.slug, "audience"))[0];
+    const audSnap = aud ? readJson(aud, null) : null;
+    if (audSnap && audSnap.audience && snapshot && String(audSnap.run_at || "") > String(snapshot.run_at || "")) {
+      snapshot = { ...snapshot, audience: audSnap.audience, audience_read_at: String(audSnap.run_at).slice(0, 10) };
+    }
+    selected = { slug: pick.slug, name: pick.name, snapshot, runs: files.length };
   }
   return { data_dir: dir, tab: args.tab === "sites" ? "sites" : "topic", spend: spend(dir), topics, sites, selected };
 }
@@ -339,14 +351,16 @@ export function callTool(name, args = {}, env = process.env) {
 // ---------- the MCP wire ----------
 
 export function handle(msg, env = process.env) {
-  const { id, method, params = {} } = msg;
+  if (!msg || typeof msg !== "object") return null;
+  const { id, method } = msg;
+  const params = msg.params && typeof msg.params === "object" ? msg.params : {};
   const ok = (result) => ({ jsonrpc: "2.0", id, result });
   const fail = (code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
   if (method === undefined) return null; // a response to us; we send no requests
   if (id === undefined || id === null) return null; // notifications need no answer
   switch (method) {
     case "initialize":
-      return ok({ protocolVersion: params.protocolVersion || PROTOCOL, capabilities: { tools: { listChanged: false }, resources: { listChanged: false } }, serverInfo: SERVER, instructions: "seo-research reads and edits its own data files. Paid research runs through the plugin's skills, which ask about cost first; this server never spends." });
+      return ok({ protocolVersion: SUPPORTED.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOL, capabilities: { tools: { listChanged: false }, resources: { listChanged: false } }, serverInfo: SERVER, instructions: "seo-research reads and edits its own data files. Paid research runs through the plugin's skills, which ask about cost first; this server never spends." });
     case "ping":
       return ok({});
     case "tools/list":
@@ -381,7 +395,10 @@ function serve() {
       if (!line) continue;
       let msg;
       try { msg = JSON.parse(line); } catch { process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }) + "\n"); continue; }
-      const reply = handle(msg);
+      let reply;
+      try { reply = handle(msg); } catch (e) {
+        reply = msg && typeof msg === "object" && msg.id != null ? { jsonrpc: "2.0", id: msg.id, error: { code: -32603, message: `internal error: ${e.message}` } } : null;
+      }
       if (reply) process.stdout.write(JSON.stringify(reply) + "\n");
     }
   });

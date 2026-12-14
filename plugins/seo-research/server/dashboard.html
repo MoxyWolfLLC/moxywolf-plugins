@@ -216,7 +216,7 @@
     const related = (snap.related && snap.related.rows) || [];
     const aud = snap.audience || {};
     return `
-      <div class="row between"><h2 style="font-size:22px">${esc(snap.topic)}</h2><span class="small muted">Run ${esc((snap.run_at || "").slice(0, 10))} · ${esc(snap.location || "")}</span></div>
+      <div class="row between"><h2 style="font-size:22px">${esc(snap.topic)}</h2><span class="small muted">Run ${esc(String(snap.run_at || "").slice(0, 10))} · ${esc(snap.location || "")}</span></div>
       <section class="grid">
         ${[["Searches a month", fmt(val(m.monthly_searches)), m.monthly_searches], ["Trend, 12 months", trend, m.trend_12m], ["Difficulty", val(m.difficulty) == null ? "n/a" : `${fmt(val(m.difficulty))} of 100`, m.difficulty], ["Top countries", m.top_countries && m.top_countries.values ? esc(m.top_countries.values.join(", ")) : "n/a", m.top_countries]]
           .map(([l, v, o]) => `<div class="card"><div class="small muted">${l}</div><div class="kpi">${v}</div>${src(o)}</div>`).join("")}

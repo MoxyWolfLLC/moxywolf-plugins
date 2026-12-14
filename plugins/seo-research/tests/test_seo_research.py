@@ -85,6 +85,33 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(read["mimeType"], "text/html;profile=mcp-app")
         self.assertEqual(read["text"], DASHBOARD.read_text())
 
+    def test_bad_messages_do_not_stop_the_server(self):
+        for raw in ["null", '{"jsonrpc":"2.0","id":90,"method":"initialize","params":null}',
+                    '{"jsonrpc":"2.0","id":91,"method":"resources/read","params":null}']:
+            self.s.p.stdin.write(raw + "\n")
+        self.s.p.stdin.flush()
+        init = json.loads(self.s.p.stdout.readline())
+        self.assertEqual(init["result"]["protocolVersion"], "2025-06-18")
+        self.assertIn("error", json.loads(self.s.p.stdout.readline()))
+        self.assertIn("result", self.s.call("ping"))
+        odd = self.s.call("initialize", {"protocolVersion": "1999-01-01"})["result"]["protocolVersion"]
+        self.assertEqual(odd, "2025-06-18")
+
+    def test_standalone_audience_never_replaces_the_topic_run(self):
+        t = self.data / "topics" / "odrl"
+        (t / "audience").mkdir(parents=True)
+        (t / "2026-12-01.json").write_text(json.dumps({"topic": "ODRL", "run_at": "2026-12-01T00:00:00Z",
+            "metrics": {"monthly_searches": {"value": 2100}}, "audience": {"panels": [{"label": "old"}]}}))
+        (t / "audience" / "2026-12-10.json").write_text(json.dumps({"topic": "ODRL", "run_at": "2026-12-10T00:00:00Z",
+            "audience": {"panels": [{"label": "new"}]}}))
+        (self.data / "topics.json").write_text(json.dumps({"version": 1, "topics": [{"name": "ODRL", "slug": "../.."}, {"name": "x", "slug": 5}]}))
+        st = self.s.tool("open_dashboard", topic="ODRL")["structuredContent"]
+        row = [r for r in st["topics"] if r["slug"] == "odrl"][0]
+        self.assertEqual(row["monthly_searches"], 2100)
+        self.assertEqual(st["selected"]["snapshot"]["audience"]["panels"][0]["label"], "new")
+        self.assertEqual(st["selected"]["snapshot"]["audience_read_at"], "2026-12-10")
+        self.assertTrue(all(".." not in r["slug"] for r in st["topics"]))
+
     def test_spend_log_totals_against_cap(self):
         self.s.tool("log_spend", skill="topic-research", target="ODRL", estimated_usd=0.57)
         self.s.tool("log_spend", skill="link-watch", target="stigviewer.com", estimated_usd=0.30, actual_usd=0.21)
@@ -164,8 +191,11 @@ class StaticTests(unittest.TestCase):
     def test_no_signup_or_key(self):
         for s in SKILLS:
             t = skill_text(s)
-            for bad in ["COMPOSIO_MANAGE_CONNECTIONS(", "paste your API key", "sign up for"]:
-                self.assertNotIn(bad, t, f"{s}: {bad}")
+            low = t.lower()
+            for bad in ["composio_manage_connections", "api key", "sign up", "signup", "create an account"]:
+                for line in low.splitlines():
+                    if bad in line:
+                        self.assertRegex(line, r"\b(no|never|not|without)\b", f"{s}: {line.strip()}")
 
     def test_paid_skills_state_cost_and_cap(self):
         for s in SKILLS:
@@ -228,6 +258,7 @@ class StaticTests(unittest.TestCase):
         e = {p["name"]: p for p in d["plugins"]}
         self.assertEqual(e["seo-research"]["version"], "0.1.0")
         self.assertEqual(e["seo-research"]["source"], "./plugins/seo-research")
+        self.assertEqual(e["daily-briefings"]["version"], "0.3.3")
         self.assertEqual(e["daily-briefings"]["version"], json.loads((REPO / "plugins/daily-briefings/.claude-plugin/plugin.json").read_text())["version"])
 
 
@@ -264,7 +295,12 @@ listeners.doc.click({ target: clickTarget('tab', 'sites') });
 const sitesHtml = app.innerHTML;
 listeners.doc.click({ target: clickTarget('check', 'rank') });
 const askHtml = app.innerHTML;
-console.log(JSON.stringify({ topicHtml, sitesHtml, askHtml, posted }));
+const beforeSend = posted.length;
+listeners.doc.click({ target: clickTarget('confirm') });
+setImmediate(() => {
+  const sent = posted.slice(beforeSend);
+  console.log(JSON.stringify({ topicHtml, sitesHtml, askHtml, posted, sent }));
+});
 """
 
 
@@ -305,6 +341,14 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("Send to Claude", a)
         sent_tools = [m for m in self.out["posted"] if m.get("method") == "tools/call"]
         self.assertEqual(sent_tools, [], "a Run press calls no tool before the yes")
+
+    def test_send_names_skill_target_and_cost(self):
+        msgs = [m for m in self.out["sent"] if m.get("method") == "ui/message"]
+        self.assertEqual(len(msgs), 1, self.out["sent"])
+        text = json.dumps(msgs[0]["params"])
+        for needle in ["rank-watch", "stigviewer.com", "$0.02"]:
+            self.assertIn(needle, text, needle)
+        self.assertEqual([m for m in self.out["sent"] if m.get("method") == "tools/call"], [])
 
     def test_no_black_blocks(self):
         css = DASHBOARD.read_text().split("<style>", 1)[1].split("</style>", 1)[0]

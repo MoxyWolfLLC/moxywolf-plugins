@@ -164,16 +164,18 @@ Store the same text in the snapshot as `audience.sparktoro_block`.
 
 When topic-research runs it, return the audience object and let topic-research
 write it into the topic snapshot's `audience` field. When run on its own, write
-`topics/<topic-slug>/<YYYY-MM-DD>.json` in the seo-research data folder
+`topics/<topic-slug>/audience/<YYYY-MM-DD>.json` in the seo-research data folder
 (`MW Plugins/seo-research-data/` in the MoxyWolfLLC/Projects repo; see
-“Finding the folder” in `references/snapshots.md`) with only `schema`
-(`seo-research/topic/1`), `topic`, `slug`, `run_at`, `audience` and
-`changes_since` filled. A second run that day is `<YYYY-MM-DD>-2.json`. The
+“Finding the folder” in `references/snapshots.md`) with `schema`
+(`seo-research/audience/1`), `topic`, `slug`, `run_at`, `audience` and
+`changes_since`. A second run that day is `<YYYY-MM-DD>-2.json`. Never write a
+file with only the audience into `topics/<topic-slug>/` itself: that folder
+holds full topic runs, and topic-research compares against the newest one. The
 `audience` shape is the one in `references/snapshots.md`, starting with the
 `stand_in` line above.
 
-- Compare with the newest earlier file in the same folder that has an
-  `audience` field and write `changes_since`: new or dropped subreddits,
+- Compare with the newest earlier audience, from `topics/<topic-slug>/audience/`
+  or from a topic snapshot's `audience` field, whichever is newer, and write `changes_since`: new or dropped subreddits,
   channels, podcasts and authors. The first run writes
   `{"previous": null, "lines": ["First run"]}`.
 - Every number carries `source` (the slug or tool it came from) and `read_at`,
