@@ -35,11 +35,27 @@ HEADING = re.compile(r"^\s*#{1,6}\s+(.+?)\s*#*\s*$")
 
 
 def words(text):
-    return [w.lower().replace("’", "'") for w in WORD.findall(text)]
+    """Lowercased words; a quote at either end of a word is punctuation, an apostrophe inside it is kept."""
+    return [w for w in (w.lower().replace("’", "'").strip("'") for w in WORD.findall(text)) if w]
 
 
 def key_words(item):
     return [w for w in words(item) if len(re.sub(r"'s$", "", w)) >= 4 and w not in STOP]
+
+
+def map_items(text):
+    """Each list item, with its indented continuation lines, and each heading below level one."""
+    items, open_list_item = [], False
+    for line in text.splitlines():
+        m = ITEM.match(line)
+        if m:
+            items.append(m.group(1))
+            open_list_item = not line.lstrip().startswith("#")
+        elif open_list_item and line[:1].isspace() and line.strip():
+            items[-1] += " " + line.strip()
+        else:
+            open_list_item = False
+    return [i for i in items if key_words(i)]
 
 
 def save(file):
@@ -62,14 +78,11 @@ def check(before, after, map_path=None, trim=None):
     present = set(words(new))
     problems, found, lost = [], [], []
     if map_path:
-        for line in Path(map_path).read_text(encoding="utf-8").splitlines():
-            m = ITEM.match(line)
-            if not m or not key_words(m.group(1)):
-                continue
-            missing = [w for w in key_words(m.group(1)) if w not in present]
-            (lost if missing else found).append(m.group(1))
+        for item in map_items(Path(map_path).read_text(encoding="utf-8")):
+            missing = [w for w in key_words(item) if w not in present]
+            (lost if missing else found).append(item)
             if missing:
-                problems.append(f"missing from the rewrite: {m.group(1)} (no {', '.join(missing)})")
+                problems.append(f"missing from the rewrite: {item} (no {', '.join(missing)})")
     n_old, n_new = len(words(old)), len(words(new))
     if n_old and n_new < MIN_SHARE * n_old and not trim:
         problems.append(f"the rewrite is {100 - round(100 * n_new / n_old)}% shorter ({n_new} words, was {n_old}) "

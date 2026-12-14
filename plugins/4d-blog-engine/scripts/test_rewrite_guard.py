@@ -82,6 +82,24 @@ class RewriteGuard(unittest.TestCase):
             r, again = again, run("save", self.before)
         self.assertEqual(again.returncode, 2, again.stdout)
 
+    def test_quotation_marks_around_a_kept_phrase_are_not_a_cut(self):
+        before = self.after("The phrase semantic gravity anchors meaning.\n")
+        quoted = self.dir / "quoted.md"
+        quoted.write_text("The phrase ‘semantic gravity’ anchors meaning.\n")
+        m = self.dir / "m.md"
+        m.write_text("- Semantic gravity\n")
+        r = run("check", before, quoted, "--map", m)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_a_wrapped_map_item_is_checked_whole(self):
+        text = "Semantic gravity alone here and nothing else at all.\n"
+        before = self.after(text)
+        m = self.dir / "m.md"
+        m.write_text("- Semantic gravity and\n  ontology guided extraction\n")
+        r = run("check", before, before, "--map", m)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("ontology", r.stdout)
+
     def test_save_refuses_a_missing_file(self):
         self.assertEqual(run("save", self.dir / "nope.md").returncode, 2)
 
