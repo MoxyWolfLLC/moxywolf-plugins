@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEO research</title>
+<style>
+  :root {
+    --paper: #FAF8F5; --card: #FFFFFF; --ink: #1C1C1C; --muted: #5D5D5D; --line: #E4DED4;
+    --orange: #F77028; --orange-ink: #A8410C; --orange-tint: #FEF0E7;
+    --blue: #0075C9; --blue-ink: #005A9C; --blue-tint: #E6F1FA;
+    --teal-ink: #00655F; --teal-tint: #E0F8F6; --sand: #F1ECE4; --gold-ink: #6B4A00; --gold-tint: #FDF3DA;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: Aeonik, "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 15px; line-height: 1.45; }
+  main { max-width: 1200px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+  h1 { margin: 0; font-size: 24px; letter-spacing: -0.02em; }
+  h2 { margin: 0; font-size: 20px; }
+  h3 { margin: 0; font-size: 17px; }
+  .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--orange-ink); }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .between { justify-content: space-between; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .card.strong { border: 1.5px solid var(--ink); }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .panel { background: var(--paper); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .kpi { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+  button { font: inherit; color: var(--ink); cursor: pointer; min-height: 44px; border-radius: 8px; padding: 8px 14px; border: 1px solid var(--line); background: var(--card); }
+  button.primary { background: var(--orange); border: 1.5px solid var(--ink); font-weight: 600; }
+  button.soft { background: var(--orange-tint); border: 1.5px solid var(--orange); font-weight: 600; }
+  button.go { background: var(--blue); color: #FFFFFF; border: 0; }
+  button.link { background: transparent; border: 0; color: var(--blue-ink); padding: 6px 0; text-align: left; font-weight: 600; min-height: 36px; }
+  button.remove { background: transparent; border: 0; color: var(--orange-ink); font-size: 13px; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+  input[type=text], input[type=search], select { font: inherit; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+  .big { font-size: 20px; flex: 1 1 320px; min-height: 52px; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+  .tabs button { border: 0; background: transparent; }
+  .tabs button[aria-selected=true] { background: var(--orange-tint); font-weight: 700; }
+  .bar { height: 8px; background: var(--sand); border-radius: 999px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--orange); }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 13px; font-weight: 500; color: var(--muted); padding: 6px 8px; }
+  td { padding: 6px 8px; border-top: 1px solid var(--sand); vertical-align: middle; }
+  td.num, th.num { text-align: right; }
+  tr.sel { background: var(--blue-tint); }
+  .chip { display: inline-flex; align-items: center; gap: 2px; background: var(--blue-tint); border-radius: 999px; padding: 2px 2px 2px 12px; font-size: 14px; }
+  .chip button { min-height: 32px; width: 32px; padding: 0; border: 0; background: transparent; color: var(--blue-ink); border-radius: 999px; }
+  .stage { border-radius: 999px; padding: 3px 10px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .notice { border-radius: 12px; padding: 12px; }
+  .notice.ask { background: var(--orange-tint); border: 1.5px solid var(--orange); }
+  .notice.sent { background: var(--teal-tint); }
+  .notice.na { background: var(--sand); }
+  .badge { background: var(--gold-tint); color: var(--gold-ink); border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; }
+  .scale { position: relative; height: 10px; border-radius: 999px; background: linear-gradient(90deg, #F1ECE4, #FEF0E7, #CCE3F4, #CCF4F1, #FDF3DA); }
+  .scale > span { position: absolute; top: -4px; width: 18px; height: 18px; margin-left: -9px; border-radius: 999px; background: var(--blue); border: 3px solid #FFFFFF; box-shadow: 0 0 0 1px var(--blue); }
+  .tri { display: inline-block; font-size: 12px; color: var(--orange-ink); transition: transform 0.15s; }
+  .open .tri { transform: rotate(90deg); }
+  .sr { position: absolute; left: -9999px; }
+  .split { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  .split > .card { flex: 1 1 300px; min-width: 0; }
+  .split > .wide { flex: 2 1 480px; }
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"><p class="muted">Loading the SEO research dashboard…</p></main>
+<script>
+(() => {
+  "use strict";
+  // Costs the dashboard shows before it asks; references/prices.md is the source.
+  const COST = { topic: 0.57, rank: 0.02, links: 0.30, crawl: 0.05, gap: 0.30, ai: 0.22 };
+  const CHECKS = [["rank", "Check rankings", "rank-watch"], ["links", "Check backlinks", "link-watch"], ["crawl", "Crawl site", "site-crawl"]];
+  const STAGES = ["Unaware", "Problem aware", "Solution aware", "Product aware", "Most aware"];
+  const TONE = { "Unaware": ["#F1ECE4", "#5D5D5D"], "Problem aware": ["#FEF0E7", "#A8410C"], "Solution aware": ["#E6F1FA", "#005A9C"], "Product aware": ["#E0F8F6", "#00655F"], "Most aware": ["#FDF3DA", "#6B4A00"] };
+  const PAGE = 8;
+
+  const S = { state: null, tab: "topic", query: "", filter: "", group: "all", sort: "vol", shown: PAGE, picked: new Set(), topicsOpen: true, ask: null, sent: "", site: null, siteDraft: "", drafts: { keywords: "", competitors: "" }, error: "" };
+
+  // ---------- the host bridge (MCP Apps: JSON-RPC over postMessage) ----------
+  const inHost = window.parent && window.parent !== window;
+  let nextId = 1; const pending = new Map();
+  function send(msg) { window.parent.postMessage(msg, "*"); }
+  function request(method, params) {
+    if (!inHost) return Promise.reject(new Error("Open this dashboard from Claude to use it."));
+    const id = nextId++;
+    send({ jsonrpc: "2.0", id, method, params });
+    return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); setTimeout(() => { if (pending.delete(id)) reject(new Error("The host didn't answer.")); }, 30000); });
+  }
+  window.addEventListener("message", (ev) => {
+    if (ev.source !== window.parent) return;
+    const m = ev.data; if (!m || m.jsonrpc !== "2.0") return;
+    if (m.id !== undefined && pending.has(m.id) && !m.method) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.reject(new Error(m.error.message || "error")) : p.resolve(m.result); return; }
+    if (m.method === "ui/notifications/tool-result" && m.params) take(m.params);
+    if (m.method === "ui/notifications/tool-input" && m.params && m.params.arguments) { if (m.params.arguments.tab) S.tab = m.params.arguments.tab; }
+    if (m.id !== undefined && m.method === "ui/resource-teardown") send({ jsonrpc: "2.0", id: m.id, result: {} });
+  });
+  function take(result) { if (result && result.structuredContent && result.structuredContent.topics) { S.state = result.structuredContent; if (!S.query && S.state.selected) S.query = S.state.selected.name; S.tab = S.state.tab || S.tab; render(); } }
+  async function tool(name, args) {
+    const r = await request("tools/call", { name, arguments: args });
+    if (r && r.isError) throw new Error((r.content && r.content[0] && r.content[0].text) || "tool error");
+    return r;
+  }
+  async function refresh(topic) { try { take(await tool("open_dashboard", topic ? { topic, tab: S.tab } : { tab: S.tab })); } catch (e) { fail(e); } }
+  async function chat(text) {
+    try { await request("ui/message", { role: "user", content: [{ type: "text", text }] }); S.sent = `Sent to Claude: “${text}” The dashboard refreshes when the run is saved.`; }
+    catch (e) { S.sent = `Copy this into the chat: “${text}”`; }
+    S.ask = null; render();
+  }
+  function fail(e) { S.error = e.message || String(e); render(); }
+  function sizeChanged() { if (inHost) send({ jsonrpc: "2.0", method: "ui/notifications/size-changed", params: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight } }); }
+
+  // ---------- helpers ----------
+  const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const val = (x) => (x && typeof x === "object" && "value" in x ? x.value : x);
+  const fmt = (n) => (n == null || n === "" ? "n/a" : typeof n === "number" ? n.toLocaleString("en-US") : esc(n));
+  const usd = (n) => "$" + Number(n || 0).toFixed(2);
+  const stageTag = (s) => s && TONE[s] ? `<span class="stage" style="background:${TONE[s][0]};color:${TONE[s][1]}">${esc(s)}</span>` : `<span class="muted small">not run</span>`;
+  const ago = (d) => { if (!d) return "Never"; const days = Math.round((Date.now() - Date.parse(d)) / 864e5); return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? `${days} days ago` : `${Math.round(days / 7)} weeks ago`; };
+  const src = (o) => o && o.source ? `<div class="small muted">Source: ${esc(o.source)}${o.read_at ? `, read ${esc(o.read_at)}` : ""}</div>` : "";
+  const spendLeft = () => (S.state ? S.state.spend.left_usd : 25);
+
+  // ---------- render ----------
+  function render() {
+    const app = document.getElementById("app");
+    if (!S.state) {
+      app.innerHTML = inHost ? `<p class="muted">Waiting for data from Claude…</p>` : `<div class="card"><h2>Open this from Claude</h2><p>This dashboard runs inside Claude as an MCP app. Ask Claude to open the SEO research dashboard, or say “Research ODRL”.</p></div>`;
+      return;
+    }
+    const sp = S.state.spend; const pct = Math.min(100, Math.round(sp.total_usd / sp.cap_usd * 100));
+    app.innerHTML = `
+      <header class="row between">
+        <div><div class="eyebrow">SEO RESEARCH</div><h1>Who searches for it, and how many</h1></div>
+        <div style="min-width:220px"><div class="small"><strong>${usd(sp.total_usd)}</strong> of ${usd(sp.cap_usd)} this month</div><div class="bar" aria-label="Spend against the monthly cap"><div style="width:${pct}%"></div></div></div>
+      </header>
+      ${S.error ? `<div class="notice ask" role="alert">${esc(S.error)} <button data-act="clear-error">Dismiss</button></div>` : ""}
+      ${!S.state.data_dir ? `<div class="notice na">No data folder yet. The first topic-research run creates it in the Projects repository (MW Plugins/seo-research-data).</div>` : ""}
+      <nav class="tabs" role="tablist">
+        <button role="tab" aria-selected="${S.tab === "topic"}" data-act="tab" data-v="topic">Topic research</button>
+        <button role="tab" aria-selected="${S.tab === "sites"}" data-act="tab" data-v="sites">My sites</button>
+      </nav>
+      ${S.tab === "topic" ? topicTab() : sitesTab()}`;
+    sizeChanged();
+  }
+
+  function askBox() {
+    if (!S.ask) return S.sent ? `<div class="notice sent">${esc(S.sent)}</div>` : "";
+    const left = spendLeft() - S.ask.cost;
+    const over = left < 0;
+    return `<div class="notice ask row between"><div style="flex:1 1 420px"><strong>${esc(S.ask.label)} for about ${usd(S.ask.cost)}?</strong> ${over ? `That would pass this month’s $25 cap: only ${usd(spendLeft())} is left.` : `That leaves ${usd(left)} of this month’s $25.`} ${S.ask.cost > 1 ? "Claude will show the calls and ask again before it spends over $1." : ""}</div>
+      <div class="row">${over ? "" : `<button class="go" data-act="confirm">Send to Claude</button>`}<button data-act="cancel">Not now</button></div></div>`;
+  }
+
+  function topicTab() {
+    return `
+      <form class="card strong row" data-act="research">
+        <label style="flex:1 1 320px;display:flex;flex-direction:column;gap:6px" class="small muted">Topic, term or question
+          <input type="search" class="big" name="q" value="${esc(S.query)}" placeholder="Try ODRL, policy as code, data spaces" autocomplete="off"></label>
+        <button type="submit" class="primary" style="align-self:flex-end;min-height:52px">Research it · about ${usd(COST.topic)}</button>
+        <button type="button" data-act="save-topic" style="align-self:flex-end;min-height:52px">Save for later · free</button>
+        <div class="small muted" style="flex-basis:100%">Or tell Claude: “Research ODRL” or “Save data spaces under Data rights.”</div>
+      </form>
+      ${askBox()}
+      ${topicList()}
+      ${report()}`;
+  }
+
+  function sortedTopics() {
+    const T = S.state.topics, f = S.filter.trim().toLowerCase();
+    const rows = T.filter((t) => (S.group === "all" || (t.group || "Unsorted") === S.group) && (!f || String(t.name).toLowerCase().includes(f)));
+    const by = { vol: (a, b) => (b.monthly_searches || 0) - (a.monthly_searches || 0), chg: (a, b) => Math.abs(b.change_pct || 0) - Math.abs(a.change_pct || 0), last: (a, b) => String(a.last_run || "") < String(b.last_run || "") ? -1 : 1, aw: (a, b) => ((a.awareness && a.awareness.score) || 9) - ((b.awareness && b.awareness.score) || 9), az: (a, b) => String(a.name).localeCompare(String(b.name)) };
+    return rows.sort(by[S.sort]);
+  }
+
+  function topicList() {
+    const T = S.state.topics; const rows = sortedTopics(); const shown = rows.slice(0, S.shown);
+    const groups = [...new Set(T.map((t) => t.group || "Unsorted"))].sort();
+    const n = S.picked.size;
+    return `<section class="card ${S.topicsOpen ? "open" : ""}">
+      <div class="row between">
+        <h2><button class="link" style="color:var(--ink);font-size:20px" data-act="toggle-topics" aria-expanded="${S.topicsOpen}"><span class="tri" aria-hidden="true">▶</span> My topics <span class="muted" style="font-weight:400;font-size:15px">${T.length} saved</span></button></h2>
+        ${S.topicsOpen ? `<div class="row">
+          <label><span class="sr">Find a topic</span><input type="search" data-in="filter" value="${esc(S.filter)}" placeholder="Find a topic"></label>
+          <label><span class="sr">Group</span><select data-in="group"><option value="all">All groups</option>${groups.map((g) => `<option value="${esc(g)}" ${S.group === g ? "selected" : ""}>${esc(g)} (${T.filter((t) => (t.group || "Unsorted") === g).length})</option>`).join("")}</select></label>
+          <label><span class="sr">Sort</span><select data-in="sort">${[["vol", "Most searched"], ["chg", "Biggest change"], ["last", "Oldest run first"], ["aw", "Least aware first"], ["az", "A to Z"]].map(([v, l]) => `<option value="${v}" ${S.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        </div>` : ""}
+      </div>
+      ${S.topicsOpen ? (T.length === 0 ? `<p class="muted">No saved topics yet. Research one above, or press Save for later.</p>` : `
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th><span class="sr">Pick</span></th><th>Topic</th><th>Group</th><th>Awareness</th><th class="num">Searches a month</th><th class="num">Change</th><th>Last run</th><th></th></tr></thead>
+        <tbody>${shown.map((t) => `<tr class="${S.state.selected && S.state.selected.slug === t.slug ? "sel" : ""}">
+          <td><input type="checkbox" data-act="pick" data-v="${esc(t.name)}" ${S.picked.has(t.name) ? "checked" : ""} aria-label="Pick ${esc(t.name)}"></td>
+          <td><button class="link" data-act="open-topic" data-v="${esc(t.name)}">${esc(t.name)}</button></td>
+          <td class="muted">${esc(t.group || "Unsorted")}</td>
+          <td>${t.awareness && t.awareness.stage ? `${stageTag(t.awareness.stage)} <span class="small muted">${Number(t.awareness.score).toFixed(1)}</span>` : stageTag(null)}</td>
+          <td class="num">${t.monthly_searches == null ? "Not run" : fmt(t.monthly_searches)}</td>
+          <td class="num" style="color:${(t.change_pct || 0) > 0 ? "var(--teal-ink)" : (t.change_pct || 0) < 0 ? "var(--orange-ink)" : "var(--muted)"}">${t.change_pct == null ? "" : t.change_pct > 0 ? `Up ${t.change_pct}%` : t.change_pct < 0 ? `Down ${Math.abs(t.change_pct)}%` : "Flat"}</td>
+          <td class="muted">${ago(t.last_run)}</td>
+          <td class="num"><button class="remove" data-act="remove-topic" data-v="${esc(t.name)}" aria-label="Remove ${esc(t.name)}">Remove</button></td></tr>`).join("")}</tbody>
+      </table></div>
+      <div class="row between small muted"><span>Showing ${shown.length} of ${rows.length}${rows.length !== T.length ? " matching" : ""}</span>
+        <div class="row">${rows.length > shown.length ? `<button data-act="more">Show ${PAGE} more</button>` : ""}${n ? `<button class="soft" data-act="rerun">Re-run ${n} picked · about ${usd(n * COST.topic)}</button>` : ""}</div></div>
+      <div class="small muted">Saving, grouping and removing are free and change only topics.json. Only a run costs money, and you see the cost first.</div>`) : ""}
+    </section>`;
+  }
+
+  function report() {
+    const sel = S.state.selected;
+    if (!sel) return "";
+    const snap = sel.snapshot;
+    if (!snap) return `<section class="card"><h2>${esc(sel.name)}</h2><p class="muted">No snapshot yet. Press Research it to run the first one.</p></section>`;
+    const m = snap.metrics || {}; const st = snap.stages || {}; const aw = snap.awareness || {};
+    const maxStage = Math.max(1, ...STAGES.map((s) => Number(st[s]) || 0));
+    const trend = m.trend_12m && typeof m.trend_12m.change_pct === "number" ? (m.trend_12m.change_pct >= 0 ? `Up ${m.trend_12m.change_pct}%` : `Down ${Math.abs(m.trend_12m.change_pct)}%`) : "n/a";
+    const related = (snap.related && snap.related.rows) || [];
+    const aud = snap.audience || {};
+    return `
+      <div class="row between"><h2 style="font-size:22px">${esc(snap.topic)}</h2><span class="small muted">Run ${esc((snap.run_at || "").slice(0, 10))} · ${esc(snap.location || "")}</span></div>
+      <section class="grid">
+        ${[["Searches a month", fmt(val(m.monthly_searches)), m.monthly_searches], ["Trend, 12 months", trend, m.trend_12m], ["Difficulty", val(m.difficulty) == null ? "n/a" : `${fmt(val(m.difficulty))} of 100`, m.difficulty], ["Top countries", m.top_countries && m.top_countries.values ? esc(m.top_countries.values.join(", ")) : "n/a", m.top_countries]]
+          .map(([l, v, o]) => `<div class="card"><div class="small muted">${l}</div><div class="kpi">${v}</div>${src(o)}</div>`).join("")}
+      </section>
+      <section class="card">
+        <div><h3>Searches by stage of awareness</h3><div class="small muted">Eugene Schwartz’s five stages, tagged with market-awareness-analyzer’s rules. Monthly searches at each step.</div></div>
+        ${aw.stage ? `<div class="notice" style="background:var(--blue-tint)"><div class="row" style="align-items:flex-start;gap:16px">
+          <div><div class="small" style="color:var(--blue-ink);font-weight:600">Overall awareness</div><div class="kpi">${esc(aw.stage)}</div><div class="small muted">${Number(aw.score).toFixed(1)} of 5 · ${Math.round((aw.share || 0) * 100)}% of searches sit here</div></div>
+          <div style="flex:1 1 260px;display:flex;flex-direction:column;gap:6px"><div class="scale"><span style="left:${((Number(aw.score) - 1) / 4 * 100).toFixed(1)}%"></span></div>
+          <div class="row between small muted"><span>1 Unaware</span><span>2</span><span>3</span><span>4</span><span>5 Most aware</span></div></div></div></div>` : `<div class="notice na">No searchable volume yet, so there's no overall awareness level.</div>`}
+        <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">${STAGES.map((s, i) => `<div class="panel" style="background:${TONE[s][0]}">
+          <div class="small" style="font-weight:600">${i + 1}. ${s}</div><div class="kpi" style="font-size:24px">${s === "Unaware" ? "Not searchable" : fmt(st[s])}</div>
+          <div class="bar" style="background:rgba(255,255,255,0.7)"><div style="width:${s === "Unaware" ? 0 : Math.round((Number(st[s]) || 0) / maxStage * 100)}%;background:${TONE[s][1]}"></div></div></div>`).join("")}</div>
+      </section>
+      <section class="card"><h3>Searches around it</h3>
+        ${related.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Search or question</th><th class="num">Searches a month</th><th class="num">Difficulty</th><th>Stage</th></tr></thead><tbody>
+          ${related.slice(0, 25).map((r) => `<tr><td>${esc(r.query)}${r.kind === "question" ? ` <span class="small muted">question</span>` : ""}</td><td class="num">${fmt(r.volume)}</td><td class="num">${fmt(r.difficulty)}</td><td>${stageTag(r.stage)}</td></tr>`).join("")}</tbody></table></div>${src(snap.related)}` : `<p class="muted">None saved.</p>`}
+      </section>
+      ${snap.clusters && snap.clusters.rows && snap.clusters.rows.length ? `<section class="card"><h3>Topic clusters</h3><div class="grid">${snap.clusters.rows.map((c) => `<div class="panel"><div class="row between"><strong>${esc(c.name)}</strong><span class="small muted">${fmt(c.volume)}</span></div><div class="small">${esc((c.terms || []).join(" · "))}</div></div>`).join("")}</div>${src(snap.clusters)}</section>` : ""}
+      <section class="split">
+        <div class="card wide">
+          <div><h3>Who searches it, and where they gather</h3><div class="small muted">${esc(aud.stand_in || "A stand-in for SparkToro, not a measured audience overlap.")}</div></div>
+          <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+            ${(aud.panels || []).map((p) => `<div class="panel"><div class="row between"><span style="font-weight:600;color:var(--orange-ink)">${esc(p.label)}</span><span class="small muted">${esc(p.columns || "")}</span></div>
+              ${p.skipped ? `<div class="small muted">Skipped: ${esc(p.skipped)}</div>` : (p.rows || []).map((r) => `<div class="row between small"><span>${esc(r.name)}</span><span class="muted">${esc(r.value)}</span></div>`).join("")}
+              ${src(p)}</div>`).join("")}
+            <div class="panel" style="background:var(--sand)"><div style="font-weight:600">Not available without a clickstream panel</div><div class="small">${esc((aud.not_available || ["Gender", "Age", "Websites visited, with affinity", "Search and AI tool use against the US average", "LinkedIn audience overlap or impressions"]).join(", "))}. These come from SparkToro’s own browsing panel, which no tool here sells.</div></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Who ranks for it</h3>
+          ${((snap.rankers && snap.rankers.rows) || []).slice(0, 10).map((r) => `<div class="row between small"><span>${esc(r.domain)}</span><span class="muted">#${esc(r.position)}</span></div>`).join("") || `<p class="muted small">None saved.</p>`}${src(snap.rankers)}
+          <h3>What AI answers cite</h3>
+          ${((snap.ai_cited && snap.ai_cited.rows) || []).slice(0, 8).map((r) => `<div class="row between small"><span>${esc(r.domain)}</span><span class="muted">${esc(r.answers)} of ${esc(r.of)} answers</span></div>`).join("") || `<p class="muted small">None saved.</p>`}${src(snap.ai_cited)}
+          ${snap.changes_since ? `<div class="notice" style="background:var(--paper)"><strong>${snap.changes_since.previous ? `Since your ${esc(snap.changes_since.previous)} run:` : "First run."}</strong> ${esc((snap.changes_since.lines || []).filter((l) => l !== "First run").join("; "))}</div>` : ""}
+        </div>
+      </section>`;
+  }
+
+  function sitesTab() {
+    const sites = S.state.sites; const cur = sites.find((s) => s.domain === S.site) || sites[0] || null;
+    if (cur) S.site = cur.domain;
+    return `${askBox()}<div class="split">
+      <div class="card strong">
+        <div><h2>My sites</h2><div class="small muted">Adding, removing and editing is free and changes only sites.json. Only checks cost money.</div></div>
+        ${sites.map((s) => `<div class="row between" style="border-radius:8px;padding:0 6px;background:${cur && s.domain === cur.domain ? "var(--blue-tint)" : "var(--paper)"}">
+          <button class="link" style="color:var(--ink);flex:1" data-act="pick-site" data-v="${esc(s.domain)}">${esc(s.domain)} <span class="small muted">· ${(s.keywords || []).length} keywords</span></button>
+          <button class="remove" data-act="remove-site" data-v="${esc(s.domain)}" aria-label="Remove ${esc(s.domain)}">Remove</button></div>`).join("") || `<p class="muted small">No sites yet.</p>`}
+        <form class="row" data-act="add-site"><label style="flex:1"><span class="sr">New site</span><input type="text" name="d" value="${esc(S.siteDraft)}" placeholder="Add a site, like example.com" style="width:100%"></label><button type="submit" class="soft">Add</button></form>
+        <div class="small muted">Saved to sites.json in the Projects repo. Or tell Claude: “Add example.com to my sites.”</div>
+      </div>
+      <div class="card wide">${cur ? siteDetail(cur) : `<p class="muted">Add a site on the left to start tracking it.</p>`}</div></div>`;
+  }
+
+  function siteDetail(s) {
+    const L = s.latest || {};
+    const stat = (label, v, date) => `<div class="panel"><div class="small muted">${label}</div><div class="kpi" style="font-size:24px">${v == null ? "n/a" : fmt(v)}</div><div class="small muted">${date ? `Checked ${esc(String(date).slice(0, 10))}` : "Not checked yet"}</div></div>`;
+    const list = (field, label, hint) => `<div style="display:flex;flex-direction:column;gap:8px"><div style="font-weight:600">${label}</div>
+      <div class="row" style="gap:6px">${(s[field] || []).map((v) => `<span class="chip">${esc(v)}<button data-act="remove-item" data-f="${field}" data-v="${esc(v)}" aria-label="Remove ${esc(v)}">×</button></span>`).join("") || `<span class="small muted">None yet.</span>`}</div>
+      <form class="row" data-act="add-item" data-f="${field}"><label style="flex:1"><span class="sr">${hint}</span><input type="text" name="v" value="${esc(S.drafts[field] || "")}" placeholder="${hint}" style="width:100%"></label><button type="submit">Add</button></form></div>`;
+    return `<h3>${esc(s.domain)}</h3>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+        ${stat("Avg. position", L.rank && L.rank.avg_position, L.rank && L.rank.date)}${stat("Referring domains", L.links && L.links.referring_domains, L.links && L.links.date)}${stat("Pages crawled", L.crawl && L.crawl.pages_crawled, L.crawl && L.crawl.date)}
+      </div>
+      ${list("keywords", "Keywords to track", "Add a keyword to track")}
+      ${list("competitors", "Competitors to compare", "Add a competitor domain")}
+      <div class="row">${CHECKS.map(([k, label]) => `<button class="primary" data-act="check" data-v="${k}">${label} · about ${usd(COST[k])}</button>`).join("")}</div>`;
+  }
+
+  // ---------- events ----------
+  document.addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-act]"); if (!b || b.tagName === "FORM") return;
+    const act = b.dataset.act, v = b.dataset.v;
+    if (act === "tab") { S.tab = v; S.ask = null; S.sent = ""; render(); }
+    else if (act === "toggle-topics") { S.topicsOpen = !S.topicsOpen; render(); }
+    else if (act === "more") { S.shown += PAGE; render(); }
+    else if (act === "pick") { S.picked.has(v) ? S.picked.delete(v) : S.picked.add(v); render(); }
+    else if (act === "open-topic") { S.query = v; S.ask = null; S.sent = ""; await refresh(v); }
+    else if (act === "rerun") { const names = [...S.picked]; S.ask = { label: `Re-run ${names.length} topic${names.length > 1 ? "s" : ""}`, cost: names.length * COST.topic, text: `Run topic-research again for ${names.map((n) => `“${n}”`).join(", ")} (dashboard estimate about ${usd(names.length * COST.topic)}).` }; render(); }
+    else if (act === "save-topic") { const q = S.query.trim(); if (q) { try { await tool("save_topic", { action: "add", name: q }); await refresh(q); } catch (e) { fail(e); } } }
+    else if (act === "remove-topic") { try { await tool("save_topic", { action: "remove", name: v }); S.picked.delete(v); await refresh(); } catch (e) { fail(e); } }
+    else if (act === "confirm") { const a = S.ask; if (a) { if (a.after) a.after(); await chat(a.text); } }
+    else if (act === "cancel") { S.ask = null; render(); }
+    else if (act === "clear-error") { S.error = ""; render(); }
+    else if (act === "pick-site") { S.site = v; S.ask = null; S.sent = ""; render(); }
+    else if (act === "remove-site") { try { await tool("save_site", { action: "remove", domain: v }); if (S.site === v) S.site = null; await refresh(); } catch (e) { fail(e); } }
+    else if (act === "remove-item") { const f = b.dataset.f; try { await tool("save_site", { action: f === "keywords" ? "remove_keyword" : "remove_competitor", domain: S.site, value: v }); await refresh(); } catch (e) { fail(e); } }
+    else if (act === "check") { const c = CHECKS.find((x) => x[0] === v); S.ask = { label: `${c[1]} for ${S.site}`, cost: COST[v], text: `Run ${c[2]} for ${S.site} (dashboard estimate about ${usd(COST[v])}).` }; render(); }
+  });
+  document.addEventListener("submit", async (ev) => {
+    const f = ev.target; ev.preventDefault();
+    const act = f.dataset.act;
+    if (act === "research") { const q = (f.q.value || "").trim(); S.query = q; if (!q) return; S.sent = ""; S.ask = { label: `Research “${q}”`, cost: COST.topic, text: `Run topic-research for “${q}” (dashboard estimate about ${usd(COST.topic)}).` }; render(); }
+    else if (act === "add-site") { const d = (f.d.value || "").trim(); if (!d) return; try { await tool("save_site", { action: "add", domain: d }); S.siteDraft = ""; S.site = d.toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, ""); await refresh(); } catch (e) { fail(e); } }
+    else if (act === "add-item") { const field = f.dataset.f; const value = (f.v.value || "").trim(); if (!value) return; try { await tool("save_site", { action: field === "keywords" ? "add_keyword" : "add_competitor", domain: S.site, value }); S.drafts[field] = ""; await refresh(); } catch (e) { fail(e); } }
+  });
+  document.addEventListener("input", (ev) => {
+    const k = ev.target.dataset && ev.target.dataset.in; if (!k) {
+      if (ev.target.name === "q") S.query = ev.target.value; else if (ev.target.name === "d") S.siteDraft = ev.target.value;
+      else if (ev.target.name === "v") { const f = ev.target.closest("form"); if (f) S.drafts[f.dataset.f] = ev.target.value; }
+      return;
+    }
+    S[k] = ev.target.value; S.shown = PAGE;
+    const pos = ev.target.selectionStart; render();
+    const again = document.querySelector(`[data-in="${k}"]`); if (again && k === "filter") { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) { /* select */ } }
+  });
+
+  // ---------- start ----------
+  render();
+  if (inHost) {
+    request("ui/initialize", { protocolVersion: "2025-06-18", appInfo: { name: "seo-research-dashboard", version: "0.1.0" }, appCapabilities: {} })
+      .then(() => { send({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} }); setTimeout(() => { if (!S.state) refresh(); }, 1500); })
+      .catch(() => refresh());
+  }
+})();
+</script>
+</body>
+</html>
