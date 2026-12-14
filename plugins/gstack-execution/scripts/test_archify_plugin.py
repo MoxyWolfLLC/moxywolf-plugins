@@ -72,7 +72,7 @@ class ArchifyPlugin(unittest.TestCase):
         self.assertEqual(ver.get("archify"), "0.1.0")
         self.assertEqual(ver["github-repo-analyzer"], "0.16.0")
         self.assertEqual(ver["gstack-execution"], "0.145.0")
-        self.assertEqual(market["version"], "1.231.0")
+        self.assertGreaterEqual(tuple(map(int, market["version"].split("."))), (1, 231, 0))  # later items move it on
         for plugin, v in (("github-repo-analyzer", "0.16.0"), ("gstack-execution", "0.145.0")):
             pj = json.loads((ROOT / "plugins" / plugin / ".claude-plugin" / "plugin.json").read_text())
             self.assertEqual(pj["version"], v, plugin)
