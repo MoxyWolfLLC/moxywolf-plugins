@@ -104,7 +104,10 @@
   }
   async function refresh(topic) { try { take(await tool("open_dashboard", topic ? { topic, tab: S.tab } : { tab: S.tab })); } catch (e) { fail(e); } }
   async function chat(text) {
-    try { await request("ui/message", { role: "user", content: [{ type: "text", text }] }); S.sent = `Sent to Claude: “${text}” The dashboard refreshes when the run is saved.`; }
+    try {
+      const r = await request("ui/message", { role: "user", content: [{ type: "text", text }] });
+      if (r && r.isError) throw new Error("The host didn't take the message.");
+      S.sent = `Sent to Claude: “${text}” The dashboard refreshes when the run is saved.`; }
     catch (e) { S.sent = `Copy this into the chat: “${text}”`; }
     S.ask = null; render();
   }
@@ -217,6 +220,7 @@
     const aud = snap.audience || {};
     return `
       <div class="row between"><h2 style="font-size:22px">${esc(snap.topic)}</h2><span class="small muted">Run ${esc(String(snap.run_at || "").slice(0, 10))} · ${esc(snap.location || "")}</span></div>
+      ${snap.audience_only ? `<p class="small muted">Only the audience has been read for this topic. Press Research it for searches, stages and who ranks.</p>` : snap.audience_read_at ? `<p class="small muted">Audience read ${esc(snap.audience_read_at)}, after this run.</p>` : ""}
       <section class="grid">
         ${[["Searches a month", fmt(val(m.monthly_searches)), m.monthly_searches], ["Trend, 12 months", trend, m.trend_12m], ["Difficulty", val(m.difficulty) == null ? "n/a" : `${fmt(val(m.difficulty))} of 100`, m.difficulty], ["Top countries", m.top_countries && m.top_countries.values ? esc(m.top_countries.values.join(", ")) : "n/a", m.top_countries]]
           .map(([l, v, o]) => `<div class="card"><div class="small muted">${l}</div><div class="kpi">${v}</div>${src(o)}</div>`).join("")}

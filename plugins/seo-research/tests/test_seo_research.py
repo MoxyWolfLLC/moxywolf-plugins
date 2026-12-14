@@ -112,6 +112,25 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(st["selected"]["snapshot"]["audience_read_at"], "2026-12-10")
         self.assertTrue(all(".." not in r["slug"] for r in st["topics"]))
 
+    def test_removed_topic_stays_removed(self):
+        (self.data / "topics" / "odrl").mkdir(parents=True)
+        (self.data / "topics" / "odrl" / "2026-12-01.json").write_text(json.dumps({"topic": "ODRL", "run_at": "2026-12-01T00:00:00Z"}))
+        self.s.tool("save_topic", action="add", name="ODRL")
+        res = self.s.tool("save_topic", action="remove", name="ODRL")
+        self.assertNotIn("odrl", [t["slug"] for t in res["structuredContent"]["topics"]])
+        self.assertTrue((self.data / "topics" / "odrl" / "2026-12-01.json").exists())
+        res = self.s.tool("save_topic", action="add", name="ODRL")
+        self.assertIn("odrl", [t["slug"] for t in res["structuredContent"]["topics"]])
+        self.assertNotIn("hidden", json.loads((self.data / "topics.json").read_text()))
+
+    def test_audience_only_topic_is_shown(self):
+        a = self.data / "topics" / "odrl" / "audience"
+        a.mkdir(parents=True)
+        (a / "2026-12-10.json").write_text(json.dumps({"topic": "ODRL", "run_at": "2026-12-10T00:00:00Z", "audience": {"panels": [{"label": "only"}]}}))
+        snap = self.s.tool("open_dashboard", topic="ODRL")["structuredContent"]["selected"]["snapshot"]
+        self.assertTrue(snap["audience_only"])
+        self.assertEqual(snap["audience"]["panels"][0]["label"], "only")
+
     def test_spend_log_totals_against_cap(self):
         self.s.tool("log_spend", skill="topic-research", target="ODRL", estimated_usd=0.57)
         self.s.tool("log_spend", skill="link-watch", target="stigviewer.com", estimated_usd=0.30, actual_usd=0.21)
@@ -299,7 +318,12 @@ const beforeSend = posted.length;
 listeners.doc.click({ target: clickTarget('confirm') });
 setImmediate(() => {
   const sent = posted.slice(beforeSend);
-  console.log(JSON.stringify({ topicHtml, sitesHtml, askHtml, posted, sent }));
+  const msg = sent.find((m) => m.method === 'ui/message');
+  if (msg) listeners.win.message({ source: parent, data: { jsonrpc: '2.0', id: msg.id, result: { isError: true } } });
+  setImmediate(() => {
+    const afterError = app.innerHTML;
+    console.log(JSON.stringify({ topicHtml, sitesHtml, askHtml, posted, sent, afterError }));
+  });
 });
 """
 
@@ -349,6 +373,11 @@ class DashboardTests(unittest.TestCase):
         for needle in ["rank-watch", "stigviewer.com", "$0.02"]:
             self.assertIn(needle, text, needle)
         self.assertEqual([m for m in self.out["sent"] if m.get("method") == "tools/call"], [])
+
+    def test_rejected_message_offers_copy_instead_of_success(self):
+        h = self.out["afterError"]
+        self.assertIn("Copy this into the chat", h)
+        self.assertNotIn("Sent to Claude:", h)
 
     def test_no_black_blocks(self):
         css = DASHBOARD.read_text().split("<style>", 1)[1].split("</style>", 1)[0]

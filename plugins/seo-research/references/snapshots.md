@@ -43,11 +43,12 @@ A list (rows in a panel, related searches) can carry `source` and `read_at` once
   "version": 1,
   "topics": [
     {"name": "ODRL", "slug": "odrl", "group": "Data rights", "saved_at": "2026-12-14"}
-  ]
+  ],
+  "hidden": ["old-topic"]
 }
 ```
 
-Only the name, slug, group and save date live here. Searches, change and awareness level come from each topic's newest snapshot. A topic saved but never run has no snapshot folder yet.
+Only the name, slug, group and save date live here. `hidden` lists topics removed from My topics whose snapshot folders stay on disk, so they don't come back as Unsorted. Adding a topic again takes it off `hidden`. Searches, change and awareness level come from each topic's newest snapshot. A topic saved but never run has no snapshot folder yet.
 
 ## sites.json
 
@@ -140,7 +141,7 @@ One JSON object per line, appended after every paid run:
 `sites/<domain>/<check>/<YYYY-MM-DD>.json`, with `schema` set to `seo-research/site-<check>/1`:
 
 - **rank:** `{"keywords": [{"keyword", "position", "url"}], "search_console": {"connected": true|false, "rows": [{"query", "clicks", "impressions", "position"}]}, "avg_position", "changes_since"}`
-- **links:** `{"backlinks", "referring_domains", "rank", "new_domains": [...], "lost_domains": [...], "spam_flags": [...], "changes_since"}`
+- **links:** `{"backlinks", "referring_domains", "rank", "referring_domain_list": {"source", "read_at", "rows": ["example.com", ...]} | null, "new_domains": [...] | null, "lost_domains": [...] | null, "spam_flags": [...], "changes_since"}`. `referring_domain_list` is the list as fetched, kept so the next run has a baseline. It's `null` when no list was pulled this run, and `{"rows": []}` only when a list was pulled and came back empty.
 - **gap:** `{"competitor", "keywords_they_rank_for": [{"keyword", "position", "volume"}], "top_pages": [...]}`
 - **crawl:** `{"pages_crawled", "broken_pages", "duplicate_titles", "non_indexable", "handed_to": "searchfit-seo:seo-audit"}`
 - **ai:** `{"prompts": [{"prompt", "mentioned": true|false, "cited_domains": [...]}], "top_domains": [{"domain", "mentions"}], "handed_to": "searchfit-seo:ai-visibility", "changes_since"}` (`top_domains` only on the monthly run)

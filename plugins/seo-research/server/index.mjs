@@ -100,7 +100,9 @@ export function topicSummary(snap) {
 }
 
 function listTopics(dir) {
-  const saved = dir ? loadTopics(dir).topics : [];
+  const file = dir ? loadTopics(dir) : { topics: [], hidden: [] };
+  const saved = file.topics;
+  const hidden = new Set((Array.isArray(file.hidden) ? file.hidden : []).map((h) => slugify(h)));
   const bySlug = new Map();
   for (const t of saved) {
     const slug = slugify(t.slug || t.name || "");
@@ -110,7 +112,7 @@ function listTopics(dir) {
   if (root) {
     let folders = [];
     try { folders = fs.readdirSync(root).filter((f) => isDir(path.join(root, f))); } catch { /* none yet */ }
-    for (const slug of folders) if (!bySlug.has(slug)) bySlug.set(slug, { name: slug, slug, group: "Unsorted", saved_at: null });
+    for (const slug of folders) if (!bySlug.has(slug) && !hidden.has(slug)) bySlug.set(slug, { name: slug, slug, group: "Unsorted", saved_at: null });
   }
   return [...bySlug.values()].map((t) => {
     const latest = root ? listSnapshots(path.join(root, t.slug))[0] : null;
@@ -233,6 +235,8 @@ function dashboardState(dir, args = {}) {
     const audSnap = aud ? readJson(aud, null) : null;
     if (audSnap && audSnap.audience && snapshot && String(audSnap.run_at || "") > String(snapshot.run_at || "")) {
       snapshot = { ...snapshot, audience: audSnap.audience, audience_read_at: String(audSnap.run_at).slice(0, 10) };
+    } else if (audSnap && audSnap.audience && !snapshot) {
+      snapshot = { topic: audSnap.topic || pick.name, run_at: audSnap.run_at, audience_only: true, audience: audSnap.audience, audience_read_at: String(audSnap.run_at || "").slice(0, 10), changes_since: audSnap.changes_since };
     }
     selected = { slug: pick.slug, name: pick.name, snapshot, runs: files.length };
   }
@@ -310,6 +314,7 @@ export function callTool(name, args = {}, env = process.env) {
       if (!slug) throw new ToolError("name needs at least one letter or digit");
       const t = loadTopics(d);
       const i = t.topics.findIndex((x) => (x.slug || slugify(x.name)) === slug);
+      t.hidden = (Array.isArray(t.hidden) ? t.hidden : []).filter((h) => slugify(h) !== slug);
       if (args.action === "add") {
         if (i < 0) t.topics.push({ name, slug, group: args.group ? str(args.group, "group", 60) : "Unsorted", saved_at: new Date().toISOString().slice(0, 10) });
       } else if (args.action === "group") {
@@ -317,7 +322,9 @@ export function callTool(name, args = {}, env = process.env) {
         t.topics[i].group = str(args.group, "group", 60);
       } else if (args.action === "remove") {
         if (i >= 0) t.topics.splice(i, 1);
+        t.hidden.push(slug); // its snapshots stay on disk; it just leaves My topics
       } else throw new ToolError("action must be add, group or remove");
+      if (!t.hidden.length) delete t.hidden;
       writeJson(topicsFile(d), t);
       return { content: [{ type: "text", text: `topics.json now holds ${t.topics.length} topic(s). Nothing was run.` }], structuredContent: { topics: listTopics(d) } };
     }

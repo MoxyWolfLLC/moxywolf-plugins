@@ -68,9 +68,13 @@ key.
 3. Pull Semrush lists for a domain only when the user asked (`--lists`) or its
    backlinks or referring domains differ from the last snapshot. Keep each list
    to 100 rows, newest first.
-4. Compare the referring-domain list with the last snapshot's to get
-   `new_domains` and `lost_domains`. Without lists this run, leave both `null`
-   with a note that only totals were read.
+4. Save the fetched referring domains as `referring_domain_list` (with
+   `source` and `read_at`) so the next run has a baseline. Compare them with
+   the newest earlier snapshot that has a non-null `referring_domain_list` to
+   get `new_domains` and `lost_domains`. Without lists this run, set
+   `referring_domain_list`, `new_domains` and `lost_domains` to `null` with a
+   note that only totals were read. With no earlier list, say this run sets
+   the baseline and leave `new_domains` and `lost_domains` `null`.
 5. Send the new domains in one spam-score call. Put any that score high in
    `spam_flags`.
 6. Save, compare, commit as below.
