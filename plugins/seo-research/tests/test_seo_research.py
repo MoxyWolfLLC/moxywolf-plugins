@@ -433,6 +433,11 @@ const taskFail = composio("k", async (u, o) => { const b = JSON.parse(o.body);
   return { ok: true, json: async () => ({ data: { status_code: 20000, tasks: [{ id: "t", status_code: st, status_message: "Invalid Field", result: null }] } }) }; });
 let tf = null; try { await taskFail.run("LIVE", {}); } catch (e) { tf = e.message; }
 out.taskFail = [tf, task0((await taskFail.run("POST", {})))];
+// Review 3 F1: every task in a batch is checked, not just the first.
+const batch = composio("k", async (u) => u.endsWith("/session") ? { ok: true, json: async () => ({ session_id: "s" }) }
+  : { ok: true, json: async () => ({ data: { status_code: 20000, tasks: [{ id: "a", status_code: 20100 }, { id: "b", status_code: 40501, status_message: "Invalid Field" }] } }) });
+let be = null; try { await batch.run("DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST", {}); } catch (e) { be = e.message; }
+out.batch = be;
 // Review 2 F2: when one task read fails, the run waits for the other before failing, so its charge counts.
 let acDone = false;
 const split = { run: async (s, a) => {
@@ -526,6 +531,7 @@ class ResearchTests(unittest.TestCase):
         self.assertIn("ChatGPT answer: boom", self.o["part"])
         self.assertIn("ChatGPT answer: DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE: unreadable response (200): body aborted", self.o["body"])
         self.assertEqual(self.o["taskFail"], ["LIVE: task 40501 Invalid Field", "t"])
+        self.assertEqual(self.o["batch"], "DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST: task 40501 Invalid Field")
         self.assertIn("top 10: 40501 gone", self.o["split"][0])
         self.assertTrue(self.o["split"][1], "the other task read finished before the run failed")
         self.assertEqual(self.o["queued"], [2, 42, None], "a queued crawl summary is waited on")
