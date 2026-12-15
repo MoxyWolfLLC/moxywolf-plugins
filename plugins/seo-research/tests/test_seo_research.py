@@ -842,6 +842,7 @@ const settle = async () => { for (let i = 0; i < 60; i++) await tick(); };
   // SEO-006: Update research re-runs the topic shown, says what changed; Past runs opens an older run.
   const beforeUpd = posted.length;
   listeners.doc.click({ target: clickTarget('update', 'topic 49') });
+  const updBusyHtml = app.innerHTML;
   await settle();
   const updCalls = posted.slice(beforeUpd).filter((m) => m.method === 'tools/call' && m.params.name !== 'get_job').map((m) => [m.params.name, m.params.arguments]);
   const afterUpdHtml = app.innerHTML;
@@ -853,7 +854,7 @@ const settle = async () => { for (let i = 0; i < 60; i++) await tick(); };
   const openCalls = posted.slice(beforeOpen).filter((m) => m.method === 'tools/call').map((m) => [m.params.name, m.params.arguments]);
   listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: Object.assign({}, state, { selected: Object.assign({}, state.selected, { file: '2026-12-13.json' }) }) } } });
   const olderHtml = app.innerHTML;
-  console.log(JSON.stringify({ updCalls, afterUpdHtml, runsHtml, openCalls, olderHtml, jobPolls, runTimers: timers.slice(timersBefore), topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml }));
+  console.log(JSON.stringify({ updBusyHtml, updCalls, afterUpdHtml, runsHtml, openCalls, olderHtml, jobPolls, runTimers: timers.slice(timersBefore), topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml }));
 })();
 """
 
@@ -975,6 +976,24 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.out["openCalls"], [["open_dashboard", {"topic": "topic 49", "run": "2026-12-13.json", "tab": "topic"}]])
         self.assertIn("an older run", self.out["olderHtml"])
         self.assertIn('data-act="open-run" data-v=""', self.out["olderHtml"])
+
+    def test_update_shows_progress_and_result_in_the_report(self):
+        # SEO-007: feedback shows where Update research was pressed, not at the top of the page.
+        b = self.out["updBusyHtml"]
+        head = b.index('<h2 style="font-size:22px">topic 49')
+        self.assertGreater(b.index("Updating “topic 49”"), head)
+        self.assertNotIn('class="spin"', b[:b.index("My topics")])
+        self.assertIn('data-act="update" data-v="topic 49" disabled', b)
+        self.assertIn("Updating…", b[head:])
+        a = self.out["afterUpdHtml"]
+        self.assertGreater(a.index("Against the run of 2026-12-13"), a.index('<h2 style="font-size:22px">topic 49'))
+        self.assertNotIn('role="status"', a[:a.index("My topics")])
+
+    def test_site_check_shows_progress_and_error_in_the_site_panel(self):
+        b, e = self.out["askHtml"], self.out["afterError"]
+        self.assertGreater(b.index('class="spin"'), b.index("Keywords to track"))
+        self.assertGreater(e.index("Composio said no"), e.index("Keywords to track"))
+        self.assertNotIn("Composio said no", e[:e.index("My sites")])
 
     def test_no_black_blocks(self):
         css = DASHBOARD.read_text().split("<style>", 1)[1].split("</style>", 1)[0]
