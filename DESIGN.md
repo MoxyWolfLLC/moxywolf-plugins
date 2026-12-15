@@ -4099,6 +4099,35 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Known limits, stated:** a map item counts as present when its key words are, so a rewrite that keeps the words but changes the meaning passes; the check runs only where the skill calls it, so a rewrite done outside the 4D skill isn't checked unless someone runs the script.
 
+### XE-073 – A goal awaiting approval comes with a drawing of the architecture it proposes
+
+**Status:** done on merge of #525. Approved by Dorian 2026-12-15 (6:54 AM PT): "I agree. Build it, update the plugin, update the readme, and merge to main.", after the trial diagram of goal correct-captures-corrections.
+
+**Spec:** Dorian approves a goal by reading its brief and plan as text, and a plan that adds parts, rewires them, writes to another repository or adds an approval gate is hard to picture from text alone. The trial on goal correct-captures-corrections showed a picture makes such facts visible at a glance: the command wrote to two repositories, and the one approval gate sat on one arrow. After this item, when a draft goal adds or rewires components and the Archify skill is offered in the session, drafting the goal also draws its proposed architecture from the brief and plan, marks each part added, modified or unchanged with the plan item it comes from, publishes the drawing as a private page and links it beside the pull request he approves. The drawing is an aid to reading the plan, not part of it: it is never committed with the goal, never evidence, and never blocks or changes the approval. When the goal changes no components, or Archify is not offered or fails, the message says in one line why there is no drawing.
+
+**Complexity:**
+
+- Future-proofing: one allowance only: the test checks versions as minimums and the Version history entry by presence, because XE-071's test, which pinned exact values, broke on the next item's version move (fixed in XE-072). Otherwise none: one drawing per goal draft, at the pull request step.
+- Direct use: `plugins/gstack-execution/commands/gstack-goal-new.md` step 7 (one new bullet, and one line in the pull request body and in the message to Dorian), the README command table row and Version history, the version in `plugin.json`, its marketplace entry and the marketplace top level, and one new text test file.
+- Interfaces: the goal pull request's body and the message to Dorian each gain one `Architecture diagram:` line. Nothing under `goals/<id>/`, no existing script and no check changes; the only new file is the test.
+
+**Links introduced:** one optional skill call, `archify` (listed as `archify` or `archify:archify`), reading the goal's `GOAL.md` and `PLAN.md` and writing nothing to the repository. One private claude.ai artifact page per goal draft, owned by the account running the drafting session (Dorian's) and readable by that owner until shared, named only by the `Architecture diagram:` line in the pull request body and the message; no packet, intake check, goal folder or run reads it.
+
+**Acceptance criteria**
+
+1. `commands/gstack-goal-new.md` step 7 has an `Architecture diagram (XE-073)` bullet before **The body.** It says the step runs when the plan adds or rewires components (a new script, command, store or service, a new link between existing ones, a write to another repository, or a new approval gate) and the `archify` skill is in the session's skill list as `archify` or `archify:archify`; it draws one native Architecture diagram from the goal's `GOAL.md` and `PLAN.md` only, sets `change` to `added`, `modified` or `unchanged` on every component and relationship, draws a component only when a plan item adds, changes or reads it, names that plan item in the component's `tag` and the plan's wording in its `explanation`, and carries three cards: how to read it (drawn from the plan before any code; the marks are the agent's reading, not a code diff), the goal's non-goals, and its pre-mortem risks.
+2. The bullet says the diagram is published as a private artifact page and that the pull request body and the message to Dorian each carry `Architecture diagram: <link>`; it is not written into `goals/<id>/` or committed anywhere, so `INTAKE.md` and the approved folder do not change.
+3. The bullet says the diagram is not evidence, not part of the approval record and not a goal test or reviewer input, and that it never blocks or changes the pull request; the `Architecture diagram:` line is the only text it adds to the pull request. When it is not drawn, the line reads `Architecture diagram: not drawn (no new or rewired components)`, checked first, so it wins when Archify is also missing; else `Architecture diagram: not drawn (archify not installed)` when the skill is not in the session's skill list under either name, whether or not it is installed elsewhere; else `Architecture diagram: not drawn (archify failed)` when the skill runs but no page is published.
+4. The README's `/gstack-goal-new` row in the command table mentions the architecture diagram, and the Version history gains an entry naming XE-073.
+5. The plugin version moves from 0.145.1 to 0.146.0 in `plugin.json` and its marketplace entry, and the marketplace top-level version moves from 1.236.1 to 1.237.0.
+6. `scripts/test_goal_new_diagram.py`, which `run_all_tests.py` discovers unedited like every `test_*.py` beside it, checks criteria 1 to 5 against the files, with versions checked as at least these values and the Version history entry checked for presence, not position, so later items don't break it.
+
+**Clarifications:**
+
+- The six spec-review ambiguities are answered as XE-067 and XE-069 already answer them: the no-change line wins, "not installed" means not in the session's skill list, "failed" means no page was published, the body line is the only change to the pull request, the test is the one new file, and the page is private to its owner until shared.
+
+**Not in this item:** drawing a goal that is already approved or running, comparing the drawing with the built result, any change to `goal_new.py` or the intake check, and installing Archify.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -4712,4 +4741,5 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-14: SEO-003 added on Dorian's three reports from the live dashboard (8:37 to 8:43 PM PT): the search card layout, the second confirm button, and the missing disclosure triangle on My sites. SEO-001 criterion 8 is amended to match, and its links text and criterion 7 are corrected where SEO-002 changed them.
 - 2026-12-15: SEO-004 added on Dorian's instruction ("Rebuild it.", 2026-12-14, with "You have my full authority to build this to completion."): a dashboard press calls the server's own tool, which runs the research through Composio with a scoped key and saves it; no chat message, no model. SEO-001 criterion 8, SEO-002's not-in-this-item and known-limits lines and SEO-003 criterion 2 are amended to match.
 - 2026-12-15: SEO-005 added after Dorian's "Request timed out" on a dashboard ODRL run (5:26 AM PT): a run press starts a job, the server finishes it after answering, and the dashboard polls it.
+- 2026-12-15: XE-073 added on Dorian's "I agree. Build it, update the plugin, update the readme, and merge to main." (6:54 AM PT): /gstack-goal-new draws a draft goal's proposed architecture with Archify and links it beside the approval pull request, after the trial on goal correct-captures-corrections.
 - 2026-12-15: SEO-006 added after Dorian's report that a dashboard ODRL run doesn't refresh and says "not run" (6:51 and 6:52 AM PT), and his ask for an update-research capability that keeps past runs.
