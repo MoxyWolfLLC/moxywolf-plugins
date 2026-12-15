@@ -4189,6 +4189,39 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 
 **Known limits, stated:** the skills’ call order and parameters are untested against Composio’s live responses until the first paid run; several prices weren’t shown by Composio and are budgeted, marked as such in the table. The cost guard is skill text an agent follows, not code that blocks a call; the server totals the spend but can’t stop a Composio call it never sees. The dashboard was checked against a stub page, not inside a live MCP-app host.
 
+### SEO-002 – The dashboard and its data move to a hosted server anyone in the org can open from claude.ai
+
+**Status:** building.
+
+**Spec:** Anyone in the MoxyWolf org opens the seo-research dashboard in a claude.ai chat, on the web or a phone, and searches a topic from it, without Dorian's Mac being on and without typing commands. Today the dashboard's server runs over stdio on Dorian's Mac and keeps its data as files in the Projects repo on Google Drive, so no one else can open it and nothing works when the Mac sleeps. The same server, with the same tools and the same dashboard, runs on Vercel over streamable HTTP and keeps the same files as rows in Supabase. It is added once as an org connector. The skills save their snapshots through the server instead of writing files and committing them.
+
+**Complexity:**
+
+- Future-proofing: none. Rows keyed by the same relative paths the files used (`topics.json`, `spend/2026-12.jsonl`, `topics/<slug>/<date>.json`), so every reader's logic stays as it is. No per-user data: one shared store and one $25 org cap.
+- Direct use: Supabase's REST endpoint through `fetch` with the service key, held as a Vercel environment variable; Vercel's Node function runtime. No MCP SDK.
+- Interfaces: every link below has a declared shape.
+
+**Links introduced:** the Vercel project `seo-research-mcp` (team MoxyWolf), root `plugins/seo-research/server`, serving `POST /mcp/<token>` as MCP streamable HTTP (JSON responses, no SSE stream); the environment variables `SEO_RESEARCH_TOKEN`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on that project; the Supabase table `seo_research.files (path text primary key, body jsonb, written_at timestamptz)` in the research-pipeline project, which holds what the data folder held (spend lines are rows under `spend/<YYYY-MM>/<n>`); a seventh tool `save_snapshot {path, data}` that writes one snapshot row and refuses an existing path, since snapshots are never edited; the org connector "SEO Research" whose URL carries the token, added by an org owner in claude.ai, and which members connect to; daily-briefings' allowed tool name `mcp__plugin_seo-research_seo-research__get_snapshots` is joined by a note that the connector's own `get_snapshots` serves the same call.
+
+**Clarifications:**
+
+- Database: a `seo_research` schema in the existing research-pipeline Supabase project, not a new project (Dorian, 2026-12-14).
+- Access: a secret token in the connector URL, not per-person sign-in, because moxywolf-plugins is public and can't hold a key (Dorian, 2026-12-14).
+
+**Acceptance criteria**
+
+1. `server/index.mjs` keeps `handle()` and the six tools' shapes and adds `save_snapshot`; storage goes through one module that reads and writes `seo_research.files`. The stdio entry point and `.mcp.json` are removed.
+2. `server/api/mcp.mjs` answers `initialize`, `tools/list`, `tools/call`, `resources/list` and `resources/read` as MCP streamable HTTP. A request whose path token doesn't match `SEO_RESEARCH_TOKEN` gets 404 and touches no data.
+3. The existing data (one topic, its 2026-12-14 snapshot, `topics.json` and the 2026-12 spend line) is in Supabase, and the deployed `open_dashboard` returns what it returned from the Drive folder on 2026-12-14: "$0.57 of $25 spent", "drone fly zone: 4400 searches a month".
+4. The seven skills save through `save_snapshot`, `save_topic`, `save_site` and `log_spend` and no longer tell the agent to write files or commit; `references/snapshots.md` describes the table and says the Drive folder is the pre-SEO-002 archive.
+5. `tests/test_seo_research.py` runs the server against an in-memory store with the same calls as before plus `save_snapshot` and the token check, and `run_all_tests.py` finds it.
+6. The deployed URL, called the way claude.ai calls a connector (POST `initialize`, then `tools/call open_dashboard`, then `resources/read` of the dashboard), returns 200 with the dashboard HTML; a wrong token returns 404.
+7. seo-research moves to 0.2.0 and its marketplace entry and the top-level version move; nothing else does.
+
+**Not in this item:** OAuth or per-person sign-in (the URL token is the lock; anyone holding the URL can read and write research data but can't spend, since the server holds no paid key); per-person spend caps; who Composio bills (each person's run bills the Composio account their own connector is signed into).
+
+**Known limits, stated:** the token sits in the connector URL, which org admins can see in claude.ai's settings; rotating it means changing the Vercel variable and the connector URL together. Whether the dashboard renders as a panel rather than text depends on the client.
+
 ## Amendments log
 
 - 2026-12-11: SR-005 declared on Dorian's "Yes—approve both changes, with the $230 stop unchanged" (about 5:36 PM PT): the spec review reads its credential before it reserves, after a run with no credential booked its $54.35 reservation as spent.
@@ -4542,3 +4575,4 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-14: XE-072 added on Dorian's "Build it" (10:01 AM PT): a rewrite of a document is saved first and checked against the version before it, failing on a missing content-map item or a cut of more than 10% he didn't approve, for the /correct rule from the Gravity and Gates rewrite.
 - 2026-12-14: XE-072 criterion 2 clarified while building: a level-one heading in a content map is the map's title, not an item, since the first test showed the title itself reported as missing.
 - 2026-12-14: Twenty-first objective (SEO and audience research) and SEO-001 added on Dorian’s approval of the seo-research goal draft (“With all of that completed, let’s go back and build that goal draft, shall we?”, 1:23 PM PT). Built through `/gstack-build` from a cloud session; two narrowings of the draft are listed under SEO-001’s Clarifications.
+- 2026-12-14: SEO-002 added on Dorian’s approval (“Approve”, 6:10 PM PT, with the existing research-pipeline project for the data and a secret link for access): the dashboard and its data move to a hosted server anyone in the org can open from claude.ai.
