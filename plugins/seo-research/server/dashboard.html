@@ -360,7 +360,7 @@
     const b = ev.target.closest("[data-act]"); if (!b || b.tagName === "FORM") return;
     if (S.busy && ["rerun", "check", "update"].includes(b.dataset.act)) return; // one run at a time
     const act = b.dataset.act, v = b.dataset.v;
-    if (!["rerun", "check", "update", "clear-error", "cancel"].includes(act)) S.where = "top"; // other actions report at the top
+    if (!S.busy && !["rerun", "check", "update", "clear-error", "cancel"].includes(act)) S.where = "top"; // other actions report at the top; a running run keeps its place
     if (act === "tab") { S.tab = v; S.ask = null; S.sent = ""; render(); }
     else if (act === "toggle-topics") { S.topicsOpen = !S.topicsOpen; render(); }
     else if (act === "toggle-sites") { S.sitesOpen = !S.sitesOpen; render(); }
