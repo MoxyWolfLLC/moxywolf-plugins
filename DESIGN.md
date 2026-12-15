@@ -4382,6 +4382,34 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 
 **Not in this item:** the site-check checkboxes, keyword and competitor suggestions, ranking and citation links and their disclosures (the next item); deleting a run; comparing two runs side by side.
 
+### SEO-007 – A run's progress, result and error show where it was pressed
+
+**Status:** building.
+
+**Spec:** On 2026-12-15 at 7:42 AM PT Dorian pressed Update research on ODRL and reported "nothing happened". The server started the run at 7:41:26 (`jobs/2026-12-15T15-41-26-945Z-7aq377`), so the press worked; the page put its spinner, its result and any error at the top of the dashboard, beside the search box, while the Update research button sits at the foot of a long report. The same is true of the site checks. Now the page shows a run's progress, result and error next to the control that started it, and the pressed button says it is running.
+
+**Complexity:**
+
+- Future-proofing: none. One field on the page's state naming where the run was pressed, one small rendering helper, used in three places.
+- Direct use: SEO-005's `go()` and its busy, sent and error state; SEO-006's report header.
+- Interfaces: no new link; the page's calls and the server are unchanged.
+
+**Links introduced:** none. The page's own state gains `where` ("top", "report" or "site"), which no other code reads.
+
+**Clarifications:**
+
+- Where things show: Research it and Re-run report at the top, where they are pressed; Update research in the report under its header; a site check in that site's panel (agent's call, 2026-12-15, on Dorian's report).
+
+**Acceptance criteria**
+
+1. While an Update research run is going, the report shows the spinner and what is running under its header, and its button reads "Updating…" and can't be pressed; when it ends, the result with what changed, or the error, shows in the same place.
+2. A site check shows its spinner, result or error in that site's panel, and Research it and Re-run keep showing theirs at the top; nothing shows in two places at once.
+3. `tests/test_seo_research.py` checks criteria 1 and 2 in the dashboard harness. seo-research moves to 0.3.3 with its marketplace entry and the top-level version.
+
+**After merge, reported and not a release gate:** Dorian presses Update research in claude.ai and sees it run and finish next to the button.
+
+**Not in this item:** the site-check checkboxes, suggestions, links and row disclosures (the next item); scrolling the page.
+
 ## Amendments log
 
 - 2026-12-11: SR-005 declared on Dorian's "Yes—approve both changes, with the $230 stop unchanged" (about 5:36 PM PT): the spec review reads its credential before it reserves, after a run with no credential booked its $54.35 reservation as spent.
@@ -4743,3 +4771,4 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-15: SEO-005 added after Dorian's "Request timed out" on a dashboard ODRL run (5:26 AM PT): a run press starts a job, the server finishes it after answering, and the dashboard polls it.
 - 2026-12-15: XE-073 added on Dorian's "I agree. Build it, update the plugin, update the readme, and merge to main." (6:54 AM PT): /gstack-goal-new draws a draft goal's proposed architecture with Archify and links it beside the approval pull request, after the trial on goal correct-captures-corrections.
 - 2026-12-15: SEO-006 added after Dorian's report that a dashboard ODRL run doesn't refresh and says "not run" (6:51 and 6:52 AM PT), and his ask for an update-research capability that keeps past runs.
+- 2026-12-15: SEO-007 added after Dorian's "I clicked Update research by ODRL and nothing happened" (7:42 AM PT); the run had started, and its feedback showed at the top of the page.

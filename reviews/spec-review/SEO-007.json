@@ -1,0 +1,106 @@
+{
+  "schema": "spec-review/3",
+  "doc": "DESIGN.md",
+  "item": "SEO-007",
+  "scope_sha256": "c0d716d4baeb0ae7e3dcff863e75bdf58b2a68dc8ccd837a54e15e975febe272",
+  "reviewed_at": "2026-12-15T15:44:03+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-1",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 7806,
+      "output_tokens": 5811,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 13657,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 10888,
+      "output_tokens": 1940,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-1"
+    },
+    {
+      "input_tokens": 14265,
+      "output_tokens": 1411,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "SEO-007 Links introduced",
+        "SEO-007 acceptance criterion 1",
+        "SEO-007 acceptance criterion 2"
+      ],
+      "question": "The page state gains one `where` field. May two runs overlap, for example a site check running while Update research is pressed? If so, how does one field keep each run's progress in its own place with nothing in two places? If not, are all other controls disabled during a run, or only the pressed button as criterion 1 says?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "Constraints: no web page / SEO-002 deployed-URL evidence",
+        "SEO-007 acceptance criterion 3",
+        "SEO-007 After merge"
+      ],
+      "question": "SEO-007 changes a dashboard that is pressed in claude.ai, while the repository is said to serve no web page and its evidence rule is calls against the deployed URL. Which evidence gate applies to a page-only change? Is the harness test (criterion 3) the sole gate, with the manual press explicitly not a gate?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "Constraints: main-gate paragraph (GO-011.9 successor)",
+        "Constraints: A goal delegates item selection (GO-011.9 successor)",
+        "XE-049.6"
+      ],
+      "question": "XE-049.6 retires successors ('no successor starts without Dorian's word'), but three passages still describe the successor-inheritance route as live. Is the mechanism (root-approval inheritance, goal_successor.py enforcement) still active, or only gated by Dorian's word?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "Constraints: One release path (review of a later or different head never counts)",
+        "XE-049.11"
+      ],
+      "question": "Does 'a review of a later or different head never turns it into a release' apply only to reviews after the merge? XE-049.11 carries a pre-sync review across a light-lane delta, so the 'never' needs scoping to after-the-fact reviews."
+    },
+    {
+      "id": "A7",
+      "requirements": [
+        "SEO-007",
+        "XE-049.7",
+        "XE-052",
+        "Constraints: The agent merges on a clean review",
+        "Constraints: Coverage is mandatory"
+      ],
+      "question": "SEO-007 declares no lane and does not say whether it claims a design item. Does it merge as `light` (green tests and a clear check ledger, coverage `not_applicable`), or does it need a cross-vendor review at the head with coverage `checked`?"
+    }
+  ]
+}
