@@ -28,8 +28,8 @@ Before any paid call:
 1. Estimate the run from `references/prices.md`: about $0.30 a competitor
    (ranked keywords $0.10, intersection $0.10, top pages $0.05, and $0.05 once
    per run for the competitors list).
-2. Call the seo-research server's `get_spend` tool. If it isn't there, add up
-   this month's `spend/<YYYY-MM>.jsonl` the way `references/snapshots.md` says.
+2. Call the seo-research server's `get_spend` tool. If it isn't there, the SEO Research
+   connector isn't connected: stop and say so.
 3. If this month's spend plus the estimate would pass $25, stop. Say how much
    is left and what the run needs.
 4. If the run is over $1 (four or more competitors), state the total and the
@@ -67,25 +67,23 @@ charging.
    agent and the `searchfit-seo:content-strategy` skill for content ideas.
    Don't write strategy here. Traffic figures are modeled, so use them to rank,
    not to report.
-5. Save and commit as below.
+5. Save as below.
 
 ## Where it saves
 
-Write `sites/<domain>/gap/<YYYY-MM-DD>.json` under my site's domain in the
-seo-research data folder (`MW Plugins/seo-research-data/` in the
-MoxyWolfLLC/Projects repo; see “Finding the folder” in
-`references/snapshots.md`), one file per competitor. A second run that day is
+Save `sites/<domain>/gap/<YYYY-MM-DD>.json` under my site's domain with the seo-research server's
+`save_snapshot` tool (`path` is that path, `data` the snapshot), one file per competitor. A second run that day is
 `<YYYY-MM-DD>-2.json`. The shape is the gap snapshot in
 `references/snapshots.md`, with `schema` `seo-research/site-gap/1`.
 
-- Compare with the newest earlier file for the same competitor in that folder
+- Compare with the newest earlier snapshot for the same competitor (`get_snapshots`)
   and write `changes_since`: gap keywords gained and closed. The first run
   writes `{"previous": null, "lines": ["First run"]}`.
 - Every number carries `source` (the slug it came from) and `read_at`, at the
   list level at least. A value nobody could read is `null` with a `note`.
-- After `log_spend`, commit the files this run wrote in the MoxyWolfLLC/Projects
-  repo, with any `topics.json`, `sites.json` or `spend/` changes the server left
-  uncommitted. Push, then pull back so the local checkout stays current.
+- Call `log_spend`, then `save_snapshot`. Nothing goes into a file or a commit:
+  the server keeps topics, sites, spend and snapshots in one store the whole org
+  shares.
 
 ## Reply
 
