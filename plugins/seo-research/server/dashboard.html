@@ -83,7 +83,7 @@
   const TONE = { "Unaware": ["#F1ECE4", "#5D5D5D"], "Problem aware": ["#FEF0E7", "#A8410C"], "Solution aware": ["#E6F1FA", "#005A9C"], "Product aware": ["#E0F8F6", "#00655F"], "Most aware": ["#FDF3DA", "#6B4A00"] };
   const PAGE = 8;
 
-  const S = { state: null, tab: "topic", query: "", filter: "", group: "all", sort: "vol", shown: PAGE, picked: new Set(), topicsOpen: true, ask: null, sent: "", site: null, siteDraft: "", drafts: { keywords: "", competitors: "" }, error: "" };
+  const S = { state: null, tab: "topic", query: "", filter: "", group: "all", sort: "vol", shown: PAGE, picked: new Set(), topicsOpen: true, sitesOpen: true, ask: null, sent: "", site: null, siteDraft: "", drafts: { keywords: "", competitors: "" }, error: "" };
 
   // ---------- the host bridge (MCP Apps: JSON-RPC over postMessage) ----------
   const inHost = window.parent && window.parent !== window;
@@ -110,6 +110,14 @@
     return r;
   }
   async function refresh(topic) { try { take(await tool("open_dashboard", topic ? { topic, tab: S.tab } : { tab: S.tab })); } catch (e) { fail(e); } }
+  // A run button runs: it sends the request to Claude at once. The only stop is the $25 cap, which a press
+  // can't pass; the skill itself still checks the cap and asks before anything over $1.
+  async function go(a) {
+    S.sent = "";
+    if (spendLeft() - a.cost < 0) { S.ask = a; render(); return; }
+    if (a.after) a.after();
+    await chat(a.text);
+  }
   async function chat(text) {
     try {
       const r = await request("ui/message", { role: "user", content: [{ type: "text", text }] });
@@ -156,11 +164,10 @@
 
   function askBox() {
     if (!S.ask) return S.sent ? `<div class="notice sent">${esc(S.sent)}</div>` : "";
-    const left = spendLeft() - S.ask.cost;
-    const over = left < 0;
-    return `<div class="notice ask row between"><div style="flex:1 1 420px"><strong>${esc(S.ask.label)} for about ${usd(S.ask.cost)}?</strong> ${over ? `That would pass this month’s $25 cap: only ${usd(spendLeft())} is left.` : `That leaves ${usd(left)} of this month’s $25.`} ${S.ask.cost > 1 ? "Claude will show the calls and ask again before it spends over $1." : ""}</div>
-      <div class="row">${over ? "" : `<button class="go" data-act="confirm">Send to Claude</button>`}<button data-act="cancel">Not now</button></div></div>`;
+    return `<div class="notice ask row between"><div style="flex:1 1 420px"><strong>${esc(S.ask.label)} needs about ${usd(S.ask.cost)}.</strong> That would pass this month’s $25 cap: only ${usd(spendLeft())} is left.</div>
+      <div class="row"><button data-act="cancel">OK</button></div></div>`;
   }
+
 
   function topicTab() {
     return `
@@ -211,7 +218,7 @@
       </table></div>
       <div class="row between small muted"><span>Showing ${shown.length} of ${rows.length}${rows.length !== T.length ? " matching" : ""}</span>
         <div class="row">${rows.length > shown.length ? `<button data-act="more">Show ${PAGE} more</button>` : ""}${n ? `<button class="soft" data-act="rerun">Re-run ${n} picked · about ${usd(n * COST.topic)}</button>` : ""}</div></div>
-      <div class="small muted">Saving, grouping and removing are free and change only topics.json. Only a run costs money, and you see the cost first.</div>`) : ""}
+      <div class="small muted">Saving, grouping and removing are free. Only a run costs money, and its cost is on the button.</div>`) : ""}
     </section>`;
   }
 
@@ -271,13 +278,14 @@
     const sites = S.state.sites; const cur = sites.find((s) => s.domain === S.site) || sites[0] || null;
     if (cur) S.site = cur.domain;
     return `${askBox()}<div class="split">
-      <div class="card strong">
-        <div><h2>My sites</h2><div class="small muted">Adding, removing and editing is free and changes only sites.json. Only checks cost money.</div></div>
-        ${sites.map((s) => `<div class="row between" style="border-radius:8px;padding:0 6px;background:${cur && s.domain === cur.domain ? "var(--blue-tint)" : "var(--paper)"}">
+      <div class="card strong ${S.sitesOpen ? "open" : ""}">
+        <div><h2><button class="link" style="color:var(--ink);font-size:20px" data-act="toggle-sites" aria-expanded="${S.sitesOpen}"><span class="tri" aria-hidden="true">▶</span> My sites <span class="muted" style="font-weight:400;font-size:15px">${sites.length} saved</span></button></h2>
+        ${S.sitesOpen ? `<div class="small muted">Adding, removing and editing is free. Only checks cost money.</div>` : ""}</div>
+        ${S.sitesOpen ? `${sites.map((s) => `<div class="row between" style="border-radius:8px;padding:0 6px;background:${cur && s.domain === cur.domain ? "var(--blue-tint)" : "var(--paper)"}">
           <button class="link" style="color:var(--ink);flex:1" data-act="pick-site" data-v="${esc(s.domain)}">${esc(s.domain)} <span class="small muted">· ${(s.keywords || []).length} keywords</span></button>
           <button class="remove" data-act="remove-site" data-v="${esc(s.domain)}" aria-label="Remove ${esc(s.domain)}">Remove</button></div>`).join("") || `<p class="muted small">No sites yet.</p>`}
         <form class="row" data-act="add-site"><label style="flex:1"><span class="sr">New site</span><input type="text" name="d" value="${esc(S.siteDraft)}" placeholder="Add a site, like example.com" style="width:100%"></label><button type="submit" class="soft">Add</button></form>
-        <div class="small muted">Saved to sites.json in the Projects repo. Or tell Claude: “Add example.com to my sites.”</div>
+        <div class="small muted">Saved for everyone in the org. Or tell Claude: “Add example.com to my sites.”</div>` : ""}
       </div>
       <div class="card wide">${cur ? siteDetail(cur) : `<p class="muted">Add a site on the left to start tracking it.</p>`}</div></div>`;
   }
@@ -303,24 +311,24 @@
     const act = b.dataset.act, v = b.dataset.v;
     if (act === "tab") { S.tab = v; S.ask = null; S.sent = ""; render(); }
     else if (act === "toggle-topics") { S.topicsOpen = !S.topicsOpen; render(); }
+    else if (act === "toggle-sites") { S.sitesOpen = !S.sitesOpen; render(); }
     else if (act === "more") { S.shown += PAGE; render(); }
     else if (act === "pick") { S.picked.has(v) ? S.picked.delete(v) : S.picked.add(v); render(); }
     else if (act === "open-topic") { S.query = v; S.ask = null; S.sent = ""; await refresh(v); }
-    else if (act === "rerun") { const names = [...S.picked]; S.ask = { label: `Re-run ${names.length} topic${names.length > 1 ? "s" : ""}`, cost: names.length * COST.topic, text: `Run topic-research again for ${names.map((n) => `“${n}”`).join(", ")} (dashboard estimate about ${usd(names.length * COST.topic)}).` }; render(); }
+    else if (act === "rerun") { const names = [...S.picked]; S.ask = { label: `Re-run ${names.length} topic${names.length > 1 ? "s" : ""}`, cost: names.length * COST.topic, text: `Run topic-research again for ${names.map((n) => `“${n}”`).join(", ")} (dashboard estimate about ${usd(names.length * COST.topic)}).` }; await go(S.ask); }
     else if (act === "save-topic") { const q = S.query.trim(); if (q) { try { await tool("save_topic", { action: "add", name: q }); await refresh(q); } catch (e) { fail(e); } } }
     else if (act === "remove-topic") { try { await tool("save_topic", { action: "remove", name: v }); S.picked.delete(v); await refresh(); } catch (e) { fail(e); } }
-    else if (act === "confirm") { const a = S.ask; if (a) { if (a.after) a.after(); await chat(a.text); } }
     else if (act === "cancel") { S.ask = null; render(); }
     else if (act === "clear-error") { S.error = ""; render(); }
     else if (act === "pick-site") { S.site = v; S.ask = null; S.sent = ""; render(); }
     else if (act === "remove-site") { try { await tool("save_site", { action: "remove", domain: v }); if (S.site === v) S.site = null; await refresh(); } catch (e) { fail(e); } }
     else if (act === "remove-item") { const f = b.dataset.f; try { await tool("save_site", { action: f === "keywords" ? "remove_keyword" : "remove_competitor", domain: S.site, value: v }); await refresh(); } catch (e) { fail(e); } }
-    else if (act === "check") { const c = CHECKS.find((x) => x[0] === v); S.ask = { label: `${c[1]} for ${S.site}`, cost: COST[v], text: `Run ${c[2]} for ${S.site} (dashboard estimate about ${usd(COST[v])}).` }; render(); }
+    else if (act === "check") { const c = CHECKS.find((x) => x[0] === v); S.ask = { label: `${c[1]} for ${S.site}`, cost: COST[v], text: `Run ${c[2]} for ${S.site} (dashboard estimate about ${usd(COST[v])}).` }; await go(S.ask); }
   });
   document.addEventListener("submit", async (ev) => {
     const f = ev.target; ev.preventDefault();
     const act = f.dataset.act;
-    if (act === "research") { const q = (f.q.value || "").trim(); S.query = q; if (!q) return; S.sent = ""; S.ask = { label: `Research “${q}”`, cost: COST.topic, text: `Run topic-research for “${q}” (dashboard estimate about ${usd(COST.topic)}).` }; render(); }
+    if (act === "research") { const q = (f.q.value || "").trim(); S.query = q; if (!q) return; S.sent = ""; S.ask = { label: `Research “${q}”`, cost: COST.topic, text: `Run topic-research for “${q}” (dashboard estimate about ${usd(COST.topic)}).` }; await go(S.ask); }
     else if (act === "add-site") { const d = (f.d.value || "").trim(); if (!d) return; try { await tool("save_site", { action: "add", domain: d }); S.siteDraft = ""; S.site = d.toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, ""); await refresh(); } catch (e) { fail(e); } }
     else if (act === "add-item") { const field = f.dataset.f; const value = (f.v.value || "").trim(); if (!value) return; try { await tool("save_site", { action: field === "keywords" ? "add_keyword" : "add_competitor", domain: S.site, value }); S.drafts[field] = ""; await refresh(); } catch (e) { fail(e); } }
   });

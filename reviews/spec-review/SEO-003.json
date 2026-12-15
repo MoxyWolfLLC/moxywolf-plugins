@@ -1,0 +1,73 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "9fdd512a7b854ae9afa12cc61788ec52",
+  "doc": "DESIGN.md",
+  "item": "SEO-003",
+  "scope_sha256": "2980c26792359cd2a62bf3822ff89b768fa1e4eaac9e040d758d30f0a4b69920",
+  "reviewed_at": "2026-12-15T04:51:40+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 2554,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8049,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8049,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8049,
+      "cache_creation_input_tokens": 2594,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2594,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 10281,
+      "output_tokens": 1559,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 533,
+      "cache_read_input_tokens": 10643,
+      "cache_creation_input_tokens": 233,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 233,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 18692,
+    "write": 10876
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "SEO-003.1",
+        "SEO-003.4"
+      ],
+      "question": "How does tests/test_seo_research.py check that the search field is one line tall and that source slugs wrap at 780 and 400 pixels wide, given the settled constraint that this repository has no Playwright suite and serves nothing a browser test could load? Decide whether the check is a static CSS/markup assertion or whether a rendering check is allowed, and what evidence shows the layout criterion is met."
+    }
+  ]
+}

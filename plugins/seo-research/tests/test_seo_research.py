@@ -462,17 +462,23 @@ const topicHtml = app.innerHTML;
 const clickTarget = (act, v) => ({ dataset: { act, v }, tagName: 'BUTTON', closest: function () { return this; } });
 listeners.doc.click({ target: clickTarget('tab', 'sites') });
 const sitesHtml = app.innerHTML;
-listeners.doc.click({ target: clickTarget('check', 'rank') });
-const askHtml = app.innerHTML;
 const beforeSend = posted.length;
-listeners.doc.click({ target: clickTarget('confirm') });
+listeners.doc.click({ target: clickTarget('check', 'rank') });  // one press, no confirm step
+const askHtml = app.innerHTML;
 setImmediate(() => {
   const sent = posted.slice(beforeSend);
   const msg = sent.find((m) => m.method === 'ui/message');
   if (msg) listeners.win.message({ source: parent, data: { jsonrpc: '2.0', id: msg.id, result: { isError: true } } });
   setImmediate(() => {
     const afterError = app.innerHTML;
-    console.log(JSON.stringify({ topicHtml, sitesHtml, askHtml, posted, sent, afterError }));
+    // At the cap a press sends nothing and says why.
+    listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: Object.assign({}, state, { tab: 'sites', spend: { month: '2026-12', total_usd: 25, cap_usd: 25, left_usd: 0 } }) } } });
+    const beforeCap = posted.length;
+    listeners.doc.click({ target: clickTarget('check', 'links') });
+    setImmediate(() => {
+      const capHtml = app.innerHTML, capSent = posted.slice(beforeCap);
+      console.log(JSON.stringify({ topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent }));
+    });
   });
 });
 """
@@ -518,15 +524,18 @@ class DashboardTests(unittest.TestCase):
         self.assertNotIn("<script>alert(1)</script>", h)
         self.assertIn("&lt;script&gt;", h)
 
-    def test_sites_tab_and_run_asks_first(self):
+    def test_sites_tab_and_one_press_runs(self):
         h = self.out["sitesHtml"]
         for needle in ["My sites", "stigviewer.com", "Add a site", "Keywords to track", "Competitors to compare", "Check rankings", "Check backlinks", "Crawl site"]:
             self.assertIn(needle, h, needle)
-        a = self.out["askHtml"]
-        self.assertIn("Check rankings for stigviewer.com for about $0.02?", a)
-        self.assertIn("Send to Claude", a)
-        sent_tools = [m for m in self.out["posted"] if m.get("method") == "tools/call"]
-        self.assertEqual(sent_tools, [], "a Run press calls no tool before the yes")
+        self.assertNotIn("Send to Claude", self.out["askHtml"], "a run button runs; there is no second button")
+        self.assertNotIn("Projects repo", h)
+        self.assertIn('data-act="toggle-sites" aria-expanded="true"', h)
+        self.assertIn("1 saved", h)
+
+    def test_at_the_cap_a_press_sends_nothing_and_says_why(self):
+        self.assertIn("would pass this month’s $25 cap", self.out["capHtml"])
+        self.assertEqual([m for m in self.out["capSent"] if m.get("method") == "ui/message"], [])
 
     def test_send_names_skill_target_and_cost(self):
         msgs = [m for m in self.out["sent"] if m.get("method") == "ui/message"]
