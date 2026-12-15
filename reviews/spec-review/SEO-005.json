@@ -1,0 +1,91 @@
+{
+  "schema": "spec-review/3",
+  "doc": "DESIGN.md",
+  "item": "SEO-005",
+  "scope_sha256": "f18cb1ee80b0b7bdc4c29c30db45be024e2b39627278cb00839f657bdf1151f2",
+  "reviewed_at": "2026-12-15T13:29:53+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-1",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 8700,
+      "output_tokens": 3628,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 10305,
+      "output_tokens": 2234,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-1"
+    },
+    {
+      "input_tokens": 13075,
+      "output_tokens": 1185,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "SEO-005.2",
+        "SEO-005.3",
+        "SEO-005 Clarifications (330-second rule only reports)"
+      ],
+      "question": "When get_job returns a job as failed under the 330-second rule, does the dashboard stop polling and show the error? A late cas could still move the row to done, so the dashboard and the store could disagree. Decide whether failed is terminal for the dashboard."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "SEO-005.2",
+        "SEO-005 Links introduced"
+      ],
+      "question": "Links say a job moves from running to done or failed once by cas. The 330-second failed verdict is never written, so a late cas to done is allowed. Which status is authoritative for the same job, and what does My topics show?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "SEO-005.1",
+        "SEO-005 Links introduced",
+        "SEO-005 Clarifications (no deferral answers when finished)"
+      ],
+      "question": "Criterion 1 says the hosted server always writes a running job and answers at once. Links write the job only when the server can finish work after answering. How does the server decide, and what does a hosted call do when the request-context symbol is absent?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "SEO-005.3",
+        "SEO-005 Not in this item"
+      ],
+      "question": "The dashboard keeps one run at a time. What happens to a second press while a job is running: refused, ignored, or does it replace the polling?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "SEO-005.3",
+        "SEO-005.4"
+      ],
+      "question": "Criterion 3 is stated against the hosted server (4-second poll, 30-second request bound), but criterion 4 covers it only with the harness and hosted evidence covers only run_topic_research and get_job. Is the harness enough, or must docs/evidence/SEO-005.md show the hosted dashboard behaviour?"
+    }
+  ]
+}

@@ -4285,6 +4285,40 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 
 **Known limits, stated:** anyone holding the connector URL can now spend, up to the org's $25 a month; the cap totals logged runs, so two runs started together can each pass the check and end a few cents over. If Vercel kills a function anyway, the calls it made are charged and not logged. Composio bills the project that owns the key, not the person who pressed.
 
+### SEO-005 – A dashboard run outlives claude.ai's wait for one tool call
+
+**Status:** building.
+
+**Spec:** On 2026-12-15 at 5:26 AM PT Dorian pressed Research it for ODRL in claude.ai and got "Request timed out". The server finished the run anyway: it saved `topics/odrl/2026-12-15-2.json` and logged $0.13. claude.ai stops waiting for a tool call from an app sooner than a topic run takes (92 to 130 seconds in SEO-004's runs). A run press now starts a job and gets an answer at once; the server finishes the run after answering, and the dashboard asks every few seconds how the job stands until it is done or failed, then shows the result or the error.
+
+**Complexity:**
+
+- Future-proofing: none. One job row per run, one tool to read it, and a polling loop in the dashboard. No queue, no worker, no retry.
+- Direct use: Vercel's `waitUntil`, read from the request context Vercel puts on `globalThis` under `Symbol.for("@vercel/request-context")` (what `@vercel/functions` reads), so the server keeps no dependency; the store's `insert` and `cas`; SEO-004's run code unchanged inside the job.
+- Interfaces: every link below has a declared shape.
+
+**Links introduced:** the store row `jobs/<id>` (`{id, kind: "topic"|"site", target, check?, status: "running"|"done"|"failed", started_at, ended_at?, message?}`), written by `run_topic_research` and `run_site_check` when the server can finish work after answering, and moved from running to done or failed once by `cas`; the tool `get_job {job}`, which returns the job and, when it is done, `open_dashboard`'s state for its topic or the Sites tab on its site; `structuredContent.job` on a run's answer, which the dashboard polls.
+
+**Clarifications:**
+
+- Fix and merge for Dorian to test: his instruction on SEO-004 ("Rebuild it", "build this to completion", "merge it to main for me to test") covers this bug in it (agent's call, 2026-12-15).
+- A job still running 330 seconds after it started is reported failed ("The run stopped without finishing"), since Vercel stops a function at 300 seconds; its charge may then be unlogged, as SEO-004's Known limits already say (agent's call, 2026-12-15).
+- Without a deferral (`callTool` called directly, as tests and SEO-004's Mac run do) a run answers when it is finished, as in SEO-004; the stdio server refuses runs (SEO-004 criterion 1), so the dashboard only ever runs against the hosted server.
+- The 330-second rule only reports: `get_job` writes nothing, so the run's own `cas` to done or failed still lands if it comes late. The row's `message` holds the run's text or error; the dashboard state is rebuilt from the store when `get_job` answers (agent's call, 2026-12-15).
+
+**Acceptance criteria**
+
+1. On the hosted server, `run_topic_research` and `run_site_check` check the arguments and the cap as before, write `jobs/<id>` as running, answer at once with `structuredContent.job`, and finish the run after answering through `waitUntil`; the job becomes done with the run's text, or failed with the error, and the snapshot and spend row are saved as SEO-004 says when the function lives to finish the run (Known limits).
+2. `get_job` returns a running, done or failed job; a done topic job returns that topic's dashboard state and a done site job the Sites tab on that site; a job running for more than 330 seconds is returned as failed; an unknown job id is a tool error.
+3. Against the hosted server, the dashboard, after a run press, polls `get_job` every 4 seconds with the spinner showing, shows the result when the job is done and the error when it fails, and keeps one run at a time; no request it makes waits more than 30 seconds.
+4. `tests/test_seo_research.py` checks criteria 1 to 3 with a fake runner and deferral and the dashboard harness. On the Vercel preview of the pull request's head, a real `run_topic_research` answers in under 10 seconds and `get_job` later returns it done with the topic's snapshot, recorded in `docs/evidence/SEO-005.md`. seo-research moves to 0.3.1 with its marketplace entry and the top-level version.
+
+**After merge, reported and not a release gate:** Dorian presses Research it in claude.ai and the dashboard fills without "Request timed out".
+
+**Not in this item:** resuming the polling after the dashboard is closed and opened again (the run still finishes and is saved, and appears in My topics); cancelling a run; more than one run at a time.
+
+**Known limits, stated:** if Vercel doesn't keep the function alive after answering, the job stays running until the 330-second rule reports it failed, and the run's charge may be unlogged.
+
 ## Amendments log
 
 - 2026-12-11: SR-005 declared on Dorian's "Yes—approve both changes, with the $230 stop unchanged" (about 5:36 PM PT): the spec review reads its credential before it reserves, after a run with no credential booked its $54.35 reservation as spent.
@@ -4643,3 +4677,4 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-14: SEO-001 criterion 8 amended on Dorian's instruction (“Don't need that second button. A button takes an action. Period.”, 8:41 PM PT): a Research or Run press sends at once, with its cost already on the button; only the $25 cap stops it.
 - 2026-12-14: SEO-003 added on Dorian's three reports from the live dashboard (8:37 to 8:43 PM PT): the search card layout, the second confirm button, and the missing disclosure triangle on My sites. SEO-001 criterion 8 is amended to match, and its links text and criterion 7 are corrected where SEO-002 changed them.
 - 2026-12-15: SEO-004 added on Dorian's instruction ("Rebuild it.", 2026-12-14, with "You have my full authority to build this to completion."): a dashboard press calls the server's own tool, which runs the research through Composio with a scoped key and saves it; no chat message, no model. SEO-001 criterion 8, SEO-002's not-in-this-item and known-limits lines and SEO-003 criterion 2 are amended to match.
+- 2026-12-15: SEO-005 added after Dorian's "Request timed out" on a dashboard ODRL run (5:26 AM PT): a run press starts a job, the server finishes it after answering, and the dashboard polls it.
