@@ -56,9 +56,9 @@ s, _ = post(f"{BASE}/api/mcp", {"jsonrpc": "2.0", "id": 6, "method": "ping"})
 check("no token 404", s == 404, str(s))
 ARCHIVE = os.environ.get("SEO_RESEARCH_ARCHIVE")
 if ARCHIVE:
-    def tool(name, **args):
-        s, r = post(URL, {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": name, "arguments": args}})
-        assert s == 200 and not r["result"].get("isError"), (name, s)
+    def tool(tool_name, **args):
+        s, r = post(URL, {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": tool_name, "arguments": args}})
+        assert s == 200 and not r["result"].get("isError"), (tool_name, s)
         return r["result"]["structuredContent"]
     checked = 0
     topics = json.load(open(os.path.join(ARCHIVE, "topics.json")))["topics"]
