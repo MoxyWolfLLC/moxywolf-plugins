@@ -2,15 +2,15 @@
   "schema": "spec-review/3",
   "doc": "DESIGN.md",
   "item": "SEO-004",
-  "scope_sha256": "3e5725d0b75667a19d05e27c27bce5f117a6c2dad5b3cffe8e83b8fba54658b5",
-  "reviewed_at": "2026-12-15T06:39:13+00:00",
+  "scope_sha256": "6b4c82d2e881a01f3465203a6843d188f6ea646c3d86f2a60a76ddf8b1cfbc53",
+  "reviewed_at": "2026-12-15T07:06:22+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-1",
   "advisor_calls": 1,
   "usage": [
     {
-      "input_tokens": 9515,
-      "output_tokens": 6058,
+      "input_tokens": 9593,
+      "output_tokens": 6271,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -20,8 +20,19 @@
       "type": "message"
     },
     {
-      "input_tokens": 11120,
-      "output_tokens": 1971,
+      "input_tokens": 15904,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 12324,
+      "output_tokens": 1272,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -32,8 +43,8 @@
       "model": "claude-fable-5-1"
     },
     {
-      "input_tokens": 16139,
-      "output_tokens": 2730,
+      "input_tokens": 16302,
+      "output_tokens": 1237,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -48,57 +59,36 @@
     {
       "id": "A1",
       "requirements": [
-        "SEO-004.4",
-        "SEO-004.2",
-        "SEO-004 Clarifications (page's lock ends when the tool call returns)"
+        "Constraints: Endform E2E gate / SEO-002 evidence bullet",
+        "SEO-004 criterion 5",
+        "SEO-004 After merge"
       ],
-      "question": "Does 'blocks a second run until it ends' mean until the tool call returns or until the crawl finishes? A crawl still running after 200s can be pressed again and charged again."
-    },
-    {
-      "id": "A2",
-      "requirements": [
-        "Coverage is mandatory",
-        "The agent merges on a clean review, not on words",
-        "XE-049.7",
-        "XE-052"
-      ],
-      "question": "Does a light-lane change ever have a review or a coverage status? Coverage 'checked' or an owner exception is required for a light-lane change that claims a design item, but a light-lane change is said to have no review."
+      "question": "SEO-004 ships a dashboard, yet the constraint says SEO-002's endpoint has nothing a browser could load and its evidence is calls against the deployed URL. Which evidence is required for SEO-004 to reach released: the pre-merge Mac run over a scratch store, calls against the deployed URL, or the post-merge browser run that is not a release gate?"
     },
     {
       "id": "A3",
       "requirements": [
-        "A goal delegates item selection, not authority",
-        "Pre-merge gate (GO-011.9 successor inheritance)",
-        "XE-049.6"
+        "SEO-004 criterion 2",
+        "SEO-004 criterion 3"
       ],
-      "question": "After XE-049.6 retired successors, does a GO-011.9 successor still inherit its root goal's approving review, or is Dorian's own word now required? Does the retirement gate only the start of a successor?"
+      "question": "What is saved, logged and returned when a topic or rank task is still queued (40601 or 40602) at the 200-second stop? Does a run that fails part way save a snapshot?"
     },
     {
       "id": "A4",
       "requirements": [
-        "SEO-004.5",
-        "SEO-004.1"
+        "The agent merges on a clean review, not on words",
+        "Coverage is mandatory",
+        "XE-049.7"
       ],
-      "question": "The pre-merge real ODRL run spends real money over a scratch store, so its charges are not in the production log that SEO-004.1 totals for the $25 cap. Must that spend be recorded in the production log?"
+      "question": "A `light`-lane change has no review (XE-049.7), yet the merge bullet refers to a `light`-lane review and *Coverage is mandatory* requires coverage `checked` for a `light`-lane change that claims a design item. What is coverage measured on when there is no review?"
     },
     {
       "id": "A5",
       "requirements": [
-        "SEO-004.2",
-        "SEO-004.4",
-        "SEO-004 Links introduced"
+        "SEO-004 criterion 4",
+        "SEO-004 Clarifications (page lock)"
       ],
-      "question": "What is the declared return shape when a run fails part way? Links declare only the full structuredContent, but SEO-004.2 says the run 'returns the error' and SEO-004.4 says the dashboard shows it."
-    },
-    {
-      "id": "A6",
-      "requirements": [
-        "Goal",
-        "SEO-004 Links introduced",
-        "SEO-004 Known limits",
-        "SEO-004 Clarifications (Accountable human)"
-      ],
-      "question": "Is naming Dorian as the accountable human by authorization, with by: 'dashboard' recorded and any connector-URL holder able to spend, enough for the Goal's traceability to an accountable human?"
+      "question": "Criterion 4 blocks a second run 'until it ends', but the Clarifications unlock the page when the tool call returns even if a crawl is still running. Does 'ends' mean the tool call returning or the underlying run finishing?"
     }
   ]
 }

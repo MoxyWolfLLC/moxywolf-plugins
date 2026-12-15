@@ -49,6 +49,8 @@ export function composio(key = process.env.COMPOSIO_API_KEY, f = fetch, { deadli
 
 const task = (d) => (d.tasks || [])[0] || {};
 const result = (d) => (task(d).result || [])[0] || {};
+// DataForSEO's "accepted, still queued" statuses: wait, don't fail.
+const PENDING = /40601|40602|in queue|not ready/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Post-then-read DataForSEO tasks: read each id until it is ready (status 20000) or time runs out.
@@ -61,7 +63,7 @@ async function waitFor(c, getSlug, ids, until) {
       try {
         const d = await c.run(getSlug, { id }, { until });
         if (task(d).status_code === 20000) out.set(id, result(d));
-      } catch (e) { if (Date.now() >= until) break; if (!/40601|40602|in queue|not ready/i.test(e.message)) throw e; }
+      } catch (e) { if (Date.now() >= until) break; if (!PENDING.test(e.message)) throw e; }
     }
     if (out.size < ids.length) await sleep(Math.max(0, Math.min(4000, until - Date.now())));
   }
@@ -103,17 +105,16 @@ export async function researchTopic(topic, c, { deadlineMs = 200000 } = {}) {
   const read_at = today();
   const kwSlug = "DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE";
   // The live reads and the task posts go out together.
-  const [kw, serpPost, acPost, mentions, gpt] = await Promise.allSettled([
+  const [kw, serpPost, acPost, gpt] = await Promise.allSettled([
     c.run(kwSlug, { keywords: [topic.toLowerCase()], language_code: "en", sort_by: "search_volume" }, { until }),
     c.run("DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST", { tasks: [{ keyword: topic, depth: 10, language_code: "en", location_code: US }] }, { until }),
     c.run("DATAFORSEO_CREATE_SERP_GOOGLE_AUTOCOMPLETE_TASK", { tasks: [{ keyword: topic, language_code: "en", location_code: US }] }, { until }),
-    c.run("DATAFORSEO_GET_AI_OPTIMIZATION_LLM_MENTIONS_TOP_DOMAINS_LIVE", { target: [{ keyword: topic, match_type: "exact_match" }], platform: "chat_gpt", location_code: US, language_code: "en", items_list_limit: 10 }, { until }),
     c.run("DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE", { user_prompt: `What is ${topic}?`, model_name: "gpt-4.1-mini", web_search: true, force_web_search: true, max_output_tokens: 400 }, { until }),
   ]);
   if (kw.status === "rejected") throw kw.reason; // without volumes there is no report
   const errors = [];
   const failed = (name, s) => { if (s.status === "rejected") errors.push(`${name}: ${s.reason?.message || s.reason}`); };
-  failed("top 10", serpPost); failed("autocomplete", acPost); failed("LLM mentions", mentions); failed("ChatGPT answer", gpt);
+  failed("top 10", serpPost); failed("autocomplete", acPost); failed("ChatGPT answer", gpt);
 
   const items = (task(kw.value).result || []).filter((x) => x && x.keyword);
   const self = items.find((x) => x.keyword === topic.toLowerCase());
@@ -162,7 +163,6 @@ export async function researchTopic(topic, c, { deadlineMs = 200000 } = {}) {
 
   const rankers = ((serp || {}).items || []).filter((i) => i.type === "organic").slice(0, 10).map((i) => ({ position: i.rank_group, domain: i.domain, url: i.url }));
   // ponytail: exact match only; partial match pulls unrelated pages for short terms (ODRL matched Laughlin hotels).
-  const mentionRows = mentions.status === "fulfilled" ? (((result(mentions.value).items || [])[0] || {}).sources_domain || []).map((i) => ({ domain: (i.key || "").replace(/^www\./, ""), mentions: i.mentions ?? null })).filter((r) => r.domain) : [];
   const gptItems = gpt.status === "fulfilled" ? (result(gpt.value).items || []) : [];
   const cited = new Map();
   for (const it of gptItems) for (const s of (it.sections || [it])) for (const a of (s.annotations || [])) { const d = host(a.url || ""); if (d) cited.set(d, 1); }
@@ -185,7 +185,7 @@ export async function researchTopic(topic, c, { deadlineMs = 200000 } = {}) {
     ai_cited: {
       source: "DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE", read_at, prompts: [`What is ${topic}?`], ...(gpt.status === "rejected" ? { note: `The ChatGPT call failed: ${gpt.reason?.message}` } : {}),
       rows: [...cited.keys()].map((domain) => ({ domain, answers: 1, of: 1 })),
-      llm_mentions: { source: "DATAFORSEO_GET_AI_OPTIMIZATION_LLM_MENTIONS_TOP_DOMAINS_LIVE", read_at, note: mentions.status === "rejected" ? `The LLM mentions call failed: ${mentions.reason?.message}` : mentionRows.length ? "ChatGPT platform, United States, exact match" : "ChatGPT platform, United States, exact match: no mentions recorded for this term", rows: mentionRows },
+      llm_mentions: { skipped: "LLM mentions run in chat (ai-answer-watch). DataForSEO accepts word_match or partial_match and Composio's schema exact_match or partial_match, so a dashboard run can't ask for a word match, and partial match returns unrelated pages for short terms.", rows: [] },
     },
     audience: { stand_in: "The audience map runs in chat (audience-map skill); a dashboard run doesn't include it.", panels: [], not_available: ["Gender", "Age", "Affinity", "Tool use", "LinkedIn overlap"] },
   };
@@ -226,7 +226,8 @@ export async function checkSite(domain, check, site, c, { deadlineMs = 200000 } 
     let r = {};
     while (Date.now() < until) {
       let d;
-      try { d = await c.run("DATAFORSEO_GET_ON_PAGE_SUMMARY_BY_ID", { id }, { until }); } catch (e) { if (Date.now() >= until) break; throw e; }
+      try { d = await c.run("DATAFORSEO_GET_ON_PAGE_SUMMARY_BY_ID", { id }, { until }); }
+      catch (e) { if (Date.now() >= until) break; if (!PENDING.test(e.message)) throw e; await sleep(Math.max(0, Math.min(6000, until - Date.now()))); continue; }
       r = result(d);
       if (r.crawl_progress === "finished") break;
       await sleep(Math.max(0, Math.min(6000, until - Date.now())));

@@ -394,7 +394,6 @@ const answers = {
   DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID: T([{ items: [{ type: "organic", rank_group: 1, domain: "www.w3.org", url: "https://www.w3.org/TR/odrl-model/" },
     { type: "people_also_ask", items: [{ title: "What is ODRL used for?" }] }] }]),
   DATAFORSEO_GET_SERP_GOOGLE_AUTOCOMPLETE_TASK_ADVANCED_BY_ID: T([{ items: [{ suggestion: "odrl policy" }, { suggestion: "idrlabs" }] }]),
-  DATAFORSEO_GET_AI_OPTIMIZATION_LLM_MENTIONS_TOP_DOMAINS_LIVE: T([{ items: [{ key: "chat_gpt", sources_domain: [{ key: "www.w3.org", mentions: 5 }] }], total: 1 }]),
   DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE: T([{ items: [{ type: "message", sections: [{ text: "ODRL is...", annotations: [{ url: "https://www.w3.org/TR/odrl-vocab/?utm_source=openai" }, { url: "https://en.wikipedia.org/wiki/ODRL" }] }] }] }]),
   DATAFORSEO_POST_DATAFORSEO_LABS_BULK_KEYWORD_DIFFICULTY_LIVE: T([{ items: [{ keyword: "odrl", keyword_difficulty: 26 }] }]),
 };
@@ -403,7 +402,7 @@ const fake = { run: async (slug, a) => { args[slug] = a; if (!answers[slug]) thr
 const s = await researchTopic("ODRL", fake, { deadlineMs: 5000 });
 out.topic = { searches: s.metrics.monthly_searches.value, trend: s.metrics.trend_12m.change_pct, difficulty: s.metrics.difficulty.value,
   related: s.related.rows.map((r) => [r.query, r.kind, r.volume, r.stage]), rankers: s.rankers.rows.map((r) => r.domain),
-  cited: s.ai_cited.rows.map((r) => r.domain), mentions: s.ai_cited.llm_mentions.rows, match: args.DATAFORSEO_GET_AI_OPTIMIZATION_LLM_MENTIONS_TOP_DOMAINS_LIVE.target[0].match_type,
+  cited: s.ai_cited.rows.map((r) => r.domain), mentions: s.ai_cited.llm_mentions, called: Object.keys(args).sort(),
   stages: [s.stages["Solution aware"], s.stages["Problem aware"]], awareness: s.awareness.stage, run_by: s.run_by, schema: s.schema };
 out.stage = [stageOf("odrl examples"), stageOf("what is odrl"), stageOf("odrl vs xacml"), stageOf("odrl pricing"), stageOf("odrl")];
 out.aw = [awareness({ "Solution aware": 10, "Product aware": 10 }), awareness({})];
@@ -442,6 +441,13 @@ const split = { run: async (s, a) => {
   return answers[s]; }, spent: () => 0, calls: () => [] };
 let splitErr = null; try { await researchTopic("ODRL", split, { deadlineMs: 5000 }); } catch (e) { splitErr = e.message; }
 out.split = [splitErr, acDone];
+// Review 2 round 2 F6: a crawl summary still queued is waited on, not a failure.
+let polls = 0;
+const queued = await checkSite("example.com", "crawl", {}, { run: async (s) => {
+  if (s === "DATAFORSEO_CREATE_ON_PAGE_TASK_POST") return T(null, "c9");
+  if (++polls === 1) throw new Error("DATAFORSEO_GET_ON_PAGE_SUMMARY_BY_ID: task 40602 Task In Queue");
+  return T([{ crawl_progress: "finished", crawl_status: { pages_crawled: 42 }, page_metrics: { checks: {} } }]); } }, { deadlineMs: 20000 });
+out.queued = [polls, queued.pages_crawled.value, queued.pages_crawled.note || null];
 // Round-2 F2: a request still pending at the run's deadline is cut off there, through the real client.
 const hang = (u, o) => { const b = JSON.parse(o.body);
   if (u.endsWith("/session")) return Promise.resolve({ ok: true, json: async () => ({ session_id: "s" }) });
@@ -496,8 +502,10 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(t["related"], [["odrl examples", "related", 40, "Solution aware"], ["odrl policy", "autocomplete", None, None], ["What is ODRL used for?", "question", None, "Problem aware"]])
         self.assertEqual(t["rankers"], ["www.w3.org"])
         self.assertEqual(t["cited"], ["w3.org", "en.wikipedia.org"], "ChatGPT's citations sit in sections[].annotations")
-        self.assertEqual(t["mentions"], [{"domain": "w3.org", "mentions": 5}], "LLM mentions come from items[0].sources_domain")
-        self.assertEqual(t["match"], "exact_match", "partial match pulled hotel pages into ODRL")
+        # LLM mentions are left to chat: no match type passes both DataForSEO and Composio's schema except partial (2026-12-15).
+        self.assertEqual(t["mentions"]["rows"], [])
+        self.assertIn("run in chat", t["mentions"]["skipped"])
+        self.assertNotIn("DATAFORSEO_GET_AI_OPTIMIZATION_LLM_MENTIONS_TOP_DOMAINS_LIVE", t["called"])
         self.assertEqual(t["stages"], [40, 0])
         self.assertEqual(t["awareness"], "Solution aware")
 
@@ -520,6 +528,7 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(self.o["taskFail"], ["LIVE: task 40501 Invalid Field", "t"])
         self.assertIn("top 10: 40501 gone", self.o["split"][0])
         self.assertTrue(self.o["split"][1], "the other task read finished before the run failed")
+        self.assertEqual(self.o["queued"], [2, 42, None], "a queued crawl summary is waited on")
         # Round-2 F2: polls hanging at the deadline are cut off; the topic and the crawl still return.
         fast, topic_note, crawl_note, crawl_id = self.o["hung"]
         self.assertTrue(fast)
