@@ -40,6 +40,8 @@ export function composio(key = process.env.COMPOSIO_API_KEY, f = fetch, { deadli
     if (!r.ok || body.error) throw new Error(`${slug} failed: ${r.status} ${JSON.stringify(body.error || body).slice(0, 200)}`);
     const d = body.data || {};
     if (d.status_code && d.status_code !== 20000) throw new Error(`${slug}: ${d.status_message}`);
+    const t0 = (d.tasks || [])[0];
+    if (t0 && t0.status_code && t0.status_code !== 20000 && t0.status_code !== 20100) throw new Error(`${slug}: task ${t0.status_code} ${t0.status_message || ""}`.trim());
     return d;
   }
   return { run, spent: () => Math.round(spent * 1e4) / 1e4, calls: () => [...calls.values()] };
@@ -121,10 +123,12 @@ export async function researchTopic(topic, c, { deadlineMs = 200000 } = {}) {
 
   // Autocomplete and the top 10 come back as tasks.
   const ids = { serp: serpPost.status === "fulfilled" ? task(serpPost.value).id : null, ac: acPost.status === "fulfilled" ? task(acPost.value).id : null };
-  const [serpRes, acRes] = await Promise.all([
+  const [serpRead, acRead] = await Promise.allSettled([
     ids.serp ? waitFor(c, "DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID", [ids.serp], until) : new Map(),
     ids.ac ? waitFor(c, "DATAFORSEO_GET_SERP_GOOGLE_AUTOCOMPLETE_TASK_ADVANCED_BY_ID", [ids.ac], until) : new Map(),
   ]);
+  failed("top 10", serpRead); failed("autocomplete", acRead);
+  const serpRes = serpRead.value || new Map(), acRes = acRead.value || new Map();
   const serp = serpRes.get(ids.serp);
   const words = topic.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
   const relevant = (q) => words.length === 0 || words.some((w) => q.toLowerCase().includes(w));

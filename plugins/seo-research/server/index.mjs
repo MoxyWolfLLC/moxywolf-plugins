@@ -544,7 +544,7 @@ export async function handle(msg, store, runner = null) {
   if (id === undefined || id === null) return null; // notifications need no answer
   switch (method) {
     case "initialize":
-      return ok({ protocolVersion: SUPPORTED.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOL, capabilities: { tools: { listChanged: false }, resources: { listChanged: false } }, serverInfo: SERVER, instructions: "seo-research reads and edits its own data. Paid research runs through the plugin's skills, which ask about cost first; this server never spends." });
+      return ok({ protocolVersion: SUPPORTED.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOL, capabilities: { tools: { listChanged: false }, resources: { listChanged: false } }, serverInfo: SERVER, instructions: "seo-research reads and edits its own data. run_topic_research and run_site_check are paid: the server runs them through Composio within the org's $25 month cap, for the dashboard's buttons. In chat, paid research runs through the plugin's skills, which ask about cost first." });
     case "ping":
       return ok({});
     case "tools/list":
