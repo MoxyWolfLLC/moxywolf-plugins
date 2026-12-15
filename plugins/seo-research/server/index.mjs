@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SERVER = { name: "seo-research", version: "0.3.2" };
+const SERVER = { name: "seo-research", version: "0.3.3" };
 const PROTOCOL = "2025-06-18";
 const SUPPORTED = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const UI_URI = "ui://seo-research/dashboard";
