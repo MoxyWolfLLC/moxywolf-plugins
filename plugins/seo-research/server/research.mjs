@@ -8,22 +8,28 @@ export const ESTIMATE = { topic: 0.3, rank: 0.02, links: 0.03, crawl: 0.05 };
 
 // ---------- Composio ----------
 
-export function composio(key = process.env.COMPOSIO_API_KEY, f = fetch) {
+// deadline: no call starts after it, and a call in flight is cut off at it, so a run returns inside Vercel's 300 s.
+export function composio(key = process.env.COMPOSIO_API_KEY, f = fetch, { deadline = Infinity } = {}) {
   if (!key) throw new Error("COMPOSIO_API_KEY is not set on the server");
   const headers = { "x-api-key": key, "Content-Type": "application/json" };
   let session = null;
   let spent = 0;
   const calls = new Map();
+  function signal() {
+    const left = deadline - Date.now();
+    if (left <= 0) throw new Error("out of time before Vercel's limit");
+    return Number.isFinite(left) ? AbortSignal.timeout(left) : undefined;
+  }
   async function open() {
     if (session) return session;
-    const r = await f(`${BASE}/session`, { method: "POST", headers, body: JSON.stringify({ user_id: "seo-research-server", toolkits: { enable: ["dataforseo"] }, instant: { return_instant_charge: true } }) });
+    const r = await f(`${BASE}/session`, { method: "POST", headers, signal: signal(), body: JSON.stringify({ user_id: "seo-research-server", toolkits: { enable: ["dataforseo"] }, instant: { return_instant_charge: true } }) });
     if (!r.ok) throw new Error(`Composio session failed: ${r.status} ${(await r.text()).slice(0, 200)}`);
     session = (await r.json()).session_id;
     return session;
   }
   async function run(slug, args) {
     const id = await open();
-    const r = await f(`${BASE}/session/${id}/execute`, { method: "POST", headers, body: JSON.stringify({ tool_slug: slug, account: "instant_account", arguments: args }) });
+    const r = await f(`${BASE}/session/${id}/execute`, { method: "POST", headers, signal: signal(), body: JSON.stringify({ tool_slug: slug, account: "instant_account", arguments: args }) });
     const body = await r.json().catch(() => ({}));
     const usd = Number(body?.instant_charge?.amount || 0);
     spent += usd;
@@ -47,12 +53,13 @@ async function waitFor(c, getSlug, ids, until) {
   while (out.size < ids.length && Date.now() < until) {
     for (const id of ids) {
       if (out.has(id)) continue;
+      if (Date.now() >= until) break;
       try {
         const d = await c.run(getSlug, { id });
         if (task(d).status_code === 20000) out.set(id, result(d));
       } catch (e) { if (!/40601|40602|in queue|not ready/i.test(e.message)) throw e; }
     }
-    if (out.size < ids.length) await sleep(4000);
+    if (out.size < ids.length) await sleep(Math.max(0, Math.min(4000, until - Date.now())));
   }
   return out;
 }
@@ -82,6 +89,7 @@ export function awareness(stages) {
 
 const QUESTION = /^(what|how|why|is|can|does|do|are|which|when|where|who|should)\b|\bvs\b/i;
 const today = () => new Date().toISOString().slice(0, 10);
+export const onSite = (h, domain) => { const d = String(h || "").toLowerCase().replace(/^www\./, ""); return d === domain || d.endsWith(`.${domain}`); };
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return null; } };
 
 // ---------- one topic ----------
@@ -99,6 +107,9 @@ export async function researchTopic(topic, c, { deadlineMs = 200000 } = {}) {
     c.run("DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE", { user_prompt: `What is ${topic}?`, model_name: "gpt-4.1-mini", web_search: true, force_web_search: true, max_output_tokens: 400 }),
   ]);
   if (kw.status === "rejected") throw kw.reason; // without volumes there is no report
+  const errors = [];
+  const failed = (name, s) => { if (s.status === "rejected") errors.push(`${name}: ${s.reason?.message || s.reason}`); };
+  failed("top 10", serpPost); failed("autocomplete", acPost); failed("LLM mentions", mentions); failed("ChatGPT answer", gpt);
 
   const items = (task(kw.value).result || []).filter((x) => x && x.keyword);
   const self = items.find((x) => x.keyword === topic.toLowerCase());
@@ -127,14 +138,14 @@ export async function researchTopic(topic, c, { deadlineMs = 200000 } = {}) {
   for (const r of rows) { if (r.volume == null) r.note = "Google Ads gave no volume for this one"; r.stage = stageOf(r.query); if (!r.stage) r.stage_note = "no stage pattern matched"; }
 
   // Difficulty for the topic and the related searches, in one call.
-  let difficulty = null; const diffNote = "United States";
-  try {
+  let difficulty = null; let diffNote = "United States";
+  if (Date.now() >= until) { diffNote = "not read: out of time"; for (const r of rows) r.difficulty = null; } else try {
     const qs = [topic.toLowerCase(), ...rows.map((r) => r.query.toLowerCase())].filter((q) => q.length >= 3).slice(0, 1000);
     const d = await c.run("DATAFORSEO_POST_DATAFORSEO_LABS_BULK_KEYWORD_DIFFICULTY_LIVE", { keywords: qs, language_code: "en", location_code: US });
     const by = new Map(((result(d).items) || []).map((i) => [i.keyword, i.keyword_difficulty]));
     difficulty = by.get(topic.toLowerCase()) ?? null;
     for (const r of rows) r.difficulty = by.get(r.query.toLowerCase()) ?? null;
-  } catch (e) { for (const r of rows) r.difficulty = null; }
+  } catch (e) { for (const r of rows) r.difficulty = null; diffNote = `not read: ${e.message}`; errors.push(`difficulty: ${e.message}`); }
 
   const stages = { rules: "moxywolf-skills:market-awareness-analyzer (its keyword patterns, as server rules)", Unaware: null, "Problem aware": 0, "Solution aware": 0, "Product aware": 0, "Most aware": 0 };
   for (const r of rows) if (r.stage && r.volume) stages[r.stage] += r.volume;
@@ -152,6 +163,7 @@ export async function researchTopic(topic, c, { deadlineMs = 200000 } = {}) {
     schema: "seo-research/topic/1", topic, run_at: new Date().toISOString(), location: "Worldwide", language: "en",
     location_note: "Search volumes are worldwide; difficulty, the top 10, autocomplete and the AI reads are for the United States.",
     run_by: "dashboard",
+    ...(errors.length ? { errors } : {}),
     metrics: {
       monthly_searches: { value: self?.search_volume ?? null, source: kwSlug, read_at, ...(self ? {} : { note: "Google Ads returned no volume for the topic itself" }) },
       trend_12m: { change_pct, series: series.map((m) => ({ month: `${m.year}-${String(m.month).padStart(2, "0")}`, value: m.search_volume })), interval: "monthly", note: "Google Ads monthly searches; the last three months against the first three", source: kwSlug, read_at },
@@ -161,11 +173,11 @@ export async function researchTopic(topic, c, { deadlineMs = 200000 } = {}) {
     related: { source: kwSlug, read_at, difficulty_source: "DATAFORSEO_POST_DATAFORSEO_LABS_BULK_KEYWORD_DIFFICULTY_LIVE", rows },
     stages, awareness: awareness(stages),
     clusters: { skipped: "Clustering runs in chat (searchfit-seo:keyword-clustering); a dashboard run doesn't cluster." },
-    rankers: serp ? { source: "DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID", read_at, note: "United States", rows: rankers } : { rows: [], note: "The top-10 task didn't finish in time; run again for it." },
+    rankers: serp ? { source: "DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID", read_at, note: "United States", rows: rankers } : { rows: [], note: serpPost.status === "rejected" ? `The top-10 call failed: ${serpPost.reason?.message}` : "The top-10 task didn't finish in time; run again for it." },
     ai_cited: {
-      source: "DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE", read_at, prompts: [`What is ${topic}?`],
+      source: "DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE", read_at, prompts: [`What is ${topic}?`], ...(gpt.status === "rejected" ? { note: `The ChatGPT call failed: ${gpt.reason?.message}` } : {}),
       rows: [...cited.keys()].map((domain) => ({ domain, answers: 1, of: 1 })),
-      llm_mentions: { source: "DATAFORSEO_GET_AI_OPTIMIZATION_LLM_MENTIONS_TOP_DOMAINS_LIVE", read_at, note: mentionRows.length ? "ChatGPT platform, United States, exact match" : "ChatGPT platform, United States, exact match: no mentions recorded for this term", rows: mentionRows },
+      llm_mentions: { source: "DATAFORSEO_GET_AI_OPTIMIZATION_LLM_MENTIONS_TOP_DOMAINS_LIVE", read_at, note: mentions.status === "rejected" ? `The LLM mentions call failed: ${mentions.reason?.message}` : mentionRows.length ? "ChatGPT platform, United States, exact match" : "ChatGPT platform, United States, exact match: no mentions recorded for this term", rows: mentionRows },
     },
     audience: { stand_in: "The audience map runs in chat (audience-map skill); a dashboard run doesn't include it.", panels: [], not_available: ["Gender", "Age", "Affinity", "Tool use", "LinkedIn overlap"] },
   };
@@ -192,7 +204,7 @@ export async function checkSite(domain, check, site, c, { deadlineMs = 200000 } 
     const ids = (post.tasks || []).map((t) => t.id);
     const got = await waitFor(c, "DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID", ids, until);
     const keywords = ids.map((id, i) => {
-      const hit = ((got.get(id) || {}).items || []).find((x) => x.type === "organic" && (x.domain || "").replace(/^www\./, "").endsWith(domain));
+      const hit = ((got.get(id) || {}).items || []).find((x) => x.type === "organic" && onSite(x.domain, domain));
       return { keyword: kws[i], position: hit ? hit.rank_group : null, url: hit ? hit.url : null, ...(got.has(id) ? {} : { note: "not back in time" }) };
     });
     const ranked = keywords.filter((k) => k.position);

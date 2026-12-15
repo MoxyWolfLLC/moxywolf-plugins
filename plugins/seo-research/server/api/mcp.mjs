@@ -12,7 +12,8 @@ async function charged(c, run) {
   try { return { snapshot: await run(c), usd: c.spent(), calls: c.calls() }; }
   catch (e) { e.usd = c.spent(); e.calls = c.calls(); throw e; }
 }
-export const composioRunner = (make = composio) => ({
+// 250 s for the Composio calls leaves room inside Vercel's 300 s for the store writes.
+export const composioRunner = (make = () => composio(undefined, undefined, { deadline: Date.now() + 250000 })) => ({
   topic: (topic) => charged(make(), (c) => researchTopic(topic, c)),
   site: (domain, check, site) => charged(make(), (c) => checkSite(domain, check, site, c)),
 });

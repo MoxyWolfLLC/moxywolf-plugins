@@ -342,9 +342,20 @@ async function update(store, F, rel, change) {
 }
 
 // The next free dated path in a folder: <date>.json, then <date>-2.json and so on.
-function nextPath(F, folder) {
+function nextPath(F, folder, taken = new Set()) {
   const d = new Date().toISOString().slice(0, 10);
-  for (let n = 1; ; n++) { const p = `${folder}/${d}${n > 1 ? `-${n}` : ""}.json`; if (!F.has(p)) return p; }
+  for (let n = 1; ; n++) { const p = `${folder}/${d}${n > 1 ? `-${n}` : ""}.json`; if (!F.has(p) && !taken.has(p)) return p; }
+}
+
+// Insert at the next free path; a path another run took meanwhile is skipped, never overwritten.
+async function saveNew(store, F, folder, body) {
+  const taken = new Set();
+  for (let i = 0; i < 20; i++) {
+    const p = nextPath(F, folder, taken);
+    if (await store.insert(p, body)) { F.set(p, body); return p; }
+    taken.add(p);
+  }
+  throw new ToolError(`couldn't find a free snapshot path in ${folder}`);
 }
 
 function capCheck(F, cost) {
@@ -392,9 +403,8 @@ export async function callTool(name, args = {}, store, runner = null) {
       const r = await runner.topic(topic).catch((e) => failed(store, F, "topic-research", topic, RUN_COST.topic, e));
       const prevKey = listSnapshots(F, `topics/${slug}`)[0];
       const snap = { ...r.snapshot, slug, estimated_usd: RUN_COST.topic, actual_usd: r.usd, changes_since: topicChanges(prevKey ? F.get(prevKey) : null, r.snapshot) };
-      const p = nextPath(F, `topics/${slug}`);
-      await store.insert(p, snap); F.set(p, snap);
-      await logRun(store, F, "topic-research", topic, RUN_COST.topic, r);
+      await logRun(store, F, "topic-research", topic, RUN_COST.topic, r); // the charge first: it is spent whatever happens next
+      await saveNew(store, F, `topics/${slug}`, snap);
       await update(store, F, "topics.json", () => {
         const t = loadTopics(F);
         t.hidden = (Array.isArray(t.hidden) ? t.hidden : []).filter((h) => slugify(h) !== slug);
@@ -403,7 +413,8 @@ export async function callTool(name, args = {}, store, runner = null) {
         return t;
       });
       const state = dashboardState(F, { topic }, true);
-      return { content: [{ type: "text", text: `Researched ${topic} for $${r.usd.toFixed(2)}. ${dashboardText(state)}` }], structuredContent: state, _meta: UI_META };
+      const partial = r.snapshot.errors?.length ? ` Some parts failed: ${r.snapshot.errors.join("; ")}.` : "";
+      return { content: [{ type: "text", text: `Researched ${topic} for $${r.usd.toFixed(2)}.${partial} ${dashboardText(state)}` }], structuredContent: state, _meta: UI_META };
     }
     case "run_site_check": {
       if (!runner) throw new ToolError("Checks run on the hosted SEO Research server, not this local copy.");
@@ -415,9 +426,8 @@ export async function callTool(name, args = {}, store, runner = null) {
       capCheck(F, RUN_COST[args.check]);
       const skill = { rank: "rank-watch", links: "link-watch", crawl: "site-crawl" }[args.check];
       const r = await runner.site(domain, args.check, site).catch((e) => failed(store, F, skill, domain, RUN_COST[args.check], e));
-      const p = nextPath(F, `sites/${domain}/${args.check}`);
-      await store.insert(p, r.snapshot); F.set(p, r.snapshot);
       await logRun(store, F, skill, domain, RUN_COST[args.check], r);
+      await saveNew(store, F, `sites/${domain}/${args.check}`, r.snapshot);
       const state = dashboardState(F, { tab: "sites" }, true);
       state.site = domain;
       return { content: [{ type: "text", text: `${args.check} check for ${domain} saved for $${r.usd.toFixed(2)}.` }], structuredContent: state, _meta: UI_META };

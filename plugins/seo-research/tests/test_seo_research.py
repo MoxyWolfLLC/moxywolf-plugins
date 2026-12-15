@@ -288,6 +288,16 @@ const s3 = await call("run_site_check", { domain: "stigviewer.com", check: "craw
 out.site = { tab: s1.structuredContent.tab, site: s1.structuredContent.site, saved: [...mem.keys()].filter((k) => k.startsWith("sites/")).map((k) => k.replace(/\d{4}-\d{2}-\d{2}/, "D")),
   unsaved: [!!s2.isError, s2.content[0].text], crawl: [!!s3.isError, s3.content[0].text],
   failedLogged: [...mem.keys()].filter((k) => k.startsWith("spend/")).map((k) => mem.get(k)).filter((l) => l.failed).map((l) => [l.skill, l.actual_usd]) };
+// Round-1 F3: another run took the next path between the read and the insert: skip it, don't drop the snapshot.
+const today = new Date().toISOString().slice(0, 10);
+let stolen = false;
+const racer = { ...store, insert: async (pth, b) => { if (!stolen && pth === `topics/race/${today}.json`) { stolen = true; mem.set(pth, { other: true }); return false; } return store.insert(pth, b); } };
+const rr = await call("run_topic_research", { topic: "race" }, racer);
+out.race2 = [!!rr.isError, [...mem.keys()].filter((k) => k.startsWith("topics/race/")).sort(), mem.get(`topics/race/${today}.json`)];
+// Round-1 F4: the store fails after the runner was charged: the charge is logged first.
+const broken = { ...store, insert: async (pth, b) => { if (pth.startsWith("topics/broken/")) throw new Error("store down"); return store.insert(pth, b); } };
+const rb = await call("run_topic_research", { topic: "broken" }, broken);
+out.broken = [!!rb.isError, [...mem.keys()].filter((k) => k.startsWith("spend/")).map((k) => mem.get(k)).filter((l) => l.target === "broken").map((l) => l.actual_usd)];
 // At the cap a run is refused before the runner is called.
 const before = ran.length;
 mem.set("spend/2026-12/zz", { at: new Date().toISOString(), skill: "x", target: "x", estimated_usd: 0, actual_usd: 24.9 });
@@ -339,6 +349,10 @@ class HostedTests(unittest.TestCase):
         self.assertEqual(site["crawl"][0], True); self.assertIn("crawl timed out", site["crawl"][1])
         self.assertEqual(site["failedLogged"], [["site-crawl", 0.01]], "a failed run still logs what Composio charged")
         self.assertEqual(o["cap"], [True, True, 0])
+        self.assertEqual(o["race2"][0], False)
+        self.assertEqual([k.split("/")[-1][10:] for k in o["race2"][1]], ["-2.json", ".json"], "the run saved beside the taken path")
+        self.assertEqual(o["race2"][2], {"other": True}, "the other run's snapshot is untouched")
+        self.assertEqual(o["broken"], [True, [0.23]], "a failed save still logs the charge")
         print(f"examined {len(o)} hosted checks")
 
     def test_only_the_store_reaches_the_network(self):
@@ -392,6 +406,23 @@ out.topic = { searches: s.metrics.monthly_searches.value, trend: s.metrics.trend
   stages: [s.stages["Solution aware"], s.stages["Problem aware"]], awareness: s.awareness.stage, run_by: s.run_by, schema: s.schema };
 out.stage = [stageOf("odrl examples"), stageOf("what is odrl"), stageOf("odrl vs xacml"), stageOf("odrl pricing"), stageOf("odrl")];
 out.aw = [awareness({ "Solution aware": 10, "Product aware": 10 }), awareness({})];
+// Round-1 F2: past the deadline no call starts, and a task wait stops at the deadline.
+const late = []; const lc = composio("k", async (u) => { late.push(u); return { ok: true, json: async () => ({}) }; }, { deadline: Date.now() - 1 });
+let lateErr = null; try { await lc.run("A", {}); } catch (e) { lateErr = e.message; }
+out.late = [lateErr, late.length];
+const notReady = { ...answers, DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID: { status_code: 20000, tasks: [{ status_code: 40602, result: null }] },
+  DATAFORSEO_GET_SERP_GOOGLE_AUTOCOMPLETE_TASK_ADVANCED_BY_ID: { status_code: 20000, tasks: [{ status_code: 40602, result: null }] } };
+const t0 = Date.now();
+const slow = await researchTopic("ODRL", { run: async (s) => notReady[s], spent: () => 0, calls: () => [] }, { deadlineMs: 300 });
+out.slow = [Date.now() - t0 < 2000, slow.rankers.note, slow.metrics.difficulty.note];
+// Round-1 F6: a failed call is named, not saved as an empty section.
+const broke = { run: async (s) => { if (s === "DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST" || s === "DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE") throw new Error("boom " + s.slice(10, 20)); return answers[s]; }, spent: () => 0, calls: () => [] };
+const part = await researchTopic("ODRL", broke, { deadlineMs: 5000 });
+out.part = [part.errors, part.rankers.note, part.ai_cited.note];
+// Round-1 F5: a rank counts the site or its subdomains, not a domain that merely ends the same way.
+const rank = await checkSite("example.com", "rank", { keywords: ["k"] }, { run: async (s) => s.includes("TASK_POST") ? { tasks: [{ id: "t1" }] }
+  : T([{ items: [{ type: "organic", domain: "anotherexample.com", rank_group: 1, url: "u1" }, { type: "organic", domain: "blog.example.com", rank_group: 4, url: "u4" }] }]) }, { deadlineMs: 5000 });
+out.rank = rank.keywords.map((k) => [k.position, k.url]);
 const links = await checkSite("stigviewer.com", "links", {}, { run: async () => T([{ backlinks: 1200, referring_domains: 80, rank: 310 }]) });
 out.links = [links.schema, links.domain, links.backlinks.value, links.referring_domains.value];
 console.log(JSON.stringify(out));
@@ -440,6 +471,19 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(self.o["aw"][0], {"score": 3.5, "stage": "Product aware", "share": 0.5})
         self.assertEqual(self.o["aw"][1], {"score": None, "stage": None, "share": None})
         self.assertEqual(self.o["links"], ["seo-research/site-links/1", "stigviewer.com", 1200, 80])
+
+    def test_round1_deadline_failures_and_site_match(self):
+        self.assertEqual(self.o["late"], ["out of time before Vercel's limit", 0])
+        slow = self.o["slow"]
+        self.assertTrue(slow[0], "a task wait stops at the deadline")
+        self.assertIn("didn't finish in time", slow[1])
+        self.assertEqual(slow[2], "not read: out of time")
+        errors, rankers, ai = self.o["part"]
+        self.assertEqual(len(errors), 2, errors)
+        self.assertTrue(errors[0].startswith("top 10: boom") and errors[1].startswith("ChatGPT answer: boom"), errors)
+        self.assertIn("The top-10 call failed", rankers)
+        self.assertIn("The ChatGPT call failed", ai)
+        self.assertEqual(self.o["rank"], [[4, "u4"]])
 
 
 class StaticTests(unittest.TestCase):
@@ -597,7 +641,8 @@ const parent = { postMessage: (m) => { posted.push(m); const r = m.id !== undefi
 const win = { parent, addEventListener: (t, f) => (listeners.win[t] = f) };
 const doc = { getElementById: () => app, addEventListener: (t, f) => (listeners.doc[t] = f), querySelector: () => null,
   documentElement: { scrollWidth: 800, scrollHeight: 2000 } };
-vm.runInNewContext(script, { window: win, document: doc, setTimeout: () => 0, Date, Math, JSON, Number, String, Set, Map, Promise, console });
+const timers = [];
+vm.runInNewContext(script, { window: win, document: doc, setTimeout: (f, ms) => (timers.push(ms), 0), Date, Math, JSON, Number, String, Set, Map, Promise, console });
 const groups = ['Data rights', 'STIG', 'Frameworks'];
 const topics = Array.from({ length: 50 }, (_, i) => ({ name: 'topic ' + i, slug: 'topic-' + i, group: groups[i % 3], last_run: '2026-12-1' + (i % 9),
   monthly_searches: 1000 + i, change_pct: i - 25, awareness: { score: 2 + (i % 30) / 10, stage: 'Solution aware', share: 0.5 } }));
@@ -640,9 +685,9 @@ const tick = () => new Promise((r) => setImmediate(r));
   let release; const hold = new Promise((r) => (release = r));
   reply = (m) => (m.method === 'tools/call' && m.params.name === 'run_topic_research'
     ? { content: [{ type: 'text', text: 'Researched ' + m.params.arguments.topic + ' for $0.23. SEO research: ...' }], structuredContent: Object.assign({}, state, { tab: 'topic' }) } : null);
-  const beforeRuns = posted.length;
+  const beforeRuns = posted.length, timersBefore = timers.length;
   listeners.doc.submit({ target: { dataset: { act: 'research' }, q: { value: 'policy as code' } }, preventDefault() {} });
-  const busyHtml = app.innerHTML;
+  const busyHtml = app.innerHTML, runTimers = timers.slice(timersBefore);
   listeners.doc.submit({ target: { dataset: { act: 'research' }, q: { value: 'second press while busy' } }, preventDefault() {} });
   await tick(); await tick();
   const doneHtml = app.innerHTML;
@@ -650,7 +695,7 @@ const tick = () => new Promise((r) => setImmediate(r));
   listeners.doc.click({ target: clickTarget('rerun') });
   await tick(); await tick();
   const runCalls = posted.slice(beforeRuns).filter((m) => m.method === 'tools/call').map((m) => [m.params.name, m.params.arguments]);
-  console.log(JSON.stringify({ topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml: app.innerHTML }));
+  console.log(JSON.stringify({ runTimers, topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml: app.innerHTML }));
 })();
 """
 
@@ -719,6 +764,8 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("Researching “policy as code”", self.out["busyHtml"])
         self.assertIn('class="spin"', self.out["busyHtml"])
         self.assertIn("Researched policy as code for $0.23.", self.out["doneHtml"])
+        # Round-1 F1: a run's request waits past Vercel's 300 s, not the bridge's 30 s default.
+        self.assertEqual(self.out["runTimers"], [320000])
         self.assertNotIn("Send to Claude", self.out["afterRunsHtml"])
 
     def test_no_chat_message_anywhere(self):
