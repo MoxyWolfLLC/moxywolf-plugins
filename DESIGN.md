@@ -4191,7 +4191,7 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 
 ### SEO-002 – The dashboard and its data move to a hosted server anyone in the org can open from claude.ai
 
-**Status:** building.
+**Status:** done on merge of #520.
 
 **Spec:** Anyone in the MoxyWolf org opens the seo-research dashboard in a claude.ai chat, on the web or a phone, and searches a topic from it, without Dorian's Mac being on and without typing commands. Today the dashboard's server runs over stdio on Dorian's Mac and keeps its data as files in the Projects repo on Google Drive, so no one else can open it and nothing works when the Mac sleeps. The same server, with the same tools and the same dashboard, runs on Vercel over streamable HTTP and keeps the same files as rows in Supabase. It is added once as an org connector. The skills save their snapshots through the server instead of writing files and committing them.
 
