@@ -393,12 +393,14 @@ class StaticTests(unittest.TestCase):
     def test_whole_plugin_names_the_drive_folder_only_as_the_archive(self):
         seen = 0
         for p in PLUGIN.rglob("*"):
-            if not p.is_file() or "__pycache__" in p.parts or ".pytest_cache" in p.parts or p.parent.name == "tests":  # the tests name it to check for it
+            if not p.is_file() or "__pycache__" in p.parts or ".pytest_cache" in p.parts:
                 continue
             seen += 1
             for n, line in enumerate(p.read_text(errors="ignore").splitlines(), 1):
                 if "seo-research-data" in line:
-                    self.assertTrue(any(w in line.lower() for w in ["archive", "pre-seo-002", "pre-0.2.0", "before 0.2.0"]), f"{p.relative_to(REPO)}:{n}")
+                    # a test may name it as the string it checks for; anything else names it as the archive
+                    checks_for_it = p.parent.name == "tests" and '"seo-research-data"' in line
+                    self.assertTrue(checks_for_it or any(w in line.lower() for w in ["archive", "pre-seo-002", "pre-0.2.0", "before 0.2.0"]), f"{p.relative_to(REPO)}:{n}")
         print(f"examined {seen} files in plugins/seo-research")
 
     def test_server_makes_no_network_calls(self):
