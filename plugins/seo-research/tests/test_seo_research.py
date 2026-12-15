@@ -352,7 +352,7 @@ class HostedTests(unittest.TestCase):
             f.unlink()
         self.assertEqual(r.returncode, 0, r.stderr)
         o = json.loads(r.stdout)
-        self.assertEqual(o["init"], [200, "0.3.1", None])
+        self.assertEqual(o["init"], [200, "0.3.2", None])
         self.assertEqual(o["note"], 202)
         self.assertEqual(o["batch"][:3], [200, 2, "SEO research: $0.57 of $25 spent in " + o["batch"][2].split(" spent in ")[1]])
         self.assertEqual(o["batch"][3], "text/html;profile=mcp-app")
@@ -778,7 +778,7 @@ const snapshot = { topic: 'topic 49', run_at: '2026-12-14T00:00:00Z', location: 
     not_available: ['Gender', 'Age'] } };
 topics[49].last_run_at = new Date().toISOString();
 topics[48].awareness = null;
-topics[47].last_run = null; topics[47].awareness = null; topics[47].monthly_searches = null;
+topics[44].last_run = null; topics[44].awareness = null;
 snapshot.changes_since = { previous: '2026-12-13', lines: ['Searches a month up from 1000 to 1049'] };
 const history = [{ file: '2026-12-14.json', run_at: '2026-12-14T15:00:00Z', searches: 1049, difficulty: 30, awareness: 'Solution aware', changes: ['Searches a month up from 1000 to 1049'], actual_usd: 0.13 },
   { file: '2026-12-13.json', run_at: '2026-12-13T15:00:00Z', searches: 1000, difficulty: 30, awareness: 'Solution aware', changes: ['First run'], actual_usd: 0.13 }];
@@ -835,6 +835,7 @@ const settle = async () => { for (let i = 0; i < 60; i++) await tick(); };
   await settle();
   const allCalls = posted.slice(beforeRuns).filter((m) => m.method === 'tools/call').map((m) => [m.params.name, m.params.arguments]);
   const runCalls = allCalls.filter((c) => c[0] !== 'get_job'), jobPolls = allCalls.filter((c) => c[0] === 'get_job').map((c) => c[1].job);
+  const afterRunsHtml = app.innerHTML;
   // SEO-006: Update research re-runs the topic shown, says what changed; Past runs opens an older run.
   const beforeUpd = posted.length;
   listeners.doc.click({ target: clickTarget('update', 'topic 49') });
@@ -849,7 +850,7 @@ const settle = async () => { for (let i = 0; i < 60; i++) await tick(); };
   const openCalls = posted.slice(beforeOpen).filter((m) => m.method === 'tools/call').map((m) => [m.params.name, m.params.arguments]);
   listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: Object.assign({}, state, { selected: Object.assign({}, state.selected, { file: '2026-12-13.json' }) }) } } });
   const olderHtml = app.innerHTML;
-  console.log(JSON.stringify({ updCalls, afterUpdHtml, runsHtml, openCalls, olderHtml, jobPolls, runTimers: timers.slice(timersBefore), topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml: app.innerHTML }));
+  console.log(JSON.stringify({ updCalls, afterUpdHtml, runsHtml, openCalls, olderHtml, jobPolls, runTimers: timers.slice(timersBefore), topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml }));
 })();
 """
 
