@@ -31,7 +31,8 @@ export function composio(key = process.env.COMPOSIO_API_KEY, f = fetch, { deadli
   async function run(slug, args, { until } = {}) {
     const id = await open();
     const r = await f(`${BASE}/session/${id}/execute`, { method: "POST", headers, signal: signal(until), body: JSON.stringify({ tool_slug: slug, account: "instant_account", arguments: args }) });
-    const body = await r.json().catch(() => ({}));
+    // A body that can't be read (cut off at the deadline, or not JSON) is a failed call, never an empty result.
+    const body = await r.json().catch((e) => { throw new Error(`${slug}: unreadable response (${r.status}): ${e.message}`); });
     const usd = Number(body?.instant_charge?.amount || 0);
     spent += usd;
     const c = calls.get(slug) || { slug, count: 0, usd: 0 };

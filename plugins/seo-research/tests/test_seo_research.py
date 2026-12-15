@@ -419,6 +419,13 @@ out.slow = [Date.now() - t0 < 2000, slow.rankers.note, slow.metrics.difficulty.n
 const broke = { run: async (s) => { if (s === "DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST" || s === "DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE") throw new Error("boom " + s.slice(10, 20)); return answers[s]; }, spent: () => 0, calls: () => [] };
 let partErr = null; try { await researchTopic("ODRL", broke, { deadlineMs: 5000 }); } catch (e) { partErr = e.message; }
 out.part = partErr;
+// Round-3 F6: a response whose body can't be read fails the call, and so the run.
+const badBody = (u, o) => { const b = JSON.parse(o.body);
+  if (u.endsWith("/session")) return Promise.resolve({ ok: true, json: async () => ({ session_id: "s" }) });
+  if (b.tool_slug === "DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE") return Promise.resolve({ ok: true, status: 200, json: async () => { throw new Error("body aborted"); } });
+  return Promise.resolve({ ok: true, json: async () => ({ data: answers[b.tool_slug] }) }); };
+let bodyErr = null; try { await researchTopic("ODRL", composio("k", badBody), { deadlineMs: 5000 }); } catch (e) { bodyErr = e.message; }
+out.body = bodyErr;
 // Round-2 F2: a request still pending at the run's deadline is cut off there, through the real client.
 const hang = (u, o) => { const b = JSON.parse(o.body);
   if (u.endsWith("/session")) return Promise.resolve({ ok: true, json: async () => ({ session_id: "s" }) });
@@ -493,6 +500,7 @@ class ResearchTests(unittest.TestCase):
         # Round-2 F6: a failed call fails the run, naming each call (criterion 2); nothing is saved.
         self.assertIn("Some calls failed, so nothing was saved: top 10: boom", self.o["part"])
         self.assertIn("ChatGPT answer: boom", self.o["part"])
+        self.assertIn("ChatGPT answer: DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE: unreadable response (200): body aborted", self.o["body"])
         # Round-2 F2: polls hanging at the deadline are cut off; the topic and the crawl still return.
         fast, topic_note, crawl_note, crawl_id = self.o["hung"]
         self.assertTrue(fast)
