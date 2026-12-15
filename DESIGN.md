@@ -4287,7 +4287,7 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 
 ### SEO-005 – A dashboard run outlives claude.ai's wait for one tool call
 
-**Status:** building.
+**Status:** done on merge of #523.
 
 **Spec:** On 2026-12-15 at 5:26 AM PT Dorian pressed Research it for ODRL in claude.ai and got "Request timed out". The server finished the run anyway: it saved `topics/odrl/2026-12-15-2.json` and logged $0.13. claude.ai stops waiting for a tool call from an app sooner than a topic run takes (92 to 130 seconds in SEO-004's runs). A run press now starts a job and gets an answer at once; the server finishes the run after answering, and the dashboard asks every few seconds how the job stands until it is done or failed, then shows the result or the error.
 
