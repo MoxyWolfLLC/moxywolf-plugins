@@ -18,15 +18,22 @@ export const composioRunner = (make = () => composio(undefined, undefined, { dea
   site: (domain, check, site) => charged(make(), (c) => checkSite(domain, check, site, c)),
 });
 
+// Vercel's waitUntil, read the way @vercel/functions reads it, so the server keeps no dependency.
+// Without it (not on Vercel) a run answers when it is finished.
+export function afterAnswer(g = globalThis) {
+  const wait = g[Symbol.for("@vercel/request-context")]?.get?.()?.waitUntil;
+  return typeof wait === "function" ? (p) => wait(p) : null;
+}
+
 export function tokenOk(given, expected) {
   if (!expected || typeof given !== "string") return false;
   const a = Buffer.from(given), b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export async function mcpResponse(body, store, runner = null) {
+export async function mcpResponse(body, store, runner = null, defer = null) {
   const batch = Array.isArray(body);
-  const replies = (await Promise.all((batch ? body : [body]).map((m) => handle(m, store, runner)))).filter(Boolean);
+  const replies = (await Promise.all((batch ? body : [body]).map((m) => handle(m, store, runner, defer)))).filter(Boolean);
   // The commit this deployment was built from, so a caller can bind what answered to a reviewed head.
   for (const r of replies) if (r.result?.serverInfo) r.result.serverInfo.commit = process.env.VERCEL_GIT_COMMIT_SHA || null;
   if (!replies.length) return { status: 202, json: null };
@@ -40,7 +47,7 @@ export default async function handler(req, res) {
   if (typeof body === "string") {
     try { body = JSON.parse(body); } catch { return res.status(400).json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }); }
   }
-  const out = await mcpResponse(body, supabaseStore(req.query.token), composioRunner());
+  const out = await mcpResponse(body, supabaseStore(req.query.token), composioRunner(), afterAnswer());
   if (out.json === null) return res.status(202).end();
   return res.status(200).json(out.json);
 }

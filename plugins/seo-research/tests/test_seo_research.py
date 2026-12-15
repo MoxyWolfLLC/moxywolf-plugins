@@ -300,8 +300,8 @@ const rb = await call("run_topic_research", { topic: "broken" }, broken);
 out.broken = [!!rb.isError, [...mem.keys()].filter((k) => k.startsWith("spend/")).map((k) => mem.get(k)).filter((l) => l.target === "broken").map((l) => l.actual_usd)];
 // SEO-005: with a deferral the run answers at once with a job, finishes afterwards, and get_job reads it.
 const deferred = [];
-let open; const gate = new Promise((r) => (open = r));
-const gated = { topic: async (tp) => { await gate; return runner.topic(tp); }, site: (...a) => runner.site(...a) };
+let open; const jgate = new Promise((r) => (open = r));
+const gated = { topic: async (tp) => { await jgate; return runner.topic(tp); }, site: (...a) => runner.site(...a) };
 const callJ = async (name, args, rn = gated) => (await mcpResponse({ jsonrpc: "2.0", id: 70, method: "tools/call", params: { name, arguments: args } }, store, rn, (pr) => deferred.push(pr))).json.result;
 const j1 = await callJ("run_topic_research", { topic: "jobs topic" });
 const jid = j1.structuredContent.job.id;
@@ -338,7 +338,7 @@ class HostedTests(unittest.TestCase):
             f.unlink()
         self.assertEqual(r.returncode, 0, r.stderr)
         o = json.loads(r.stdout)
-        self.assertEqual(o["init"], [200, "0.3.0", None])
+        self.assertEqual(o["init"], [200, "0.3.1", None])
         self.assertEqual(o["note"], 202)
         self.assertEqual(o["batch"][:3], [200, 2, "SEO research: $0.57 of $25 spent in " + o["batch"][2].split(" spent in ")[1]])
         self.assertEqual(o["batch"][3], "text/html;profile=mcp-app")
@@ -791,7 +791,7 @@ const settle = async () => { for (let i = 0; i < 60; i++) await tick(); };
   await settle();
   const allCalls = posted.slice(beforeRuns).filter((m) => m.method === 'tools/call').map((m) => [m.params.name, m.params.arguments]);
   const runCalls = allCalls.filter((c) => c[0] !== 'get_job'), jobPolls = allCalls.filter((c) => c[0] === 'get_job').map((c) => c[1].job);
-  console.log(JSON.stringify({ jobPolls, runTimers, topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml: app.innerHTML }));
+  console.log(JSON.stringify({ jobPolls, runTimers: timers.slice(timersBefore), topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml: app.innerHTML }));
 })();
 """
 

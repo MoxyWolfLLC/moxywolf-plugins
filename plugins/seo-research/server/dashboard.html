@@ -108,15 +108,17 @@
     if (m.id !== undefined && m.method === "ui/resource-teardown") send({ jsonrpc: "2.0", id: m.id, result: {} });
   });
   function take(result) { if (result && result.structuredContent && result.structuredContent.topics) { S.state = result.structuredContent; if (!S.query && S.state.selected) S.query = S.state.selected.name; S.tab = S.state.tab || S.tab; render(); } }
-  async function tool(name, args, ms) {
-    const r = await request("tools/call", { name, arguments: args }, ms);
+  async function tool(name, args) {
+    const r = await request("tools/call", { name, arguments: args });
     if (r && r.isError) throw new Error((r.content && r.content[0] && r.content[0].text) || "tool error");
     return r;
   }
   async function refresh(topic) { try { take(await tool("open_dashboard", topic ? { topic, tab: S.tab } : { tab: S.tab })); } catch (e) { fail(e); } }
   // A run button runs: it calls the server's own tool, which does the research and saves it, and the
   // result fills the dashboard. No chat message and no model. The only stop is the $25 cap.
-  const RUN_WAIT_MS = 320000; // a run can take Vercel's full 300 seconds
+  // A run press starts a job and answers at once; the page asks how it stands every 4 s.
+  const POLL_MS = 4000, POLL_FOR_MS = 400000;
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   async function go(a) {
     S.sent = ""; S.error = "";
     if (spendLeft() - a.cost < 0) { S.ask = a; render(); return; }
@@ -124,7 +126,14 @@
     for (const step of a.steps) {
       S.busy = step.label; render();
       try {
-        const r = await tool(step.tool, step.args, RUN_WAIT_MS);
+        let r = await tool(step.tool, step.args);
+        const job = r.structuredContent && r.structuredContent.job;
+        if (job && job.status === "running") {
+          const until = Date.now() + POLL_FOR_MS;
+          do { await pause(POLL_MS); r = await tool("get_job", { job: job.id }); } while (r.structuredContent.job.status === "running" && Date.now() < until);
+          if (r.structuredContent.job.status === "failed") throw new Error(r.structuredContent.job.message || "The run failed.");
+          if (r.structuredContent.job.status === "running") throw new Error("The run is still going; it will show in My topics when it's done.");
+        }
         take(r);
         if (step.site) { S.tab = "sites"; S.site = step.site; }
         S.sent = (r.content && r.content[0] && r.content[0].text || "").split("\n")[0];
