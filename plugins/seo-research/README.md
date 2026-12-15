@@ -13,13 +13,14 @@ claude plugin marketplace add MoxyWolfLLC/moxywolf-plugins
 claude plugin install seo-research@moxywolf-plugins
 ```
 
-If the marketplace is already added, run `claude plugin marketplace update moxywolf-plugins` first. In Cowork, use **Personal plugins**, then **Refresh**, then install. The plugin needs Node on the machine, because the dashboard server runs with it.
+If the marketplace is already added, run `claude plugin marketplace update moxywolf-plugins` first. In Cowork, use **Personal plugins**, then **Refresh**, then install.
+
+The plugin carries the skills; the dashboard and the data come from the **SEO Research** connector. An org owner adds it once in claude.ai as a custom connector, with the server's address (which carries its secret token) from the Vercel project `seo-research-mcp`. Everyone in the org then connects to it, on the web, the desktop app or a phone, with no Mac running.
 
 ## Setup
 
 There's nothing to sign up for. The plugin uses the Composio connector that's already in your account, on Composio's instant accounts. No vendor signup, no API key. Composio bills each call to its wallet. Search Console is the one optional extra: connect it in Composio and `rank-watch` adds clicks and impressions. Without it, `rank-watch` still runs.
 
-Set `SEO_RESEARCH_DATA` only if the data folder isn't under the Google Drive GitHub folder. Otherwise leave it empty.
 
 ## The skills
 
@@ -41,11 +42,11 @@ Prices, the slugs behind them and the date they were read: `references/prices.md
 
 The dashboard never spends. A Research or Run press shows the cost, asks, and then sends a chat message such as “Run topic-research for “ODRL” (dashboard estimate about $0.57).” Claude runs the skill, which checks the cap and asks again before anything over $1. Where MCP apps don't render, `open_dashboard` returns the same numbers as text, and every action works by asking Claude in chat.
 
-The server is `server/index.mjs`, started by `.mcp.json` with Node over stdio. It has no dependencies, opens no network connection and holds no key. Its six tools are `open_dashboard`, `get_snapshots`, `get_spend`, `log_spend`, `save_topic` and `save_site`. The last two edit only `topics.json` and `sites.json`.
+The server is `server/index.mjs`, served on Vercel as MCP over HTTP at `/mcp/<token>` by `server/api/mcp.mjs`, with no dependencies and no paid key: it can't spend. A wrong token gets a 404. Its seven tools are `open_dashboard`, `get_snapshots`, `get_spend`, `log_spend`, `save_topic`, `save_site` and `save_snapshot`. `save_topic` and `save_site` edit only `topics.json` and `sites.json`; `save_snapshot` adds one dated snapshot and never overwrites one.
 
 ## Where the data lives
 
-Dated JSON files in the `MoxyWolfLLC/Projects` repository, under `MW Plugins/seo-research-data/`: one folder per topic and per site, one file per run, every number with its source and read date, plus `topics.json`, `sites.json` and a monthly spend log. `references/snapshots.md` is the one description of the paths and shapes. The server finds the folder from `SEO_RESEARCH_DATA`, or by looking under the Google Drive GitHub folder. Supabase is the later step once the topic list outgrows files.
+One Supabase table, `public.seo_research_files` in the research-pipeline project, shared by the whole org and reachable only through two functions that check the connector's token: one row per topic or site snapshot, every number with its source and read date, plus `topics.json`, `sites.json` and the spend log, under the same paths the files used. `references/snapshots.md` is the one description of the paths and shapes. The old `MW Plugins/seo-research-data/` folder in the Projects repository is the archive of runs before 0.2.0.
 
 ## What it doesn't do
 
@@ -56,6 +57,7 @@ Dated JSON files in the `MoxyWolfLLC/Projects` repository, under `MW Plugins/seo
 
 ## Version history
 
+- **0.2.0** (2026-12-14, SEO-002): the dashboard server runs on Vercel and keeps its data in Supabase, so anyone in the org opens it from claude.ai through the SEO Research connector without Dorian's Mac. Adds `save_snapshot`; the skills save through it instead of writing files and committing. `.mcp.json` is gone: the plugin starts no server of its own.
 - **0.1.2** (2026-12-14): shortens the plugin description to 449 characters, under the 500 claude.ai accepts for publishing. No code change.
 - **0.1.1** (2026-12-14): adds `GOVERNANCE.md` with a risk tier for every skill, and Install and Setup sections in this README. No code change.
 - **0.1.0** (2026-12-14, SEO-001): first release. Seven skills, the price table, the snapshot rules and the dashboard server.
