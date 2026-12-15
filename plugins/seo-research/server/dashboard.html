@@ -43,6 +43,10 @@
   .card, .panel { min-width: 0; }
   /* Source slugs are one long word; let them break inside their card. */
   .src { overflow-wrap: anywhere; }
+  .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -1px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+  .busy button.primary, .busy button[data-act="rerun"] { opacity: 0.5; pointer-events: none; }
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
   .tabs button { border: 0; background: transparent; }
   .tabs button[aria-selected=true] { background: var(--orange-tint); font-weight: 700; }
@@ -77,7 +81,7 @@
 (() => {
   "use strict";
   // Costs the dashboard shows before it asks; references/prices.md is the source.
-  const COST = { topic: 0.57, rank: 0.02, links: 0.30, crawl: 0.05, gap: 0.30, ai: 0.22 };
+  const COST = { topic: 0.30, rank: 0.02, links: 0.03, crawl: 0.05, gap: 0.30, ai: 0.22 }; // the server's RUN_COST estimates
   const CHECKS = [["rank", "Check rankings", "rank-watch"], ["links", "Check backlinks", "link-watch"], ["crawl", "Crawl site", "site-crawl"]];
   const STAGES = ["Unaware", "Problem aware", "Solution aware", "Product aware", "Most aware"];
   const TONE = { "Unaware": ["#F1ECE4", "#5D5D5D"], "Problem aware": ["#FEF0E7", "#A8410C"], "Solution aware": ["#E6F1FA", "#005A9C"], "Product aware": ["#E0F8F6", "#00655F"], "Most aware": ["#FDF3DA", "#6B4A00"] };
@@ -110,21 +114,22 @@
     return r;
   }
   async function refresh(topic) { try { take(await tool("open_dashboard", topic ? { topic, tab: S.tab } : { tab: S.tab })); } catch (e) { fail(e); } }
-  // A run button runs: it sends the request to Claude at once. The only stop is the $25 cap, which a press
-  // can't pass; the skill itself still checks the cap and asks before anything over $1.
+  // A run button runs: it calls the server's own tool, which does the research and saves it, and the
+  // result fills the dashboard. No chat message and no model. The only stop is the $25 cap.
   async function go(a) {
-    S.sent = "";
+    S.sent = ""; S.error = "";
     if (spendLeft() - a.cost < 0) { S.ask = a; render(); return; }
-    if (a.after) a.after();
-    await chat(a.text);
-  }
-  async function chat(text) {
-    try {
-      const r = await request("ui/message", { role: "user", content: [{ type: "text", text }] });
-      if (r && r.isError) throw new Error("The host didn't take the message.");
-      S.sent = `Sent to Claude: “${text}” The dashboard refreshes when the run is saved.`; }
-    catch (e) { S.sent = `Copy this into the chat: “${text}”`; }
-    S.ask = null; render();
+    S.ask = null;
+    for (const step of a.steps) {
+      S.busy = step.label; render();
+      try {
+        const r = await tool(step.tool, step.args);
+        take(r);
+        if (step.site) { S.tab = "sites"; S.site = step.site; }
+        S.sent = (r.content && r.content[0] && r.content[0].text || "").split("\n")[0];
+      } catch (e) { S.busy = ""; fail(e); return; }
+    }
+    S.busy = ""; render();
   }
   function fail(e) { S.error = e.message || String(e); render(); }
   function sizeChanged() { if (inHost) send({ jsonrpc: "2.0", method: "ui/notifications/size-changed", params: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight } }); }
@@ -147,6 +152,7 @@
       return;
     }
     const sp = S.state.spend; const pct = Math.min(100, Math.round(sp.total_usd / sp.cap_usd * 100));
+    app.className = S.busy ? "busy" : "";
     app.innerHTML = `
       <header class="row between">
         <div><div class="eyebrow">SEO RESEARCH</div><h1>Who searches for it, and how many</h1></div>
@@ -163,7 +169,8 @@
   }
 
   function askBox() {
-    if (!S.ask) return S.sent ? `<div class="notice sent">${esc(S.sent)}</div>` : "";
+    if (S.busy) return `<div class="notice sent" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span> ${esc(S.busy)}</div>`;
+    if (!S.ask) return S.sent ? `<div class="notice sent" role="status">${esc(S.sent)}</div>` : "";
     return `<div class="notice ask row between"><div style="flex:1 1 420px"><strong>${esc(S.ask.label)} needs about ${usd(S.ask.cost)}.</strong> That would pass this month’s $25 cap: only ${usd(spendLeft())} is left.</div>
       <div class="row"><button data-act="cancel">OK</button></div></div>`;
   }
@@ -308,6 +315,7 @@
   // ---------- events ----------
   document.addEventListener("click", async (ev) => {
     const b = ev.target.closest("[data-act]"); if (!b || b.tagName === "FORM") return;
+    if (S.busy && ["rerun", "check"].includes(b.dataset.act)) return; // one run at a time
     const act = b.dataset.act, v = b.dataset.v;
     if (act === "tab") { S.tab = v; S.ask = null; S.sent = ""; render(); }
     else if (act === "toggle-topics") { S.topicsOpen = !S.topicsOpen; render(); }
@@ -315,7 +323,7 @@
     else if (act === "more") { S.shown += PAGE; render(); }
     else if (act === "pick") { S.picked.has(v) ? S.picked.delete(v) : S.picked.add(v); render(); }
     else if (act === "open-topic") { S.query = v; S.ask = null; S.sent = ""; await refresh(v); }
-    else if (act === "rerun") { const names = [...S.picked]; S.ask = { label: `Re-run ${names.length} topic${names.length > 1 ? "s" : ""}`, cost: names.length * COST.topic, text: `Run topic-research again for ${names.map((n) => `“${n}”`).join(", ")} (dashboard estimate about ${usd(names.length * COST.topic)}).` }; await go(S.ask); }
+    else if (act === "rerun") { const names = [...S.picked]; S.picked.clear(); await go({ label: `Re-run ${names.length} topic${names.length > 1 ? "s" : ""}`, cost: names.length * COST.topic, steps: names.map((n, i) => ({ label: `Researching “${n}” (${i + 1} of ${names.length})…`, tool: "run_topic_research", args: { topic: n } })) }); }
     else if (act === "save-topic") { const q = S.query.trim(); if (q) { try { await tool("save_topic", { action: "add", name: q }); await refresh(q); } catch (e) { fail(e); } } }
     else if (act === "remove-topic") { try { await tool("save_topic", { action: "remove", name: v }); S.picked.delete(v); await refresh(); } catch (e) { fail(e); } }
     else if (act === "cancel") { S.ask = null; render(); }
@@ -323,12 +331,13 @@
     else if (act === "pick-site") { S.site = v; S.ask = null; S.sent = ""; render(); }
     else if (act === "remove-site") { try { await tool("save_site", { action: "remove", domain: v }); if (S.site === v) S.site = null; await refresh(); } catch (e) { fail(e); } }
     else if (act === "remove-item") { const f = b.dataset.f; try { await tool("save_site", { action: f === "keywords" ? "remove_keyword" : "remove_competitor", domain: S.site, value: v }); await refresh(); } catch (e) { fail(e); } }
-    else if (act === "check") { const c = CHECKS.find((x) => x[0] === v); S.ask = { label: `${c[1]} for ${S.site}`, cost: COST[v], text: `Run ${c[2]} for ${S.site} (dashboard estimate about ${usd(COST[v])}).` }; await go(S.ask); }
+    else if (act === "check") { const c = CHECKS.find((x) => x[0] === v); const site = S.site; await go({ label: `${c[1]} for ${site}`, cost: COST[v], steps: [{ label: `${c[1]} for ${site}…`, tool: "run_site_check", args: { domain: site, check: v }, site }] }); }
   });
   document.addEventListener("submit", async (ev) => {
     const f = ev.target; ev.preventDefault();
+    if (S.busy && f.dataset.act === "research") return;
     const act = f.dataset.act;
-    if (act === "research") { const q = (f.q.value || "").trim(); S.query = q; if (!q) return; S.sent = ""; S.ask = { label: `Research “${q}”`, cost: COST.topic, text: `Run topic-research for “${q}” (dashboard estimate about ${usd(COST.topic)}).` }; await go(S.ask); }
+    if (act === "research") { const q = (f.q.value || "").trim(); S.query = q; if (!q) return; S.sent = ""; await go({ label: `Research “${q}”`, cost: COST.topic, steps: [{ label: `Researching “${q}”… this takes a minute or two.`, tool: "run_topic_research", args: { topic: q } }] }); }
     else if (act === "add-site") { const d = (f.d.value || "").trim(); if (!d) return; try { await tool("save_site", { action: "add", domain: d }); S.siteDraft = ""; S.site = d.toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, ""); await refresh(); } catch (e) { fail(e); } }
     else if (act === "add-item") { const field = f.dataset.f; const value = (f.v.value || "").trim(); if (!value) return; try { await tool("save_site", { action: field === "keywords" ? "add_keyword" : "add_competitor", domain: S.site, value }); S.drafts[field] = ""; await refresh(); } catch (e) { fail(e); } }
   });

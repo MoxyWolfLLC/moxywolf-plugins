@@ -1,0 +1,221 @@
+// Paid research the dashboard runs itself (SEO-004): its buttons call these through MCP tools/call, the
+// server calls DataForSEO through Composio's instant account, and the result is saved like a skill's run.
+// No model is involved: stages are tagged by rules (market-awareness-analyzer's keyword patterns, as code).
+
+const BASE = "https://backend.composio.dev/api/v3.1/tool_router";
+const US = 2840;
+export const ESTIMATE = { topic: 0.3, rank: 0.02, links: 0.03, crawl: 0.05 };
+
+// ---------- Composio ----------
+
+export function composio(key = process.env.COMPOSIO_API_KEY, f = fetch) {
+  if (!key) throw new Error("COMPOSIO_API_KEY is not set on the server");
+  const headers = { "x-api-key": key, "Content-Type": "application/json" };
+  let session = null;
+  let spent = 0;
+  const calls = new Map();
+  async function open() {
+    if (session) return session;
+    const r = await f(`${BASE}/session`, { method: "POST", headers, body: JSON.stringify({ user_id: "seo-research-server", toolkits: { enable: ["dataforseo"] }, instant: { return_instant_charge: true } }) });
+    if (!r.ok) throw new Error(`Composio session failed: ${r.status} ${(await r.text()).slice(0, 200)}`);
+    session = (await r.json()).session_id;
+    return session;
+  }
+  async function run(slug, args) {
+    const id = await open();
+    const r = await f(`${BASE}/session/${id}/execute`, { method: "POST", headers, body: JSON.stringify({ tool_slug: slug, account: "instant_account", arguments: args }) });
+    const body = await r.json().catch(() => ({}));
+    const usd = Number(body?.instant_charge?.amount || 0);
+    spent += usd;
+    const c = calls.get(slug) || { slug, count: 0, usd: 0 };
+    c.count += 1; c.usd = Math.round((c.usd + usd) * 1e6) / 1e6; calls.set(slug, c);
+    if (!r.ok || body.error) throw new Error(`${slug} failed: ${r.status} ${JSON.stringify(body.error || body).slice(0, 200)}`);
+    const d = body.data || {};
+    if (d.status_code && d.status_code !== 20000) throw new Error(`${slug}: ${d.status_message}`);
+    return d;
+  }
+  return { run, spent: () => Math.round(spent * 1e4) / 1e4, calls: () => [...calls.values()] };
+}
+
+const task = (d) => (d.tasks || [])[0] || {};
+const result = (d) => (task(d).result || [])[0] || {};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Post-then-read DataForSEO tasks: read each id until it is ready (status 20000) or time runs out.
+async function waitFor(c, getSlug, ids, until) {
+  const out = new Map();
+  while (out.size < ids.length && Date.now() < until) {
+    for (const id of ids) {
+      if (out.has(id)) continue;
+      try {
+        const d = await c.run(getSlug, { id });
+        if (task(d).status_code === 20000) out.set(id, result(d));
+      } catch (e) { if (!/40601|40602|in queue|not ready/i.test(e.message)) throw e; }
+    }
+    if (out.size < ids.length) await sleep(4000);
+  }
+  return out;
+}
+
+// ---------- stages: market-awareness-analyzer's keyword patterns as rules ----------
+
+const STAGE_RULES = [
+  ["Most aware", /\b(buy|pricing|price|cost|discount|coupon|free trial|sign ?up|download|login|log in|demo|quote)\b/i],
+  ["Product aware", /\b(vs\.?|versus|review|reviews|alternatives?|compare|comparison|is \w+ worth)\b/i],
+  ["Solution aware", /\b(best|top|tools?|software|platform|apps?|services?|solutions?|generator|examples?|templates?|automat\w*|frameworks?|editor|validator|library|api|implementation|how to (use|build|create|implement|write|automate|set up))\b/i],
+  ["Problem aware", /\b(why|what is|what are|what does|what causes|meaning|definition|explained|how to fix|problems?|errors?|issues?|not working|help with|taking forever)\b|\?$/i],
+];
+export function stageOf(q) {
+  for (const [stage, re] of STAGE_RULES) if (re.test(q)) return stage;
+  return null;
+}
+
+export function awareness(stages) {
+  const w = { "Problem aware": 2, "Solution aware": 3, "Product aware": 4, "Most aware": 5 };
+  const total = Object.keys(w).reduce((a, k) => a + (stages[k] || 0), 0);
+  if (!total) return { score: null, stage: null, share: null };
+  const score = Math.round((Object.keys(w).reduce((a, k) => a + w[k] * (stages[k] || 0), 0) / total) * 100) / 100;
+  // nearest stage number; a tie (x.5) rounds up, as snapshots.md says
+  const stage = Object.keys(w).find((k) => w[k] === Math.min(5, Math.max(2, Math.floor(score + 0.5))));
+  return { score, stage, share: Math.round(((stages[stage] || 0) / total) * 100) / 100 };
+}
+
+const QUESTION = /^(what|how|why|is|can|does|do|are|which|when|where|who|should)\b|\bvs\b/i;
+const today = () => new Date().toISOString().slice(0, 10);
+const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return null; } };
+
+// ---------- one topic ----------
+
+export async function researchTopic(topic, c, { deadlineMs = 200000 } = {}) {
+  const until = Date.now() + deadlineMs;
+  const read_at = today();
+  const kwSlug = "DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE";
+  // The live reads and the task posts go out together.
+  const [kw, serpPost, acPost, mentions, gpt] = await Promise.allSettled([
+    c.run(kwSlug, { keywords: [topic.toLowerCase()], language_code: "en", sort_by: "search_volume" }),
+    c.run("DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST", { tasks: [{ keyword: topic, depth: 10, language_code: "en", location_code: US }] }),
+    c.run("DATAFORSEO_CREATE_SERP_GOOGLE_AUTOCOMPLETE_TASK", { tasks: [{ keyword: topic, language_code: "en", location_code: US }] }),
+    c.run("DATAFORSEO_GET_AI_OPTIMIZATION_LLM_MENTIONS_TOP_DOMAINS_LIVE", { target: [{ keyword: topic, match_type: "exact_match" }], platform: "chat_gpt", location_code: US, language_code: "en", items_list_limit: 10 }),
+    c.run("DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE", { user_prompt: `What is ${topic}?`, model_name: "gpt-4.1-mini", web_search: true, force_web_search: true, max_output_tokens: 400 }),
+  ]);
+  if (kw.status === "rejected") throw kw.reason; // without volumes there is no report
+
+  const items = (task(kw.value).result || []).filter((x) => x && x.keyword);
+  const self = items.find((x) => x.keyword === topic.toLowerCase());
+  const series = (self?.monthly_searches || []).slice().sort((a, b) => (a.year - b.year) || (a.month - b.month)).slice(-12);
+  const avg = (xs) => xs.reduce((a, x) => a + (x.search_volume || 0), 0) / (xs.length || 1);
+  const change_pct = series.length >= 6 && avg(series.slice(0, 3)) > 0 ? Math.round(((avg(series.slice(-3)) - avg(series.slice(0, 3))) / avg(series.slice(0, 3))) * 100) : null;
+
+  // Autocomplete and the top 10 come back as tasks.
+  const ids = { serp: serpPost.status === "fulfilled" ? task(serpPost.value).id : null, ac: acPost.status === "fulfilled" ? task(acPost.value).id : null };
+  const [serpRes, acRes] = await Promise.all([
+    ids.serp ? waitFor(c, "DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID", [ids.serp], until) : new Map(),
+    ids.ac ? waitFor(c, "DATAFORSEO_GET_SERP_GOOGLE_AUTOCOMPLETE_TASK_ADVANCED_BY_ID", [ids.ac], until) : new Map(),
+  ]);
+  const serp = serpRes.get(ids.serp);
+  const words = topic.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+  const relevant = (q) => words.length === 0 || words.some((w) => q.toLowerCase().includes(w));
+  const suggestions = ((acRes.get(ids.ac) || {}).items || []).map((i) => i.suggestion).filter((s) => s && !/^https?:/.test(s) && relevant(s));
+  const paa = ((serp || {}).items || []).filter((i) => i.type === "people_also_ask").flatMap((i) => (i.items || []).map((q) => q.title)).filter(Boolean);
+
+  const rows = [];
+  const seen = new Set();
+  const add = (query, kind, volume) => { const k = query.toLowerCase(); if (seen.has(k) || k === topic.toLowerCase()) return; seen.add(k); rows.push({ query, kind, volume }); };
+  for (const x of items.filter((x) => relevant(x.keyword)).sort((a, b) => (b.search_volume || 0) - (a.search_volume || 0)).slice(0, 100)) add(x.keyword, QUESTION.test(x.keyword) ? "question" : "related", x.search_volume ?? null);
+  for (const s of suggestions) add(s, QUESTION.test(s) ? "question" : "autocomplete", items.find((x) => x.keyword === s.toLowerCase())?.search_volume ?? null);
+  for (const q of paa) add(q, "question", null);
+  for (const r of rows) { if (r.volume == null) r.note = "Google Ads gave no volume for this one"; r.stage = stageOf(r.query); if (!r.stage) r.stage_note = "no stage pattern matched"; }
+
+  // Difficulty for the topic and the related searches, in one call.
+  let difficulty = null; const diffNote = "United States";
+  try {
+    const qs = [topic.toLowerCase(), ...rows.map((r) => r.query.toLowerCase())].filter((q) => q.length >= 3).slice(0, 1000);
+    const d = await c.run("DATAFORSEO_POST_DATAFORSEO_LABS_BULK_KEYWORD_DIFFICULTY_LIVE", { keywords: qs, language_code: "en", location_code: US });
+    const by = new Map(((result(d).items) || []).map((i) => [i.keyword, i.keyword_difficulty]));
+    difficulty = by.get(topic.toLowerCase()) ?? null;
+    for (const r of rows) r.difficulty = by.get(r.query.toLowerCase()) ?? null;
+  } catch (e) { for (const r of rows) r.difficulty = null; }
+
+  const stages = { rules: "moxywolf-skills:market-awareness-analyzer (its keyword patterns, as server rules)", Unaware: null, "Problem aware": 0, "Solution aware": 0, "Product aware": 0, "Most aware": 0 };
+  for (const r of rows) if (r.stage && r.volume) stages[r.stage] += r.volume;
+  const selfStage = stageOf(topic);
+  if (selfStage && self?.search_volume) stages[selfStage] += self.search_volume;
+
+  const rankers = ((serp || {}).items || []).filter((i) => i.type === "organic").slice(0, 10).map((i) => ({ position: i.rank_group, domain: i.domain, url: i.url }));
+  // ponytail: exact match only; partial match pulls unrelated pages for short terms (ODRL matched Laughlin hotels).
+  const mentionRows = mentions.status === "fulfilled" ? (((result(mentions.value).items || [])[0] || {}).sources_domain || []).map((i) => ({ domain: (i.key || "").replace(/^www\./, ""), mentions: i.mentions ?? null })).filter((r) => r.domain) : [];
+  const gptItems = gpt.status === "fulfilled" ? (result(gpt.value).items || []) : [];
+  const cited = new Map();
+  for (const it of gptItems) for (const s of (it.sections || [it])) for (const a of (s.annotations || [])) { const d = host(a.url || ""); if (d) cited.set(d, 1); }
+
+  const snapshot = {
+    schema: "seo-research/topic/1", topic, run_at: new Date().toISOString(), location: "Worldwide", language: "en",
+    location_note: "Search volumes are worldwide; difficulty, the top 10, autocomplete and the AI reads are for the United States.",
+    run_by: "dashboard",
+    metrics: {
+      monthly_searches: { value: self?.search_volume ?? null, source: kwSlug, read_at, ...(self ? {} : { note: "Google Ads returned no volume for the topic itself" }) },
+      trend_12m: { change_pct, series: series.map((m) => ({ month: `${m.year}-${String(m.month).padStart(2, "0")}`, value: m.search_volume })), interval: "monthly", note: "Google Ads monthly searches; the last three months against the first three", source: kwSlug, read_at },
+      difficulty: { value: difficulty, note: diffNote, source: "DATAFORSEO_POST_DATAFORSEO_LABS_BULK_KEYWORD_DIFFICULTY_LIVE", read_at },
+      top_countries: { values: null, note: "Not read in a dashboard run (it needs Google Trends' task queue).", source: null, read_at },
+    },
+    related: { source: kwSlug, read_at, difficulty_source: "DATAFORSEO_POST_DATAFORSEO_LABS_BULK_KEYWORD_DIFFICULTY_LIVE", rows },
+    stages, awareness: awareness(stages),
+    clusters: { skipped: "Clustering runs in chat (searchfit-seo:keyword-clustering); a dashboard run doesn't cluster." },
+    rankers: serp ? { source: "DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID", read_at, note: "United States", rows: rankers } : { rows: [], note: "The top-10 task didn't finish in time; run again for it." },
+    ai_cited: {
+      source: "DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE", read_at, prompts: [`What is ${topic}?`],
+      rows: [...cited.keys()].map((domain) => ({ domain, answers: 1, of: 1 })),
+      llm_mentions: { source: "DATAFORSEO_GET_AI_OPTIMIZATION_LLM_MENTIONS_TOP_DOMAINS_LIVE", read_at, note: mentionRows.length ? "ChatGPT platform, United States, exact match" : "ChatGPT platform, United States, exact match: no mentions recorded for this term", rows: mentionRows },
+    },
+    audience: { stand_in: "The audience map runs in chat (audience-map skill); a dashboard run doesn't include it.", panels: [], not_available: ["Gender", "Age", "Affinity", "Tool use", "LinkedIn overlap"] },
+  };
+  return snapshot;
+}
+
+// ---------- one site check ----------
+
+export async function checkSite(domain, check, site, c, { deadlineMs = 200000 } = {}) {
+  const until = Date.now() + deadlineMs;
+  const read_at = today();
+  if (check === "links") {
+    const d = await c.run("DATAFORSEO_GET_BACKLINKS_SUMMARY_LIVE", { target: domain, include_subdomains: true });
+    const r = result(d);
+    return { schema: "seo-research/site-links/1", domain, run_at: new Date().toISOString(), run_by: "dashboard",
+      backlinks: { value: r.backlinks ?? null, source: "DATAFORSEO_GET_BACKLINKS_SUMMARY_LIVE", read_at },
+      referring_domains: { value: r.referring_domains ?? null, source: "DATAFORSEO_GET_BACKLINKS_SUMMARY_LIVE", read_at },
+      rank: r.rank ?? null, referring_domain_list: null, new_domains: null, lost_domains: null, spam_flags: [] };
+  }
+  if (check === "rank") {
+    const kws = (site.keywords || []).slice(0, 25);
+    if (!kws.length) throw new Error(`Add keywords to track for ${domain} first`);
+    const post = await c.run("DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST", { tasks: kws.map((k) => ({ keyword: k, depth: 10, language_code: "en", location_code: US })) });
+    const ids = (post.tasks || []).map((t) => t.id);
+    const got = await waitFor(c, "DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID", ids, until);
+    const keywords = ids.map((id, i) => {
+      const hit = ((got.get(id) || {}).items || []).find((x) => x.type === "organic" && (x.domain || "").replace(/^www\./, "").endsWith(domain));
+      return { keyword: kws[i], position: hit ? hit.rank_group : null, url: hit ? hit.url : null, ...(got.has(id) ? {} : { note: "not back in time" }) };
+    });
+    const ranked = keywords.filter((k) => k.position);
+    return { schema: "seo-research/site-rank/1", domain, run_at: new Date().toISOString(), run_by: "dashboard", source: "DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID", read_at,
+      keywords, search_console: { connected: false, rows: [] },
+      avg_position: { value: ranked.length ? Math.round((ranked.reduce((a, k) => a + k.position, 0) / ranked.length) * 10) / 10 : null, note: `${ranked.length} of ${keywords.length} keywords in the top 10, United States`, source: "DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID", read_at } };
+  }
+  if (check === "crawl") {
+    const post = await c.run("DATAFORSEO_CREATE_ON_PAGE_TASK_POST", { target: domain, max_crawl_pages: 500 });
+    const id = task(post).id;
+    let r = {};
+    while (Date.now() < until) {
+      const d = await c.run("DATAFORSEO_GET_ON_PAGE_SUMMARY_BY_ID", { id });
+      r = result(d);
+      if (r.crawl_progress === "finished") break;
+      await sleep(6000);
+    }
+    const p = r.page_metrics || {}; const chk = p.checks || {};
+    const done = r.crawl_progress === "finished";
+    return { schema: "seo-research/site-crawl/1", domain, run_at: new Date().toISOString(), run_by: "dashboard", task_id: id,
+      pages_crawled: { value: r.crawl_status?.pages_crawled ?? null, source: "DATAFORSEO_GET_ON_PAGE_SUMMARY_BY_ID", read_at, ...(done ? {} : { note: "the crawl was still running when this was saved" }) },
+      broken_pages: { value: (chk.is_4xx_code || 0) + (chk.is_5xx_code || 0), source: "DATAFORSEO_GET_ON_PAGE_SUMMARY_BY_ID", read_at },
+      duplicate_titles: chk.duplicate_title ?? null, non_indexable: p.non_indexable ?? null, onpage_score: p.onpage_score ?? null };
+  }
+  throw new Error("check must be rank, links or crawl");
+}

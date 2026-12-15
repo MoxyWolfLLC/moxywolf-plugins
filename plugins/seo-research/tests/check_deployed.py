@@ -36,13 +36,13 @@ def check(name, ok, detail=""):
 
 
 s, r = post(URL, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "check_deployed", "version": "1"}}})
-check("initialize 200", s == 200 and r["result"]["serverInfo"]["version"] == "0.2.0", f"{s} {r and r['result']['serverInfo']}")
+check("initialize 200", s == 200 and r["result"]["serverInfo"]["version"] == "0.3.0", f"{s} {r and r['result']['serverInfo']}")
 head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
 check("built from this checkout's HEAD", r["result"]["serverInfo"].get("commit") == head, f"deployed {r['result']['serverInfo'].get('commit')}, HEAD {head}")
 s, r = post(URL, {"jsonrpc": "2.0", "method": "notifications/initialized"})
 check("notification 202", s == 202, str(s))
 s, r = post(URL, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-check("seven tools", s == 200 and len(r["result"]["tools"]) == 7, str(sorted(t["name"] for t in r["result"]["tools"])))
+check("nine tools", s == 200 and len(r["result"]["tools"]) == 9, str(sorted(t["name"] for t in r["result"]["tools"])))
 s, r = post(URL, {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "open_dashboard", "arguments": {}}})
 text = r["result"]["content"][0]["text"] if s == 200 else ""
 check("open_dashboard 200, not an error", s == 200 and not r["result"].get("isError"), text.splitlines()[0] if text else str(s))

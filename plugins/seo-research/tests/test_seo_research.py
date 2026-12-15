@@ -393,7 +393,7 @@ out.topic = { searches: s.metrics.monthly_searches.value, trend: s.metrics.trend
 out.stage = [stageOf("odrl examples"), stageOf("what is odrl"), stageOf("odrl vs xacml"), stageOf("odrl pricing"), stageOf("odrl")];
 out.aw = [awareness({ "Solution aware": 10, "Product aware": 10 }), awareness({})];
 const links = await checkSite("stigviewer.com", "links", {}, { run: async () => T([{ backlinks: 1200, referring_domains: 80, rank: 310 }]) });
-out.links = [links.schema, links.domain, links.check];
+out.links = [links.schema, links.domain, links.backlinks.value, links.referring_domains.value];
 console.log(JSON.stringify(out));
 """
 
@@ -439,7 +439,7 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(self.o["stage"], ["Solution aware", "Problem aware", "Product aware", "Most aware", None])
         self.assertEqual(self.o["aw"][0], {"score": 3.5, "stage": "Product aware", "share": 0.5})
         self.assertEqual(self.o["aw"][1], {"score": None, "stage": None, "share": None})
-        self.assertEqual(self.o["links"][1:], ["stigviewer.com", "links"])
+        self.assertEqual(self.o["links"], ["seo-research/site-links/1", "stigviewer.com", 1200, 80])
 
 
 class StaticTests(unittest.TestCase):
