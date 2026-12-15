@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SERVER = { name: "seo-research", version: "0.3.1" };
+const SERVER = { name: "seo-research", version: "0.3.2" };
 const PROTOCOL = "2025-06-18";
 const SUPPORTED = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const UI_URI = "ui://seo-research/dashboard";
@@ -133,6 +133,7 @@ export function topicSummary(snap) {
   const m = snap.metrics || {};
   return {
     last_run: String(snap.run_at || "").slice(0, 10) || null,
+    last_run_at: snap.run_at || null,
     monthly_searches: val(m.monthly_searches) ?? null,
     change_pct: m.trend_12m && typeof m.trend_12m.change_pct === "number" ? m.trend_12m.change_pct : null,
     awareness: snap.awareness || null,
@@ -154,7 +155,7 @@ function listTopics(F) {
   return [...bySlug.values()].map((t) => {
     const latest = listSnapshots(F, `topics/${t.slug}`)[0];
     const snap = latest ? F.get(latest) : null;
-    return { ...t, name: snap?.topic || t.name, ...(topicSummary(snap) || { last_run: null, monthly_searches: null, change_pct: null, awareness: null }) };
+    return { ...t, name: snap?.topic || t.name, ...(topicSummary(snap) || { last_run: null, last_run_at: null, monthly_searches: null, change_pct: null, awareness: null }) };
   });
 }
 
@@ -220,7 +221,7 @@ export const TOOLS = [
     name: "open_dashboard",
     title: "Open the SEO research dashboard",
     description: "Opens the seo-research dashboard: topic search first, saved topics, my sites, and spend against the $25 monthly cap. Reads only; never spends. Also returns the same numbers as text.",
-    inputSchema: { type: "object", properties: { topic: { type: "string", description: "Topic to show first" }, tab: { type: "string", enum: ["topic", "sites"] } }, additionalProperties: false },
+    inputSchema: { type: "object", properties: { topic: { type: "string", description: "Topic to show first" }, run: { type: "string", description: "One saved run of that topic, by file name (as in selected.history); the newest without it" }, tab: { type: "string", enum: ["topic", "sites"] } }, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
     _meta: UI_META,
   },
@@ -297,18 +298,25 @@ function dashboardState(F, args = {}, hasData = true) {
   const sites = listSites(F);
   const wanted = args.topic ? slugify(args.topic) : null;
   const pick = (wanted && topics.find((t) => t.slug === wanted)) || [...topics].filter((t) => t.last_run).sort((a, b) => (a.last_run < b.last_run ? 1 : -1))[0] || null;
+  // A run belongs to one named topic: never fall back to another topic's run of the same file name.
+  if (args.run && (!wanted || !pick || pick.slug !== wanted)) throw new ToolError(`a run needs a saved topic; ${args.topic ? `no topic ${args.topic}` : "give the topic too"}`);
   let selected = null;
   if (pick) {
     const files = listSnapshots(F, `topics/${pick.slug}`);
-    let snapshot = files[0] ? F.get(files[0]) : null;
+    // run: one saved run of this topic by file name; without it, the newest.
+    const shown = args.run ? files.find((f) => base(f) === args.run) : files[0];
+    if (args.run && !shown) throw new ToolError(`${pick.name} has no run ${args.run}`);
+    let snapshot = shown ? F.get(shown) : null;
     const aud = listSnapshots(F, `topics/${pick.slug}/audience`)[0];
     const audSnap = aud ? F.get(aud) : null;
-    if (audSnap && audSnap.audience && snapshot && String(audSnap.run_at || "") > String(snapshot.run_at || "")) {
+    if (!args.run && audSnap && audSnap.audience && snapshot && String(audSnap.run_at || "") > String(snapshot.run_at || "")) {
       snapshot = { ...snapshot, audience: audSnap.audience, audience_read_at: String(audSnap.run_at).slice(0, 10) };
     } else if (audSnap && audSnap.audience && !snapshot) {
       snapshot = { topic: audSnap.topic || pick.name, run_at: audSnap.run_at, audience_only: true, audience: audSnap.audience, audience_read_at: String(audSnap.run_at || "").slice(0, 10), changes_since: audSnap.changes_since };
     }
-    selected = { slug: pick.slug, name: pick.name, snapshot, runs: files.length };
+    const history = files.slice(0, 50).map((f) => { const s = F.get(f) || {}; const m = s.metrics || {};
+      return { file: base(f), run_at: s.run_at || null, searches: val(m.monthly_searches) ?? null, difficulty: val(m.difficulty) ?? null, awareness: s.awareness?.stage || null, changes: s.changes_since?.lines || [], actual_usd: s.actual_usd ?? null }; });
+    selected = { slug: pick.slug, name: pick.name, snapshot, runs: files.length, file: shown ? base(shown) : null, latest: files[0] ? base(files[0]) : null, history };
   }
   return { has_data: hasData, tab: args.tab === "sites" ? "sites" : "topic", spend: spend(F), topics, sites, selected };
 }

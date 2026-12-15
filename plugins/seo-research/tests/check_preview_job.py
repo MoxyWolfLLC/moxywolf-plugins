@@ -35,3 +35,8 @@ print("snapshot", snap.get("topic"), snap.get("run_at"), "searches", (snap.get("
 print("billed via", snap.get("billed_via"))
 assert g["structuredContent"]["job"]["status"] == "done" and snap.get("topic") == topic
 assert snap.get("billed_via") == "composio connect (consumer key)", "the run wasn't billed through Composio Connect"
+# SEO-006: the new run is the topic's newest and reads back by file name, with its place in the history.
+sel = g["structuredContent"]["selected"]
+back = post({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "open_dashboard", "arguments": {"topic": topic, "run": sel["file"]}}})["structuredContent"]["selected"]
+print("run file", sel["file"], "latest", sel["latest"], "history", len(sel["history"]), "read back", back["snapshot"].get("run_at"))
+assert sel["file"] == sel["latest"] == sel["history"][0]["file"] and back["file"] == sel["file"] and back["snapshot"]["run_at"] == snap["run_at"]

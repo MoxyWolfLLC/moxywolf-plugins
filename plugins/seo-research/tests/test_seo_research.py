@@ -321,6 +321,19 @@ out.jobs = { first: [j1.structuredContent.job.status, !!jid, j1.content[0].text.
   done: [g2.structuredContent.job.status, g2.content[0].text.split(".")[0], g2.structuredContent.selected.snapshot.topic, mem.get(`jobs/${jid}`).status],
   failed: [g3.structuredContent.job.status, g3.structuredContent.job.message, g3.structuredContent.tab, g3.structuredContent.site],
   stale: [g4.structuredContent.job.status, g4.structuredContent.job.message, mem.get("jobs/old").status], unknown: [!!g5.isError, g5.content[0].text] };
+// SEO-006: past runs of a topic, newest first by run number, and one opened by file.
+const H = (d, n, s) => ({ schema: "seo-research/topic/1", topic: "hist", run_at: d + "T14:5" + n + ":00Z", actual_usd: 0.13,
+  metrics: { monthly_searches: { value: s, source: "x", read_at: d }, difficulty: { value: 26 } }, awareness: { stage: n === "0" ? "Solution aware" : null }, changes_since: { previous: null, lines: ["line " + n] } });
+mem.set("topics/hist/2026-12-14.json", H("2026-12-14", "1", 700)); mem.set("topics/hist/2026-12-15.json", H("2026-12-15", "2", 710));
+mem.set("topics/hist/2026-12-15-2.json", H("2026-12-15", "3", 720)); mem.set("topics/hist/2026-12-15-10.json", H("2026-12-15", "0", 730));
+const hNew = (await callJ("open_dashboard", { topic: "hist" })).structuredContent;
+const hOld = (await callJ("open_dashboard", { topic: "hist", run: "2026-12-14.json" })).structuredContent;
+const hBad = await callJ("open_dashboard", { topic: "hist", run: "2026-12-01.json" });
+const hNoTopic = await callJ("open_dashboard", { topic: "nope", run: "2026-12-14.json" });
+const hNoName = await callJ("open_dashboard", { run: "2026-12-14.json" });
+out.hist = { file: hNew.selected.file, latest: hNew.selected.latest, order: hNew.selected.history.map((h) => h.file), first: hNew.selected.history[0],
+  old: [hOld.selected.file, hOld.selected.latest, hOld.selected.snapshot.metrics.monthly_searches.value], bad: [!!hBad.isError, hBad.content[0].text],
+  lastRunAt: hNew.topics.find((x) => x.slug === "hist").last_run_at, noTopic: [!!hNoTopic.isError, hNoTopic.content[0].text, !!hNoName.isError] };
 // At the cap a run is refused before the runner is called.
 const before = ran.length;
 mem.set("spend/2026-12/zz", { at: new Date().toISOString(), skill: "x", target: "x", estimated_usd: 0, actual_usd: 24.9 });
@@ -341,7 +354,7 @@ class HostedTests(unittest.TestCase):
             f.unlink()
         self.assertEqual(r.returncode, 0, r.stderr)
         o = json.loads(r.stdout)
-        self.assertEqual(o["init"], [200, "0.3.1", None])
+        self.assertEqual(o["init"], [200, "0.3.2", None])
         self.assertEqual(o["note"], 202)
         self.assertEqual(o["batch"][:3], [200, 2, "SEO research: $0.57 of $25 spent in " + o["batch"][2].split(" spent in ")[1]])
         self.assertEqual(o["batch"][3], "text/html;profile=mcp-app")
@@ -373,6 +386,14 @@ class HostedTests(unittest.TestCase):
         self.assertEqual(site["failedLogged"], [["site-crawl", 0.01]], "a failed run still logs what Composio charged")
         self.assertEqual(o["cap"], [True, True, 0])
         self.assertEqual(o["via"], ["composio connect (consumer key)"] * 2)
+        h = o["hist"]
+        self.assertEqual([h["file"], h["latest"]], ["2026-12-15-10.json"] * 2)
+        self.assertEqual(h["order"], ["2026-12-15-10.json", "2026-12-15-2.json", "2026-12-15.json", "2026-12-14.json"], "run 10 is newer than run 2")
+        self.assertEqual(h["first"], {"file": "2026-12-15-10.json", "run_at": "2026-12-15T14:50:00Z", "searches": 730, "difficulty": 26, "awareness": "Solution aware", "changes": ["line 0"], "actual_usd": 0.13})
+        self.assertEqual(h["old"], ["2026-12-14.json", "2026-12-15-10.json", 700])
+        self.assertEqual(h["bad"][0], True); self.assertIn("no run 2026-12-01.json", h["bad"][1])
+        self.assertEqual(h["lastRunAt"], "2026-12-15T14:50:00Z")
+        self.assertEqual(h["noTopic"][0], True); self.assertIn("no topic nope", h["noTopic"][1]); self.assertEqual(h["noTopic"][2], True)
         j = o["jobs"]
         self.assertEqual(j["first"], ["running", True, "Started researching jobs topic", True])
         self.assertEqual(j["running"], ["running", False], "the run finishes after the answer")
@@ -758,9 +779,15 @@ const snapshot = { topic: 'topic 49', run_at: '2026-12-14T00:00:00Z', location: 
   audience: { stand_in: 'A stand-in for SparkToro', panels: [{ label: 'LinkedIn posts and authors', source: 'GETANYAPI_LINKEDIN_SEARCH_POSTS_FULL', rows: [{ name: 'Posts on it', value: '64' }] },
     { label: 'LinkedIn pages, groups and people', source: 'scrape_linkedin_search_sales_nav_people', skipped: 'the day\'s LinkedIn limit was under half' }],
     not_available: ['Gender', 'Age'] } };
+topics[49].last_run_at = new Date().toISOString();
+topics[48].awareness = null;
+topics[44].last_run = null; topics[44].awareness = null;
+snapshot.changes_since = { previous: '2026-12-13', lines: ['Searches a month up from 1000 to 1049'] };
+const history = [{ file: '2026-12-14.json', run_at: '2026-12-14T15:00:00Z', searches: 1049, difficulty: 30, awareness: 'Solution aware', changes: ['Searches a month up from 1000 to 1049'], actual_usd: 0.13 },
+  { file: '2026-12-13.json', run_at: '2026-12-13T15:00:00Z', searches: 1000, difficulty: 30, awareness: 'Solution aware', changes: ['First run'], actual_usd: 0.13 }];
 const state = { has_data: true, tab: 'topic', spend: { month: '2026-12', total_usd: 6.4, cap_usd: 25, left_usd: 18.6 }, topics,
   sites: [{ domain: 'stigviewer.com', keywords: ['stig viewer'], competitors: ['tenable.com'], latest: {} }],
-  selected: { slug: 'topic-49', name: 'topic 49', snapshot, runs: 1 } };
+  selected: { slug: 'topic-49', name: 'topic 49', snapshot, runs: 2, file: '2026-12-14.json', latest: '2026-12-14.json', history } };
 listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: state } } });
 const topicHtml = app.innerHTML;
 const clickTarget = (act, v) => ({ dataset: { act, v }, tagName: 'BUTTON', closest: function () { return this; } });
@@ -811,7 +838,22 @@ const settle = async () => { for (let i = 0; i < 60; i++) await tick(); };
   await settle();
   const allCalls = posted.slice(beforeRuns).filter((m) => m.method === 'tools/call').map((m) => [m.params.name, m.params.arguments]);
   const runCalls = allCalls.filter((c) => c[0] !== 'get_job'), jobPolls = allCalls.filter((c) => c[0] === 'get_job').map((c) => c[1].job);
-  console.log(JSON.stringify({ jobPolls, runTimers: timers.slice(timersBefore), topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml: app.innerHTML }));
+  const afterRunsHtml = app.innerHTML;
+  // SEO-006: Update research re-runs the topic shown, says what changed; Past runs opens an older run.
+  const beforeUpd = posted.length;
+  listeners.doc.click({ target: clickTarget('update', 'topic 49') });
+  await settle();
+  const updCalls = posted.slice(beforeUpd).filter((m) => m.method === 'tools/call' && m.params.name !== 'get_job').map((m) => [m.params.name, m.params.arguments]);
+  const afterUpdHtml = app.innerHTML;
+  listeners.doc.click({ target: clickTarget('toggle-runs') });
+  const runsHtml = app.innerHTML;
+  const beforeOpen = posted.length;
+  listeners.doc.click({ target: clickTarget('open-run', '2026-12-13.json') });
+  await tick();
+  const openCalls = posted.slice(beforeOpen).filter((m) => m.method === 'tools/call').map((m) => [m.params.name, m.params.arguments]);
+  listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: Object.assign({}, state, { selected: Object.assign({}, state.selected, { file: '2026-12-13.json' }) }) } } });
+  const olderHtml = app.innerHTML;
+  console.log(JSON.stringify({ updCalls, afterUpdHtml, runsHtml, openCalls, olderHtml, jobPolls, runTimers: timers.slice(timersBefore), topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml }));
 })();
 """
 
@@ -908,6 +950,31 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("Composio said no", h)
         self.assertIn('role="alert"', h)
         self.assertNotIn('class="spin"', h)
+
+    def test_last_run_time_and_awareness_wording(self):
+        # SEO-006 criterion 2: a run made today says so, with its time; a run topic without searches to grade says that.
+        h = self.out["topicHtml"]
+        self.assertRegex(h, r"Today, \d{1,2}:\d{2}")
+        self.assertIn("No searches to grade", h)
+        self.assertIn(">Not run<", h)
+        self.assertNotIn(">not run<", h)
+
+    def test_update_research_and_what_changed(self):
+        self.assertIn('data-act="update" data-v="topic 49"', self.out["topicHtml"])
+        self.assertIn("Update research · about $0.30", self.out["topicHtml"])
+        self.assertEqual(self.out["updCalls"], [["run_topic_research", {"topic": "topic 49"}]])
+        # The status line itself carries what changed (the report's own "Since your … run" box says it differently).
+        self.assertIn('role="status">Researched topic 49 for $0.23. SEO research: ... Against the run of 2026-12-13: Searches a month up from 1000 to 1049.</div>', self.out["afterUpdHtml"])
+
+    def test_past_runs_open_an_older_run(self):
+        self.assertIn("Past runs", self.out["topicHtml"])
+        self.assertIn('data-act="toggle-runs" aria-expanded="false"', self.out["topicHtml"])
+        r = self.out["runsHtml"]
+        self.assertIn('data-act="open-run" data-v="2026-12-13.json"', r)
+        self.assertIn("First run", r)
+        self.assertEqual(self.out["openCalls"], [["open_dashboard", {"topic": "topic 49", "run": "2026-12-13.json", "tab": "topic"}]])
+        self.assertIn("an older run", self.out["olderHtml"])
+        self.assertIn('data-act="open-run" data-v=""', self.out["olderHtml"])
 
     def test_no_black_blocks(self):
         css = DASHBOARD.read_text().split("<style>", 1)[1].split("</style>", 1)[0]

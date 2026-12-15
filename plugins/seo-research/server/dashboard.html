@@ -113,7 +113,7 @@
     if (r && r.isError) throw new Error((r.content && r.content[0] && r.content[0].text) || "tool error");
     return r;
   }
-  async function refresh(topic) { try { take(await tool("open_dashboard", topic ? { topic, tab: S.tab } : { tab: S.tab })); } catch (e) { fail(e); } }
+  async function refresh(topic, run) { try { take(await tool("open_dashboard", topic ? { topic, ...(run ? { run } : {}), tab: S.tab } : { tab: S.tab })); } catch (e) { fail(e); } }
   // A run button runs: it calls the server's own tool, which does the research and saves it, and the
   // result fills the dashboard. No chat message and no model. The only stop is the $25 cap.
   // A run press starts a job and answers at once; the page asks how it stands every 4 s.
@@ -142,6 +142,8 @@
         take(r);
         if (step.site) { S.tab = "sites"; S.site = step.site; }
         S.sent = (r.content && r.content[0] && r.content[0].text || "").split("\n")[0];
+        const ch = !step.site && S.state && S.state.selected && S.state.selected.snapshot && S.state.selected.snapshot.changes_since;
+        if (ch && ch.lines && ch.lines.length) S.sent += ` ${ch.previous ? `Against the run of ${ch.previous}: ` : ""}${ch.lines.join("; ")}.`;
       } catch (e) { S.busy = ""; fail(e); return; }
     }
     S.busy = ""; render();
@@ -154,7 +156,12 @@
   const val = (x) => (x && typeof x === "object" && "value" in x ? x.value : x);
   const fmt = (n) => (n == null || n === "" ? "n/a" : typeof n === "number" ? n.toLocaleString("en-US") : esc(n));
   const usd = (n) => "$" + Number(n || 0).toFixed(2);
-  const stageTag = (s) => s && TONE[s] ? `<span class="stage" style="background:${TONE[s][0]};color:${TONE[s][1]}">${esc(s)}</span>` : `<span class="muted small">not run</span>`;
+  const stageTag = (s) => s && TONE[s] ? `<span class="stage" style="background:${TONE[s][0]};color:${TONE[s][1]}">${esc(s)}</span>` : `<span class="muted small">no stage</span>`;
+  const when = (iso) => { const t = new Date(iso); if (isNaN(t)) return null;
+    const day = (x) => x.toDateString(), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
+    const time = t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return day(t) === day(now) ? `Today, ${time}` : day(t) === day(y) ? `Yesterday, ${time}` : t.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }); };
+  const lastRun = (t) => (t.last_run_at && when(t.last_run_at)) || ago(t.last_run);
   const ago = (d) => { if (!d) return "Never"; const days = Math.round((Date.now() - Date.parse(d)) / 864e5); return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? `${days} days ago` : `${Math.round(days / 7)} weeks ago`; };
   const src = (o) => o && o.source ? `<div class="small muted src">Source: ${esc(o.source)}${o.read_at ? `, read ${esc(o.read_at)}` : ""}</div>` : "";
   const spendLeft = () => (S.state ? S.state.spend.left_usd : 25);
@@ -232,10 +239,10 @@
           <td><input type="checkbox" data-act="pick" data-v="${esc(t.name)}" ${S.picked.has(t.name) ? "checked" : ""} aria-label="Pick ${esc(t.name)}"></td>
           <td><button class="link" data-act="open-topic" data-v="${esc(t.name)}">${esc(t.name)}</button></td>
           <td class="muted">${esc(t.group || "Unsorted")}</td>
-          <td>${t.awareness && t.awareness.stage ? `${stageTag(t.awareness.stage)} <span class="small muted">${Number(t.awareness.score).toFixed(1)}</span>` : stageTag(null)}</td>
+          <td>${t.awareness && t.awareness.stage ? `${stageTag(t.awareness.stage)} <span class="small muted">${Number(t.awareness.score).toFixed(1)}</span>` : t.last_run ? `<span class="muted small">No searches to grade</span>` : `<span class="muted small">Not run</span>`}</td>
           <td class="num">${t.monthly_searches == null ? "Not run" : fmt(t.monthly_searches)}</td>
           <td class="num" style="color:${(t.change_pct || 0) > 0 ? "var(--teal-ink)" : (t.change_pct || 0) < 0 ? "var(--orange-ink)" : "var(--muted)"}">${t.change_pct == null ? "" : t.change_pct > 0 ? `Up ${t.change_pct}%` : t.change_pct < 0 ? `Down ${Math.abs(t.change_pct)}%` : "Flat"}</td>
-          <td class="muted">${ago(t.last_run)}</td>
+          <td class="muted">${esc(lastRun(t))}</td>
           <td class="num"><button class="remove" data-act="remove-topic" data-v="${esc(t.name)}" aria-label="Remove ${esc(t.name)}">Remove</button></td></tr>`).join("")}</tbody>
       </table></div>
       <div class="row between small muted"><span>Showing ${shown.length} of ${rows.length}${rows.length !== T.length ? " matching" : ""}</span>
@@ -255,7 +262,10 @@
     const related = (snap.related && snap.related.rows) || [];
     const aud = snap.audience || {};
     return `
-      <div class="row between"><h2 style="font-size:22px">${esc(snap.topic)}</h2><span class="small muted">Run ${esc(String(snap.run_at || "").slice(0, 10))} · ${esc(snap.location || "")}</span></div>
+      <div class="row between"><h2 style="font-size:22px">${esc(snap.topic)}</h2>
+        <div class="row"><span class="small muted">Run ${esc(when(snap.run_at) || String(snap.run_at || "").slice(0, 10))} · ${esc(snap.location || "")} · ${sel.runs} run${sel.runs === 1 ? "" : "s"} saved</span>
+        <button class="soft" data-act="update" data-v="${esc(sel.name)}">Update research · about ${usd(COST.topic)}</button></div></div>
+      ${sel.file && sel.latest && sel.file !== sel.latest ? `<div class="notice ask">You're looking at an older run, from ${esc(when(snap.run_at) || sel.file)}. <button data-act="open-run" data-v="">Back to the newest run</button></div>` : ""}
       ${snap.audience_only ? `<p class="small muted">Only the audience has been read for this topic. Press Research it for searches, stages and who ranks.</p>` : snap.audience_read_at ? `<p class="small muted">Audience read ${esc(snap.audience_read_at)}, after this run.</p>` : ""}
       <section class="grid">
         ${[["Searches a month", fmt(val(m.monthly_searches)), m.monthly_searches], ["Trend, 12 months", trend, m.trend_12m], ["Difficulty", val(m.difficulty) == null ? "n/a" : `${fmt(val(m.difficulty))} of 100`, m.difficulty], ["Top countries", m.top_countries && m.top_countries.values ? esc(m.top_countries.values.join(", ")) : "n/a", m.top_countries]]
@@ -293,7 +303,20 @@
           ${((snap.ai_cited && snap.ai_cited.rows) || []).slice(0, 8).map((r) => `<div class="row between small"><span>${esc(r.domain)}</span><span class="muted">${esc(r.answers)} of ${esc(r.of)} answers</span></div>`).join("") || `<p class="muted small">None saved.</p>`}${src(snap.ai_cited)}
           ${snap.changes_since ? `<div class="notice" style="background:var(--paper)"><strong>${snap.changes_since.previous ? `Since your ${esc(snap.changes_since.previous)} run:` : "First run."}</strong> ${esc((snap.changes_since.lines || []).filter((l) => l !== "First run").join("; "))}</div>` : ""}
         </div>
-      </section>`;
+      </section>
+      ${pastRuns(sel)}`;
+  }
+  // Every saved run of the topic, newest first; pressing one shows it. Runs are never changed.
+  function pastRuns(sel) {
+    const h = sel.history || [];
+    if (!h.length) return "";
+    return `<section class="card">
+      <h3 class="${S.runsOpen ? "open" : ""}"><button class="link" style="color:var(--ink);font-size:17px" data-act="toggle-runs" aria-expanded="${S.runsOpen ? "true" : "false"}"><span class="tri" aria-hidden="true">▶</span> Past runs <span class="muted" style="font-weight:400;font-size:14px">${sel.runs} saved${sel.runs > h.length ? `, the ${h.length} most recent shown` : ""}</span></button></h3>
+      ${S.runsOpen ? `<div style="overflow-x:auto"><table><thead><tr><th>Run</th><th class="num">Searches a month</th><th class="num">Difficulty</th><th>Awareness</th><th>What changed</th><th class="num">Cost</th></tr></thead><tbody>
+        ${h.map((r) => `<tr class="${r.file === sel.file ? "sel" : ""}"><td><button class="link" data-act="open-run" data-v="${esc(r.file === sel.latest ? "" : r.file)}">${esc(when(r.run_at) || r.file)}</button>${r.file === sel.latest ? ` <span class="small muted">newest</span>` : ""}</td>
+          <td class="num">${fmt(r.searches)}</td><td class="num">${fmt(r.difficulty)}</td><td>${r.awareness ? stageTag(r.awareness) : `<span class="muted small">No searches to grade</span>`}</td>
+          <td class="small">${esc((r.changes || []).join("; "))}</td><td class="num">${r.actual_usd == null ? "n/a" : usd(r.actual_usd)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    </section>`;
   }
 
   function sitesTab() {
@@ -330,11 +353,14 @@
   // ---------- events ----------
   document.addEventListener("click", async (ev) => {
     const b = ev.target.closest("[data-act]"); if (!b || b.tagName === "FORM") return;
-    if (S.busy && ["rerun", "check"].includes(b.dataset.act)) return; // one run at a time
+    if (S.busy && ["rerun", "check", "update"].includes(b.dataset.act)) return; // one run at a time
     const act = b.dataset.act, v = b.dataset.v;
     if (act === "tab") { S.tab = v; S.ask = null; S.sent = ""; render(); }
     else if (act === "toggle-topics") { S.topicsOpen = !S.topicsOpen; render(); }
     else if (act === "toggle-sites") { S.sitesOpen = !S.sitesOpen; render(); }
+    else if (act === "toggle-runs") { S.runsOpen = !S.runsOpen; render(); }
+    else if (act === "open-run") { const name = S.state && S.state.selected && S.state.selected.name; if (name) await refresh(name, v); }
+    else if (act === "update") { S.sent = ""; await go({ label: `Update “${v}”`, cost: COST.topic, steps: [{ label: `Updating “${v}”… this takes a minute or two.`, tool: "run_topic_research", args: { topic: v } }] }); }
     else if (act === "more") { S.shown += PAGE; render(); }
     else if (act === "pick") { S.picked.has(v) ? S.picked.delete(v) : S.picked.add(v); render(); }
     else if (act === "open-topic") { S.query = v; S.ask = null; S.sent = ""; await refresh(v); }
