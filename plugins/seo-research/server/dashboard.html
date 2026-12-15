@@ -87,7 +87,7 @@
   const TONE = { "Unaware": ["#F1ECE4", "#5D5D5D"], "Problem aware": ["#FEF0E7", "#A8410C"], "Solution aware": ["#E6F1FA", "#005A9C"], "Product aware": ["#E0F8F6", "#00655F"], "Most aware": ["#FDF3DA", "#6B4A00"] };
   const PAGE = 8;
 
-  const S = { state: null, tab: "topic", query: "", filter: "", group: "all", sort: "vol", shown: PAGE, picked: new Set(), topicsOpen: true, sitesOpen: true, ask: null, sent: "", where: "top", checks: { rank: true, links: true, crawl: true }, sugg: { keywords: new Set(), competitors: new Set() }, openRows: new Set(), site: null, siteDraft: "", drafts: { keywords: "", competitors: "" }, error: "" };
+  const S = { state: null, tab: "topic", query: "", filter: "", group: "all", sort: "vol", shown: PAGE, picked: new Set(), topicsOpen: true, sitesOpen: true, ask: null, sent: "", where: "top", checks: { rank: true, links: true, crawl: true }, checkRuns: null, sugg: {}, openRows: new Set(), site: null, siteDraft: "", drafts: { keywords: "", competitors: "" }, error: "" };
 
   // ---------- the host bridge (MCP Apps: JSON-RPC over postMessage) ----------
   const inHost = window.parent && window.parent !== window;
@@ -160,18 +160,18 @@
     S.sent = ""; S.error = ""; S.ask = null; S.where = "site:" + site;
     let left = spendLeft(); const start = [], refused = [];
     for (const c of picked) { if (left - COST[c[0]] < 0) refused.push(c[1]); else { left -= COST[c[0]]; start.push(c); } }
-    S.busy = start.length ? `Running ${start.map((c) => c[1].toLowerCase()).join(", ")} for ${site}…` : ""; render();
-    const results = await Promise.all(start.map(async ([k, label]) => {
-      try { const r = await runOne({ tool: "run_site_check", args: { domain: site, check: k } }); return { r, line: firstLine(r) }; }
-      catch (e) { return { err: `${label}: ${e.message || e}` }; }
+    S.checkRuns = { site, rows: picked.map(([k, label]) => ({ k, label, state: refused.includes(label) ? "failed" : "running", text: refused.includes(label) ? "would pass this month’s $25 cap" : "running…" })) };
+    S.busy = start.length ? "checks" : ""; render();
+    const row = (k) => S.checkRuns.rows.find((x) => x.k === k);
+    await Promise.all(start.map(async ([k]) => {
+      try { const r = await runOne({ tool: "run_site_check", args: { domain: site, check: k } }); Object.assign(row(k), { state: "done", text: firstLine(r) }); }
+      catch (e) { Object.assign(row(k), { state: "failed", text: e.message || String(e) }); }
+      render();
     }));
-    S.busy = "";
-    const ok = results.filter((x) => x.r);
-    if (ok.length) take(ok[ok.length - 1].r);
-    S.tab = "sites"; S.site = site;
-    S.sent = ok.map((x) => x.line).join(" ");
-    S.error = results.filter((x) => x.err).map((x) => x.err).concat(refused.map((l) => `${l}: would pass this month’s $25 cap`)).join(" · ");
-    render();
+    S.busy = ""; S.tab = "sites";
+    // Each check's job answered with the store as it stood then; one fresh read shows them all.
+    if (start.length) await refresh();
+    S.site = site; render();
   }
   function openLink(url) { request("ui/open-link", { url }).catch(() => { try { window.open(url, "_blank", "noopener"); } catch (e) { /* the host may block both */ } }); }
   function fail(e) { S.error = e.message || String(e); render(); }
@@ -226,6 +226,7 @@
     return S.where === where && onScreen(where) ? askBox() + errorBox() : "";
   }
   function askBox() {
+    if (S.busy === "checks") return ""; // the site panel lists each check's state
     if (S.busy) return `<div class="notice sent" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span> ${esc(S.busy)}</div>`;
     if (!S.ask) return S.sent ? `<div class="notice sent" role="status">${esc(S.sent)}</div>` : "";
     return `<div class="notice ask row between"><div style="flex:1 1 420px"><strong>${esc(S.ask.label)} needs about ${usd(S.ask.cost)}.</strong> That would pass this month’s $25 cap: only ${usd(spendLeft())} is left.</div>
@@ -395,20 +396,23 @@
       ${list("keywords", "Keywords to track", "Add a keyword to track")}
       ${list("competitors", "Competitors to compare", "Add a competitor domain")}
       <div class="row">${CHECKS.map(([k, label]) => `<label class="row small" style="gap:6px;font-weight:600"><input type="checkbox" data-act="tick-check" data-v="${k}"${S.checks[k] ? " checked" : ""}> ${label} · about ${usd(COST[k])}</label>`).join("")}
-        <button class="primary" data-act="run-checks"${checkedTotal() ? "" : " disabled"}>Run checked · about ${usd(checkedTotal())}</button></div>
+        <button class="primary" data-act="run-checks"${checkedTotal() && !S.busy ? "" : " disabled"}>Run checked · about ${usd(checkedTotal())}</button></div>
+      ${S.checkRuns && S.checkRuns.site === s.domain ? `<div class="panel small" role="status" aria-live="polite" style="display:flex;flex-direction:column;gap:4px">${S.checkRuns.rows.map((x) => `<div class="${x.state === "failed" ? "err" : ""}">${x.state === "running" ? `<span class="spin" aria-hidden="true"></span> ` : ""}<strong>${esc(x.label)}:</strong> ${esc(x.text)}</div>`).join("")}</div>` : ""}
       ${near("site:" + s.domain)}`;
   }
 
+  const picks = (site, field) => S.sugg[site + "|" + field] || (S.sugg[site + "|" + field] = new Set());
+  const shownSugg = (s, field) => { const sg = (s.suggest || {})[field]; const tracked = new Set((s[field] || []).map((v) => String(v).toLowerCase()));
+    return sg ? (sg.rows || []).filter((r) => !tracked.has(String(r.value).toLowerCase())) : []; };
   const checkedTotal = () => Math.round(CHECKS.reduce((a, [k]) => a + (S.checks[k] ? COST[k] : 0), 0) * 100) / 100;
   // The site's newest suggestions, less what it already tracks, each with a box to tick; nothing is added until Add checked.
   function suggestions(s, field) {
     const sg = (s.suggest || {})[field];
-    const tracked = new Set((s[field] || []).map((v) => String(v).toLowerCase()));
-    const rows = sg ? (sg.rows || []).filter((r) => !tracked.has(String(r.value).toLowerCase())) : [];
+    const rows = shownSugg(s, field), mine = picks(s.domain, field);
     return `<div class="row"><button class="soft" data-act="suggest" data-f="${field}">Suggest · about ${usd(COST[field])}</button>${sg ? `<span class="small muted">Last suggested ${esc(when(sg.run_at) || sg.date)}</span>` : ""}</div>
       ${sg ? `<div class="panel" style="display:flex;flex-direction:column;gap:4px"><div class="small muted">${esc(sg.note || "")}</div>
-        ${rows.map((r) => `<label class="row small" style="gap:6px"><input type="checkbox" data-act="tick-sugg" data-f="${field}" data-v="${esc(r.value)}"${S.sugg[field].has(r.value) ? " checked" : ""}> <strong>${esc(r.value)}</strong> <span class="muted">${r.volume != null ? `${fmt(r.volume)} a month · ` : ""}${esc(r.reason || "")}</span></label>`).join("") || `<span class="small muted">No new suggestions.</span>`}
-        ${rows.length ? `<div class="row"><button data-act="add-sugg" data-f="${field}"${S.sugg[field].size ? "" : " disabled"}>Add checked</button></div>` : ""}</div>` : ""}`;
+        ${rows.map((r) => `<label class="row small" style="gap:6px"><input type="checkbox" data-act="tick-sugg" data-f="${field}" data-v="${esc(r.value)}"${mine.has(r.value) ? " checked" : ""}> <strong>${esc(r.value)}</strong> <span class="muted">${r.volume != null ? `${fmt(r.volume)} a month · ` : ""}${esc(r.reason || "")}</span></label>`).join("") || `<span class="small muted">No new suggestions.</span>`}
+        ${rows.length ? `<div class="row"><button data-act="add-sugg" data-f="${field}"${rows.some((r) => mine.has(r.value)) ? "" : " disabled"}>Add checked</button></div>` : ""}</div>` : ""}`;
   }
 
   // ---------- events ----------
@@ -425,9 +429,10 @@
     else if (act === "open-link") { openLink(v); }
     else if (act === "tick-check") { S.checks[v] = !S.checks[v]; render(); }
     else if (act === "run-checks") { await runChecks(S.site); }
-    else if (act === "tick-sugg") { const set = S.sugg[b.dataset.f]; set.has(v) ? set.delete(v) : set.add(v); render(); }
+    else if (act === "tick-sugg") { const set = picks(S.site, b.dataset.f); set.has(v) ? set.delete(v) : set.add(v); render(); }
     else if (act === "suggest") { const f = b.dataset.f, site = S.site; await go({ label: `Suggest ${f} for ${site}`, cost: COST[f], where: "site:" + site, steps: [{ label: `Suggesting ${f} for ${site}…`, tool: "suggest_for_site", args: { domain: site, kind: f }, site }] }); }
-    else if (act === "add-sugg") { const f = b.dataset.f, site = S.site; try { for (const value of [...S.sugg[f]]) await tool("save_site", { action: f === "keywords" ? "add_keyword" : "add_competitor", domain: site, value }); S.sugg[f].clear(); await refresh(); } catch (e) { fail(e); } }
+    else if (act === "add-sugg") { const f = b.dataset.f, site = S.site, s = ((S.state && S.state.sites) || []).find((x) => x.domain === site); const set = picks(site, f);
+      try { for (const r of s ? shownSugg(s, f) : []) if (set.has(r.value)) await tool("save_site", { action: f === "keywords" ? "add_keyword" : "add_competitor", domain: site, value: r.value }); set.clear(); await refresh(); } catch (e) { fail(e); } }
     else if (act === "open-run") { const name = S.state && S.state.selected && S.state.selected.name; if (name) await refresh(name, v); }
     else if (act === "update") { S.sent = ""; await go({ label: `Update “${v}”`, cost: COST.topic, where: "report", steps: [{ label: `Updating “${v}”… this takes a minute or two.`, tool: "run_topic_research", args: { topic: v } }] }); }
     else if (act === "more") { S.shown += PAGE; render(); }

@@ -46,12 +46,15 @@ export function composio(key = process.env.COMPOSIO_API_KEY, f = fetch, { deadli
     // A large answer comes back as a preview, with the whole of it in a file in Composio's sandbox: read the file back, slimmed.
     const file = outer.data?.remote_file_info?.file_path;
     if (one.data === undefined && one.data_preview !== undefined) {
-      if (!/^[\w./-]+$/.test(file || "")) throw new Error("the answer was kept in Composio's sandbox with no file to read");
-      const b = await mcp("COMPOSIO_REMOTE_BASH_TOOL", { command: `python3 -c "$(echo ${b64(SLIM_PY)} | base64 -d)" '${file}' 0 ${b64(JSON.stringify(args.keywords || []))}` }, until);
-      const stdout = b.outer?.data?.stdout || "";
-      // ponytail: Connect's bash returns at most about 40,000 characters; a slimmed answer longer than that fails, never truncates.
-      if (stdout.length >= 39000) throw new Error(`too large to read back from Composio's sandbox (${stdout.length} characters)`);
-      one = JSON.parse(stdout);
+      // A read-back that fails is a failed call that keeps the charge the paid call reported.
+      try {
+        if (!/^[\w./-]+$/.test(file || "")) throw new Error("the answer was kept in Composio's sandbox with no file to read");
+        const b = await mcp("COMPOSIO_REMOTE_BASH_TOOL", { command: `python3 -c "$(echo ${b64(SLIM_PY)} | base64 -d)" '${file}' 0 ${b64(JSON.stringify(args.keywords || []))}` }, until);
+        const stdout = b.outer?.data?.stdout || "";
+        // ponytail: Connect's bash returns at most about 40,000 characters; a slimmed answer longer than that fails, never truncates.
+        if (stdout.length >= 39000) throw new Error(`too large to read back from Composio's sandbox (${stdout.length} characters)`);
+        one = JSON.parse(stdout);
+      } catch (e) { return { ok: r.ok, status: r.status, body: { error: `unreadable response: ${e.message}`, instant_charge: outer.instant_charge } }; }
     }
     const error = outer.error || rpc.result?.isError && (outer.data || outer) || (one.successful === false ? one.error || "the call failed" : null);
     return { ok: r.ok, status: r.status, body: { data: one.data, error, instant_charge: outer.instant_charge } };
@@ -257,6 +260,7 @@ export async function suggestSite(domain, kind, ctx, c) {
   const snap = (source, note, rows) => ({ schema: "seo-research/site-suggest/1", domain, kind, run_at, source, note, rows });
   if (kind === "keywords") {
     const d = await c.run("AHREFS_RETRIEVE_ORGANIC_KEYWORDS", { target: domain, country: "us", date, select: "keyword,volume,best_position,best_position_url", order_by: "volume:desc", limit: 40 });
+    if ((d.keywords || []).length && !(d.keywords || []).some((k) => fresh(k.keyword))) return snap("AHREFS_RETRIEVE_ORGANIC_KEYWORDS", "Every keyword Ahrefs has for this site is already tracked.", []);
     const rows = (d.keywords || []).filter((k) => fresh(k.keyword)).slice(0, 25)
       .map((k) => ({ value: k.keyword, volume: k.volume ?? null, position: k.best_position ?? null, url: k.best_position_url ?? null, reason: k.best_position ? `ranks #${k.best_position} now` : "ranks for it now" }));
     if (rows.length) return snap("AHREFS_RETRIEVE_ORGANIC_KEYWORDS", "Keywords this site ranks for in the United States, most searched first (Ahrefs).", rows);
@@ -268,7 +272,9 @@ export async function suggestSite(domain, kind, ctx, c) {
     return snap("DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE", "Ahrefs has no keywords for this site yet (it doesn't rank for anything). These are Google Ads ideas seeded with your saved topics.", ideas);
   }
   const d = await c.run("AHREFS_RETRIEVE_ORGANIC_COMPETITORS", { target: domain, country: "us", date, select: "competitor_domain,keywords_common,domain_rating", order_by: "keywords_common:desc", limit: 25 });
-  const rows = (d.competitors || []).filter((x) => x.competitor_domain !== domain && fresh(x.competitor_domain)).slice(0, 15)
+  const theirs = (d.competitors || []).filter((x) => x.competitor_domain !== domain);
+  if (theirs.length && !theirs.some((x) => fresh(x.competitor_domain))) return snap("AHREFS_RETRIEVE_ORGANIC_COMPETITORS", "Every competitor Ahrefs has for this site is already tracked.", []);
+  const rows = theirs.filter((x) => fresh(x.competitor_domain)).slice(0, 15)
     .map((x) => ({ value: x.competitor_domain, overlap: x.keywords_common ?? null, reason: `shares ${x.keywords_common} ranking keywords` }));
   if (rows.length) return snap("AHREFS_RETRIEVE_ORGANIC_COMPETITORS", "Sites that rank for the most of the same keywords in the United States (Ahrefs).", rows);
   const ideas = (ctx.topDomains || []).filter((x) => x.value !== domain && fresh(x.value)).slice(0, 15);
