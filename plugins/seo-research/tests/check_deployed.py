@@ -66,7 +66,10 @@ import { folderStore } from "../server/index.mjs";
 import { supabaseStore } from "../server/store-supabase.mjs";
 const a = await folderStore(process.env.SEO_RESEARCH_ARCHIVE).all();
 const live = await supabaseStore(process.env.SEO_RESEARCH_TOKEN).all();
-console.log(JSON.stringify([...a].map(([k, v]) => [k, live.has(k) && JSON.stringify(live.get(k)) === JSON.stringify(v)])));
+// jsonb keeps its own key order, so compare with keys sorted at every level.
+const canon = (x) => Array.isArray(x) ? x.map(canon) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, canon(x[k])])) : x;
+const eq = (x, y) => JSON.stringify(canon(x)) === JSON.stringify(canon(y));
+console.log(JSON.stringify([...a].map(([k, v]) => [k, live.has(k) && eq(live.get(k), v)])));
 """
     p = subprocess.run(["node", "--input-type=module", "-e", js], cwd=here, capture_output=True, text=True, timeout=60)
     check("archive read back", p.returncode == 0, p.stderr.strip()[-300:])
