@@ -4410,6 +4410,43 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 
 **Not in this item:** the site-check checkboxes, suggestions, links and row disclosures (the next item); scrolling the page.
 
+### SEO-008 – Site checks run together, the server suggests keywords and competitors, and ranking and cited pages link out with their details
+
+**Status:** done on merge of #527.
+
+**Spec:** Dorian, 2026-12-15, 5:30 and 5:33 AM PT, on the dashboard's My sites tab and topic report: "Shouldn't this be a checkbox of things to check so that the user can check them all in parallel if they want? And shouldn't *we* be telling them what their keywords *should* be? Same with competitors?" and "These should have links to their sites. And do we want individual pages as well for each, openable through a disclosure triangle?" He approved building it to production at 7:42 AM PT ("I agree. Please build it to production."). Today a site's checks are three separate buttons, its keyword and competitor lists start empty with only a typing box, and the report's "Who ranks for it" and "What AI answers cite" rows are bare domain names.
+
+**Complexity:**
+
+- Future-proofing: none. One paid tool for suggestions, saved like any run; three checkboxes over the existing run tool; two more fields saved with each topic run's top 10 and citations; a disclosure per row.
+- Direct use: SEO-005's jobs and polling for the checks; Composio's instant account through the existing client for Ahrefs (`AHREFS_RETRIEVE_ORGANIC_KEYWORDS`, `AHREFS_RETRIEVE_ORGANIC_COMPETITORS`) and Google Ads keyword ideas (`DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE`); the saved topics' latest snapshots for free competitor ideas; `save_site` to keep the ticked suggestions; MCP Apps' `ui/open-link` for links.
+- Interfaces: every link below has a declared shape.
+
+**Links introduced:** the tool `suggest_for_site {domain, kind: "keywords"|"competitors"}`, which checks the $25 cap, runs its lookup, saves `sites/<domain>/suggest-<kind>/<date>[-n].json` (`{schema: "seo-research/site-suggest/1", domain, kind, run_at, source, note, rows}`, rows `{value, volume?, position?, url?, overlap?, reason}`), logs its spend row with `billed_via`, and returns the rows with the Sites tab on that site; `RUN_COST.keywords` $0.15 (the Ahrefs lookup, plus Google Ads ideas when Ahrefs has none) and `RUN_COST.competitors` $0.02; on each new topic snapshot, `rankers.rows[].title` and `.snippet` (from Google's result), and `ai_cited.rows[].pages` (`[{url, title}]`, the cited pages); the page's `ui/open-link` request with `{url}`.
+
+**Clarifications:**
+
+- Parallel checks: every ticked check starts its own job at once; the panel shows each check's progress and result; the cap is checked per check (agent's call, 2026-12-15).
+- Where suggestions come from: keywords are the site's own Ahrefs organic keywords (what it ranks for, United States, by volume); competitors are Ahrefs' organic competitors (sites sharing the most keywords). A site Ahrefs has no data for, which a new site often is, gets keyword ideas from Google Ads seeded with the org's saved topics, and competitor ideas from the domains that appear most in the top 10 of the saved topics' newest runs (free, no call), each labeled with where it came from (agent's call, 2026-12-15, after opencontrols.ai returned nothing from Ahrefs). Keywords and competitors already tracked are left out. Nothing is added to a site until ticked and saved.
+- Links open through the host (`ui/open-link`); runs saved before this item have no titles or snippets, so their rows show the link alone: a ranking row's saved `url`, and for a citation without `pages`, `https://<domain>` (agent's call).
+- Each ticked check stands alone: one that would pass the cap is refused with the cap message while the others start; the button's price is the ticked checks' total (agent's call).
+- A suggestion's charge is what Composio reported, logged as usual; the button shows the estimate, $0.15 for keywords (enough for the fallback's second call) and $0.02 for competitors (agent's call).
+- With no Ahrefs data and no saved topics, a suggestion returns no rows and says to research or save a topic first; it is still logged with what the Ahrefs call cost (agent's call).
+
+**Acceptance criteria**
+
+1. A site's panel has a checkbox for each check (rankings, backlinks, crawl), all ticked by default, and one "Run checked · about $X" button whose price is the ticked checks' total; one press starts every ticked check as its own job at once, each check shows its progress and its result or error in the panel, and a check that would pass the cap is refused before it starts.
+2. `suggest_for_site` with kind keywords returns the site's Ahrefs organic keywords with volume, position and ranking page, or, when Ahrefs has none, Google Ads ideas seeded with the saved topics; with kind competitors it returns Ahrefs' organic competitors with their keyword overlap, or, when Ahrefs has none, the domains most often in the saved topics' top 10; it leaves out what the site already tracks, saves the result and logs the charge, and refuses a run that would pass the cap or a site not saved.
+3. The panel's keyword and competitor lists each have a Suggest button with its cost; the suggestions show with checkboxes and their reason, and "Add checked" saves the ticked ones through `save_site`.
+4. A topic run saves each top-10 result's title and snippet and each cited page's address and title. In the report every "Who ranks for it" and "What AI answers cite" row links to its page (opened through the host), and has a disclosure that shows the page's title, full address and snippet (or the cited pages); a row from an older run without them shows its link only.
+5. `tests/test_seo_research.py` checks criteria 1 to 4. A real `suggest_for_site` for stigviewer.com (keywords and competitors) and for opencontrols.ai (both fallbacks), and a real topic run with titles, snippets and cited pages, pass through the check ledger against the Vercel preview of the pull request's head. seo-research moves to 0.4.0 with its marketplace entry and the top-level version.
+
+**After merge, reported and not a release gate:** Dorian ticks two checks and runs them together, takes suggested keywords and competitors for a site, and opens a ranking page from the report in claude.ai.
+
+**Not in this item:** suggestions for topics; scheduling checks; a per-check history list like Past runs.
+
+**Known limits, stated:** checks started together each pass the cap check alone, so together they can end a few cents over $25; Ahrefs' data covers sites with some search traffic, so a brand-new site gets the labeled fallbacks.
+
 ## Amendments log
 
 - 2026-12-11: SR-005 declared on Dorian's "Yes—approve both changes, with the $230 stop unchanged" (about 5:36 PM PT): the spec review reads its credential before it reserves, after a run with no credential booked its $54.35 reservation as spent.
@@ -4772,3 +4809,4 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-15: XE-073 added on Dorian's "I agree. Build it, update the plugin, update the readme, and merge to main." (6:54 AM PT): /gstack-goal-new draws a draft goal's proposed architecture with Archify and links it beside the approval pull request, after the trial on goal correct-captures-corrections.
 - 2026-12-15: SEO-006 added after Dorian's report that a dashboard ODRL run doesn't refresh and says "not run" (6:51 and 6:52 AM PT), and his ask for an update-research capability that keeps past runs.
 - 2026-12-15: SEO-007 added after Dorian's "I clicked Update research by ODRL and nothing happened" (7:42 AM PT); the run had started, and its feedback showed at the top of the page.
+- 2026-12-15: SEO-008 added on Dorian's site-panel and report requests (5:30 and 5:33 AM PT) and his "Please build it to production" (7:42 AM PT).

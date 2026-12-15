@@ -31,16 +31,31 @@ export function composio(key = process.env.COMPOSIO_API_KEY, f = fetch, { deadli
     session = (await r.json()).session_id;
     return session;
   }
-  // Through Connect: one MCP tools/call of COMPOSIO_MULTI_EXECUTE_TOOL, unwrapped to the REST shape {data, error, instant_charge}.
-  async function viaConnect(slug, args, until) {
-    const r = await f(CONNECT, { method: "POST", headers, signal: signal(until), body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
-      params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: slug, arguments: args }], sync_response_to_workbench: false, thought: "seo-research dashboard run" } } }) });
+  async function mcp(name, args, until) {
+    const r = await f(CONNECT, { method: "POST", headers, signal: signal(until), body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });
     const text = await r.text();
     const json = /^\s*(event|data):/m.test(text) ? text.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).pop() : text;
     const rpc = JSON.parse(json);
+    return { r, rpc, outer: rpc.error ? null : JSON.parse(rpc.result?.content?.[0]?.text || "{}") };
+  }
+  // Through Connect: one MCP tools/call of COMPOSIO_MULTI_EXECUTE_TOOL, unwrapped to the REST shape {data, error, instant_charge}.
+  async function viaConnect(slug, args, until) {
+    const { r, rpc, outer } = await mcp("COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: slug, arguments: args }], sync_response_to_workbench: false, thought: "seo-research dashboard run" }, until);
     if (rpc.error) return { ok: false, status: r.status, body: { error: rpc.error } };
-    const outer = JSON.parse(rpc.result?.content?.[0]?.text || "{}");
-    const one = outer.data?.results?.[0]?.response || {};
+    let one = outer.data?.results?.[0]?.response || {};
+    // A large answer comes back as a preview, with the whole of it in a file in Composio's sandbox: read the file back, slimmed.
+    const file = outer.data?.remote_file_info?.file_path;
+    if (one.data === undefined && one.data_preview !== undefined) {
+      // A read-back that fails is a failed call that keeps the charge the paid call reported.
+      try {
+        if (!/^[\w./-]+$/.test(file || "")) throw new Error("the answer was kept in Composio's sandbox with no file to read");
+        const b = await mcp("COMPOSIO_REMOTE_BASH_TOOL", { command: `python3 -c "$(echo ${b64(SLIM_PY)} | base64 -d)" '${file}' 0 ${b64(JSON.stringify(args.keywords || []))}` }, until);
+        const stdout = b.outer?.data?.stdout || "";
+        // ponytail: Connect's bash returns at most about 40,000 characters; a slimmed answer longer than that fails, never truncates.
+        if (stdout.length >= 39000) throw new Error(`too large to read back from Composio's sandbox (${stdout.length} characters)`);
+        one = JSON.parse(stdout);
+      } catch (e) { return { ok: r.ok, status: r.status, body: { error: `unreadable response: ${e.message}`, instant_charge: outer.instant_charge } }; }
+    }
     const error = outer.error || rpc.result?.isError && (outer.data || outer) || (one.successful === false ? one.error || "the call failed" : null);
     return { ok: r.ok, status: r.status, body: { data: one.data, error, instant_charge: outer.instant_charge } };
   }
@@ -69,6 +84,31 @@ export function composio(key = process.env.COMPOSIO_API_KEY, f = fetch, { deadli
   return { run, via: consumer ? "composio connect (consumer key)" : "composio tool router (project key)", spent: () => Math.round(spent * 1e4) / 1e4, calls: () => [...calls.values()] };
 }
 
+const b64 = (s) => Buffer.from(s).toString("base64");
+// Run in Composio's sandbox on a kept answer (file, result index, base64 JSON of the seed keywords): prints {successful, data} with
+// keyword rows cut to what the dashboard reads (sorted by volume, the first 300, monthly searches for the seeds only), and
+// result items (the top 10, autocomplete, AI answers) cut to the fields a topic run reads.
+export const SLIM_PY = `import json,sys,base64
+r=json.load(open(sys.argv[1]))["results"][int(sys.argv[2])]["response"]
+seeds=set(k.lower() for k in json.loads(base64.b64decode(sys.argv[3])))
+d=r.get("data") or {}
+KEEP=("type","rank_group","domain","url","title","description","suggestion","annotations","keyword","keyword_difficulty")
+def slim(i):
+    if not isinstance(i,dict): return i
+    o={k:i[k] for k in KEEP if k in i}
+    if isinstance(i.get("sections"),list): o["sections"]=[{"annotations":s.get("annotations")} for s in i["sections"] if isinstance(s,dict)]
+    if isinstance(i.get("items"),list) and i.get("type")=="people_also_ask": o["items"]=[{"title":q.get("title")} for q in i["items"] if isinstance(q,dict)]
+    return o
+for t in d.get("tasks") or []:
+    t.pop("data",None)
+    rows=t.get("result")
+    if isinstance(rows,list) and rows and isinstance(rows[0],dict) and "keyword" in rows[0] and "search_volume" in rows[0]:
+        rows=sorted(rows,key=lambda x:-(x.get("search_volume") or 0))[:300]
+        t["result"]=[dict({k:x.get(k) for k in ("keyword","search_volume","competition","cpc")},**({"monthly_searches":x.get("monthly_searches")} if str(x.get("keyword","")).lower() in seeds else {})) for x in rows]
+    for x in rows if isinstance(rows,list) else []:
+        if isinstance(x,dict) and isinstance(x.get("items"),list):
+            x["items"]=[slim(i) for i in x["items"]]
+print(json.dumps({"successful":r.get("successful"),"data":d,"error":r.get("error")},separators=(",",":")))`;
 const task = (d) => (d.tasks || [])[0] || {};
 const result = (d) => (task(d).result || [])[0] || {};
 // DataForSEO's "accepted, still queued" statuses: wait, don't fail.
@@ -183,11 +223,16 @@ export async function researchTopic(topic, c, { deadlineMs = 200000 } = {}) {
   const selfStage = stageOf(topic);
   if (selfStage && self?.search_volume) stages[selfStage] += self.search_volume;
 
-  const rankers = ((serp || {}).items || []).filter((i) => i.type === "organic").slice(0, 10).map((i) => ({ position: i.rank_group, domain: i.domain, url: i.url }));
+  const rankers = ((serp || {}).items || []).filter((i) => i.type === "organic").slice(0, 10).map((i) => ({ position: i.rank_group, domain: i.domain, url: i.url, title: i.title || null, snippet: i.description || null }));
   // ponytail: exact match only; partial match pulls unrelated pages for short terms (ODRL matched Laughlin hotels).
   const gptItems = gpt.status === "fulfilled" ? (result(gpt.value).items || []) : [];
   const cited = new Map();
-  for (const it of gptItems) for (const s of (it.sections || [it])) for (const a of (s.annotations || [])) { const d = host(a.url || ""); if (d) cited.set(d, 1); }
+  // Each cited domain keeps its cited pages (address without tracking parameters, and title).
+  for (const it of gptItems) for (const s of (it.sections || [it])) for (const a of (s.annotations || [])) {
+    const d = host(a.url || ""); if (!d) continue;
+    let url = a.url; try { const u = new URL(a.url); u.searchParams.delete("utm_source"); url = u.toString(); } catch {}
+    const pages = cited.get(d) || []; if (!pages.some((p) => p.url === url) && pages.length < 5) pages.push({ url, title: a.title || null }); cited.set(d, pages);
+  }
 
   const snapshot = {
     schema: "seo-research/topic/1", topic, run_at: new Date().toISOString(), location: "Worldwide", language: "en",
@@ -206,12 +251,45 @@ export async function researchTopic(topic, c, { deadlineMs = 200000 } = {}) {
     rankers: serp ? { source: "DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID", read_at, note: "United States", rows: rankers } : { rows: [], note: serpPost.status === "rejected" ? `The top-10 call failed: ${serpPost.reason?.message}` : "The top-10 task didn't finish in time; run again for it." },
     ai_cited: {
       source: "DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE", read_at, prompts: [`What is ${topic}?`], ...(gpt.status === "rejected" ? { note: `The ChatGPT call failed: ${gpt.reason?.message}` } : {}),
-      rows: [...cited.keys()].map((domain) => ({ domain, answers: 1, of: 1 })),
+      rows: [...cited.entries()].map(([domain, pages]) => ({ domain, answers: 1, of: 1, pages })),
       llm_mentions: { skipped: "LLM mentions run in chat (ai-answer-watch). DataForSEO accepts word_match or partial_match and Composio's schema exact_match or partial_match, so a dashboard run can't ask for a word match, and partial match returns unrelated pages for short terms.", rows: [] },
     },
     audience: { stand_in: "The audience map runs in chat (audience-map skill); a dashboard run doesn't include it.", panels: [], not_available: ["Gender", "Age", "Affinity", "Tool use", "LinkedIn overlap"] },
   };
   return snapshot;
+}
+
+// ---------- suggestions for one of my sites ----------
+
+// ctx: { tracked: what the site already tracks, topics: saved topic names, topDomains: [{value, overlap, reason}] from the
+// saved topics' newest top 10 }. Ahrefs first; a site Ahrefs has nothing for gets the labeled fallbacks.
+export async function suggestSite(domain, kind, ctx, c) {
+  const run_at = new Date().toISOString();
+  const date = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  const tracked = new Set((ctx.tracked || []).map((v) => String(v).toLowerCase()));
+  const fresh = (v) => v && !tracked.has(String(v).toLowerCase());
+  const snap = (source, note, rows) => ({ schema: "seo-research/site-suggest/1", domain, kind, run_at, source, note, rows });
+  if (kind === "keywords") {
+    const d = await c.run("AHREFS_RETRIEVE_ORGANIC_KEYWORDS", { target: domain, country: "us", date, select: "keyword,volume,best_position,best_position_url", order_by: "volume:desc", limit: 40 });
+    if ((d.keywords || []).length && !(d.keywords || []).some((k) => fresh(k.keyword))) return snap("AHREFS_RETRIEVE_ORGANIC_KEYWORDS", "Every keyword Ahrefs has for this site is already tracked.", []);
+    const rows = (d.keywords || []).filter((k) => fresh(k.keyword)).slice(0, 25)
+      .map((k) => ({ value: k.keyword, volume: k.volume ?? null, position: k.best_position ?? null, url: k.best_position_url ?? null, reason: k.best_position ? `ranks #${k.best_position} now` : "ranks for it now" }));
+    if (rows.length) return snap("AHREFS_RETRIEVE_ORGANIC_KEYWORDS", "Keywords this site ranks for in the United States, most searched first (Ahrefs).", rows);
+    const seeds = (ctx.topics || []).map((t) => String(t).toLowerCase()).slice(0, 20);
+    if (!seeds.length) return snap(null, "Ahrefs has no keywords for this site yet, and there are no saved topics to seed ideas: research or save a topic first.", []);
+    const g = await c.run("DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE", { keywords: seeds, language_code: "en", sort_by: "search_volume" });
+    const ideas = (task(g).result || []).filter((x) => x && fresh(x.keyword)).sort((a, b) => (b.search_volume || 0) - (a.search_volume || 0)).slice(0, 25)
+      .map((x) => ({ value: x.keyword, volume: x.search_volume ?? null, reason: "Google Ads idea from your saved topics" }));
+    return snap("DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE", "Ahrefs has no keywords for this site yet (it doesn't rank for anything). These are Google Ads ideas seeded with your saved topics.", ideas);
+  }
+  const d = await c.run("AHREFS_RETRIEVE_ORGANIC_COMPETITORS", { target: domain, country: "us", date, select: "competitor_domain,keywords_common,domain_rating", order_by: "keywords_common:desc", limit: 25 });
+  const theirs = (d.competitors || []).filter((x) => x.competitor_domain !== domain);
+  if (theirs.length && !theirs.some((x) => fresh(x.competitor_domain))) return snap("AHREFS_RETRIEVE_ORGANIC_COMPETITORS", "Every competitor Ahrefs has for this site is already tracked.", []);
+  const rows = theirs.filter((x) => fresh(x.competitor_domain)).slice(0, 15)
+    .map((x) => ({ value: x.competitor_domain, overlap: x.keywords_common ?? null, reason: `shares ${x.keywords_common} ranking keywords` }));
+  if (rows.length) return snap("AHREFS_RETRIEVE_ORGANIC_COMPETITORS", "Sites that rank for the most of the same keywords in the United States (Ahrefs).", rows);
+  const ideas = (ctx.topDomains || []).filter((x) => x.value !== domain && fresh(x.value)).slice(0, 15);
+  return snap("saved topics' top 10", ideas.length ? "Ahrefs has no competitors for this site yet. These are the domains most often in Google's top 10 for your saved topics." : "Ahrefs has no competitors for this site yet, and your saved topics have no top 10 saved: research a topic first.", ideas);
 }
 
 // ---------- one site check ----------

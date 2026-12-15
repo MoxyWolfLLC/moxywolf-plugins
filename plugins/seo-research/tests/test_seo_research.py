@@ -1,3 +1,4 @@
+import base64
 #!/usr/bin/env python3
 """SEO-001 to SEO-004: the seo-research plugin's files, its server (stdio over a folder, and hosted), the runs the hosted
 server makes itself, and its dashboard.
@@ -20,7 +21,7 @@ SKILLS = ["topic-research", "rank-watch", "link-watch", "competitor-gap", "site-
 SERVER = PLUGIN / "server" / "index.mjs"
 DASHBOARD = PLUGIN / "server" / "dashboard.html"
 RESEARCH = PLUGIN / "server" / "research.mjs"
-TOOLS = ["open_dashboard", "get_snapshots", "get_spend", "log_spend", "save_topic", "save_site", "save_snapshot", "run_topic_research", "run_site_check", "get_job"]
+TOOLS = ["open_dashboard", "get_snapshots", "get_spend", "log_spend", "save_topic", "save_site", "save_snapshot", "run_topic_research", "run_site_check", "get_job", "suggest_for_site"]
 SLUG_RE = re.compile(r"\b(?:DATAFORSEO|SEMRUSH|GETANYAPI|TIK_HUB|LISTENNOTES|JUST_ONE_API|GOOGLE_SEARCH_CONSOLE)_[A-Z0-9_]+\b")
 STAND_IN = ("A stand-in for SparkToro built from Reddit, YouTube, podcasts, LinkedIn and Apollo, "
             "not a measured audience overlap. No search engine reveals who typed a query.")
@@ -73,7 +74,7 @@ class ServerTests(unittest.TestCase):
         self.s.close()
         shutil.rmtree(self.data, ignore_errors=True)
 
-    def test_initialize_and_ten_tools(self):
+    def test_initialize_and_eleven_tools(self):
         tools = self.s.call("tools/list")["result"]["tools"]
         self.assertEqual(sorted(t["name"] for t in tools), sorted(TOOLS))
         print(f"examined {len(tools)} tools")
@@ -334,6 +335,17 @@ const hNoName = await callJ("open_dashboard", { run: "2026-12-14.json" });
 out.hist = { file: hNew.selected.file, latest: hNew.selected.latest, order: hNew.selected.history.map((h) => h.file), first: hNew.selected.history[0],
   old: [hOld.selected.file, hOld.selected.latest, hOld.selected.snapshot.metrics.monthly_searches.value], bad: [!!hBad.isError, hBad.content[0].text],
   lastRunAt: hNew.topics.find((x) => x.slug === "hist").last_run_at, noTopic: [!!hNoTopic.isError, hNoTopic.content[0].text, !!hNoName.isError] };
+// SEO-008: suggestions for a saved site, saved and logged; the runner gets what the site tracks and the topics' signals.
+let sctx = null;
+const sRunner = { ...runner, suggest: async (d, kind, ctx) => { sctx = ctx; return { snapshot: { schema: "seo-research/site-suggest/1", domain: d, kind, run_at: "2026-12-15T16:00:00Z",
+  source: "AHREFS_RETRIEVE_ORGANIC_KEYWORDS", note: "n", rows: [{ value: "disa stig", volume: 1800, position: 6, url: "https://www.stigviewer.com/stigs", reason: "ranks #6 now" }] }, usd: 0.06, calls: [], via: "composio connect (consumer key)" }; } };
+mem.set("topics/rk/2026-12-15.json", { topic: "rk", run_at: "2026-12-15T10:00:00Z", rankers: { rows: [{ domain: "www.cyber.mil" }, { domain: "tenable.com" }, { domain: "stigviewer.com" }] } });
+const sg = (await mcpResponse({ jsonrpc: "2.0", id: 80, method: "tools/call", params: { name: "suggest_for_site", arguments: { domain: "stigviewer.com", kind: "keywords" } } }, store, sRunner)).json.result;
+const sgBad = (await mcpResponse({ jsonrpc: "2.0", id: 81, method: "tools/call", params: { name: "suggest_for_site", arguments: { domain: "nope.com", kind: "keywords" } } }, store, sRunner)).json.result;
+const sgSite = sg.structuredContent.sites.find((x) => x.domain === "stigviewer.com");
+out.suggest = { err: !!sg.isError, text: sg.content[0].text, tab: sg.structuredContent.tab, saved: [...mem.keys()].filter((k) => k.startsWith("sites/stigviewer.com/suggest-keywords/")).map((k) => k.replace(/\d{4}-\d{2}-\d{2}/, "D")),
+  rows: sgSite.suggest.keywords.rows.map((r) => r.value), spend: [...mem.keys()].filter((k) => k.startsWith("spend/")).map((k) => mem.get(k)).filter((l) => l.skill === "site-suggest").map((l) => [l.target, l.actual_usd]),
+  ctx: { tracked: sctx.tracked, topDomains: sctx.topDomains.map((x) => [x.value, x.overlap]).filter((x) => x[0] !== "stigviewer.com").slice(0, 2), hasTopics: sctx.topics.includes("rk") }, bad: [!!sgBad.isError, sgBad.content[0].text] };
 // At the cap a run is refused before the runner is called.
 const before = ran.length;
 mem.set("spend/2026-12/zz", { at: new Date().toISOString(), skill: "x", target: "x", estimated_usd: 0, actual_usd: 24.9 });
@@ -354,7 +366,7 @@ class HostedTests(unittest.TestCase):
             f.unlink()
         self.assertEqual(r.returncode, 0, r.stderr)
         o = json.loads(r.stdout)
-        self.assertEqual(o["init"], [200, "0.3.3", None])
+        self.assertEqual(o["init"], [200, "0.4.0", None])
         self.assertEqual(o["note"], 202)
         self.assertEqual(o["batch"][:3], [200, 2, "SEO research: $0.57 of $25 spent in " + o["batch"][2].split(" spent in ")[1]])
         self.assertEqual(o["batch"][3], "text/html;profile=mcp-app")
@@ -386,6 +398,13 @@ class HostedTests(unittest.TestCase):
         self.assertEqual(site["failedLogged"], [["site-crawl", 0.01]], "a failed run still logs what Composio charged")
         self.assertEqual(o["cap"], [True, True, 0])
         self.assertEqual(o["via"], ["composio connect (consumer key)"] * 2)
+        s = o["suggest"]
+        self.assertFalse(s["err"], s); self.assertIn("1 keyword", s["text"]); self.assertEqual(s["tab"], "sites")
+        self.assertEqual(s["saved"], ["sites/stigviewer.com/suggest-keywords/D.json"])
+        self.assertEqual(s["rows"], ["disa stig"]); self.assertEqual(s["spend"], [["stigviewer.com", 0.06]])
+        self.assertEqual(s["ctx"]["tracked"], ["stig viewer"])
+        self.assertEqual(s["ctx"]["topDomains"], [["cyber.mil", 1], ["tenable.com", 1]]); self.assertTrue(s["ctx"]["hasTopics"])
+        self.assertEqual(s["bad"][0], True); self.assertIn("add it first", s["bad"][1])
         h = o["hist"]
         self.assertEqual([h["file"], h["latest"]], ["2026-12-15-10.json"] * 2)
         self.assertEqual(h["order"], ["2026-12-15-10.json", "2026-12-15-2.json", "2026-12-15.json", "2026-12-14.json"], "run 10 is newer than run 2")
@@ -422,7 +441,7 @@ class HostedTests(unittest.TestCase):
 
 
 RESEARCH_JS = r"""
-import { composio, researchTopic, checkSite, stageOf, awareness } from "../server/research.mjs";
+import { composio, researchTopic, checkSite, stageOf, awareness, suggestSite, SLIM_PY } from "../server/research.mjs";
 const out = {};
 // The client: one session, the instant account on every call, charges summed, a DataForSEO error raised.
 const sent = [];
@@ -444,10 +463,10 @@ const answers = {
     { year: 2026, month: 3, search_volume: 590 }, { year: 2026, month: 2, search_volume: 720 }, { year: 2026, month: 1, search_volume: 720 }] }, { keyword: "odrl examples", search_volume: 40 }]),
   DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST: T(null, "serp-1"),
   DATAFORSEO_CREATE_SERP_GOOGLE_AUTOCOMPLETE_TASK: T(null, "ac-1"),
-  DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID: T([{ items: [{ type: "organic", rank_group: 1, domain: "www.w3.org", url: "https://www.w3.org/TR/odrl-model/" },
+  DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID: T([{ items: [{ type: "organic", rank_group: 1, domain: "www.w3.org", url: "https://www.w3.org/TR/odrl-model/", title: "ODRL Information Model 2.2", description: "The Open Digital Rights Language (ODRL) is a policy expression language." },
     { type: "people_also_ask", items: [{ title: "What is ODRL used for?" }] }] }]),
   DATAFORSEO_GET_SERP_GOOGLE_AUTOCOMPLETE_TASK_ADVANCED_BY_ID: T([{ items: [{ suggestion: "odrl policy" }, { suggestion: "idrlabs" }] }]),
-  DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE: T([{ items: [{ type: "message", sections: [{ text: "ODRL is...", annotations: [{ url: "https://www.w3.org/TR/odrl-vocab/?utm_source=openai" }, { url: "https://en.wikipedia.org/wiki/ODRL" }] }] }] }]),
+  DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE: T([{ items: [{ type: "message", sections: [{ text: "ODRL is...", annotations: [{ url: "https://www.w3.org/TR/odrl-vocab/?utm_source=openai", title: "ODRL Vocabulary & Expression 2.2" }, { url: "https://en.wikipedia.org/wiki/ODRL", title: "ODRL" }] }] }] }]),
   DATAFORSEO_POST_DATAFORSEO_LABS_BULK_KEYWORD_DIFFICULTY_LIVE: T([{ items: [{ keyword: "odrl", keyword_difficulty: 26 }] }]),
 };
 const args = {};
@@ -456,7 +475,8 @@ const s = await researchTopic("ODRL", fake, { deadlineMs: 5000 });
 out.topic = { searches: s.metrics.monthly_searches.value, trend: s.metrics.trend_12m.change_pct, difficulty: s.metrics.difficulty.value,
   related: s.related.rows.map((r) => [r.query, r.kind, r.volume, r.stage]), rankers: s.rankers.rows.map((r) => r.domain),
   cited: s.ai_cited.rows.map((r) => r.domain), mentions: s.ai_cited.llm_mentions, called: Object.keys(args).sort(),
-  stages: [s.stages["Solution aware"], s.stages["Problem aware"]], awareness: s.awareness.stage, run_by: s.run_by, schema: s.schema };
+  stages: [s.stages["Solution aware"], s.stages["Problem aware"]], awareness: s.awareness.stage, run_by: s.run_by, schema: s.schema,
+  ranker0: s.rankers.rows[0], pages: s.ai_cited.rows.map((r) => r.pages) };
 out.stage = [stageOf("odrl examples"), stageOf("what is odrl"), stageOf("odrl vs xacml"), stageOf("odrl pricing"), stageOf("odrl")];
 out.aw = [awareness({ "Solution aware": 10, "Product aware": 10 }), awareness({})];
 // Round-1 F2: past the deadline no call starts, and a task wait stops at the deadline.
@@ -500,6 +520,16 @@ const cc = composio("ck_test", async (u, o) => { const b = JSON.parse(o.body); c
 const cd = await cc.run("DATAFORSEO_CREATE_SERP_GOOGLE_AUTOCOMPLETE_TASK", {});
 let cBad = null; try { await cc.run("BAD", {}); } catch (e) { cBad = e.message; }
 out.consumer = { sent: cSent, task: cd.tasks[0].id, spent: cc.spent(), bad: cBad, via: [cc.via, composio("ak_test", async () => ({})).via] };
+// SEO-008: an answer too large for Connect is kept in Composio's sandbox; it is read back slimmed, never taken as empty.
+const bashCmds = [];
+const big = (stdout) => composio("ck_test", async (u, o) => { const b = JSON.parse(o.body);
+  if (b.params.name === "COMPOSIO_REMOTE_BASH_TOOL") { bashCmds.push(b.params.arguments.command); return wrap({ successful: true, data: { stdout }, instant_charge: { amount: "0" } }); }
+  return wrap({ successful: true, data: { results: [{ response: { successful: true, data_preview: { status_code: 20000 } } }], remote_file_info: { file_path: "/mnt/files/x/y.json" } }, instant_charge: { amount: "0.09" } }); });
+const okBig = big(JSON.stringify({ successful: true, data: { status_code: 20000, tasks: [{ status_code: 20000, result: [{ keyword: "stig", search_volume: 9 }] }] } }));
+const bd = await okBig.run("DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE", { keywords: ["stig"] });
+const offErr = async (stdout) => { const c = big(stdout); try { await c.run("DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE", { keywords: ["stig"] }); return null; } catch (e) { return [e.message, c.spent()]; } };
+out.offload = { kw: bd.tasks[0].result[0].keyword, spent: okBig.spent(), cmd: bashCmds[0].includes("'/mnt/files/x/y.json'"), tooBig: await offErr("x".repeat(39999)), empty: await offErr("") };
+out.slimPy = SLIM_PY;
 // Review 2 F2: when one task read fails, the run waits for the other before failing, so its charge counts.
 let acDone = false;
 const split = { run: async (s, a) => {
@@ -531,6 +561,19 @@ clearInterval(keep);
 const rank = await checkSite("example.com", "rank", { keywords: ["k"] }, { run: async (s) => s.includes("TASK_POST") ? { tasks: [{ id: "t1" }] }
   : T([{ items: [{ type: "organic", domain: "anotherexample.com", rank_group: 1, url: "u1" }, { type: "organic", domain: "blog.example.com", rank_group: 4, url: "u4" }] }]) }, { deadlineMs: 5000 });
 out.rank = rank.keywords.map((k) => [k.position, k.url]);
+// SEO-008: suggestions. Ahrefs first; with nothing there, Google Ads ideas from the saved topics, or the topics' top-10 domains.
+const sugg = (ans) => ({ run: async (slug, a) => { (sugg.calls = sugg.calls || []).push([slug, a]); if (!(slug in ans)) throw new Error("unexpected " + slug); return ans[slug]; } });
+const ctx = { tracked: ["stig viewer"], topics: ["STIG", "ODRL"], topDomains: [{ value: "cyber.mil", overlap: 2, reason: "in the top 10 for 2 of your topics" }, { value: "tenable.com", overlap: 1, reason: "in the top 10 for 1 of your topics" }] };
+const ak = await suggestSite("stigviewer.com", "keywords", ctx, sugg({ AHREFS_RETRIEVE_ORGANIC_KEYWORDS: { keywords: [{ keyword: "stig", volume: 4700, best_position: 7, best_position_url: "https://www.stigviewer.com/stigs" }, { keyword: "stig viewer", volume: 1000, best_position: 2 }] } }));
+const fk = await suggestSite("opencontrols.ai", "keywords", ctx, sugg({ AHREFS_RETRIEVE_ORGANIC_KEYWORDS: { keywords: [] }, DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE: T([{ keyword: "odrl", search_volume: 720 }, { keyword: "stig viewer", search_volume: 1000 }, { keyword: "disa stig", search_volume: 1800 }]) }));
+const nk = await suggestSite("opencontrols.ai", "keywords", { ...ctx, topics: [] }, sugg({ AHREFS_RETRIEVE_ORGANIC_KEYWORDS: { keywords: [] } }));
+const ac = await suggestSite("stigviewer.com", "competitors", { ...ctx, tracked: ["tenable.com"] }, sugg({ AHREFS_RETRIEVE_ORGANIC_COMPETITORS: { competitors: [{ competitor_domain: "cyber.mil", keywords_common: 212 }, { competitor_domain: "tenable.com", keywords_common: 172 }] } }));
+const fc = await suggestSite("opencontrols.ai", "competitors", ctx, sugg({ AHREFS_RETRIEVE_ORGANIC_COMPETITORS: { competitors: [] } }));
+// Review F4: Ahrefs data that is all tracked already is not "no data": no fallback call.
+const allK = await suggestSite("stigviewer.com", "keywords", { ...ctx, tracked: ["stig"] }, sugg({ AHREFS_RETRIEVE_ORGANIC_KEYWORDS: { keywords: [{ keyword: "stig", volume: 4700 }] } }));
+const allC = await suggestSite("stigviewer.com", "competitors", { ...ctx, tracked: ["cyber.mil"] }, sugg({ AHREFS_RETRIEVE_ORGANIC_COMPETITORS: { competitors: [{ competitor_domain: "cyber.mil", keywords_common: 212 }] } }));
+out.allTracked = [[allK.source, allK.rows, allK.note], [allC.source, allC.rows, allC.note]];
+out.sugg = { ak: [ak.source, ak.rows], fk: [fk.source, fk.rows.map((r) => [r.value, r.volume]), fk.note], nk: [nk.rows.length, nk.note], ac: [ac.source, ac.rows], fc: [fc.source, fc.rows.map((r) => r.value)], schema: ak.schema };
 const links = await checkSite("stigviewer.com", "links", {}, { run: async () => T([{ backlinks: 1200, referring_domains: 80, rank: 310 }]) });
 out.links = [links.schema, links.domain, links.backlinks.value, links.referring_domains.value];
 console.log(JSON.stringify(out));
@@ -582,6 +625,26 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(self.o["aw"][1], {"score": None, "stage": None, "share": None})
         self.assertEqual(self.o["links"], ["seo-research/site-links/1", "stigviewer.com", 1200, 80])
 
+    def test_titles_snippets_and_cited_pages(self):
+        t = self.o["topic"]
+        self.assertEqual(t["ranker0"], {"position": 1, "domain": "www.w3.org", "url": "https://www.w3.org/TR/odrl-model/", "title": "ODRL Information Model 2.2", "snippet": "The Open Digital Rights Language (ODRL) is a policy expression language."})
+        self.assertEqual(t["pages"], [[{"url": "https://www.w3.org/TR/odrl-vocab/", "title": "ODRL Vocabulary & Expression 2.2"}], [{"url": "https://en.wikipedia.org/wiki/ODRL", "title": "ODRL"}]])
+
+    def test_suggestions_and_their_fallbacks(self):
+        s = self.o["sugg"]
+        self.assertEqual(s["schema"], "seo-research/site-suggest/1")
+        self.assertEqual(s["ak"][0], "AHREFS_RETRIEVE_ORGANIC_KEYWORDS")
+        self.assertEqual(s["ak"][1], [{"value": "stig", "volume": 4700, "position": 7, "url": "https://www.stigviewer.com/stigs", "reason": "ranks #7 now"}], "a tracked keyword is left out")
+        self.assertEqual(s["fk"][0], "DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE")
+        self.assertEqual(s["fk"][1], [["disa stig", 1800], ["odrl", 720]])
+        self.assertIn("saved topics", s["fk"][2])
+        self.assertEqual(s["nk"][0], 0); self.assertIn("research or save a topic first", s["nk"][1])
+        self.assertEqual(s["ac"][0], "AHREFS_RETRIEVE_ORGANIC_COMPETITORS")
+        self.assertEqual(s["ac"][1], [{"value": "cyber.mil", "overlap": 212, "reason": "shares 212 ranking keywords"}])
+        self.assertEqual(s["fc"], ["saved topics' top 10", ["cyber.mil", "tenable.com"]])
+        for src, rows, note in self.o["allTracked"]:
+            self.assertTrue(src.startswith("AHREFS_"), src); self.assertEqual(rows, []); self.assertIn("already tracked", note)
+
     def test_round1_deadline_failures_and_site_match(self):
         self.assertEqual(self.o["late"], ["out of time before Vercel's limit", 0])
         slow = self.o["slow"]
@@ -599,6 +662,43 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual([c["task"], c["spent"]], ["x", 0.0006])
         self.assertIn("Invalid request data provided", c["bad"])
         self.assertEqual(c["via"], ["composio connect (consumer key)", "composio tool router (project key)"])
+        off = self.o["offload"]
+        self.assertEqual([off["kw"], off["spent"], off["cmd"]], ["stig", 0.09, True], "the kept answer is read back and its charge counted")
+        self.assertIn("too large to read", off["tooBig"][0])
+        self.assertIn("unreadable", off["empty"][0])
+        self.assertEqual([off["tooBig"][1], off["empty"][1]], [0.09, 0.09], "review F5: a failed read-back keeps the paid call's charge")
+        # The slimmer itself: rows sorted by volume, the first 300 kept, monthly searches only for the seed keywords.
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "r.json")
+            rows = [{"keyword": f"k{i}", "search_volume": i, "cpc": 1, "competition": "LOW", "monthly_searches": [{"year": 2026, "month": 1, "search_volume": i}], "keyword_annotations": {"x": 1}} for i in range(400)]
+            rows.append({"keyword": "STIG", "search_volume": 5000, "monthly_searches": [{"year": 2026, "month": 1, "search_volume": 5000}]})
+            json.dump({"success": True, "results": [{"response": {"successful": True, "data": {"status_code": 20000, "tasks": [{"status_code": 20000, "data": {"big": "x"}, "result": rows}]}}}]}, open(f, "w"))
+            seeds = base64.b64encode(json.dumps(["stig"]).encode()).decode()
+            got = json.loads(subprocess.run(["python3", "-c", self.o["slimPy"], f, "0", seeds], capture_output=True, text=True, check=True).stdout)
+        res = got["data"]["tasks"][0]["result"]
+        self.assertEqual([len(res), res[0]["keyword"], res[1]["keyword"]], [300, "STIG", "k399"])
+        self.assertIn("monthly_searches", res[0])
+        self.assertNotIn("monthly_searches", res[1])
+        self.assertNotIn("keyword_annotations", res[1])
+        self.assertNotIn("data", got["data"]["tasks"][0])
+        # A top-10 read (STIG's was too large for Connect): each item keeps only what a topic run reads.
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "s.json")
+            items = [{"type": "organic", "rank_group": 1, "domain": "a.com", "url": "https://a.com/x", "title": "A", "description": "about A", "breadcrumb": "x" * 500, "links": [{"x": 1}] * 50},
+                     {"type": "people_also_ask", "items": [{"title": "What is a STIG?", "expanded_element": [{"x": "y" * 500}]}]},
+                     {"type": "images", "items": [{"url": "https://img"}] * 50}]
+            json.dump({"success": True, "results": [{"response": {"successful": True, "data": {"status_code": 20000, "tasks": [{"status_code": 20000, "result": [{"keyword": "stig", "items": items, "item_types": ["organic"]}]}]}}}]}, open(f, "w"))
+            got = json.loads(subprocess.run(["python3", "-c", self.o["slimPy"], f, "0", base64.b64encode(b"[]").decode()], capture_output=True, text=True, check=True).stdout)
+        its = got["data"]["tasks"][0]["result"][0]["items"]
+        self.assertEqual(its[0], {"type": "organic", "rank_group": 1, "domain": "a.com", "url": "https://a.com/x", "title": "A", "description": "about A"})
+        self.assertEqual(its[1], {"type": "people_also_ask", "items": [{"title": "What is a STIG?"}]})
+        self.assertEqual(its[2], {"type": "images"})
+        # Review F6: a difficulty read keeps its keyword and difficulty.
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "k.json")
+            json.dump({"success": True, "results": [{"response": {"successful": True, "data": {"status_code": 20000, "tasks": [{"status_code": 20000, "result": [{"items": [{"keyword": "stig", "keyword_difficulty": 41, "se_type": "google"}]}]}]}}}]}, open(f, "w"))
+            got = json.loads(subprocess.run(["python3", "-c", self.o["slimPy"], f, "0", base64.b64encode(b"[]").decode()], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(got["data"]["tasks"][0]["result"][0]["items"], [{"keyword": "stig", "keyword_difficulty": 41}])
         self.assertIn("top 10: 40501 gone", self.o["split"][0])
         self.assertTrue(self.o["split"][1], "the other task read finished before the run failed")
         self.assertEqual(self.o["queued"], [2, 42, None], "a queued crawl summary is waited on")
@@ -772,6 +872,8 @@ const groups = ['Data rights', 'STIG', 'Frameworks'];
 const topics = Array.from({ length: 50 }, (_, i) => ({ name: 'topic ' + i, slug: 'topic-' + i, group: groups[i % 3], last_run: '2026-12-1' + (i % 9),
   monthly_searches: 1000 + i, change_pct: i - 25, awareness: { score: 2 + (i % 30) / 10, stage: 'Solution aware', share: 0.5 } }));
 const snapshot = { topic: 'topic 49', run_at: '2026-12-14T00:00:00Z', location: 'Worldwide',
+  rankers: { rows: [{ position: 1, domain: 'www.w3.org', url: 'https://www.w3.org/TR/odrl-model/', title: 'ODRL Information Model 2.2', snippet: 'The Open Digital Rights Language is a policy expression language.' }, { position: 2, domain: 'old.example.com', url: 'https://old.example.com/odrl' }] },
+  ai_cited: { rows: [{ domain: 'w3.org', answers: 1, of: 1, pages: [{ url: 'https://www.w3.org/TR/odrl-vocab/', title: 'ODRL Vocabulary' }] }, { domain: 'en.wikipedia.org', answers: 1, of: 1 }] },
   metrics: { monthly_searches: { value: 1049, source: 'DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE', read_at: '2026-12-14' } },
   stages: { 'Unaware': null, 'Problem aware': 380, 'Solution aware': 1690, 'Product aware': 250, 'Most aware': 30 },
   awareness: { score: 2.97, stage: 'Solution aware', share: 0.72 },
@@ -786,7 +888,10 @@ snapshot.changes_since = { previous: '2026-12-13', lines: ['Searches a month up 
 const history = [{ file: '2026-12-14.json', run_at: '2026-12-14T15:00:00Z', searches: 1049, difficulty: 30, awareness: 'Solution aware', changes: ['Searches a month up from 1000 to 1049'], actual_usd: 0.13 },
   { file: '2026-12-13.json', run_at: '2026-12-13T15:00:00Z', searches: 1000, difficulty: 30, awareness: 'Solution aware', changes: ['First run'], actual_usd: 0.13 }];
 const state = { has_data: true, tab: 'topic', spend: { month: '2026-12', total_usd: 6.4, cap_usd: 25, left_usd: 18.6 }, topics,
-  sites: [{ domain: 'stigviewer.com', keywords: ['stig viewer'], competitors: ['tenable.com'], latest: {} }],
+  sites: [{ domain: 'stigviewer.com', keywords: ['stig viewer'], competitors: ['tenable.com'], latest: {},
+    suggest: { keywords: { date: '2026-12-15', run_at: '2026-12-15T16:00:00Z', source: 'AHREFS_RETRIEVE_ORGANIC_KEYWORDS', note: 'Keywords this site ranks for in the United States.',
+      rows: [{ value: 'disa stig', volume: 1800, position: 6, url: 'https://www.stigviewer.com/stigs', reason: 'ranks #6 now' }, { value: 'stig viewer', volume: 1000, reason: 'ranks #2 now' }, { value: 'disa stigs', volume: 1700, reason: 'ranks #6 now' }] } } },
+    { domain: 'opencontrols.ai', keywords: [], competitors: [], latest: {}, suggest: { keywords: { date: '2026-12-15', run_at: '2026-12-15T16:00:00Z', source: 'DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE', note: 'Google Ads ideas.', rows: [{ value: 'odrl', volume: 90, reason: 'Google Ads idea from your saved topics' }] } } }],
   selected: { slug: 'topic-49', name: 'topic 49', snapshot, runs: 2, file: '2026-12-14.json', latest: '2026-12-14.json', history } };
 listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: state } } });
 const topicHtml = app.innerHTML;
@@ -862,7 +967,54 @@ const settle = async () => { for (let i = 0; i < 60; i++) await tick(); };
   const openCalls = posted.slice(beforeOpen).filter((m) => m.method === 'tools/call').map((m) => [m.params.name, m.params.arguments]);
   listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: Object.assign({}, state, { selected: Object.assign({}, state.selected, { file: '2026-12-13.json' }) }) } } });
   const olderHtml = app.innerHTML;
-  console.log(JSON.stringify({ updOtherTabHtml, updBusyHtml, updBusyFoldedHtml, updCalls, afterUpdHtml, runsHtml, openCalls, olderHtml, jobPolls, runTimers: timers.slice(timersBefore), topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml }));
+  // SEO-008: links open through the host; a row's disclosure shows its page's details.
+  const beforeLink = posted.length;
+  listeners.doc.click({ target: clickTarget('open-link', 'https://www.w3.org/TR/odrl-model/') });
+  const linkPosts = posted.slice(beforeLink).map((m) => [m.method, m.params]);
+  listeners.doc.click({ target: clickTarget('toggle-row', 'rank:0') });
+  listeners.doc.click({ target: clickTarget('toggle-row', 'rank:1') });
+  listeners.doc.click({ target: clickTarget('toggle-row', 'cite:0') });
+  const rowsHtml = app.innerHTML;
+  // Site panel: checks ticked by default, run together; suggestions ticked and added.
+  listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: Object.assign({}, state, { tab: 'sites' }) } } });
+  const panelHtml = app.innerHTML;
+  const jobDone = (a) => ({ content: [{ type: 'text', text: a.check + ' check for stigviewer.com saved for $0.02.' }], structuredContent: Object.assign({}, state, { tab: 'sites', site: 'stigviewer.com', job: { id: 'chk-' + a.check, status: 'done' } }) });
+  reply = (m) => {
+    if (m.method !== 'tools/call') return null;
+    const a = m.params.arguments;
+    if (m.params.name === 'run_site_check') return { content: [{ type: 'text', text: 'Started.' }], structuredContent: Object.assign({}, state, { tab: 'sites', job: { id: 'chk-' + a.check, status: 'running' } }) };
+    if (m.params.name === 'get_job' && a.job === 'chk-crawl') {   // the crawl outlasts the rank check (review F1)
+      if (++crawlPolls < 3) return { content: [{ type: 'text', text: 'Still running.' }], structuredContent: { job: { id: a.job, status: 'running' } } };
+      midChecksHtml = app.innerHTML;
+      return { content: [{ type: 'text', text: 'boom' }], structuredContent: Object.assign({}, state, { tab: 'sites', job: { id: a.job, status: 'failed', message: 'crawl blew up' } }) }; }
+    if (m.params.name === 'get_job') return jobDone({ check: a.job.slice(4) });
+    if (m.params.name === 'suggest_for_site') return { content: [{ type: 'text', text: 'Started.' }], structuredContent: Object.assign({}, state, { tab: 'sites', job: { id: 'sug', status: 'running' } }) };
+    if (m.params.name === 'save_site' || m.params.name === 'open_dashboard') return { content: [{ type: 'text', text: 'ok' }], structuredContent: Object.assign({}, state, { tab: 'sites' }) };
+    return null; };
+  let crawlPolls = 0, midChecksHtml = '';
+  listeners.doc.click({ target: clickTarget('tick-check', 'links') });   // untick backlinks
+  const tickedHtml = app.innerHTML;
+  const beforeChecks = posted.length;
+  listeners.doc.click({ target: clickTarget('run-checks') });
+  await settle();
+  const checkCalls = posted.slice(beforeChecks).filter((m) => m.method === 'tools/call').map((m) => [m.params.name, m.params.arguments]);
+  const checksHtml = app.innerHTML;
+  const beforeSug = posted.length;
+  listeners.doc.click({ target: Object.assign(clickTarget('suggest', 'keywords'), { dataset: { act: 'suggest', f: 'keywords' } }) });
+  await settle();
+  listeners.doc.click({ target: Object.assign(clickTarget('tick-sugg', 'disa stig'), { dataset: { act: 'tick-sugg', f: 'keywords', v: 'disa stig' } }) });
+  listeners.doc.click({ target: Object.assign(clickTarget('add-sugg', ''), { dataset: { act: 'add-sugg', f: 'keywords' } }) });
+  await settle();
+  const sugCalls = posted.slice(beforeSug).filter((m) => m.method === 'tools/call' && m.params.name !== 'get_job').map((m) => [m.params.name, m.params.arguments]);
+  // Review F3: a pick left on one site isn't saved to another.
+  listeners.doc.click({ target: Object.assign(clickTarget('tick-sugg', 'disa stigs'), { dataset: { act: 'tick-sugg', f: 'keywords', v: 'disa stigs' } }) });
+  listeners.doc.click({ target: clickTarget('pick-site', 'opencontrols.ai') });
+  listeners.doc.click({ target: Object.assign(clickTarget('tick-sugg', 'odrl'), { dataset: { act: 'tick-sugg', f: 'keywords', v: 'odrl' } }) });
+  const beforeF3 = posted.length;
+  listeners.doc.click({ target: Object.assign(clickTarget('add-sugg', ''), { dataset: { act: 'add-sugg', f: 'keywords' } }) });
+  await settle();
+  const f3Calls = posted.slice(beforeF3).filter((m) => m.method === 'tools/call').map((m) => [m.params.name, m.params.arguments]);
+  console.log(JSON.stringify({ midChecksHtml, f3Calls, linkPosts, rowsHtml, panelHtml, tickedHtml, checkCalls, checksHtml, sugCalls, updOtherTabHtml, updBusyHtml, updBusyFoldedHtml, updCalls, afterUpdHtml, runsHtml, openCalls, olderHtml, jobPolls, runTimers: timers.slice(timersBefore), topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml }));
 })();
 """
 
@@ -914,7 +1066,7 @@ class DashboardTests(unittest.TestCase):
         self.assertNotIn("Send to Claude", self.out["askHtml"], "a run button runs; there is no second button")
         self.assertNotIn("Projects repo", h)
         self.assertIn('data-act="toggle-sites" aria-expanded="true"', h)
-        self.assertIn("1 saved", h)
+        self.assertIn("2 saved", h)
         for name in ["topics.json", "sites.json", "Projects repo"]:
             self.assertNotIn(name, h, name)
             self.assertNotIn(name, self.out["topicHtml"], name)
@@ -1009,6 +1161,47 @@ class DashboardTests(unittest.TestCase):
         self.assertGreater(b.index('class="spin"'), b.index("Keywords to track"))
         self.assertGreater(e.index("Composio said no"), e.index("Keywords to track"))
         self.assertNotIn("Composio said no", e[:e.index("My sites")])
+
+    def test_links_open_through_the_host_and_rows_disclose_details(self):
+        self.assertEqual(self.out["linkPosts"], [["ui/open-link", {"url": "https://www.w3.org/TR/odrl-model/"}]])
+        h = self.out["rowsHtml"]
+        self.assertIn('data-act="open-link" data-v="https://www.w3.org/TR/odrl-model/"', h)
+        self.assertIn('data-act="open-link" data-v="https://en.wikipedia.org"', h, "an older citation links to its domain")
+        for needle in ["ODRL Information Model 2.2", "The Open Digital Rights Language is a policy expression language.", "ODRL Vocabulary", 'data-act="toggle-row" data-v="rank:0" aria-expanded="true"']:
+            self.assertIn(needle, h, needle)
+        self.assertIn("link only", h, "an older run's row says it has no title or snippet")
+
+    def test_checks_are_ticked_and_run_together(self):
+        p = self.out["panelHtml"]
+        for k in ["rank", "links", "crawl"]:
+            self.assertIn(f'data-act="tick-check" data-v="{k}" checked', p)
+        self.assertIn("Run checked · about $0.10", p)
+        self.assertIn("Run checked · about $0.07", self.out["tickedHtml"])
+        calls = self.out["checkCalls"]
+        starts = [c for c in calls if c[0] == "run_site_check"]
+        self.assertEqual(starts, [["run_site_check", {"domain": "stigviewer.com", "check": "rank"}], ["run_site_check", {"domain": "stigviewer.com", "check": "crawl"}]])
+        self.assertLess(max(calls.index(s) for s in starts), min(i for i, c in enumerate(calls) if c[0] == "get_job"), "both start before any is polled")
+        h = self.out["checksHtml"]
+        self.assertIn("rank check for stigviewer.com saved for $0.02.", h)
+        self.assertIn("crawl blew up", h)
+        # Review F1: the rank check's result shows while the crawl still runs.
+        mid = self.out["midChecksHtml"]
+        self.assertIn("rank check for stigviewer.com saved for $0.02.", mid)
+        self.assertIn("running…", mid)
+        # Review F2: once all have settled the dashboard is read fresh, not taken from whichever check answered last.
+        self.assertEqual(calls[-1], ["open_dashboard", {"tab": "sites"}])
+
+    def test_suggestions_are_ticked_and_added(self):
+        p = self.out["panelHtml"]
+        self.assertIn('data-act="suggest" data-f="keywords"', p); self.assertIn("Suggest · about $0.15", p)
+        self.assertIn('data-act="suggest" data-f="competitors"', p); self.assertIn("Suggest · about $0.02", p)
+        self.assertIn('data-act="tick-sugg" data-f="keywords" data-v="disa stig"', p)
+        self.assertNotIn('data-v="stig viewer" data-act="tick-sugg"', p)
+        self.assertNotIn('data-act="tick-sugg" data-f="keywords" data-v="stig viewer"', p, "a tracked keyword isn't offered")
+        self.assertIn("ranks #6 now", p)
+        self.assertEqual(self.out["sugCalls"][0], ["suggest_for_site", {"domain": "stigviewer.com", "kind": "keywords"}])
+        self.assertIn(["save_site", {"action": "add_keyword", "domain": "stigviewer.com", "value": "disa stig"}], self.out["sugCalls"])
+        self.assertEqual(self.out["f3Calls"], [["save_site", {"action": "add_keyword", "domain": "opencontrols.ai", "value": "odrl"}], ["open_dashboard", {"tab": "sites"}]], "review F3")
 
     def test_no_black_blocks(self):
         css = DASHBOARD.read_text().split("<style>", 1)[1].split("</style>", 1)[0]
