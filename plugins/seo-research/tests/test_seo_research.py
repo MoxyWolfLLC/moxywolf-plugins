@@ -20,7 +20,7 @@ SKILLS = ["topic-research", "rank-watch", "link-watch", "competitor-gap", "site-
 SERVER = PLUGIN / "server" / "index.mjs"
 DASHBOARD = PLUGIN / "server" / "dashboard.html"
 RESEARCH = PLUGIN / "server" / "research.mjs"
-TOOLS = ["open_dashboard", "get_snapshots", "get_spend", "log_spend", "save_topic", "save_site", "save_snapshot", "run_topic_research", "run_site_check"]
+TOOLS = ["open_dashboard", "get_snapshots", "get_spend", "log_spend", "save_topic", "save_site", "save_snapshot", "run_topic_research", "run_site_check", "get_job"]
 SLUG_RE = re.compile(r"\b(?:DATAFORSEO|SEMRUSH|GETANYAPI|TIK_HUB|LISTENNOTES|JUST_ONE_API|GOOGLE_SEARCH_CONSOLE)_[A-Z0-9_]+\b")
 STAND_IN = ("A stand-in for SparkToro built from Reddit, YouTube, podcasts, LinkedIn and Apollo, "
             "not a measured audience overlap. No search engine reveals who typed a query.")
@@ -73,7 +73,7 @@ class ServerTests(unittest.TestCase):
         self.s.close()
         shutil.rmtree(self.data, ignore_errors=True)
 
-    def test_initialize_and_nine_tools(self):
+    def test_initialize_and_ten_tools(self):
         tools = self.s.call("tools/list")["result"]["tools"]
         self.assertEqual(sorted(t["name"] for t in tools), sorted(TOOLS))
         print(f"examined {len(tools)} tools")
@@ -298,6 +298,26 @@ out.race2 = [!!rr.isError, [...mem.keys()].filter((k) => k.startsWith("topics/ra
 const broken = { ...store, insert: async (pth, b) => { if (pth.startsWith("topics/broken/")) throw new Error("store down"); return store.insert(pth, b); } };
 const rb = await call("run_topic_research", { topic: "broken" }, broken);
 out.broken = [!!rb.isError, [...mem.keys()].filter((k) => k.startsWith("spend/")).map((k) => mem.get(k)).filter((l) => l.target === "broken").map((l) => l.actual_usd)];
+// SEO-005: with a deferral the run answers at once with a job, finishes afterwards, and get_job reads it.
+const deferred = [];
+let open; const gate = new Promise((r) => (open = r));
+const gated = { topic: async (tp) => { await gate; return runner.topic(tp); }, site: (...a) => runner.site(...a) };
+const callJ = async (name, args, rn = gated) => (await mcpResponse({ jsonrpc: "2.0", id: 70, method: "tools/call", params: { name, arguments: args } }, store, rn, (pr) => deferred.push(pr))).json.result;
+const j1 = await callJ("run_topic_research", { topic: "jobs topic" });
+const jid = j1.structuredContent.job.id;
+const g1 = await callJ("get_job", { job: jid });
+const savedEarly = [...mem.keys()].some((k) => k.startsWith("topics/jobs-topic/"));
+open(); await Promise.all(deferred);
+const g2 = await callJ("get_job", { job: jid });
+const j2 = await callJ("run_site_check", { domain: "stigviewer.com", check: "crawl" }); await Promise.all(deferred);
+const g3 = await callJ("get_job", { job: j2.structuredContent.job.id });
+mem.set("jobs/old", { id: "old", kind: "topic", target: "x", status: "running", started_at: new Date(Date.now() - 400000).toISOString() });
+const g4 = await callJ("get_job", { job: "old" });
+const g5 = await callJ("get_job", { job: "nope" });
+out.jobs = { first: [j1.structuredContent.job.status, !!jid, j1.content[0].text.split(".")[0], deferred.length > 0], running: [g1.structuredContent.job.status, savedEarly],
+  done: [g2.structuredContent.job.status, g2.content[0].text.split(".")[0], g2.structuredContent.selected.snapshot.topic, mem.get(`jobs/${jid}`).status],
+  failed: [g3.structuredContent.job.status, g3.structuredContent.job.message, g3.structuredContent.tab, g3.structuredContent.site],
+  stale: [g4.structuredContent.job.status, g4.structuredContent.job.message, mem.get("jobs/old").status], unknown: [!!g5.isError, g5.content[0].text] };
 // At the cap a run is refused before the runner is called.
 const before = ran.length;
 mem.set("spend/2026-12/zz", { at: new Date().toISOString(), skill: "x", target: "x", estimated_usd: 0, actual_usd: 24.9 });
@@ -349,6 +369,14 @@ class HostedTests(unittest.TestCase):
         self.assertEqual(site["crawl"][0], True); self.assertIn("crawl timed out", site["crawl"][1])
         self.assertEqual(site["failedLogged"], [["site-crawl", 0.01]], "a failed run still logs what Composio charged")
         self.assertEqual(o["cap"], [True, True, 0])
+        j = o["jobs"]
+        self.assertEqual(j["first"], ["running", True, "Started researching jobs topic", True])
+        self.assertEqual(j["running"], ["running", False], "the run finishes after the answer")
+        self.assertEqual(j["done"], ["done", "Researched jobs topic for $0", "jobs topic", "done"])
+        self.assertEqual(j["failed"][0], "failed"); self.assertIn("crawl timed out", j["failed"][1])
+        self.assertEqual(j["failed"][2:], ["sites", "stigviewer.com"])
+        self.assertEqual(j["stale"], ["failed", "The run stopped without finishing.", "running"], "the 330 s rule reports and writes nothing")
+        self.assertEqual(j["unknown"][0], True); self.assertIn("no job", j["unknown"][1])
         self.assertEqual(o["race2"][0], False)
         self.assertEqual([k.split("/")[-1][10:] for k in o["race2"][1]], ["-2.json", ".json"], "the run saved beside the taken path")
         self.assertEqual(o["race2"][2], {"other": True}, "the other run's snapshot is untouched")
@@ -700,7 +728,7 @@ const win = { parent, addEventListener: (t, f) => (listeners.win[t] = f) };
 const doc = { getElementById: () => app, addEventListener: (t, f) => (listeners.doc[t] = f), querySelector: () => null,
   documentElement: { scrollWidth: 800, scrollHeight: 2000 } };
 const timers = [];
-vm.runInNewContext(script, { window: win, document: doc, setTimeout: (f, ms) => (timers.push(ms), 0), Date, Math, JSON, Number, String, Set, Map, Promise, console });
+vm.runInNewContext(script, { window: win, document: doc, setTimeout: (f, ms) => { timers.push(ms); if (ms <= 5000) setImmediate(f); return 0; }, Date, Math, JSON, Number, String, Set, Map, Promise, console });
 const groups = ['Data rights', 'STIG', 'Frameworks'];
 const topics = Array.from({ length: 50 }, (_, i) => ({ name: 'topic ' + i, slug: 'topic-' + i, group: groups[i % 3], last_run: '2026-12-1' + (i % 9),
   monthly_searches: 1000 + i, change_pct: i - 25, awareness: { score: 2 + (i % 30) / 10, stage: 'Solution aware', share: 0.5 } }));
@@ -721,6 +749,7 @@ const clickTarget = (act, v) => ({ dataset: { act, v }, tagName: 'BUTTON', close
 listeners.doc.click({ target: clickTarget('tab', 'sites') });
 const sitesHtml = app.innerHTML;
 const tick = () => new Promise((r) => setImmediate(r));
+const settle = async () => { for (let i = 0; i < 60; i++) await tick(); };
 (async () => {
   // A check: one press calls run_site_check; the host says it failed, and the dashboard says so.
   reply = (m) => (m.method === 'tools/call' && m.params.name === 'run_site_check' ? { isError: true, content: [{ type: 'text', text: 'Composio said no' }] } : null);
@@ -741,19 +770,28 @@ const tick = () => new Promise((r) => setImmediate(r));
   const foldedHtml = app.innerHTML;
   listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: Object.assign({}, state, { tab: 'topic' }) } } });
   let release; const hold = new Promise((r) => (release = r));
-  reply = (m) => (m.method === 'tools/call' && m.params.name === 'run_topic_research'
-    ? { content: [{ type: 'text', text: 'Researched ' + m.params.arguments.topic + ' for $0.23. SEO research: ...' }], structuredContent: Object.assign({}, state, { tab: 'topic' }) } : null);
+  const polls = {};
+  reply = (m) => {
+    if (m.method !== 'tools/call') return null;
+    const a = m.params.arguments;
+    if (m.params.name === 'run_topic_research') return { content: [{ type: 'text', text: 'Started researching ' + a.topic + '.' }],
+      structuredContent: Object.assign({}, state, { job: { id: 'job-' + a.topic, status: 'running' } }) };
+    if (m.params.name === 'get_job') { polls[a.job] = (polls[a.job] || 0) + 1;
+      return polls[a.job] < 2 ? { content: [{ type: 'text', text: 'Still running.' }], structuredContent: { job: { id: a.job, status: 'running' } } }
+        : { content: [{ type: 'text', text: 'Researched ' + a.job.slice(4) + ' for $0.23. SEO research: ...' }], structuredContent: Object.assign({}, state, { tab: 'topic', job: { id: a.job, status: 'done' } }) }; }
+    return null; };
   const beforeRuns = posted.length, timersBefore = timers.length;
   listeners.doc.submit({ target: { dataset: { act: 'research' }, q: { value: 'policy as code' } }, preventDefault() {} });
   const busyHtml = app.innerHTML, runTimers = timers.slice(timersBefore);
   listeners.doc.submit({ target: { dataset: { act: 'research' }, q: { value: 'second press while busy' } }, preventDefault() {} });
-  await tick(); await tick();
+  await settle();
   const doneHtml = app.innerHTML;
   listeners.doc.click({ target: clickTarget('pick', topics[0].name) });
   listeners.doc.click({ target: clickTarget('rerun') });
-  await tick(); await tick();
-  const runCalls = posted.slice(beforeRuns).filter((m) => m.method === 'tools/call').map((m) => [m.params.name, m.params.arguments]);
-  console.log(JSON.stringify({ runTimers, topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml: app.innerHTML }));
+  await settle();
+  const allCalls = posted.slice(beforeRuns).filter((m) => m.method === 'tools/call').map((m) => [m.params.name, m.params.arguments]);
+  const runCalls = allCalls.filter((c) => c[0] !== 'get_job'), jobPolls = allCalls.filter((c) => c[0] === 'get_job').map((c) => c[1].job);
+  console.log(JSON.stringify({ jobPolls, runTimers, topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml: app.innerHTML }));
 })();
 """
 
@@ -822,8 +860,10 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("Researching “policy as code”", self.out["busyHtml"])
         self.assertIn('class="spin"', self.out["busyHtml"])
         self.assertIn("Researched policy as code for $0.23.", self.out["doneHtml"])
-        # Round-1 F1: a run's request waits past Vercel's 300 s, not the bridge's 30 s default.
-        self.assertEqual(self.out["runTimers"], [320000])
+        # SEO-005: a run starts a job and the page polls it every 4 s; no request waits more than 30 s.
+        self.assertEqual(self.out["jobPolls"], ["job-policy as code", "job-policy as code", "job-topic 0", "job-topic 0"])
+        self.assertIn(4000, self.out["runTimers"])
+        self.assertLessEqual(max(self.out["runTimers"]), 30000)
         self.assertNotIn("Send to Claude", self.out["afterRunsHtml"])
 
     def test_no_chat_message_anywhere(self):
