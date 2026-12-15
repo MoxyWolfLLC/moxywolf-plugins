@@ -4384,7 +4384,7 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 
 ### SEO-007 – A run's progress, result and error show where it was pressed
 
-**Status:** building.
+**Status:** done on merge of #526.
 
 **Spec:** On 2026-12-15 at 7:42 AM PT Dorian pressed Update research on ODRL and reported "nothing happened". The server started the run at 7:41:26 (`jobs/2026-12-15T15-41-26-945Z-7aq377`), so the press worked; the page put its spinner, its result and any error at the top of the dashboard, beside the search box, while the Update research button sits at the foot of a long report. The same is true of the site checks. Now the page shows a run's progress, result and error next to the control that started it, and the pressed button says it is running.
 
