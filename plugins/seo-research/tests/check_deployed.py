@@ -3,7 +3,8 @@
 
 Reads SEO_RESEARCH_URL (https://<host>/mcp/<token>) from the environment and never prints it or the token.
 Checks the deployment was built from this checkout's HEAD (serverInfo.commit), and, with SEO_RESEARCH_ARCHIVE set to
-the pre-SEO-002 Drive folder, that every migrated row equals its archive file.
+the pre-SEO-002 Drive folder and SEO_RESEARCH_TOKEN, SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY as the deployment
+has them, that every archive file and spend line equals its row in the store, body for body.
 Writes nothing: initialize, tools/list, tools/call, resources/read, then a wrong token and a bare path.
 Exits non-zero on the first check that fails.
 """
@@ -56,29 +57,22 @@ s, _ = post(f"{BASE}/api/mcp", {"jsonrpc": "2.0", "id": 6, "method": "ping"})
 check("no token 404", s == 404, str(s))
 ARCHIVE = os.environ.get("SEO_RESEARCH_ARCHIVE")
 if ARCHIVE:
-    def tool(tool_name, **args):
-        s, r = post(URL, {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": tool_name, "arguments": args}})
-        assert s == 200 and not r["result"].get("isError"), (tool_name, s)
-        return r["result"]["structuredContent"]
-    checked = 0
-    topics = json.load(open(os.path.join(ARCHIVE, "topics.json")))["topics"]
-    live = {t["slug"]: t for t in tool("get_snapshots", kind="topics")["topics"]}
-    for t in topics:
-        check(f"topics.json row {t['slug']}", all(live.get(t["slug"], {}).get(k) == v for k, v in t.items()), str(t)); checked += 1
-    for root, _, files in os.walk(os.path.join(ARCHIVE, "topics")):
-        for f in files:
-            rel = os.path.relpath(os.path.join(root, f), ARCHIVE).split(os.sep)
-            if rel[-2] == "audience":
-                snaps = tool("get_snapshots", kind="audience", name=rel[1], limit=20)["snapshots"]
-            else:
-                snaps = tool("get_snapshots", kind="topic", name=rel[1], limit=20)["snapshots"]
-            want = json.load(open(os.path.join(root, f)))
-            check(f"snapshot {'/'.join(rel)}", any(x["file"] == f and x["data"] == want for x in snaps)); checked += 1
-    for f in os.listdir(os.path.join(ARCHIVE, "spend")):
-        month = f[:7]
-        lines = [json.loads(x) for x in open(os.path.join(ARCHIVE, "spend", f)) if x.strip()]
-        want = round(sum(x["actual_usd"] if isinstance(x.get("actual_usd"), (int, float)) else x["estimated_usd"] for x in lines), 4)
-        sp = tool("get_spend", month=month)
-        check(f"spend {month}", sp["runs"] >= len(lines) and sp["total_usd"] >= want, f"archive {len(lines)} run(s) ${want}, live {sp['runs']} run(s) ${sp['total_usd']}"); checked += 1
-    print(f"examined {checked} archive rows against the deployed store")
+    # Criterion 3: every archive file and spend line equals its row, body for body. The store is read with the
+    # token the deployed server uses (store-supabase.mjs through node), and the archive through the folder store
+    # the migration used, so both sides key spend lines the same way.
+    here = os.path.dirname(os.path.abspath(__file__))
+    js = """
+import { folderStore } from "../server/index.mjs";
+import { supabaseStore } from "../server/store-supabase.mjs";
+const a = await folderStore(process.env.SEO_RESEARCH_ARCHIVE).all();
+const live = await supabaseStore(process.env.SEO_RESEARCH_TOKEN).all();
+console.log(JSON.stringify([...a].map(([k, v]) => [k, live.has(k) && JSON.stringify(live.get(k)) === JSON.stringify(v)])));
+"""
+    p = subprocess.run(["node", "--input-type=module", "-e", js], cwd=here, capture_output=True, text=True, timeout=60)
+    check("archive read back", p.returncode == 0, p.stderr.strip()[-300:])
+    rows = json.loads(p.stdout)
+    for k, same in rows:
+        check(f"archive row {k} equals the store", same)
+    check("archive has rows", len(rows) > 0, str(len(rows)))
+    print(f"examined {len(rows)} archive rows against the deployed store")
 print("all deployed checks passed")

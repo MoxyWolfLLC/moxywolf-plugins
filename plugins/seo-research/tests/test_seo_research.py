@@ -390,6 +390,17 @@ class StaticTests(unittest.TestCase):
         self.assertNotIn("seo-research-data", surf)
         print(f"examined {len(SKILLS)} skills, snapshots.md and two daily-briefings files")
 
+    def test_whole_plugin_names_the_drive_folder_only_as_the_archive(self):
+        seen = 0
+        for p in PLUGIN.rglob("*"):
+            if not p.is_file() or "__pycache__" in p.parts or ".pytest_cache" in p.parts or p.parent.name == "tests":  # the tests name it to check for it
+                continue
+            seen += 1
+            for n, line in enumerate(p.read_text(errors="ignore").splitlines(), 1):
+                if "seo-research-data" in line:
+                    self.assertTrue(any(w in line.lower() for w in ["archive", "pre-seo-002", "pre-0.2.0", "before 0.2.0"]), f"{p.relative_to(REPO)}:{n}")
+        print(f"examined {seen} files in plugins/seo-research")
+
     def test_server_makes_no_network_calls(self):
         code = SERVER.read_text()
         imports = re.findall(r"""^\s*import\s+[^;]*?from\s+["']([^"']+)["']""", code, re.M)
