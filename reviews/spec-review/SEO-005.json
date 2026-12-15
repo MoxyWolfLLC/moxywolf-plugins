@@ -2,15 +2,15 @@
   "schema": "spec-review/3",
   "doc": "DESIGN.md",
   "item": "SEO-005",
-  "scope_sha256": "f18cb1ee80b0b7bdc4c29c30db45be024e2b39627278cb00839f657bdf1151f2",
-  "reviewed_at": "2026-12-15T13:29:53+00:00",
+  "scope_sha256": "0c2df643a5a7d0c5e343308144b33f37fe34d7dddf509b08efb9f0749217f0e0",
+  "reviewed_at": "2026-12-15T13:56:35+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-1",
   "advisor_calls": 1,
   "usage": [
     {
-      "input_tokens": 8700,
-      "output_tokens": 3628,
+      "input_tokens": 9155,
+      "output_tokens": 5849,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -20,8 +20,19 @@
       "type": "message"
     },
     {
-      "input_tokens": 10305,
-      "output_tokens": 2234,
+      "input_tokens": 15044,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11686,
+      "output_tokens": 2055,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -32,8 +43,8 @@
       "model": "claude-fable-5-1"
     },
     {
-      "input_tokens": 13075,
-      "output_tokens": 1185,
+      "input_tokens": 15557,
+      "output_tokens": 1563,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -48,44 +59,49 @@
     {
       "id": "A1",
       "requirements": [
-        "SEO-005.2",
-        "SEO-005.3",
-        "SEO-005 Clarifications (330-second rule only reports)"
+        "Coverage is mandatory",
+        "The agent merges on a clean review, not on words",
+        "XE-049.7",
+        "XE-052"
       ],
-      "question": "When get_job returns a job as failed under the 330-second rule, does the dashboard stop polling and show the error? A late cas could still move the row to done, so the dashboard and the store could disagree. Decide whether failed is terminal for the dashboard."
+      "question": "A `light`-lane change has no review (XE-049.7), yet XE-052 says one that claims a design item still needs its coverage `checked` or an owner exception, and the merge rule speaks of a 'light-lane review'. What produces the coverage status for a `light`-lane change, and is an owner exception always required in that case?"
     },
     {
       "id": "A2",
       "requirements": [
-        "SEO-005.2",
-        "SEO-005 Links introduced"
+        "SEO-005 criterion 2",
+        "SEO-005 criterion 3",
+        "SEO-005 Links introduced (jobs/<id> moved once by cas)",
+        "SEO-005 Clarifications (330-second rule)"
       ],
-      "question": "Links say a job moves from running to done or failed once by cas. The 330-second failed verdict is never written, so a late cas to done is allowed. Which status is authoritative for the same job, and what does My topics show?"
+      "question": "Is the failure reported after 330 seconds a persisted row state or only a read-time overlay? If it is an overlay, a late `cas` to done can still land, but criterion 3 stops polling at 'done or failed', so the dashboard never shows it. Must `get_job` persist the failure, or must the dashboard keep polling?"
     },
     {
       "id": "A3",
       "requirements": [
-        "SEO-005.1",
-        "SEO-005 Links introduced",
-        "SEO-005 Clarifications (no deferral answers when finished)"
+        "SEO-005 criterion 1",
+        "SEO-005 Known limits",
+        "SEO-005 Clarifications (330-second rule)"
       ],
-      "question": "Criterion 1 says the hosted server always writes a running job and answers at once. Links write the job only when the server can finish work after answering. How does the server decide, and what does a hosted call do when the request-context symbol is absent?"
+      "question": "The cap is checked before the answer, but the spend row is written after the run and may never be written. Does the cap hold when runs overlap on the server or when charges go unlogged, or is that accepted as a known limit?"
     },
     {
       "id": "A4",
       "requirements": [
-        "SEO-005.3",
-        "SEO-005 Not in this item"
+        "SEO-005 Clarifications (Fix and merge for Dorian to test)",
+        "A goal delegates item selection, not authority"
       ],
-      "question": "The dashboard keeps one run at a time. What happens to a second press while a job is running: refused, ignored, or does it replace the polling?"
+      "question": "Outside a goal, 'next item only when asked' stands. Does Dorian's SEO-004 instruction ('Rebuild it', 'merge it to main for me to test') authorize starting and merging the new item SEO-005, or is the agent's-call reading not enough?"
     },
     {
       "id": "A5",
       "requirements": [
-        "SEO-005.3",
-        "SEO-005.4"
+        "SEO-005 criterion 4",
+        "SEO-005 criterion 5",
+        "SEO-005 Links introduced (COMPOSIO_API_KEY)",
+        "Endform E2E gate constraint (SEO-002)"
       ],
-      "question": "Criterion 3 is stated against the hosted server (4-second poll, 30-second request bound), but criterion 4 covers it only with the harness and hosted evidence covers only run_topic_research and get_job. Is the harness enough, or must docs/evidence/SEO-005.md show the hosted dashboard behaviour?"
+      "question": "Does the Vercel preview environment hold the consumer key `COMPOSIO_API_KEY` that criteria 4 and 5 need? Does evidence from a preview URL satisfy the constraint that evidence is 'calls against the deployed URL'?"
     }
   ]
 }

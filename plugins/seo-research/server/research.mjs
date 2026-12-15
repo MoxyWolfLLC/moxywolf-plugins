@@ -3,6 +3,8 @@
 // No model is involved: stages are tagged by rules (market-awareness-analyzer's keyword patterns, as code).
 
 const BASE = "https://backend.composio.dev/api/v3.1/tool_router";
+// A consumer key (ck_) bills the owner's Composio wallet and works only through Composio Connect's MCP endpoint.
+const CONNECT = "https://connect.composio.dev/mcp";
 const US = 2840;
 export const ESTIMATE = { topic: 0.3, rank: 0.02, links: 0.03, crawl: 0.05 };
 
@@ -11,7 +13,8 @@ export const ESTIMATE = { topic: 0.3, rank: 0.02, links: 0.03, crawl: 0.05 };
 // deadline: no call starts after it, and a call in flight is cut off at it, so a run returns inside Vercel's 300 s.
 export function composio(key = process.env.COMPOSIO_API_KEY, f = fetch, { deadline = Infinity } = {}) {
   if (!key) throw new Error("COMPOSIO_API_KEY is not set on the server");
-  const headers = { "x-api-key": key, "Content-Type": "application/json" };
+  const consumer = key.startsWith("ck_");
+  const headers = consumer ? { "x-consumer-api-key": key, "Content-Type": "application/json", Accept: "application/json, text/event-stream" } : { "x-api-key": key, "Content-Type": "application/json" };
   let session = null;
   let spent = 0;
   const calls = new Map();
@@ -28,11 +31,30 @@ export function composio(key = process.env.COMPOSIO_API_KEY, f = fetch, { deadli
     session = (await r.json()).session_id;
     return session;
   }
+  // Through Connect: one MCP tools/call of COMPOSIO_MULTI_EXECUTE_TOOL, unwrapped to the REST shape {data, error, instant_charge}.
+  async function viaConnect(slug, args, until) {
+    const r = await f(CONNECT, { method: "POST", headers, signal: signal(until), body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: slug, arguments: args }], sync_response_to_workbench: false, thought: "seo-research dashboard run" } } }) });
+    const text = await r.text();
+    const json = /^\s*(event|data):/m.test(text) ? text.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).pop() : text;
+    const rpc = JSON.parse(json);
+    if (rpc.error) return { ok: false, status: r.status, body: { error: rpc.error } };
+    const outer = JSON.parse(rpc.result?.content?.[0]?.text || "{}");
+    const one = outer.data?.results?.[0]?.response || {};
+    const error = outer.error || rpc.result?.isError && (outer.data || outer) || (one.successful === false ? one.error || "the call failed" : null);
+    return { ok: r.ok, status: r.status, body: { data: one.data, error, instant_charge: outer.instant_charge } };
+  }
   async function run(slug, args, { until } = {}) {
-    const id = await open();
-    const r = await f(`${BASE}/session/${id}/execute`, { method: "POST", headers, signal: signal(until), body: JSON.stringify({ tool_slug: slug, account: "instant_account", arguments: args }) });
-    // A body that can't be read (cut off at the deadline, or not JSON) is a failed call, never an empty result.
-    const body = await r.json().catch((e) => { throw new Error(`${slug}: unreadable response (${r.status}): ${e.message}`); });
+    let r, body;
+    if (consumer) {
+      // A body that can't be read (cut off at the deadline, or not JSON) is a failed call, never an empty result.
+      ({ ok: r, body } = await viaConnect(slug, args, until).catch((e) => { throw new Error(`${slug}: unreadable response: ${e.message}`); }));
+      r = { ok: r, status: 200 };
+    } else {
+      const id = await open();
+      r = await f(`${BASE}/session/${id}/execute`, { method: "POST", headers, signal: signal(until), body: JSON.stringify({ tool_slug: slug, account: "instant_account", arguments: args }) });
+      body = await r.json().catch((e) => { throw new Error(`${slug}: unreadable response (${r.status}): ${e.message}`); });
+    }
     const usd = Number(body?.instant_charge?.amount || 0);
     spent += usd;
     const c = calls.get(slug) || { slug, count: 0, usd: 0 };

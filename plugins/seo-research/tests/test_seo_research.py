@@ -392,7 +392,7 @@ class HostedTests(unittest.TestCase):
         # SEO-004: the paid calls live in research.mjs alone, with the one Composio key and Composio's tool router.
         res = RESEARCH.read_text()
         self.assertEqual(set(re.findall(r"env\.([A-Z_]+)", res)), {"COMPOSIO_API_KEY"})
-        self.assertEqual(set(re.findall(r"https://[\w./-]+", res)), {"https://backend.composio.dev/api/v3.1/tool_router"})
+        self.assertEqual(set(re.findall(r"https://[\w./-]+", res)), {"https://backend.composio.dev/api/v3.1/tool_router", "https://connect.composio.dev/mcp"})
         self.assertIn('account: "instant_account"', res)
 
 
@@ -466,6 +466,15 @@ const batch = composio("k", async (u) => u.endsWith("/session") ? { ok: true, js
   : { ok: true, json: async () => ({ data: { status_code: 20000, tasks: [{ id: "a", status_code: 20100 }, { id: "b", status_code: 40501, status_message: "Invalid Field" }] } }) });
 let be = null; try { await batch.run("DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST", {}); } catch (e) { be = e.message; }
 out.batch = be;
+// A consumer key (ck_) goes through Composio Connect's MCP endpoint and bills that wallet.
+const cSent = [];
+const wrap = (outer) => ({ ok: true, status: 200, text: async () => "event: message\ndata: " + JSON.stringify({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: JSON.stringify(outer) }], isError: false } }) + "\n\n" });
+const cc = composio("ck_test", async (u, o) => { const b = JSON.parse(o.body); cSent.push([u, o.headers["x-consumer-api-key"], b.params.name, b.params.arguments.tools[0].tool_slug]);
+  if (b.params.arguments.tools[0].tool_slug === "BAD") return wrap({ successful: true, data: { results: [{ response: { successful: false, error: "Invalid request data provided" } }] }, instant_charge: { amount: "0" } });
+  return wrap({ successful: true, data: { results: [{ response: { successful: true, data: { status_code: 20000, tasks: [{ id: "x", status_code: 20100 }] } } }] }, error: null, instant_charge: { amount: "0.000600" } }); });
+const cd = await cc.run("DATAFORSEO_CREATE_SERP_GOOGLE_AUTOCOMPLETE_TASK", {});
+let cBad = null; try { await cc.run("BAD", {}); } catch (e) { cBad = e.message; }
+out.consumer = { sent: cSent, task: cd.tasks[0].id, spent: cc.spent(), bad: cBad };
 // Review 2 F2: when one task read fails, the run waits for the other before failing, so its charge counts.
 let acDone = false;
 const split = { run: async (s, a) => {
@@ -560,6 +569,10 @@ class ResearchTests(unittest.TestCase):
         self.assertIn("ChatGPT answer: DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE: unreadable response (200): body aborted", self.o["body"])
         self.assertEqual(self.o["taskFail"], ["LIVE: task 40501 Invalid Field", "t"])
         self.assertEqual(self.o["batch"], "DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST: task 40501 Invalid Field")
+        c = self.o["consumer"]
+        self.assertEqual(c["sent"][0], ["https://connect.composio.dev/mcp", "ck_test", "COMPOSIO_MULTI_EXECUTE_TOOL", "DATAFORSEO_CREATE_SERP_GOOGLE_AUTOCOMPLETE_TASK"])
+        self.assertEqual([c["task"], c["spent"]], ["x", 0.0006])
+        self.assertIn("Invalid request data provided", c["bad"])
         self.assertIn("top 10: 40501 gone", self.o["split"][0])
         self.assertTrue(self.o["split"][1], "the other task read finished before the run failed")
         self.assertEqual(self.o["queued"], [2, 42, None], "a queued crawl summary is waited on")
