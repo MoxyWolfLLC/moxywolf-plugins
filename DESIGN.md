@@ -4324,7 +4324,7 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 
 ### SEO-006 – A finished run reads as new, a topic updates on one press, and past runs stay readable
 
-**Status:** building.
+**Status:** done on merge of #524.
 
 **Spec:** On 2026-12-15 at 6:51 AM PT Dorian ran ODRL from the dashboard and reported that it "doesn't seem to refresh" and says "not run"; he asked for an "update research" capability that keeps the past runs. The page did show "Researched ODRL for $0.13.", and both of his runs were saved (`topics/odrl/2026-12-15-8.json` and `-9.json`). Three things made the result look stale: My topics said "Yesterday" for a run made that morning (the page read the run's date as midnight UTC), the Awareness column said "not run" for a topic that was run but has no searches to grade, and nothing on the page said what the new run found against the last one, whose numbers were the same. Every run is already kept as its own dated snapshot; the dashboard shows only the newest.
 
