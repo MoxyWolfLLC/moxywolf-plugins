@@ -40,7 +40,7 @@ Prices, the slugs behind them and the date they were read: `references/prices.md
 
 `open_dashboard` opens the dashboard inside Claude as an MCP app: the topic search first, a My topics list (find, group, sort, eight at a time, tick and re-run), the topic report with its awareness level and stage strip, and a My sites tab where sites, keywords and competitors are added or removed. Spend against the $25 cap sits in the header.
 
-The dashboard never spends. A Research or Run press shows the cost, asks, and then sends a chat message such as “Run topic-research for “ODRL” (dashboard estimate about $0.57).” Claude runs the skill, which checks the cap and asks again before anything over $1. Where MCP apps don't render, `open_dashboard` returns the same numbers as text, and every action works by asking Claude in chat.
+The dashboard never spends. Each Research or Run button shows its cost, and one press sends a chat message such as “Run topic-research for “ODRL” (dashboard estimate about $0.57).” Claude runs the skill, which checks the cap and asks again before anything over $1. Where MCP apps don't render, `open_dashboard` returns the same numbers as text, and every action works by asking Claude in chat.
 
 The server is `server/index.mjs`, served on Vercel as MCP over HTTP at `/mcp/<token>` by `server/api/mcp.mjs`, with no dependencies and no paid key: it can't spend. A wrong token gets a 404. Its seven tools are `open_dashboard`, `get_snapshots`, `get_spend`, `log_spend`, `save_topic`, `save_site` and `save_snapshot`. `save_topic` and `save_site` edit only `topics.json` and `sites.json`; `save_snapshot` adds one dated snapshot and never overwrites one.
 
@@ -57,6 +57,7 @@ One Supabase table, `public.seo_research_files` in the research-pipeline project
 
 ## Version history
 
+- **0.2.1** (2026-12-14): a Research or Run button runs on one press, with no second "Send to Claude" button; only a press that would pass the $25 cap is stopped. The My sites list gets a disclosure triangle like My topics, and the dashboard no longer names topics.json, sites.json or the Projects repo. Also fixes the dashboard's search card. It is a flex row that `.card` turned into a column, so the field's 320px flex basis became its height and the field filled the card; the field now spans the card with the buttons beside or below it, and long source slugs wrap inside their cards.
 - **0.2.0** (2026-12-14, SEO-002): the dashboard server runs on Vercel and keeps its data in Supabase, so anyone in the org opens it from claude.ai through the SEO Research connector without Dorian's Mac. Adds `save_snapshot`; the skills save through it instead of writing files and committing. `.mcp.json` is gone: the plugin starts no server of its own.
 - **0.1.2** (2026-12-14): shortens the plugin description to 449 characters, under the 500 claude.ai accepts for publishing. No code change.
 - **0.1.1** (2026-12-14): adds `GOVERNANCE.md` with a risk tier for every skill, and Install and Setup sections in this README. No code change.

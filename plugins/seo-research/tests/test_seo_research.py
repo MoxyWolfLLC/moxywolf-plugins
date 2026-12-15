@@ -462,17 +462,34 @@ const topicHtml = app.innerHTML;
 const clickTarget = (act, v) => ({ dataset: { act, v }, tagName: 'BUTTON', closest: function () { return this; } });
 listeners.doc.click({ target: clickTarget('tab', 'sites') });
 const sitesHtml = app.innerHTML;
-listeners.doc.click({ target: clickTarget('check', 'rank') });
-const askHtml = app.innerHTML;
 const beforeSend = posted.length;
-listeners.doc.click({ target: clickTarget('confirm') });
+listeners.doc.click({ target: clickTarget('check', 'rank') });  // one press, no confirm step
+const askHtml = app.innerHTML;
 setImmediate(() => {
   const sent = posted.slice(beforeSend);
   const msg = sent.find((m) => m.method === 'ui/message');
   if (msg) listeners.win.message({ source: parent, data: { jsonrpc: '2.0', id: msg.id, result: { isError: true } } });
   setImmediate(() => {
     const afterError = app.innerHTML;
-    console.log(JSON.stringify({ topicHtml, sitesHtml, askHtml, posted, sent, afterError }));
+    // At the cap a press sends nothing and says why.
+    listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: Object.assign({}, state, { tab: 'sites', spend: { month: '2026-12', total_usd: 25, cap_usd: 25, left_usd: 0 } }) } } });
+    const beforeCap = posted.length;
+    listeners.doc.click({ target: clickTarget('check', 'links') });
+    setImmediate(() => {
+      const capHtml = app.innerHTML, capSent = posted.slice(beforeCap);
+      // Folding My sites, then Research and Re-run with money left: each press sends at once.
+      listeners.doc.click({ target: clickTarget('toggle-sites') });
+      const foldedHtml = app.innerHTML;
+      listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: Object.assign({}, state, { tab: 'topic' }) } } });
+      const beforeRuns = posted.length;
+      listeners.doc.submit({ target: { dataset: { act: 'research' }, q: { value: 'policy as code' } }, preventDefault() {} });
+      listeners.doc.click({ target: clickTarget('pick', topics[0].name) });
+      listeners.doc.click({ target: clickTarget('rerun') });
+      setImmediate(() => {
+        const runSent = posted.slice(beforeRuns).filter((m) => m.method === 'ui/message').map((m) => JSON.stringify(m.params));
+        console.log(JSON.stringify({ topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, runSent, afterRunsHtml: app.innerHTML }));
+      });
+    });
   });
 });
 """
@@ -498,6 +515,18 @@ class DashboardTests(unittest.TestCase):
         for needle in ["Find a topic", "All groups", "Least aware first", 'aria-expanded="true"', "$6.40", "of $25.00"]:
             self.assertIn(needle, h, needle)
 
+    def test_search_card_is_a_row_and_the_field_is_one_line_tall(self):
+        # SEO-001.8 regression, seen in claude.ai on 2026-12-14: .card's column direction overrode .row on the search
+        # form, so the field's 320px flex basis became its height and it filled the card.
+        css = DASHBOARD.read_text().split("<style>", 1)[1].split("</style>", 1)[0]
+        rule = lambda sel: (re.search(re.escape(sel) + r"\s*\{([^}]*)\}", css) or [None, ""])[1]
+        self.assertIn("flex-direction: row", rule(".card.row"))
+        self.assertNotIn("flex:", rule(".big"))
+        self.assertIn('class="card strong row" data-act="research"', DASHBOARD.read_text())
+        self.assertNotIn("flex:1 1 320px;display:flex;flex-direction:column", DASHBOARD.read_text())
+        self.assertIn("overflow-wrap: anywhere", rule(".src"))
+        self.assertIn('class="small muted src">Source:', DASHBOARD.read_text())
+
     def test_report_awareness_stages_and_audience(self):
         h = self.out["topicHtml"]
         for needle in ["Overall awareness", "Solution aware", "3.0 of 5", "72% of searches", "Not searchable", "Not available without a clickstream panel",
@@ -506,15 +535,34 @@ class DashboardTests(unittest.TestCase):
         self.assertNotIn("<script>alert(1)</script>", h)
         self.assertIn("&lt;script&gt;", h)
 
-    def test_sites_tab_and_run_asks_first(self):
+    def test_sites_tab_and_one_press_runs(self):
         h = self.out["sitesHtml"]
         for needle in ["My sites", "stigviewer.com", "Add a site", "Keywords to track", "Competitors to compare", "Check rankings", "Check backlinks", "Crawl site"]:
             self.assertIn(needle, h, needle)
-        a = self.out["askHtml"]
-        self.assertIn("Check rankings for stigviewer.com for about $0.02?", a)
-        self.assertIn("Send to Claude", a)
-        sent_tools = [m for m in self.out["posted"] if m.get("method") == "tools/call"]
-        self.assertEqual(sent_tools, [], "a Run press calls no tool before the yes")
+        self.assertNotIn("Send to Claude", self.out["askHtml"], "a run button runs; there is no second button")
+        self.assertNotIn("Projects repo", h)
+        self.assertIn('data-act="toggle-sites" aria-expanded="true"', h)
+        self.assertIn("1 saved", h)
+        for name in ["topics.json", "sites.json", "Projects repo"]:
+            self.assertNotIn(name, h, name)
+            self.assertNotIn(name, self.out["topicHtml"], name)
+
+    def test_my_sites_folds(self):
+        f = self.out["foldedHtml"]
+        self.assertIn('data-act="toggle-sites" aria-expanded="false"', f)
+        self.assertNotIn("Add a site", f)
+        self.assertNotIn('data-act="remove-site"', f)
+
+    def test_research_and_rerun_send_on_one_press(self):
+        runs = self.out["runSent"]
+        self.assertEqual(len(runs), 2, runs)
+        self.assertIn("topic-research for", runs[0]); self.assertIn("policy as code", runs[0])
+        self.assertIn("again for", runs[1])
+        self.assertNotIn("Send to Claude", self.out["afterRunsHtml"])
+
+    def test_at_the_cap_a_press_sends_nothing_and_says_why(self):
+        self.assertIn("would pass this month’s $25 cap", self.out["capHtml"])
+        self.assertEqual([m for m in self.out["capSent"] if m.get("method") == "ui/message"], [])
 
     def test_send_names_skill_target_and_cost(self):
         msgs = [m for m in self.out["sent"] if m.get("method") == "ui/message"]
