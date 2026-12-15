@@ -87,7 +87,7 @@
   const TONE = { "Unaware": ["#F1ECE4", "#5D5D5D"], "Problem aware": ["#FEF0E7", "#A8410C"], "Solution aware": ["#E6F1FA", "#005A9C"], "Product aware": ["#E0F8F6", "#00655F"], "Most aware": ["#FDF3DA", "#6B4A00"] };
   const PAGE = 8;
 
-  const S = { state: null, tab: "topic", query: "", filter: "", group: "all", sort: "vol", shown: PAGE, picked: new Set(), topicsOpen: true, sitesOpen: true, ask: null, sent: "", site: null, siteDraft: "", drafts: { keywords: "", competitors: "" }, error: "" };
+  const S = { state: null, tab: "topic", query: "", filter: "", group: "all", sort: "vol", shown: PAGE, picked: new Set(), topicsOpen: true, sitesOpen: true, ask: null, sent: "", where: "top", site: null, siteDraft: "", drafts: { keywords: "", competitors: "" }, error: "" };
 
   // ---------- the host bridge (MCP Apps: JSON-RPC over postMessage) ----------
   const inHost = window.parent && window.parent !== window;
@@ -120,7 +120,7 @@
   const POLL_MS = 4000, POLL_FOR_MS = 400000;
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   async function go(a) {
-    S.sent = ""; S.error = "";
+    S.sent = ""; S.error = ""; S.where = a.where || "top";
     if (spendLeft() - a.cost < 0) { S.ask = a; render(); return; }
     S.ask = null;
     for (const step of a.steps) {
@@ -180,7 +180,7 @@
         <div><div class="eyebrow">SEO RESEARCH</div><h1>Who searches for it, and how many</h1></div>
         <div style="min-width:220px"><div class="small"><strong>${usd(sp.total_usd)}</strong> of ${usd(sp.cap_usd)} this month</div><div class="bar" aria-label="Spend against the monthly cap"><div style="width:${pct}%"></div></div></div>
       </header>
-      ${S.error ? `<div class="notice ask" role="alert">${esc(S.error)} <button data-act="clear-error">Dismiss</button></div>` : ""}
+      ${S.where === "top" ? errorBox() : ""}
       ${!S.state.has_data ? `<div class="notice na">No data yet. The first topic-research run creates it.</div>` : ""}
       <nav class="tabs" role="tablist">
         <button role="tab" aria-selected="${S.tab === "topic"}" data-act="tab" data-v="topic">Topic research</button>
@@ -190,6 +190,15 @@
     sizeChanged();
   }
 
+  function errorBox() { return S.error ? `<div class="notice ask" role="alert">${esc(S.error)} <button data-act="clear-error">Dismiss</button></div>` : ""; }
+  // A run's progress, result and error show where it was pressed: at the top, in the report, or in the site panel.
+  // Shown next to its control while that control is on screen (the report on the topic tab, that site's panel on the
+  // sites tab); otherwise at the top, so a run is never reported under another site or on a hidden tab.
+  const onScreen = (w) => w === "top" || (w === "report" && S.tab === "topic") || (w === "site:" + S.site && S.tab === "sites");
+  function near(where) {
+    if (where === "top") return onScreen(S.where) && S.where !== "top" ? "" : askBox() + (S.where === "top" ? "" : errorBox());
+    return S.where === where && onScreen(where) ? askBox() + errorBox() : "";
+  }
   function askBox() {
     if (S.busy) return `<div class="notice sent" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span> ${esc(S.busy)}</div>`;
     if (!S.ask) return S.sent ? `<div class="notice sent" role="status">${esc(S.sent)}</div>` : "";
@@ -207,7 +216,7 @@
         <button type="button" data-act="save-topic" style="min-height:52px">Save for later · free</button></div>
         <div class="small muted" style="flex-basis:100%">Or tell Claude: “Research ODRL” or “Save data spaces under Data rights.”</div>
       </form>
-      ${askBox()}
+      ${near("top")}
       ${topicList()}
       ${report()}`;
   }
@@ -264,8 +273,9 @@
     return `
       <div class="row between"><h2 style="font-size:22px">${esc(snap.topic)}</h2>
         <div class="row"><span class="small muted">Run ${esc(when(snap.run_at) || String(snap.run_at || "").slice(0, 10))} · ${esc(snap.location || "")} · ${sel.runs} run${sel.runs === 1 ? "" : "s"} saved</span>
-        <button class="soft" data-act="update" data-v="${esc(sel.name)}">Update research · about ${usd(COST.topic)}</button></div></div>
+        ${S.busy && S.where === "report" ? `<button class="soft" data-act="update" data-v="${esc(sel.name)}" disabled><span class="spin" aria-hidden="true"></span> Updating…</button>` : `<button class="soft" data-act="update" data-v="${esc(sel.name)}">Update research · about ${usd(COST.topic)}</button>`}</div></div>
       ${sel.file && sel.latest && sel.file !== sel.latest ? `<div class="notice ask">You're looking at an older run, from ${esc(when(snap.run_at) || sel.file)}. <button data-act="open-run" data-v="">Back to the newest run</button></div>` : ""}
+      ${near("report")}
       ${snap.audience_only ? `<p class="small muted">Only the audience has been read for this topic. Press Research it for searches, stages and who ranks.</p>` : snap.audience_read_at ? `<p class="small muted">Audience read ${esc(snap.audience_read_at)}, after this run.</p>` : ""}
       <section class="grid">
         ${[["Searches a month", fmt(val(m.monthly_searches)), m.monthly_searches], ["Trend, 12 months", trend, m.trend_12m], ["Difficulty", val(m.difficulty) == null ? "n/a" : `${fmt(val(m.difficulty))} of 100`, m.difficulty], ["Top countries", m.top_countries && m.top_countries.values ? esc(m.top_countries.values.join(", ")) : "n/a", m.top_countries]]
@@ -322,7 +332,7 @@
   function sitesTab() {
     const sites = S.state.sites; const cur = sites.find((s) => s.domain === S.site) || sites[0] || null;
     if (cur) S.site = cur.domain;
-    return `${askBox()}<div class="split">
+    return `${near("top")}<div class="split">
       <div class="card strong ${S.sitesOpen ? "open" : ""}">
         <div><h2><button class="link" style="color:var(--ink);font-size:20px" data-act="toggle-sites" aria-expanded="${S.sitesOpen}"><span class="tri" aria-hidden="true">▶</span> My sites <span class="muted" style="font-weight:400;font-size:15px">${sites.length} saved</span></button></h2>
         ${S.sitesOpen ? `<div class="small muted">Adding, removing and editing is free. Only checks cost money.</div>` : ""}</div>
@@ -347,7 +357,8 @@
       </div>
       ${list("keywords", "Keywords to track", "Add a keyword to track")}
       ${list("competitors", "Competitors to compare", "Add a competitor domain")}
-      <div class="row">${CHECKS.map(([k, label]) => `<button class="primary" data-act="check" data-v="${k}">${label} · about ${usd(COST[k])}</button>`).join("")}</div>`;
+      <div class="row">${CHECKS.map(([k, label]) => `<button class="primary" data-act="check" data-v="${k}">${label} · about ${usd(COST[k])}</button>`).join("")}</div>
+      ${near("site:" + s.domain)}`;
   }
 
   // ---------- events ----------
@@ -355,12 +366,13 @@
     const b = ev.target.closest("[data-act]"); if (!b || b.tagName === "FORM") return;
     if (S.busy && ["rerun", "check", "update"].includes(b.dataset.act)) return; // one run at a time
     const act = b.dataset.act, v = b.dataset.v;
+    if (!S.busy && !["rerun", "check", "update", "clear-error", "cancel"].includes(act)) S.where = "top"; // other actions report at the top; a running run keeps its place
     if (act === "tab") { S.tab = v; S.ask = null; S.sent = ""; render(); }
     else if (act === "toggle-topics") { S.topicsOpen = !S.topicsOpen; render(); }
     else if (act === "toggle-sites") { S.sitesOpen = !S.sitesOpen; render(); }
     else if (act === "toggle-runs") { S.runsOpen = !S.runsOpen; render(); }
     else if (act === "open-run") { const name = S.state && S.state.selected && S.state.selected.name; if (name) await refresh(name, v); }
-    else if (act === "update") { S.sent = ""; await go({ label: `Update “${v}”`, cost: COST.topic, steps: [{ label: `Updating “${v}”… this takes a minute or two.`, tool: "run_topic_research", args: { topic: v } }] }); }
+    else if (act === "update") { S.sent = ""; await go({ label: `Update “${v}”`, cost: COST.topic, where: "report", steps: [{ label: `Updating “${v}”… this takes a minute or two.`, tool: "run_topic_research", args: { topic: v } }] }); }
     else if (act === "more") { S.shown += PAGE; render(); }
     else if (act === "pick") { S.picked.has(v) ? S.picked.delete(v) : S.picked.add(v); render(); }
     else if (act === "open-topic") { S.query = v; S.ask = null; S.sent = ""; await refresh(v); }
@@ -372,7 +384,7 @@
     else if (act === "pick-site") { S.site = v; S.ask = null; S.sent = ""; render(); }
     else if (act === "remove-site") { try { await tool("save_site", { action: "remove", domain: v }); if (S.site === v) S.site = null; await refresh(); } catch (e) { fail(e); } }
     else if (act === "remove-item") { const f = b.dataset.f; try { await tool("save_site", { action: f === "keywords" ? "remove_keyword" : "remove_competitor", domain: S.site, value: v }); await refresh(); } catch (e) { fail(e); } }
-    else if (act === "check") { const c = CHECKS.find((x) => x[0] === v); const site = S.site; await go({ label: `${c[1]} for ${site}`, cost: COST[v], steps: [{ label: `${c[1]} for ${site}…`, tool: "run_site_check", args: { domain: site, check: v }, site }] }); }
+    else if (act === "check") { const c = CHECKS.find((x) => x[0] === v); const site = S.site; await go({ label: `${c[1]} for ${site}`, cost: COST[v], where: "site:" + S.site, steps: [{ label: `${c[1]} for ${site}…`, tool: "run_site_check", args: { domain: site, check: v }, site }] }); }
   });
   document.addEventListener("submit", async (ev) => {
     const f = ev.target; ev.preventDefault();

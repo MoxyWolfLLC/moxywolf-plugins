@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/hesreallyhim/claude-code-json-schema/main/marketplace.schema.json",
   "name": "moxywolf-plugins",
   "description": "Canonical MoxyWolf plugin marketplace. Hosts every plugin authored by MoxyWolf LLC plus a bundle of the standalone skills used across the team. Source of truth lives in the MoxyWolf Vault on Google Drive.",
-  "version": "1.237.1",
+  "version": "1.237.2",
   "owner": {
     "name": "MoxyWolf LLC",
     "email": "dorianc@moxywolf.com"
@@ -1086,7 +1086,7 @@
       "name": "seo-research",
       "source": "./plugins/seo-research",
       "description": "Topic-first SEO and audience research that replaces Ahrefs, Semrush and SparkToro with Composio per-call data: no signup or API key, every run priced first, the month capped at $25. Seven skills: topic-research, rank-watch, link-watch, competitor-gap, site-crawl, ai-answer-watch and audience-map. A small hosted MCP server, the SEO Research connector, serves the dashboard to the whole org, runs a dashboard press itself and keeps dated snapshots in Supabase.",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "author": {
         "name": "MoxyWolf LLC"
       },
