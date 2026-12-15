@@ -4,6 +4,23 @@ Topic-first SEO and audience research for MoxyWolf, in place of Ahrefs, Semrush 
 
 All data comes from Composio tools one call at a time, on Composio's instant accounts: no vendor signup, no API key, billed to the Composio wallet. Every skill prices the run first, asks before anything over $1, and stops before the month passes $25.
 
+## Install
+
+Add the marketplace once, then install the plugin:
+
+```bash
+claude plugin marketplace add MoxyWolfLLC/moxywolf-plugins
+claude plugin install seo-research@moxywolf-plugins
+```
+
+If the marketplace is already added, run `claude plugin marketplace update moxywolf-plugins` first. In Cowork, use **Personal plugins**, then **Refresh**, then install. The plugin needs Node on the machine, because the dashboard server runs with it.
+
+## Setup
+
+There's nothing to sign up for. The plugin uses the Composio connector that's already in your account, on Composio's instant accounts. No vendor signup, no API key. Composio bills each call to its wallet. Search Console is the one optional extra: connect it in Composio and `rank-watch` adds clicks and impressions. Without it, `rank-watch` still runs.
+
+Set `SEO_RESEARCH_DATA` only if the data folder isn't under the Google Drive GitHub folder. Otherwise leave it empty.
+
 ## The skills
 
 | Skill | What it does | Usual cost |
@@ -39,4 +56,4 @@ Dated JSON files in the `MoxyWolfLLC/Projects` repository, under `MW Plugins/seo
 
 ## Version history
 
-- **0.1.0** (2026-12-14, SEO-001): first release. Seven skills, the price table, the snapshot rules, and the dashboard server.
+- **0.1.0** (2026-12-14, SEO-001): first release. Seven skills, the price table, the snapshot rules, the dashboard server, and `GOVERNANCE.md` with a risk tier for every skill.
