@@ -56,4 +56,5 @@ Dated JSON files in the `MoxyWolfLLC/Projects` repository, under `MW Plugins/seo
 
 ## Version history
 
-- **0.1.0** (2026-12-14, SEO-001): first release. Seven skills, the price table, the snapshot rules, the dashboard server, and `GOVERNANCE.md` with a risk tier for every skill.
+- **0.1.1** (2026-12-14): adds `GOVERNANCE.md` with a risk tier for every skill, and Install and Setup sections in this README. No code change.
+- **0.1.0** (2026-12-14, SEO-001): first release. Seven skills, the price table, the snapshot rules and the dashboard server.
