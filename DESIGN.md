@@ -4101,7 +4101,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-073 – A goal awaiting approval comes with a drawing of the architecture it proposes
 
-**Status:** building. Approved by Dorian 2026-12-15 (6:54 AM PT): "I agree. Build it, update the plugin, update the readme, and merge to main.", after the trial diagram of goal correct-captures-corrections.
+**Status:** done on merge of #525. Approved by Dorian 2026-12-15 (6:54 AM PT): "I agree. Build it, update the plugin, update the readme, and merge to main.", after the trial diagram of goal correct-captures-corrections.
 
 **Spec:** Dorian approves a goal by reading its brief and plan as text, and a plan that adds parts, rewires them, writes to another repository or adds an approval gate is hard to picture from text alone. The trial on goal correct-captures-corrections showed a picture makes such facts visible at a glance: the command wrote to two repositories, and the one approval gate sat on one arrow. After this item, when a draft goal adds or rewires components and the Archify skill is offered in the session, drafting the goal also draws its proposed architecture from the brief and plan, marks each part added, modified or unchanged with the plan item it comes from, publishes the drawing as a private page and links it beside the pull request he approves. The drawing is an aid to reading the plan, not part of it: it is never committed with the goal, never evidence, and never blocks or changes the approval. When the goal changes no components, or Archify is not offered or fails, the message says in one line why there is no drawing.
 
