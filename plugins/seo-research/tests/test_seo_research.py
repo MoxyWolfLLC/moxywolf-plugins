@@ -777,6 +777,8 @@ const settle = async () => { for (let i = 0; i < 60; i++) await tick(); };
     if (m.params.name === 'run_topic_research') return { content: [{ type: 'text', text: 'Started researching ' + a.topic + '.' }],
       structuredContent: Object.assign({}, state, { job: { id: 'job-' + a.topic, status: 'running' } }) };
     if (m.params.name === 'get_job') { polls[a.job] = (polls[a.job] || 0) + 1;
+      if (a.job === 'job-topic 0') return polls[a.job] < 2 ? { isError: true, content: [{ type: 'text', text: 'Request timed out' }] }
+        : { content: [{ type: 'text', text: 'Composio said no again' }], structuredContent: Object.assign({}, state, { job: { id: a.job, status: 'failed', message: 'Composio said no again' } }) };
       return polls[a.job] < 2 ? { content: [{ type: 'text', text: 'Still running.' }], structuredContent: { job: { id: a.job, status: 'running' } } }
         : { content: [{ type: 'text', text: 'Researched ' + a.job.slice(4) + ' for $0.23. SEO research: ...' }], structuredContent: Object.assign({}, state, { tab: 'topic', job: { id: a.job, status: 'done' } }) }; }
     return null; };
@@ -863,6 +865,10 @@ class DashboardTests(unittest.TestCase):
         # SEO-005: a run starts a job and the page polls it every 4 s; no request waits more than 30 s.
         self.assertEqual(self.out["jobPolls"], ["job-policy as code", "job-policy as code", "job-topic 0", "job-topic 0"])
         self.assertIn(4000, self.out["runTimers"])
+        # SEO-005 review F1/F3: a poll that errors is retried (the page stays busy), and a failed job shows its error.
+        self.assertIn("Composio said no again", self.out["afterRunsHtml"])
+        self.assertIn('role="alert"', self.out["afterRunsHtml"])
+        self.assertNotIn('class="spin"', self.out["afterRunsHtml"])
         self.assertLessEqual(max(self.out["runTimers"]), 30000)
         self.assertNotIn("Send to Claude", self.out["afterRunsHtml"])
 

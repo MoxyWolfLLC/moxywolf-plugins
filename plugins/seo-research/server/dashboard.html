@@ -130,9 +130,14 @@
         const job = r.structuredContent && r.structuredContent.job;
         if (job && job.status === "running") {
           const until = Date.now() + POLL_FOR_MS;
-          do { await pause(POLL_MS); r = await tool("get_job", { job: job.id }); } while (r.structuredContent.job.status === "running" && Date.now() < until);
-          if (r.structuredContent.job.status === "failed") throw new Error(r.structuredContent.job.message || "The run failed.");
-          if (r.structuredContent.job.status === "running") throw new Error("The run is still going; it will show in My topics when it's done.");
+          // A poll that fails (a dropped request) is retried: the run is still going, so the page stays busy.
+          let status = "running";
+          while (status === "running" && Date.now() < until) {
+            await pause(POLL_MS);
+            try { r = await tool("get_job", { job: job.id }); status = r.structuredContent.job.status; } catch (e) { /* retry until the job ends */ }
+          }
+          if (status === "failed") throw new Error(r.structuredContent.job.message || "The run failed.");
+          if (status === "running") throw new Error("The run is still going; it will show in My topics when it's done.");
         }
         take(r);
         if (step.site) { S.tab = "sites"; S.site = step.site; }
