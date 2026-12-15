@@ -4412,7 +4412,7 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 
 ### SEO-008 – Site checks run together, the server suggests keywords and competitors, and ranking and cited pages link out with their details
 
-**Status:** building.
+**Status:** done on merge of #527.
 
 **Spec:** Dorian, 2026-12-15, 5:30 and 5:33 AM PT, on the dashboard's My sites tab and topic report: "Shouldn't this be a checkbox of things to check so that the user can check them all in parallel if they want? And shouldn't *we* be telling them what their keywords *should* be? Same with competitors?" and "These should have links to their sites. And do we want individual pages as well for each, openable through a disclosure triangle?" He approved building it to production at 7:42 AM PT ("I agree. Please build it to production."). Today a site's checks are three separate buttons, its keyword and competitor lists start empty with only a typing box, and the report's "Who ranks for it" and "What AI answers cite" rows are bare domain names.
 
