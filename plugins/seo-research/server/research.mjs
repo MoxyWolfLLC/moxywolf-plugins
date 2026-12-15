@@ -92,7 +92,7 @@ export const SLIM_PY = `import json,sys,base64
 r=json.load(open(sys.argv[1]))["results"][int(sys.argv[2])]["response"]
 seeds=set(k.lower() for k in json.loads(base64.b64decode(sys.argv[3])))
 d=r.get("data") or {}
-KEEP=("type","rank_group","domain","url","title","description","suggestion","annotations")
+KEEP=("type","rank_group","domain","url","title","description","suggestion","annotations","keyword","keyword_difficulty")
 def slim(i):
     if not isinstance(i,dict): return i
     o={k:i[k] for k in KEEP if k in i}
