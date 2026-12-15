@@ -847,6 +847,10 @@ const settle = async () => { for (let i = 0; i < 60; i++) await tick(); };
   listeners.doc.click({ target: clickTarget('toggle-topics') });
   const updBusyFoldedHtml = app.innerHTML;
   listeners.doc.click({ target: clickTarget('toggle-topics') });
+  // On another tab the update's progress shows at the top instead of under a hidden report.
+  listeners.doc.click({ target: clickTarget('tab', 'sites') });
+  const updOtherTabHtml = app.innerHTML;
+  listeners.doc.click({ target: clickTarget('tab', 'topic') });
   await settle();
   const updCalls = posted.slice(beforeUpd).filter((m) => m.method === 'tools/call' && m.params.name !== 'get_job').map((m) => [m.params.name, m.params.arguments]);
   const afterUpdHtml = app.innerHTML;
@@ -858,7 +862,7 @@ const settle = async () => { for (let i = 0; i < 60; i++) await tick(); };
   const openCalls = posted.slice(beforeOpen).filter((m) => m.method === 'tools/call').map((m) => [m.params.name, m.params.arguments]);
   listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: Object.assign({}, state, { selected: Object.assign({}, state.selected, { file: '2026-12-13.json' }) }) } } });
   const olderHtml = app.innerHTML;
-  console.log(JSON.stringify({ updBusyHtml, updBusyFoldedHtml, updCalls, afterUpdHtml, runsHtml, openCalls, olderHtml, jobPolls, runTimers: timers.slice(timersBefore), topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml }));
+  console.log(JSON.stringify({ updOtherTabHtml, updBusyHtml, updBusyFoldedHtml, updCalls, afterUpdHtml, runsHtml, openCalls, olderHtml, jobPolls, runTimers: timers.slice(timersBefore), topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml }));
 })();
 """
 
@@ -992,6 +996,10 @@ class DashboardTests(unittest.TestCase):
         f = self.out["updBusyFoldedHtml"]
         self.assertGreater(f.index("Updating “topic 49”"), f.index('<h2 style="font-size:22px">topic 49'))
         self.assertIn('data-act="update" data-v="topic 49" disabled', f)
+        o = self.out["updOtherTabHtml"]
+        self.assertIn("Updating “topic 49”", o)
+        self.assertLess(o.index("Updating “topic 49”"), o.index("<div class=\"split\">"), "shown at the top while the report is hidden")
+        self.assertEqual(o.count('class="spin"'), 1)
         a = self.out["afterUpdHtml"]
         self.assertGreater(a.index("Against the run of 2026-12-13"), a.index('<h2 style="font-size:22px">topic 49'))
         self.assertNotIn('role="status"', a[:a.index("My topics")])
