@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""SEO-001 and SEO-002: the seo-research plugin's files, its server (stdio over a folder, and hosted), and its dashboard.
+"""SEO-001 to SEO-004: the seo-research plugin's files, its server (stdio over a folder, and hosted), the runs the hosted
+server makes itself, and its dashboard.
 
 Runs with the standard library and Node. Every check names what it examined; none skips silently.
 """
@@ -18,6 +19,8 @@ REPO = PLUGIN.parents[1]
 SKILLS = ["topic-research", "rank-watch", "link-watch", "competitor-gap", "site-crawl", "ai-answer-watch", "audience-map"]
 SERVER = PLUGIN / "server" / "index.mjs"
 DASHBOARD = PLUGIN / "server" / "dashboard.html"
+RESEARCH = PLUGIN / "server" / "research.mjs"
+TOOLS = ["open_dashboard", "get_snapshots", "get_spend", "log_spend", "save_topic", "save_site", "save_snapshot", "run_topic_research", "run_site_check"]
 SLUG_RE = re.compile(r"\b(?:DATAFORSEO|SEMRUSH|GETANYAPI|TIK_HUB|LISTENNOTES|JUST_ONE_API|GOOGLE_SEARCH_CONSOLE)_[A-Z0-9_]+\b")
 STAND_IN = ("A stand-in for SparkToro built from Reddit, YouTube, podcasts, LinkedIn and Apollo, "
             "not a measured audience overlap. No search engine reveals who typed a query.")
@@ -70,9 +73,9 @@ class ServerTests(unittest.TestCase):
         self.s.close()
         shutil.rmtree(self.data, ignore_errors=True)
 
-    def test_initialize_and_seven_tools(self):
+    def test_initialize_and_nine_tools(self):
         tools = self.s.call("tools/list")["result"]["tools"]
-        self.assertEqual(sorted(t["name"] for t in tools), sorted(["open_dashboard", "get_snapshots", "get_spend", "log_spend", "save_topic", "save_site", "save_snapshot"]))
+        self.assertEqual(sorted(t["name"] for t in tools), sorted(TOOLS))
         print(f"examined {len(tools)} tools")
 
     def test_dashboard_tool_returns_app_and_text(self):
@@ -84,6 +87,14 @@ class ServerTests(unittest.TestCase):
         read = self.s.call("resources/read", {"uri": "ui://seo-research/dashboard"})["result"]["contents"][0]
         self.assertEqual(read["mimeType"], "text/html;profile=mcp-app")
         self.assertEqual(read["text"], DASHBOARD.read_text())
+
+    def test_runs_need_the_hosted_server(self):
+        # SEO-004: the local stdio copy has no Composio key, so a run is refused and nothing is written.
+        for name, args in [("run_topic_research", {"topic": "ODRL"}), ("run_site_check", {"domain": "stigviewer.com", "check": "rank"})]:
+            r = self.s.tool(name, **args)
+            self.assertTrue(r.get("isError"), name)
+            self.assertIn("hosted SEO Research server", r["content"][0]["text"])
+        self.assertEqual(list(self.data.rglob("*.json*")), [])
 
     def test_bad_messages_do_not_stop_the_server(self):
         for raw in ["null", '{"jsonrpc":"2.0","id":90,"method":"initialize","params":null}',
@@ -250,6 +261,48 @@ out.all = (await sb.all()).size;
 out.insert = [await sb.insert("taken", {}), await sb.insert("free", {})];
 out.cas = [await sb.cas("topics.json", { v: 1 }, { v: 2 }), await sb.cas("taken", null, {})];
 out.calls = calls.map((c) => c.join(" "));
+// SEO-004: the server runs research itself. A fake runner stands in for Composio.
+mem.clear();
+mem.set("topics.json", { version: 1, topics: [], hidden: ["drone-fly-zone"] });
+mem.set("sites.json", { version: 1, sites: [{ domain: "stigviewer.com", keywords: ["stig viewer"] }] });
+const ran = [];
+const runner = {
+  topic: async (t) => { ran.push(["topic", t]); return { snapshot: { schema: "seo-research/topic/1", topic: t, run_at: "2026-12-15T00:00:00Z", run_by: "dashboard",
+    metrics: { monthly_searches: { value: 700 + ran.length, source: "x", read_at: "2026-12-15" } } }, usd: 0.23, calls: [{ slug: "X", count: 1, usd: 0.23 }] }; },
+  site: async (d, check) => { ran.push(["site", d, check]); if (check === "crawl") { const e = new Error("crawl timed out"); e.usd = 0.01; e.calls = []; throw e; }
+    return { snapshot: { schema: "seo-research/site/1", domain: d, check, run_at: "2026-12-15T00:00:00Z" }, usd: 0.02, calls: [] }; },
+};
+const call = async (name, args, st = store) => (await mcpResponse({ jsonrpc: "2.0", id: 60, method: "tools/call", params: { name, arguments: args } }, st, runner)).json.result;
+const r1 = await call("run_topic_research", { topic: "drone fly zone" });
+const r2 = await call("run_topic_research", { topic: "drone fly zone" });
+const keys = [...mem.keys()];
+out.run = {
+  text: r1.content[0].text.split(".")[0], err: !!r1.isError, selected: r2.structuredContent.selected.snapshot.metrics.monthly_searches.value,
+  snaps: keys.filter((k) => k.startsWith("topics/drone-fly-zone/")).map((k) => k.replace(/\d{4}-\d{2}-\d{2}/, "D")).sort(),
+  changes: r2.structuredContent.selected.snapshot.changes_since.lines, first: mem.get(keys.find((k) => /drone-fly-zone\/\d{4}-\d{2}-\d{2}\.json$/.test(k))).changes_since.lines,
+  topics: mem.get("topics.json"), spend: keys.filter((k) => k.startsWith("spend/")).map((k) => mem.get(k)).map((l) => [l.skill, l.target, l.actual_usd, l.by, !!l.failed]),
+};
+const s1 = await call("run_site_check", { domain: "stigviewer.com", check: "rank" });
+const s2 = await call("run_site_check", { domain: "example.org", check: "rank" });
+const s3 = await call("run_site_check", { domain: "stigviewer.com", check: "crawl" });
+out.site = { tab: s1.structuredContent.tab, site: s1.structuredContent.site, saved: [...mem.keys()].filter((k) => k.startsWith("sites/")).map((k) => k.replace(/\d{4}-\d{2}-\d{2}/, "D")),
+  unsaved: [!!s2.isError, s2.content[0].text], crawl: [!!s3.isError, s3.content[0].text],
+  failedLogged: [...mem.keys()].filter((k) => k.startsWith("spend/")).map((k) => mem.get(k)).filter((l) => l.failed).map((l) => [l.skill, l.actual_usd]) };
+// Round-1 F3: another run took the next path between the read and the insert: skip it, don't drop the snapshot.
+const today = new Date().toISOString().slice(0, 10);
+let stolen = false;
+const racer = { ...store, insert: async (pth, b) => { if (!stolen && pth === `topics/race/${today}.json`) { stolen = true; mem.set(pth, { other: true }); return false; } return store.insert(pth, b); } };
+const rr = await call("run_topic_research", { topic: "race" }, racer);
+out.race2 = [!!rr.isError, [...mem.keys()].filter((k) => k.startsWith("topics/race/")).sort(), mem.get(`topics/race/${today}.json`)];
+// Round-1 F4: the store fails after the runner was charged: the charge is logged first.
+const broken = { ...store, insert: async (pth, b) => { if (pth.startsWith("topics/broken/")) throw new Error("store down"); return store.insert(pth, b); } };
+const rb = await call("run_topic_research", { topic: "broken" }, broken);
+out.broken = [!!rb.isError, [...mem.keys()].filter((k) => k.startsWith("spend/")).map((k) => mem.get(k)).filter((l) => l.target === "broken").map((l) => l.actual_usd)];
+// At the cap a run is refused before the runner is called.
+const before = ran.length;
+mem.set("spend/2026-12/zz", { at: new Date().toISOString(), skill: "x", target: "x", estimated_usd: 0, actual_usd: 24.9 });
+const capped = await call("run_topic_research", { topic: "ODRL" });
+out.cap = [!!capped.isError, capped.content[0].text.includes("$25"), ran.length - before];
 console.log(JSON.stringify(out));
 """
 
@@ -265,7 +318,7 @@ class HostedTests(unittest.TestCase):
             f.unlink()
         self.assertEqual(r.returncode, 0, r.stderr)
         o = json.loads(r.stdout)
-        self.assertEqual(o["init"], [200, "0.2.0", None])
+        self.assertEqual(o["init"], [200, "0.3.0", None])
         self.assertEqual(o["note"], 202)
         self.assertEqual(o["batch"][:3], [200, 2, "SEO research: $0.57 of $25 spent in " + o["batch"][2].split(" spent in ")[1]])
         self.assertEqual(o["batch"][3], "text/html;profile=mcp-app")
@@ -279,6 +332,27 @@ class HostedTests(unittest.TestCase):
                                       "seo_research_write tok insert null", 'seo_research_write tok cas {"v":1}', "seo_research_write tok cas null"])
         self.assertEqual(o["cas"], [True, False])
         self.assertEqual(o["race"], ["odrl", "policy-as-code"])
+        run = o["run"]
+        self.assertFalse(run["err"], run)
+        self.assertEqual(run["text"], "Researched drone fly zone for $0")
+        self.assertEqual(run["snaps"], ["topics/drone-fly-zone/D-2.json", "topics/drone-fly-zone/D.json"])
+        self.assertEqual(run["first"], ["First run"])
+        self.assertEqual(run["changes"], ["Searches a month up from 701 to 702"])
+        self.assertEqual(run["selected"], 702)
+        self.assertNotIn("hidden", run["topics"], "a run brings a removed topic back")
+        self.assertEqual([x["slug"] for x in run["topics"]["topics"]], ["drone-fly-zone"])
+        self.assertEqual(run["spend"], [["topic-research", "drone fly zone", 0.23, "dashboard", False]] * 2)
+        site = o["site"]
+        self.assertEqual([site["tab"], site["site"]], ["sites", "stigviewer.com"])
+        self.assertEqual(site["saved"], ["sites/stigviewer.com/rank/D.json"])
+        self.assertEqual(site["unsaved"][0], True); self.assertIn("add it first", site["unsaved"][1])
+        self.assertEqual(site["crawl"][0], True); self.assertIn("crawl timed out", site["crawl"][1])
+        self.assertEqual(site["failedLogged"], [["site-crawl", 0.01]], "a failed run still logs what Composio charged")
+        self.assertEqual(o["cap"], [True, True, 0])
+        self.assertEqual(o["race2"][0], False)
+        self.assertEqual([k.split("/")[-1][10:] for k in o["race2"][1]], ["-2.json", ".json"], "the run saved beside the taken path")
+        self.assertEqual(o["race2"][2], {"other": True}, "the other run's snapshot is untouched")
+        self.assertEqual(o["broken"], [True, [0.23]], "a failed save still logs the charge")
         print(f"examined {len(o)} hosted checks")
 
     def test_only_the_store_reaches_the_network(self):
@@ -287,6 +361,187 @@ class HostedTests(unittest.TestCase):
         api = (PLUGIN / "server" / "api" / "mcp.mjs").read_text()
         self.assertEqual(set(re.findall(r"env\.([A-Z_]+)", api)), {"SEO_RESEARCH_TOKEN", "VERCEL_GIT_COMMIT_SHA"})
         self.assertNotIn("fetch(", api)
+        # SEO-004: the paid calls live in research.mjs alone, with the one Composio key and Composio's tool router.
+        res = RESEARCH.read_text()
+        self.assertEqual(set(re.findall(r"env\.([A-Z_]+)", res)), {"COMPOSIO_API_KEY"})
+        self.assertEqual(set(re.findall(r"https://[\w./-]+", res)), {"https://backend.composio.dev/api/v3.1/tool_router"})
+        self.assertIn('account: "instant_account"', res)
+
+
+RESEARCH_JS = r"""
+import { composio, researchTopic, checkSite, stageOf, awareness } from "../server/research.mjs";
+const out = {};
+// The client: one session, the instant account on every call, charges summed, a DataForSEO error raised.
+const sent = [];
+const fakeFetch = async (url, opt) => { const b = JSON.parse(opt.body); sent.push([url.split("tool_router")[1], b.account || null, opt.headers["x-api-key"]]);
+  if (url.endsWith("/session")) return { ok: true, json: async () => ({ session_id: "s1" }) };
+  if (b.tool_slug === "BAD") return { ok: true, json: async () => ({ data: { status_code: 40501, status_message: "Invalid Field" }, instant_charge: { amount: 0.001 } }) };
+  return { ok: true, json: async () => ({ data: { status_code: 20000, tasks: [{ result: [{}] }] }, instant_charge: { amount: 0.0125 } }) }; };
+const c = composio("key-1", fakeFetch);
+await c.run("A", {}); await c.run("A", {});
+let bad = null; try { await c.run("BAD", {}); } catch (e) { bad = e.message; }
+out.client = { sent, spent: c.spent(), calls: c.calls(), bad };
+let nokey = null; try { composio(""); } catch (e) { nokey = e.message; }
+out.nokey = nokey;
+// A whole topic run over a fake client that answers with the shapes DataForSEO gave for ODRL.
+const task0 = (d) => d.tasks[0].id;
+const T = (result, id) => ({ status_code: 20000, tasks: [{ id, status_code: 20000, result }] });
+const answers = {
+  DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE: T([{ keyword: "odrl", search_volume: 720, monthly_searches: [{ year: 2026, month: 11, search_volume: 900 }, { year: 2026, month: 10, search_volume: 880 }, { year: 2026, month: 9, search_volume: 880 },
+    { year: 2026, month: 3, search_volume: 590 }, { year: 2026, month: 2, search_volume: 720 }, { year: 2026, month: 1, search_volume: 720 }] }, { keyword: "odrl examples", search_volume: 40 }]),
+  DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST: T(null, "serp-1"),
+  DATAFORSEO_CREATE_SERP_GOOGLE_AUTOCOMPLETE_TASK: T(null, "ac-1"),
+  DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID: T([{ items: [{ type: "organic", rank_group: 1, domain: "www.w3.org", url: "https://www.w3.org/TR/odrl-model/" },
+    { type: "people_also_ask", items: [{ title: "What is ODRL used for?" }] }] }]),
+  DATAFORSEO_GET_SERP_GOOGLE_AUTOCOMPLETE_TASK_ADVANCED_BY_ID: T([{ items: [{ suggestion: "odrl policy" }, { suggestion: "idrlabs" }] }]),
+  DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE: T([{ items: [{ type: "message", sections: [{ text: "ODRL is...", annotations: [{ url: "https://www.w3.org/TR/odrl-vocab/?utm_source=openai" }, { url: "https://en.wikipedia.org/wiki/ODRL" }] }] }] }]),
+  DATAFORSEO_POST_DATAFORSEO_LABS_BULK_KEYWORD_DIFFICULTY_LIVE: T([{ items: [{ keyword: "odrl", keyword_difficulty: 26 }] }]),
+};
+const args = {};
+const fake = { run: async (slug, a) => { args[slug] = a; if (!answers[slug]) throw new Error("unexpected " + slug); return answers[slug]; }, spent: () => 0, calls: () => [] };
+const s = await researchTopic("ODRL", fake, { deadlineMs: 5000 });
+out.topic = { searches: s.metrics.monthly_searches.value, trend: s.metrics.trend_12m.change_pct, difficulty: s.metrics.difficulty.value,
+  related: s.related.rows.map((r) => [r.query, r.kind, r.volume, r.stage]), rankers: s.rankers.rows.map((r) => r.domain),
+  cited: s.ai_cited.rows.map((r) => r.domain), mentions: s.ai_cited.llm_mentions, called: Object.keys(args).sort(),
+  stages: [s.stages["Solution aware"], s.stages["Problem aware"]], awareness: s.awareness.stage, run_by: s.run_by, schema: s.schema };
+out.stage = [stageOf("odrl examples"), stageOf("what is odrl"), stageOf("odrl vs xacml"), stageOf("odrl pricing"), stageOf("odrl")];
+out.aw = [awareness({ "Solution aware": 10, "Product aware": 10 }), awareness({})];
+// Round-1 F2: past the deadline no call starts, and a task wait stops at the deadline.
+const late = []; const lc = composio("k", async (u) => { late.push(u); return { ok: true, json: async () => ({}) }; }, { deadline: Date.now() - 1 });
+let lateErr = null; try { await lc.run("A", {}); } catch (e) { lateErr = e.message; }
+out.late = [lateErr, late.length];
+const notReady = { ...answers, DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID: { status_code: 20000, tasks: [{ status_code: 40602, result: null }] },
+  DATAFORSEO_GET_SERP_GOOGLE_AUTOCOMPLETE_TASK_ADVANCED_BY_ID: { status_code: 20000, tasks: [{ status_code: 40602, result: null }] } };
+const t0 = Date.now();
+const slow = await researchTopic("ODRL", { run: async (s) => notReady[s], spent: () => 0, calls: () => [] }, { deadlineMs: 300 });
+out.slow = [Date.now() - t0 < 2000, slow.rankers.note, slow.metrics.difficulty.note];
+// Round-1 F6: a failed call is named, not saved as an empty section.
+const broke = { run: async (s) => { if (s === "DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST" || s === "DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE") throw new Error("boom " + s.slice(10, 20)); return answers[s]; }, spent: () => 0, calls: () => [] };
+let partErr = null; try { await researchTopic("ODRL", broke, { deadlineMs: 5000 }); } catch (e) { partErr = e.message; }
+out.part = partErr;
+// Round-3 F6: a response whose body can't be read fails the call, and so the run.
+const badBody = (u, o) => { const b = JSON.parse(o.body);
+  if (u.endsWith("/session")) return Promise.resolve({ ok: true, json: async () => ({ session_id: "s" }) });
+  if (b.tool_slug === "DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE") return Promise.resolve({ ok: true, status: 200, json: async () => { throw new Error("body aborted"); } });
+  return Promise.resolve({ ok: true, json: async () => ({ data: answers[b.tool_slug] }) }); };
+let bodyErr = null; try { await researchTopic("ODRL", composio("k", badBody), { deadlineMs: 5000 }); } catch (e) { bodyErr = e.message; }
+out.body = bodyErr;
+// Review 2 F1: a failed task inside a good envelope fails the call; a created task (20100) doesn't.
+const taskFail = composio("k", async (u, o) => { const b = JSON.parse(o.body);
+  if (u.endsWith("/session")) return { ok: true, json: async () => ({ session_id: "s" }) };
+  const st = b.tool_slug === "POST" ? 20100 : 40501;
+  return { ok: true, json: async () => ({ data: { status_code: 20000, tasks: [{ id: "t", status_code: st, status_message: "Invalid Field", result: null }] } }) }; });
+let tf = null; try { await taskFail.run("LIVE", {}); } catch (e) { tf = e.message; }
+out.taskFail = [tf, task0((await taskFail.run("POST", {})))];
+// Review 3 F1: every task in a batch is checked, not just the first.
+const batch = composio("k", async (u) => u.endsWith("/session") ? { ok: true, json: async () => ({ session_id: "s" }) }
+  : { ok: true, json: async () => ({ data: { status_code: 20000, tasks: [{ id: "a", status_code: 20100 }, { id: "b", status_code: 40501, status_message: "Invalid Field" }] } }) });
+let be = null; try { await batch.run("DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST", {}); } catch (e) { be = e.message; }
+out.batch = be;
+// Review 2 F2: when one task read fails, the run waits for the other before failing, so its charge counts.
+let acDone = false;
+const split = { run: async (s, a) => {
+  if (s === "DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID") throw new Error("40501 gone");
+  if (s === "DATAFORSEO_GET_SERP_GOOGLE_AUTOCOMPLETE_TASK_ADVANCED_BY_ID") { await new Promise((r) => setTimeout(r, 80)); acDone = true; }
+  return answers[s]; }, spent: () => 0, calls: () => [] };
+let splitErr = null; try { await researchTopic("ODRL", split, { deadlineMs: 5000 }); } catch (e) { splitErr = e.message; }
+out.split = [splitErr, acDone];
+// Review 2 round 2 F6: a crawl summary still queued is waited on, not a failure.
+let polls = 0;
+const queued = await checkSite("example.com", "crawl", {}, { run: async (s) => {
+  if (s === "DATAFORSEO_CREATE_ON_PAGE_TASK_POST") return T(null, "c9");
+  if (++polls === 1) throw new Error("DATAFORSEO_GET_ON_PAGE_SUMMARY_BY_ID: task 40602 Task In Queue");
+  return T([{ crawl_progress: "finished", crawl_status: { pages_crawled: 42 }, page_metrics: { checks: {} } }]); } }, { deadlineMs: 20000 });
+out.queued = [polls, queued.pages_crawled.value, queued.pages_crawled.note || null];
+// Round-2 F2: a request still pending at the run's deadline is cut off there, through the real client.
+const hang = (u, o) => { const b = JSON.parse(o.body);
+  if (u.endsWith("/session")) return Promise.resolve({ ok: true, json: async () => ({ session_id: "s" }) });
+  const a = { ...answers, DATAFORSEO_CREATE_ON_PAGE_TASK_POST: T(null, "crawl-1") }[b.tool_slug];
+  if (a && !/BY_ID$/.test(b.tool_slug)) return Promise.resolve({ ok: true, json: async () => ({ data: a }) });
+  return new Promise((_, rej) => o.signal.addEventListener("abort", () => rej(o.signal.reason))); };
+const keep = setInterval(() => {}, 1000); // AbortSignal.timeout's timer doesn't hold a bare script open; a server process is held by its socket
+const h0 = Date.now();
+const hungTopic = await researchTopic("ODRL", composio("k", hang), { deadlineMs: 400 });
+const hungCrawl = await checkSite("example.com", "crawl", {}, composio("k", hang), { deadlineMs: 400 });
+out.hung = [Date.now() - h0 < 3000, hungTopic.rankers.note, hungCrawl.pages_crawled.note, hungCrawl.task_id];
+clearInterval(keep);
+// Round-1 F5: a rank counts the site or its subdomains, not a domain that merely ends the same way.
+const rank = await checkSite("example.com", "rank", { keywords: ["k"] }, { run: async (s) => s.includes("TASK_POST") ? { tasks: [{ id: "t1" }] }
+  : T([{ items: [{ type: "organic", domain: "anotherexample.com", rank_group: 1, url: "u1" }, { type: "organic", domain: "blog.example.com", rank_group: 4, url: "u4" }] }]) }, { deadlineMs: 5000 });
+out.rank = rank.keywords.map((k) => [k.position, k.url]);
+const links = await checkSite("stigviewer.com", "links", {}, { run: async () => T([{ backlinks: 1200, referring_domains: 80, rank: 310 }]) });
+out.links = [links.schema, links.domain, links.backlinks.value, links.referring_domains.value];
+console.log(JSON.stringify(out));
+"""
+
+
+@unittest.skipIf(NODE is None, "node is not installed")
+class ResearchTests(unittest.TestCase):
+    """SEO-004: research.mjs, the server's own run, against DataForSEO's recorded response shapes. No network."""
+
+    @classmethod
+    def setUpClass(cls):
+        f = PLUGIN / "tests" / ".research-check.mjs"
+        f.write_text(RESEARCH_JS)
+        try:
+            r = subprocess.run([NODE, str(f)], capture_output=True, text=True, timeout=30, env={"PATH": os.environ.get("PATH", "")})
+        finally:
+            f.unlink()
+        assert r.returncode == 0, r.stderr
+        cls.o = json.loads(r.stdout)
+
+    def test_client_uses_one_session_and_the_instant_account(self):
+        c = self.o["client"]
+        self.assertEqual(c["sent"][0], ["/session", None, "key-1"])
+        self.assertEqual({tuple(x[:2]) for x in c["sent"][1:]}, {("/session/s1/execute", "instant_account")})
+        self.assertEqual(len(c["sent"]), 4, "one session for every call")
+        self.assertEqual(c["spent"], 0.026)
+        self.assertEqual(c["calls"], [{"slug": "A", "count": 2, "usd": 0.025}, {"slug": "BAD", "count": 1, "usd": 0.001}])
+        self.assertIn("Invalid Field", c["bad"])
+        self.assertIn("COMPOSIO_API_KEY", self.o["nokey"])
+
+    def test_topic_run_parses_every_section(self):
+        t = self.o["topic"]
+        self.assertEqual([t["schema"], t["run_by"], t["searches"], t["difficulty"]], ["seo-research/topic/1", "dashboard", 720, 26])
+        self.assertEqual(t["trend"], 31)
+        self.assertEqual(t["related"], [["odrl examples", "related", 40, "Solution aware"], ["odrl policy", "autocomplete", None, None], ["What is ODRL used for?", "question", None, "Problem aware"]])
+        self.assertEqual(t["rankers"], ["www.w3.org"])
+        self.assertEqual(t["cited"], ["w3.org", "en.wikipedia.org"], "ChatGPT's citations sit in sections[].annotations")
+        # LLM mentions are left to chat: no match type passes both DataForSEO and Composio's schema except partial (2026-12-15).
+        self.assertEqual(t["mentions"]["rows"], [])
+        self.assertIn("run in chat", t["mentions"]["skipped"])
+        self.assertNotIn("DATAFORSEO_GET_AI_OPTIMIZATION_LLM_MENTIONS_TOP_DOMAINS_LIVE", t["called"])
+        self.assertEqual(t["stages"], [40, 0])
+        self.assertEqual(t["awareness"], "Solution aware")
+
+    def test_stage_rules_and_awareness(self):
+        self.assertEqual(self.o["stage"], ["Solution aware", "Problem aware", "Product aware", "Most aware", None])
+        self.assertEqual(self.o["aw"][0], {"score": 3.5, "stage": "Product aware", "share": 0.5})
+        self.assertEqual(self.o["aw"][1], {"score": None, "stage": None, "share": None})
+        self.assertEqual(self.o["links"], ["seo-research/site-links/1", "stigviewer.com", 1200, 80])
+
+    def test_round1_deadline_failures_and_site_match(self):
+        self.assertEqual(self.o["late"], ["out of time before Vercel's limit", 0])
+        slow = self.o["slow"]
+        self.assertTrue(slow[0], "a task wait stops at the deadline")
+        self.assertIn("didn't finish in time", slow[1])
+        self.assertEqual(slow[2], "not read: out of time")
+        # Round-2 F6: a failed call fails the run, naming each call (criterion 2); nothing is saved.
+        self.assertIn("Some calls failed, so nothing was saved: top 10: boom", self.o["part"])
+        self.assertIn("ChatGPT answer: boom", self.o["part"])
+        self.assertIn("ChatGPT answer: DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE: unreadable response (200): body aborted", self.o["body"])
+        self.assertEqual(self.o["taskFail"], ["LIVE: task 40501 Invalid Field", "t"])
+        self.assertEqual(self.o["batch"], "DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST: task 40501 Invalid Field")
+        self.assertIn("top 10: 40501 gone", self.o["split"][0])
+        self.assertTrue(self.o["split"][1], "the other task read finished before the run failed")
+        self.assertEqual(self.o["queued"], [2, 42, None], "a queued crawl summary is waited on")
+        # Round-2 F2: polls hanging at the deadline are cut off; the topic and the crawl still return.
+        fast, topic_note, crawl_note, crawl_id = self.o["hung"]
+        self.assertTrue(fast)
+        self.assertIn("didn't finish in time", topic_note)
+        self.assertEqual(crawl_note, "the crawl was still running when this was saved")
+        self.assertEqual(crawl_id, "crawl-1")
+        self.assertEqual(self.o["rank"], [[4, "u4"]])
 
 
 class StaticTests(unittest.TestCase):
@@ -438,11 +693,14 @@ const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const posted = [];
 const listeners = { doc: {}, win: {} };
 const app = { innerHTML: '' };
-const parent = { postMessage: (m) => posted.push(m) };
+let reply = () => null;
+const parent = { postMessage: (m) => { posted.push(m); const r = m.id !== undefined && m.method ? reply(m) : null;
+  if (r) setImmediate(() => listeners.win.message({ source: parent, data: { jsonrpc: '2.0', id: m.id, result: r } })); } };
 const win = { parent, addEventListener: (t, f) => (listeners.win[t] = f) };
 const doc = { getElementById: () => app, addEventListener: (t, f) => (listeners.doc[t] = f), querySelector: () => null,
   documentElement: { scrollWidth: 800, scrollHeight: 2000 } };
-vm.runInNewContext(script, { window: win, document: doc, setTimeout: () => 0, Date, Math, JSON, Number, String, Set, Map, Promise, console });
+const timers = [];
+vm.runInNewContext(script, { window: win, document: doc, setTimeout: (f, ms) => (timers.push(ms), 0), Date, Math, JSON, Number, String, Set, Map, Promise, console });
 const groups = ['Data rights', 'STIG', 'Frameworks'];
 const topics = Array.from({ length: 50 }, (_, i) => ({ name: 'topic ' + i, slug: 'topic-' + i, group: groups[i % 3], last_run: '2026-12-1' + (i % 9),
   monthly_searches: 1000 + i, change_pct: i - 25, awareness: { score: 2 + (i % 30) / 10, stage: 'Solution aware', share: 0.5 } }));
@@ -462,36 +720,41 @@ const topicHtml = app.innerHTML;
 const clickTarget = (act, v) => ({ dataset: { act, v }, tagName: 'BUTTON', closest: function () { return this; } });
 listeners.doc.click({ target: clickTarget('tab', 'sites') });
 const sitesHtml = app.innerHTML;
-const beforeSend = posted.length;
-listeners.doc.click({ target: clickTarget('check', 'rank') });  // one press, no confirm step
-const askHtml = app.innerHTML;
-setImmediate(() => {
+const tick = () => new Promise((r) => setImmediate(r));
+(async () => {
+  // A check: one press calls run_site_check; the host says it failed, and the dashboard says so.
+  reply = (m) => (m.method === 'tools/call' && m.params.name === 'run_site_check' ? { isError: true, content: [{ type: 'text', text: 'Composio said no' }] } : null);
+  const beforeSend = posted.length;
+  listeners.doc.click({ target: clickTarget('check', 'rank') });  // one press, no confirm step
+  const askHtml = app.innerHTML;
+  await tick(); await tick();
   const sent = posted.slice(beforeSend);
-  const msg = sent.find((m) => m.method === 'ui/message');
-  if (msg) listeners.win.message({ source: parent, data: { jsonrpc: '2.0', id: msg.id, result: { isError: true } } });
-  setImmediate(() => {
-    const afterError = app.innerHTML;
-    // At the cap a press sends nothing and says why.
-    listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: Object.assign({}, state, { tab: 'sites', spend: { month: '2026-12', total_usd: 25, cap_usd: 25, left_usd: 0 } }) } } });
-    const beforeCap = posted.length;
-    listeners.doc.click({ target: clickTarget('check', 'links') });
-    setImmediate(() => {
-      const capHtml = app.innerHTML, capSent = posted.slice(beforeCap);
-      // Folding My sites, then Research and Re-run with money left: each press sends at once.
-      listeners.doc.click({ target: clickTarget('toggle-sites') });
-      const foldedHtml = app.innerHTML;
-      listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: Object.assign({}, state, { tab: 'topic' }) } } });
-      const beforeRuns = posted.length;
-      listeners.doc.submit({ target: { dataset: { act: 'research' }, q: { value: 'policy as code' } }, preventDefault() {} });
-      listeners.doc.click({ target: clickTarget('pick', topics[0].name) });
-      listeners.doc.click({ target: clickTarget('rerun') });
-      setImmediate(() => {
-        const runSent = posted.slice(beforeRuns).filter((m) => m.method === 'ui/message').map((m) => JSON.stringify(m.params));
-        console.log(JSON.stringify({ topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, runSent, afterRunsHtml: app.innerHTML }));
-      });
-    });
-  });
-});
+  const afterError = app.innerHTML;
+  // At the cap a press sends nothing and says why.
+  listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: Object.assign({}, state, { tab: 'sites', spend: { month: '2026-12', total_usd: 25, cap_usd: 25, left_usd: 0 } }) } } });
+  const beforeCap = posted.length;
+  listeners.doc.click({ target: clickTarget('check', 'links') });
+  await tick();
+  const capHtml = app.innerHTML, capSent = posted.slice(beforeCap);
+  // Folding My sites, then Research and Re-run with money left: each press runs at once.
+  listeners.doc.click({ target: clickTarget('toggle-sites') });
+  const foldedHtml = app.innerHTML;
+  listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: Object.assign({}, state, { tab: 'topic' }) } } });
+  let release; const hold = new Promise((r) => (release = r));
+  reply = (m) => (m.method === 'tools/call' && m.params.name === 'run_topic_research'
+    ? { content: [{ type: 'text', text: 'Researched ' + m.params.arguments.topic + ' for $0.23. SEO research: ...' }], structuredContent: Object.assign({}, state, { tab: 'topic' }) } : null);
+  const beforeRuns = posted.length, timersBefore = timers.length;
+  listeners.doc.submit({ target: { dataset: { act: 'research' }, q: { value: 'policy as code' } }, preventDefault() {} });
+  const busyHtml = app.innerHTML, runTimers = timers.slice(timersBefore);
+  listeners.doc.submit({ target: { dataset: { act: 'research' }, q: { value: 'second press while busy' } }, preventDefault() {} });
+  await tick(); await tick();
+  const doneHtml = app.innerHTML;
+  listeners.doc.click({ target: clickTarget('pick', topics[0].name) });
+  listeners.doc.click({ target: clickTarget('rerun') });
+  await tick(); await tick();
+  const runCalls = posted.slice(beforeRuns).filter((m) => m.method === 'tools/call').map((m) => [m.params.name, m.params.arguments]);
+  console.log(JSON.stringify({ runTimers, topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml: app.innerHTML }));
+})();
 """
 
 
@@ -553,29 +816,34 @@ class DashboardTests(unittest.TestCase):
         self.assertNotIn("Add a site", f)
         self.assertNotIn('data-act="remove-site"', f)
 
-    def test_research_and_rerun_send_on_one_press(self):
-        runs = self.out["runSent"]
-        self.assertEqual(len(runs), 2, runs)
-        self.assertIn("topic-research for", runs[0]); self.assertIn("policy as code", runs[0])
-        self.assertIn("again for", runs[1])
+    def test_research_and_rerun_call_the_server_on_one_press(self):
+        # SEO-004: a press calls the server's own tool; one run at a time; no chat message, ever.
+        self.assertEqual(self.out["runCalls"], [["run_topic_research", {"topic": "policy as code"}], ["run_topic_research", {"topic": "topic 0"}]])
+        self.assertIn("Researching “policy as code”", self.out["busyHtml"])
+        self.assertIn('class="spin"', self.out["busyHtml"])
+        self.assertIn("Researched policy as code for $0.23.", self.out["doneHtml"])
+        # Round-1 F1: a run's request waits past Vercel's 300 s, not the bridge's 30 s default.
+        self.assertEqual(self.out["runTimers"], [320000])
         self.assertNotIn("Send to Claude", self.out["afterRunsHtml"])
+
+    def test_no_chat_message_anywhere(self):
+        self.assertEqual([m for m in self.out["posted"] if m.get("method") == "ui/message"], [])
+        self.assertNotIn("ui/message", DASHBOARD.read_text())
 
     def test_at_the_cap_a_press_sends_nothing_and_says_why(self):
         self.assertIn("would pass this month’s $25 cap", self.out["capHtml"])
-        self.assertEqual([m for m in self.out["capSent"] if m.get("method") == "ui/message"], [])
+        self.assertEqual([m for m in self.out["capSent"] if m.get("method") in ("ui/message", "tools/call")], [])
 
-    def test_send_names_skill_target_and_cost(self):
-        msgs = [m for m in self.out["sent"] if m.get("method") == "ui/message"]
-        self.assertEqual(len(msgs), 1, self.out["sent"])
-        text = json.dumps(msgs[0]["params"])
-        for needle in ["rank-watch", "stigviewer.com", "$0.02"]:
-            self.assertIn(needle, text, needle)
-        self.assertEqual([m for m in self.out["sent"] if m.get("method") == "tools/call"], [])
+    def test_check_calls_run_site_check(self):
+        calls = [m["params"] for m in self.out["sent"] if m.get("method") == "tools/call"]
+        self.assertEqual(calls, [{"name": "run_site_check", "arguments": {"domain": "stigviewer.com", "check": "rank"}}])
+        self.assertIn("Check rankings for stigviewer.com", self.out["askHtml"])
 
-    def test_rejected_message_offers_copy_instead_of_success(self):
+    def test_failed_run_says_so(self):
         h = self.out["afterError"]
-        self.assertIn("Copy this into the chat", h)
-        self.assertNotIn("Sent to Claude:", h)
+        self.assertIn("Composio said no", h)
+        self.assertIn('role="alert"', h)
+        self.assertNotIn('class="spin"', h)
 
     def test_no_black_blocks(self):
         css = DASHBOARD.read_text().split("<style>", 1)[1].split("</style>", 1)[0]

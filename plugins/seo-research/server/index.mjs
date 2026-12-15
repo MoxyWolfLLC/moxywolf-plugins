@@ -14,12 +14,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SERVER = { name: "seo-research", version: "0.2.0" };
+const SERVER = { name: "seo-research", version: "0.3.0" };
 const PROTOCOL = "2025-06-18";
 const SUPPORTED = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const UI_URI = "ui://seo-research/dashboard";
 const UI_MIME = "text/html;profile=mcp-app";
 const CAP_USD = 25;
+export const RUN_COST = { topic: 0.3, rank: 0.02, links: 0.03, crawl: 0.05 }; // estimates; the real charge is logged
 const ASK_USD = 1;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DASHBOARD_HTML = fs.readFileSync(path.join(HERE, "dashboard.html"), "utf8");
@@ -259,6 +260,22 @@ export const TOOLS = [
     annotations: { readOnlyHint: false, openWorldHint: false },
   },
   {
+    name: "run_topic_research",
+    title: "Research a topic",
+    description: "Researches one topic on the hosted server and saves it: monthly searches and their 12-month trend, difficulty, the searches and questions around it with volumes, each tagged with an awareness stage, the overall awareness level, who ranks in Google's top 10, and what ChatGPT answers cite. Spends about $0.30 from the Composio wallet and refuses a run that would pass the $25 monthly cap. Takes a minute or two. The dashboard's Research it button calls this.",
+    inputSchema: { type: "object", properties: { topic: { type: "string" } }, required: ["topic"], additionalProperties: false },
+    annotations: { readOnlyHint: false, openWorldHint: true, destructiveHint: false },
+    _meta: UI_META,
+  },
+  {
+    name: "run_site_check",
+    title: "Check one of my sites",
+    description: "Runs one check on one of my sites on the hosted server and saves it: rank (top-10 positions for the site's tracked keywords, about $0.02), links (backlinks and referring domains, about $0.03) or crawl (up to 500 pages, about $0.05). Refuses a run that would pass the $25 monthly cap. The dashboard's check buttons call this.",
+    inputSchema: { type: "object", properties: { domain: { type: "string" }, check: { type: "string", enum: ["rank", "links", "crawl"] } }, required: ["domain", "check"], additionalProperties: false },
+    annotations: { readOnlyHint: false, openWorldHint: true, destructiveHint: false },
+    _meta: UI_META,
+  },
+  {
     name: "save_snapshot",
     title: "Save a run's snapshot",
     description: "Saves one dated snapshot after a skill's run, at the path references/snapshots.md gives: topics/<slug>/<YYYY-MM-DD>.json, topics/<slug>/audience/<YYYY-MM-DD>.json or sites/<domain>/<check>/<YYYY-MM-DD>.json (-2, -3 for a later run that day). Snapshots are never edited: an existing path is refused. Free; runs nothing.",
@@ -324,10 +341,96 @@ async function update(store, F, rel, change) {
   throw new ToolError(`${rel} kept changing under other edits; try again`);
 }
 
+// The next free dated path in a folder: <date>.json, then <date>-2.json and so on.
+function nextPath(F, folder, taken = new Set()) {
+  const d = new Date().toISOString().slice(0, 10);
+  for (let n = 1; ; n++) { const p = `${folder}/${d}${n > 1 ? `-${n}` : ""}.json`; if (!F.has(p) && !taken.has(p)) return p; }
+}
+
+// Insert at the next free path; a path another run took meanwhile is skipped, never overwritten.
+async function saveNew(store, F, folder, body) {
+  const taken = new Set();
+  for (let i = 0; i < 20; i++) {
+    const p = nextPath(F, folder, taken);
+    if (await store.insert(p, body)) { F.set(p, body); return p; }
+    taken.add(p);
+  }
+  throw new ToolError(`couldn't find a free snapshot path in ${folder}`);
+}
+
+function capCheck(F, cost) {
+  const s = spend(F);
+  if (s.total_usd + cost > CAP_USD) throw new ToolError(`That run needs about $${cost.toFixed(2)}, and only $${s.left_usd.toFixed(2)} of this month's $${CAP_USD} is left.`);
+}
+
+function topicChanges(prev, snap) {
+  if (!prev) return { previous: null, lines: ["First run"] };
+  const lines = [];
+  const a = val(prev.metrics?.monthly_searches), b = val(snap.metrics?.monthly_searches);
+  if (a != null && b != null && a !== b) lines.push(`Searches a month ${b > a ? "up" : "down"} from ${a} to ${b}`);
+  const da = val(prev.metrics?.difficulty), db = val(snap.metrics?.difficulty);
+  if (da != null && db != null && da !== db) lines.push(`Difficulty ${da} to ${db}`);
+  if (prev.awareness?.stage && snap.awareness?.stage && prev.awareness.stage !== snap.awareness.stage) lines.push(`Awareness moved from ${prev.awareness.stage} to ${snap.awareness.stage}`);
+  const before = new Set((prev.rankers?.rows || []).map((r) => r.domain));
+  const fresh = (snap.rankers?.rows || []).map((r) => r.domain).filter((d) => d && !before.has(d));
+  if (fresh.length) lines.push(`New in the top 10: ${fresh.join(", ")}`);
+  return { previous: String(prev.run_at || "").slice(0, 10) || null, lines: lines.length ? lines : ["No change since the last run"] };
+}
+
+async function logRun(store, F, skill, target, estimate, r) {
+  const line = { at: new Date().toISOString(), skill, target, estimated_usd: estimate, actual_usd: r.usd, calls: r.calls, by: "dashboard", ...(r.failed ? { failed: true } : {}) };
+  const key = `spend/${line.at.slice(0, 7)}/${line.at}-${Math.random().toString(36).slice(2, 8)}`;
+  await store.insert(key, line);
+  F.set(key, line);
+}
+
+// A run that fails part way has still been charged for the calls it made: log that, then say what failed.
+async function failed(store, F, skill, target, estimate, e) {
+  if (e && e.usd) await logRun(store, F, skill, target, estimate, { usd: e.usd, calls: e.calls || [], failed: true });
+  throw new ToolError(`The run failed: ${e && e.message ? e.message : e}`);
+}
+
 // ponytail: every call reads the whole store once (store.all()); fine to a few thousand snapshots, then read by prefix.
-export async function callTool(name, args = {}, store) {
+export async function callTool(name, args = {}, store, runner = null) {
   const F = await store.all();
   switch (name) {
+    case "run_topic_research": {
+      if (!runner) throw new ToolError("Research runs on the hosted SEO Research server, not this local copy.");
+      const topic = str(args.topic, "topic", 120);
+      const slug = slugify(topic);
+      if (!slug) throw new ToolError("topic needs at least one letter or digit");
+      capCheck(F, RUN_COST.topic);
+      const r = await runner.topic(topic).catch((e) => failed(store, F, "topic-research", topic, RUN_COST.topic, e));
+      const prevKey = listSnapshots(F, `topics/${slug}`)[0];
+      const snap = { ...r.snapshot, slug, estimated_usd: RUN_COST.topic, actual_usd: r.usd, changes_since: topicChanges(prevKey ? F.get(prevKey) : null, r.snapshot) };
+      await logRun(store, F, "topic-research", topic, RUN_COST.topic, r); // the charge first: it is spent whatever happens next
+      await saveNew(store, F, `topics/${slug}`, snap);
+      await update(store, F, "topics.json", () => {
+        const t = loadTopics(F);
+        t.hidden = (Array.isArray(t.hidden) ? t.hidden : []).filter((h) => slugify(h) !== slug);
+        if (!t.hidden.length) delete t.hidden;
+        if (!t.topics.some((x) => (x.slug || slugify(x.name)) === slug)) t.topics.push({ name: topic, slug, group: "Unsorted", saved_at: new Date().toISOString().slice(0, 10) });
+        return t;
+      });
+      const state = dashboardState(F, { topic }, true);
+      return { content: [{ type: "text", text: `Researched ${topic} for $${r.usd.toFixed(2)}. ${dashboardText(state)}` }], structuredContent: state, _meta: UI_META };
+    }
+    case "run_site_check": {
+      if (!runner) throw new ToolError("Checks run on the hosted SEO Research server, not this local copy.");
+      const domain = normDomain(str(args.domain, "domain"));
+      if (!domain) throw new ToolError("domain must look like example.com");
+      if (!["rank", "links", "crawl"].includes(args.check)) throw new ToolError("check must be rank, links or crawl");
+      const site = loadSites(F).sites.find((s) => s.domain === domain);
+      if (!site) throw new ToolError(`${domain} isn't one of my sites; add it first`);
+      capCheck(F, RUN_COST[args.check]);
+      const skill = { rank: "rank-watch", links: "link-watch", crawl: "site-crawl" }[args.check];
+      const r = await runner.site(domain, args.check, site).catch((e) => failed(store, F, skill, domain, RUN_COST[args.check], e));
+      await logRun(store, F, skill, domain, RUN_COST[args.check], r);
+      await saveNew(store, F, `sites/${domain}/${args.check}`, r.snapshot);
+      const state = dashboardState(F, { tab: "sites" }, true);
+      state.site = domain;
+      return { content: [{ type: "text", text: `${args.check} check for ${domain} saved for $${r.usd.toFixed(2)}.` }], structuredContent: state, _meta: UI_META };
+    }
     case "open_dashboard": {
       const state = dashboardState(F, args, F.size > 0);
       return { content: [{ type: "text", text: dashboardText(state) }], structuredContent: state, _meta: UI_META };
@@ -431,7 +534,7 @@ export async function callTool(name, args = {}, store) {
 
 // ---------- the MCP wire ----------
 
-export async function handle(msg, store) {
+export async function handle(msg, store, runner = null) {
   if (!msg || typeof msg !== "object") return null;
   const { id, method } = msg;
   const params = msg.params && typeof msg.params === "object" ? msg.params : {};
@@ -441,14 +544,14 @@ export async function handle(msg, store) {
   if (id === undefined || id === null) return null; // notifications need no answer
   switch (method) {
     case "initialize":
-      return ok({ protocolVersion: SUPPORTED.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOL, capabilities: { tools: { listChanged: false }, resources: { listChanged: false } }, serverInfo: SERVER, instructions: "seo-research reads and edits its own data. Paid research runs through the plugin's skills, which ask about cost first; this server never spends." });
+      return ok({ protocolVersion: SUPPORTED.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOL, capabilities: { tools: { listChanged: false }, resources: { listChanged: false } }, serverInfo: SERVER, instructions: "seo-research reads and edits its own data. run_topic_research and run_site_check are paid: the server runs them through Composio within the org's $25 month cap, for the dashboard's buttons. In chat, paid research runs through the plugin's skills, which ask about cost first." });
     case "ping":
       return ok({});
     case "tools/list":
       return ok({ tools: TOOLS });
     case "tools/call":
       try {
-        return ok(await callTool(params.name, params.arguments || {}, store));
+        return ok(await callTool(params.name, params.arguments || {}, store, runner));
       } catch (e) {
         return ok({ content: [{ type: "text", text: e instanceof ToolError ? e.message : `seo-research server error: ${e.message}` }], isError: true });
       }
