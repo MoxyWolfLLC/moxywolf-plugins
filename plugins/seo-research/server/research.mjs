@@ -86,17 +86,28 @@ export function composio(key = process.env.COMPOSIO_API_KEY, f = fetch, { deadli
 
 const b64 = (s) => Buffer.from(s).toString("base64");
 // Run in Composio's sandbox on a kept answer (file, result index, base64 JSON of the seed keywords): prints {successful, data} with
-// keyword rows cut to what the dashboard reads (sorted by volume, the first 300, monthly searches for the seeds only).
+// keyword rows cut to what the dashboard reads (sorted by volume, the first 300, monthly searches for the seeds only), and
+// result items (the top 10, autocomplete, AI answers) cut to the fields a topic run reads.
 export const SLIM_PY = `import json,sys,base64
 r=json.load(open(sys.argv[1]))["results"][int(sys.argv[2])]["response"]
 seeds=set(k.lower() for k in json.loads(base64.b64decode(sys.argv[3])))
 d=r.get("data") or {}
+KEEP=("type","rank_group","domain","url","title","description","suggestion","annotations")
+def slim(i):
+    if not isinstance(i,dict): return i
+    o={k:i[k] for k in KEEP if k in i}
+    if isinstance(i.get("sections"),list): o["sections"]=[{"annotations":s.get("annotations")} for s in i["sections"] if isinstance(s,dict)]
+    if isinstance(i.get("items"),list) and i.get("type")=="people_also_ask": o["items"]=[{"title":q.get("title")} for q in i["items"] if isinstance(q,dict)]
+    return o
 for t in d.get("tasks") or []:
     t.pop("data",None)
     rows=t.get("result")
     if isinstance(rows,list) and rows and isinstance(rows[0],dict) and "keyword" in rows[0] and "search_volume" in rows[0]:
         rows=sorted(rows,key=lambda x:-(x.get("search_volume") or 0))[:300]
         t["result"]=[dict({k:x.get(k) for k in ("keyword","search_volume","competition","cpc")},**({"monthly_searches":x.get("monthly_searches")} if str(x.get("keyword","")).lower() in seeds else {})) for x in rows]
+    for x in rows if isinstance(rows,list) else []:
+        if isinstance(x,dict) and isinstance(x.get("items"),list):
+            x["items"]=[slim(i) for i in x["items"]]
 print(json.dumps({"successful":r.get("successful"),"data":d,"error":r.get("error")},separators=(",",":")))`;
 const task = (d) => (d.tasks || [])[0] || {};
 const result = (d) => (task(d).result || [])[0] || {};
