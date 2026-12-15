@@ -35,7 +35,14 @@
   button.remove { background: transparent; border: 0; color: var(--orange-ink); font-size: 13px; }
   button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
   input[type=text], input[type=search], select { font: inherit; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
-  .big { font-size: 20px; flex: 1 1 320px; min-height: 52px; }
+  .big { font-size: 20px; min-height: 52px; width: 100%; box-sizing: border-box; }
+  /* The search card is a row: field grows across, buttons sit beside it and wrap below on a narrow screen. */
+  .card.row { flex-direction: row; align-items: flex-end; }
+  .card.row > label { flex: 1 1 320px; min-width: 0; }
+  /* Long source slugs wrap inside their card instead of running past its edge. */
+  .card, .panel { min-width: 0; }
+  /* Source slugs are one long word; let them break inside their card. */
+  .src { overflow-wrap: anywhere; }
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
   .tabs button { border: 0; background: transparent; }
   .tabs button[aria-selected=true] { background: var(--orange-tint); font-weight: 700; }
@@ -121,7 +128,7 @@
   const usd = (n) => "$" + Number(n || 0).toFixed(2);
   const stageTag = (s) => s && TONE[s] ? `<span class="stage" style="background:${TONE[s][0]};color:${TONE[s][1]}">${esc(s)}</span>` : `<span class="muted small">not run</span>`;
   const ago = (d) => { if (!d) return "Never"; const days = Math.round((Date.now() - Date.parse(d)) / 864e5); return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? `${days} days ago` : `${Math.round(days / 7)} weeks ago`; };
-  const src = (o) => o && o.source ? `<div class="small muted">Source: ${esc(o.source)}${o.read_at ? `, read ${esc(o.read_at)}` : ""}</div>` : "";
+  const src = (o) => o && o.source ? `<div class="small muted src">Source: ${esc(o.source)}${o.read_at ? `, read ${esc(o.read_at)}` : ""}</div>` : "";
   const spendLeft = () => (S.state ? S.state.spend.left_usd : 25);
 
   // ---------- render ----------
@@ -158,10 +165,10 @@
   function topicTab() {
     return `
       <form class="card strong row" data-act="research">
-        <label style="flex:1 1 320px;display:flex;flex-direction:column;gap:6px" class="small muted">Topic, term or question
+        <label style="display:flex;flex-direction:column;gap:6px" class="small muted">Topic, term or question
           <input type="search" class="big" name="q" value="${esc(S.query)}" placeholder="Try ODRL, policy as code, data spaces" autocomplete="off"></label>
-        <button type="submit" class="primary" style="align-self:flex-end;min-height:52px">Research it · about ${usd(COST.topic)}</button>
-        <button type="button" data-act="save-topic" style="align-self:flex-end;min-height:52px">Save for later · free</button>
+        <div class="row" style="flex:0 1 auto;min-width:0"><button type="submit" class="primary" style="min-height:52px">Research it · about ${usd(COST.topic)}</button>
+        <button type="button" data-act="save-topic" style="min-height:52px">Save for later · free</button></div>
         <div class="small muted" style="flex-basis:100%">Or tell Claude: “Research ODRL” or “Save data spaces under Data rights.”</div>
       </form>
       ${askBox()}
