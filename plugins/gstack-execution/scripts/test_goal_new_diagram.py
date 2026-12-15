@@ -51,6 +51,8 @@ class GoalArchitectureDiagram(unittest.TestCase):
                        "`Architecture diagram: not drawn (archify failed)`"):
             self.assertIn(needle, b)
         self.assertLess(b.index("(no new or rewired components)"), b.index("(archify not installed)"))
+        self.assertIn("These three are the only reasons", b)
+        self.assertIn("no other reason or placeholder is written", b)
 
     def test_4_readme_row_and_history(self):
         row = next(l for l in README.splitlines() if l.startswith("| `/gstack-goal-new` |"))
