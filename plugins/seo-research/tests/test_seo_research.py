@@ -1,3 +1,4 @@
+import base64
 #!/usr/bin/env python3
 """SEO-001 to SEO-004: the seo-research plugin's files, its server (stdio over a folder, and hosted), the runs the hosted
 server makes itself, and its dashboard.
@@ -440,7 +441,7 @@ class HostedTests(unittest.TestCase):
 
 
 RESEARCH_JS = r"""
-import { composio, researchTopic, checkSite, stageOf, awareness, suggestSite } from "../server/research.mjs";
+import { composio, researchTopic, checkSite, stageOf, awareness, suggestSite, SLIM_PY } from "../server/research.mjs";
 const out = {};
 // The client: one session, the instant account on every call, charges summed, a DataForSEO error raised.
 const sent = [];
@@ -519,6 +520,16 @@ const cc = composio("ck_test", async (u, o) => { const b = JSON.parse(o.body); c
 const cd = await cc.run("DATAFORSEO_CREATE_SERP_GOOGLE_AUTOCOMPLETE_TASK", {});
 let cBad = null; try { await cc.run("BAD", {}); } catch (e) { cBad = e.message; }
 out.consumer = { sent: cSent, task: cd.tasks[0].id, spent: cc.spent(), bad: cBad, via: [cc.via, composio("ak_test", async () => ({})).via] };
+// SEO-008: an answer too large for Connect is kept in Composio's sandbox; it is read back slimmed, never taken as empty.
+const bashCmds = [];
+const big = (stdout) => composio("ck_test", async (u, o) => { const b = JSON.parse(o.body);
+  if (b.params.name === "COMPOSIO_REMOTE_BASH_TOOL") { bashCmds.push(b.params.arguments.command); return wrap({ successful: true, data: { stdout }, instant_charge: { amount: "0" } }); }
+  return wrap({ successful: true, data: { results: [{ response: { successful: true, data_preview: { status_code: 20000 } } }], remote_file_info: { file_path: "/mnt/files/x/y.json" } }, instant_charge: { amount: "0.09" } }); });
+const okBig = big(JSON.stringify({ successful: true, data: { status_code: 20000, tasks: [{ status_code: 20000, result: [{ keyword: "stig", search_volume: 9 }] }] } }));
+const bd = await okBig.run("DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE", { keywords: ["stig"] });
+const offErr = async (stdout) => { try { await big(stdout).run("DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE", { keywords: ["stig"] }); return null; } catch (e) { return e.message; } };
+out.offload = { kw: bd.tasks[0].result[0].keyword, spent: okBig.spent(), cmd: bashCmds[0].includes("'/mnt/files/x/y.json'"), tooBig: await offErr("x".repeat(39999)), empty: await offErr("") };
+out.slimPy = SLIM_PY;
 // Review 2 F2: when one task read fails, the run waits for the other before failing, so its charge counts.
 let acDone = false;
 const split = { run: async (s, a) => {
@@ -645,6 +656,24 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual([c["task"], c["spent"]], ["x", 0.0006])
         self.assertIn("Invalid request data provided", c["bad"])
         self.assertEqual(c["via"], ["composio connect (consumer key)", "composio tool router (project key)"])
+        off = self.o["offload"]
+        self.assertEqual([off["kw"], off["spent"], off["cmd"]], ["stig", 0.09, True], "the kept answer is read back and its charge counted")
+        self.assertIn("too large to read", off["tooBig"])
+        self.assertIn("unreadable", off["empty"])
+        # The slimmer itself: rows sorted by volume, the first 300 kept, monthly searches only for the seed keywords.
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "r.json")
+            rows = [{"keyword": f"k{i}", "search_volume": i, "cpc": 1, "competition": "LOW", "monthly_searches": [{"year": 2026, "month": 1, "search_volume": i}], "keyword_annotations": {"x": 1}} for i in range(400)]
+            rows.append({"keyword": "STIG", "search_volume": 5000, "monthly_searches": [{"year": 2026, "month": 1, "search_volume": 5000}]})
+            json.dump({"success": True, "results": [{"response": {"successful": True, "data": {"status_code": 20000, "tasks": [{"status_code": 20000, "data": {"big": "x"}, "result": rows}]}}}]}, open(f, "w"))
+            seeds = base64.b64encode(json.dumps(["stig"]).encode()).decode()
+            got = json.loads(subprocess.run(["python3", "-c", self.o["slimPy"], f, "0", seeds], capture_output=True, text=True, check=True).stdout)
+        res = got["data"]["tasks"][0]["result"]
+        self.assertEqual([len(res), res[0]["keyword"], res[1]["keyword"]], [300, "STIG", "k399"])
+        self.assertIn("monthly_searches", res[0])
+        self.assertNotIn("monthly_searches", res[1])
+        self.assertNotIn("keyword_annotations", res[1])
+        self.assertNotIn("data", got["data"]["tasks"][0])
         self.assertIn("top 10: 40501 gone", self.o["split"][0])
         self.assertTrue(self.o["split"][1], "the other task read finished before the run failed")
         self.assertEqual(self.o["queued"], [2, 42, None], "a queued crawl summary is waited on")
