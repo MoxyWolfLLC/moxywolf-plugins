@@ -34,6 +34,10 @@ for domain, kind, want in [("stigviewer.com", "keywords", "AHREFS_RETRIEVE_ORGAN
     assert sg["source"] == want and sg["rows"], (domain, kind, sg["source"], len(sg["rows"]))
 res = run("run_topic_research", {"topic": "STIG"})
 snap = res["structuredContent"]["selected"]["snapshot"]
+if not snap["rankers"]["rows"] and "didn't finish in time" in snap["rankers"].get("note", ""):
+    # DataForSEO's task queue is sometimes slower than the run's deadline; the run says so. One more try.
+    print("top 10 not ready in time; running again")
+    res = run("run_topic_research", {"topic": "STIG"}); snap = res["structuredContent"]["selected"]["snapshot"]
 r0 = snap["rankers"]["rows"][0]; pages = [p for r in snap["ai_cited"]["rows"] for p in r.get("pages", [])]
 print("topic run:", res["content"][0]["text"], "| top result:", r0.get("title"), "|", (r0.get("snippet") or "")[:80], "| cited pages:", [p["url"] for p in pages][:3])
 assert r0.get("url") and r0.get("title") and r0.get("snippet") and pages and all(p.get("url") for p in pages)
