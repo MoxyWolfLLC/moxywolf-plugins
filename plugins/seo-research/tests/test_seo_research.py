@@ -185,7 +185,8 @@ class StaticTests(unittest.TestCase):
 
     def test_manifest_and_files(self):
         m = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
-        self.assertEqual((m["name"], m["version"]), ("seo-research", "0.1.0"))
+        self.assertEqual(m["name"], "seo-research")
+        self.assertRegex(m["version"], r"^\d+\.\d+\.\d+$")
         for rel in ["README.md", "references/prices.md", "references/sources.md", "references/snapshots.md", ".mcp.json", "server/package.json", "server/package-lock.json"]:
             self.assertTrue((PLUGIN / rel).is_file(), rel)
         mcp = json.loads((PLUGIN / ".mcp.json").read_text())["mcpServers"]["seo-research"]
@@ -275,7 +276,8 @@ class StaticTests(unittest.TestCase):
     def test_marketplace_entries(self):
         d = json.loads((REPO / ".claude-plugin" / "marketplace.json").read_text())
         e = {p["name"]: p for p in d["plugins"]}
-        self.assertEqual(e["seo-research"]["version"], "0.1.0")
+        manifest = json.loads((REPO / "plugins" / "seo-research" / ".claude-plugin" / "plugin.json").read_text())
+        self.assertEqual(e["seo-research"]["version"], manifest["version"])
         self.assertEqual(e["seo-research"]["source"], "./plugins/seo-research")
         self.assertEqual(e["daily-briefings"]["version"], "0.3.3")
         self.assertEqual(e["daily-briefings"]["version"], json.loads((REPO / "plugins/daily-briefings/.claude-plugin/plugin.json").read_text())["version"])
