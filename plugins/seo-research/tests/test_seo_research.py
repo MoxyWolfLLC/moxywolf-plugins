@@ -477,7 +477,18 @@ setImmediate(() => {
     listeners.doc.click({ target: clickTarget('check', 'links') });
     setImmediate(() => {
       const capHtml = app.innerHTML, capSent = posted.slice(beforeCap);
-      console.log(JSON.stringify({ topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent }));
+      // Folding My sites, then Research and Re-run with money left: each press sends at once.
+      listeners.doc.click({ target: clickTarget('toggle-sites') });
+      const foldedHtml = app.innerHTML;
+      listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: Object.assign({}, state, { tab: 'topic' }) } } });
+      const beforeRuns = posted.length;
+      listeners.doc.submit({ target: { dataset: { act: 'research' }, q: { value: 'policy as code' } }, preventDefault() {} });
+      listeners.doc.click({ target: clickTarget('pick', topics[0].name) });
+      listeners.doc.click({ target: clickTarget('rerun') });
+      setImmediate(() => {
+        const runSent = posted.slice(beforeRuns).filter((m) => m.method === 'ui/message').map((m) => JSON.stringify(m.params));
+        console.log(JSON.stringify({ topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, runSent, afterRunsHtml: app.innerHTML }));
+      });
     });
   });
 });
@@ -532,6 +543,22 @@ class DashboardTests(unittest.TestCase):
         self.assertNotIn("Projects repo", h)
         self.assertIn('data-act="toggle-sites" aria-expanded="true"', h)
         self.assertIn("1 saved", h)
+        for name in ["topics.json", "sites.json", "Projects repo"]:
+            self.assertNotIn(name, h, name)
+            self.assertNotIn(name, self.out["topicHtml"], name)
+
+    def test_my_sites_folds(self):
+        f = self.out["foldedHtml"]
+        self.assertIn('data-act="toggle-sites" aria-expanded="false"', f)
+        self.assertNotIn("Add a site", f)
+        self.assertNotIn('data-act="remove-site"', f)
+
+    def test_research_and_rerun_send_on_one_press(self):
+        runs = self.out["runSent"]
+        self.assertEqual(len(runs), 2, runs)
+        self.assertIn("topic-research for", runs[0]); self.assertIn("policy as code", runs[0])
+        self.assertIn("again for", runs[1])
+        self.assertNotIn("Send to Claude", self.out["afterRunsHtml"])
 
     def test_at_the_cap_a_press_sends_nothing_and_says_why(self):
         self.assertIn("would pass this month’s $25 cap", self.out["capHtml"])
