@@ -1,0 +1,91 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "f3187127e5bf4f41b849fedfb04cac17",
+  "doc": "DESIGN.md",
+  "item": "XE-073",
+  "scope_sha256": "bd276a1c5668ee74b2a6fdf1ea402185ef88c75e246864fef93141e7c3391c57",
+  "reviewed_at": "2026-12-15T14:58:12+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 3259,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9137,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9137,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9137,
+      "cache_creation_input_tokens": 3299,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3299,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11333,
+      "output_tokens": 2680,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 715,
+      "cache_read_input_tokens": 12436,
+      "cache_creation_input_tokens": 563,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 563,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 21573,
+    "write": 12999
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-073.3",
+        "XE-073 Complexity: Links introduced",
+        "XE-073.2"
+      ],
+      "question": "The criterion says the diagram is not a reviewer input and the Links paragraph says no packet reads it, yet its link sits in the pull request body. Do review packets or cross-vendor reviewers read the pull request body? If so, is the `Architecture diagram:` line excluded from what they read?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-073.2",
+        "XE-073 Complexity: Links introduced"
+      ],
+      "question": "The page is owned by 'the account running the drafting session (Dorian's)' and is readable by that owner until shared. What happens when the drafting session runs under an account other than Dorian's? Can Dorian open the link he is asked to approve from?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-073.3",
+        "XE-073.2",
+        "XE-073.6"
+      ],
+      "question": "The diagram 'never blocks or changes the pull request', yet the body must carry the `Architecture diagram:` line. Is a pull request body or message missing the line a failure of anything? The test checks only the command file, README and versions, so nothing is stated to enforce the line."
+    }
+  ]
+}
