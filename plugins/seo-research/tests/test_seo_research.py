@@ -527,7 +527,7 @@ const big = (stdout) => composio("ck_test", async (u, o) => { const b = JSON.par
   return wrap({ successful: true, data: { results: [{ response: { successful: true, data_preview: { status_code: 20000 } } }], remote_file_info: { file_path: "/mnt/files/x/y.json" } }, instant_charge: { amount: "0.09" } }); });
 const okBig = big(JSON.stringify({ successful: true, data: { status_code: 20000, tasks: [{ status_code: 20000, result: [{ keyword: "stig", search_volume: 9 }] }] } }));
 const bd = await okBig.run("DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE", { keywords: ["stig"] });
-const offErr = async (stdout) => { try { await big(stdout).run("DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE", { keywords: ["stig"] }); return null; } catch (e) { return e.message; } };
+const offErr = async (stdout) => { const c = big(stdout); try { await c.run("DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE", { keywords: ["stig"] }); return null; } catch (e) { return [e.message, c.spent()]; } };
 out.offload = { kw: bd.tasks[0].result[0].keyword, spent: okBig.spent(), cmd: bashCmds[0].includes("'/mnt/files/x/y.json'"), tooBig: await offErr("x".repeat(39999)), empty: await offErr("") };
 out.slimPy = SLIM_PY;
 // Review 2 F2: when one task read fails, the run waits for the other before failing, so its charge counts.
@@ -569,6 +569,10 @@ const fk = await suggestSite("opencontrols.ai", "keywords", ctx, sugg({ AHREFS_R
 const nk = await suggestSite("opencontrols.ai", "keywords", { ...ctx, topics: [] }, sugg({ AHREFS_RETRIEVE_ORGANIC_KEYWORDS: { keywords: [] } }));
 const ac = await suggestSite("stigviewer.com", "competitors", { ...ctx, tracked: ["tenable.com"] }, sugg({ AHREFS_RETRIEVE_ORGANIC_COMPETITORS: { competitors: [{ competitor_domain: "cyber.mil", keywords_common: 212 }, { competitor_domain: "tenable.com", keywords_common: 172 }] } }));
 const fc = await suggestSite("opencontrols.ai", "competitors", ctx, sugg({ AHREFS_RETRIEVE_ORGANIC_COMPETITORS: { competitors: [] } }));
+// Review F4: Ahrefs data that is all tracked already is not "no data": no fallback call.
+const allK = await suggestSite("stigviewer.com", "keywords", { ...ctx, tracked: ["stig"] }, sugg({ AHREFS_RETRIEVE_ORGANIC_KEYWORDS: { keywords: [{ keyword: "stig", volume: 4700 }] } }));
+const allC = await suggestSite("stigviewer.com", "competitors", { ...ctx, tracked: ["cyber.mil"] }, sugg({ AHREFS_RETRIEVE_ORGANIC_COMPETITORS: { competitors: [{ competitor_domain: "cyber.mil", keywords_common: 212 }] } }));
+out.allTracked = [[allK.source, allK.rows, allK.note], [allC.source, allC.rows, allC.note]];
 out.sugg = { ak: [ak.source, ak.rows], fk: [fk.source, fk.rows.map((r) => [r.value, r.volume]), fk.note], nk: [nk.rows.length, nk.note], ac: [ac.source, ac.rows], fc: [fc.source, fc.rows.map((r) => r.value)], schema: ak.schema };
 const links = await checkSite("stigviewer.com", "links", {}, { run: async () => T([{ backlinks: 1200, referring_domains: 80, rank: 310 }]) });
 out.links = [links.schema, links.domain, links.backlinks.value, links.referring_domains.value];
@@ -638,6 +642,8 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(s["ac"][0], "AHREFS_RETRIEVE_ORGANIC_COMPETITORS")
         self.assertEqual(s["ac"][1], [{"value": "cyber.mil", "overlap": 212, "reason": "shares 212 ranking keywords"}])
         self.assertEqual(s["fc"], ["saved topics' top 10", ["cyber.mil", "tenable.com"]])
+        for src, rows, note in self.o["allTracked"]:
+            self.assertTrue(src.startswith("AHREFS_"), src); self.assertEqual(rows, []); self.assertIn("already tracked", note)
 
     def test_round1_deadline_failures_and_site_match(self):
         self.assertEqual(self.o["late"], ["out of time before Vercel's limit", 0])
@@ -658,8 +664,9 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(c["via"], ["composio connect (consumer key)", "composio tool router (project key)"])
         off = self.o["offload"]
         self.assertEqual([off["kw"], off["spent"], off["cmd"]], ["stig", 0.09, True], "the kept answer is read back and its charge counted")
-        self.assertIn("too large to read", off["tooBig"])
-        self.assertIn("unreadable", off["empty"])
+        self.assertIn("too large to read", off["tooBig"][0])
+        self.assertIn("unreadable", off["empty"][0])
+        self.assertEqual([off["tooBig"][1], off["empty"][1]], [0.09, 0.09], "review F5: a failed read-back keeps the paid call's charge")
         # The slimmer itself: rows sorted by volume, the first 300 kept, monthly searches only for the seed keywords.
         with tempfile.TemporaryDirectory() as d:
             f = os.path.join(d, "r.json")
@@ -865,7 +872,8 @@ const history = [{ file: '2026-12-14.json', run_at: '2026-12-14T15:00:00Z', sear
 const state = { has_data: true, tab: 'topic', spend: { month: '2026-12', total_usd: 6.4, cap_usd: 25, left_usd: 18.6 }, topics,
   sites: [{ domain: 'stigviewer.com', keywords: ['stig viewer'], competitors: ['tenable.com'], latest: {},
     suggest: { keywords: { date: '2026-12-15', run_at: '2026-12-15T16:00:00Z', source: 'AHREFS_RETRIEVE_ORGANIC_KEYWORDS', note: 'Keywords this site ranks for in the United States.',
-      rows: [{ value: 'disa stig', volume: 1800, position: 6, url: 'https://www.stigviewer.com/stigs', reason: 'ranks #6 now' }, { value: 'stig viewer', volume: 1000, reason: 'ranks #2 now' }, { value: 'disa stigs', volume: 1700, reason: 'ranks #6 now' }] } } }],
+      rows: [{ value: 'disa stig', volume: 1800, position: 6, url: 'https://www.stigviewer.com/stigs', reason: 'ranks #6 now' }, { value: 'stig viewer', volume: 1000, reason: 'ranks #2 now' }, { value: 'disa stigs', volume: 1700, reason: 'ranks #6 now' }] } } },
+    { domain: 'opencontrols.ai', keywords: [], competitors: [], latest: {}, suggest: { keywords: { date: '2026-12-15', run_at: '2026-12-15T16:00:00Z', source: 'DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE', note: 'Google Ads ideas.', rows: [{ value: 'odrl', volume: 90, reason: 'Google Ads idea from your saved topics' }] } } }],
   selected: { slug: 'topic-49', name: 'topic 49', snapshot, runs: 2, file: '2026-12-14.json', latest: '2026-12-14.json', history } };
 listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: state } } });
 const topicHtml = app.innerHTML;
@@ -957,10 +965,15 @@ const settle = async () => { for (let i = 0; i < 60; i++) await tick(); };
     if (m.method !== 'tools/call') return null;
     const a = m.params.arguments;
     if (m.params.name === 'run_site_check') return { content: [{ type: 'text', text: 'Started.' }], structuredContent: Object.assign({}, state, { tab: 'sites', job: { id: 'chk-' + a.check, status: 'running' } }) };
-    if (m.params.name === 'get_job') return a.job === 'chk-crawl' ? { content: [{ type: 'text', text: 'boom' }], structuredContent: Object.assign({}, state, { tab: 'sites', job: { id: a.job, status: 'failed', message: 'crawl blew up' } }) } : jobDone({ check: a.job.slice(4) });
+    if (m.params.name === 'get_job' && a.job === 'chk-crawl') {   // the crawl outlasts the rank check (review F1)
+      if (++crawlPolls < 3) return { content: [{ type: 'text', text: 'Still running.' }], structuredContent: { job: { id: a.job, status: 'running' } } };
+      midChecksHtml = app.innerHTML;
+      return { content: [{ type: 'text', text: 'boom' }], structuredContent: Object.assign({}, state, { tab: 'sites', job: { id: a.job, status: 'failed', message: 'crawl blew up' } }) }; }
+    if (m.params.name === 'get_job') return jobDone({ check: a.job.slice(4) });
     if (m.params.name === 'suggest_for_site') return { content: [{ type: 'text', text: 'Started.' }], structuredContent: Object.assign({}, state, { tab: 'sites', job: { id: 'sug', status: 'running' } }) };
     if (m.params.name === 'save_site' || m.params.name === 'open_dashboard') return { content: [{ type: 'text', text: 'ok' }], structuredContent: Object.assign({}, state, { tab: 'sites' }) };
     return null; };
+  let crawlPolls = 0, midChecksHtml = '';
   listeners.doc.click({ target: clickTarget('tick-check', 'links') });   // untick backlinks
   const tickedHtml = app.innerHTML;
   const beforeChecks = posted.length;
@@ -975,7 +988,15 @@ const settle = async () => { for (let i = 0; i < 60; i++) await tick(); };
   listeners.doc.click({ target: Object.assign(clickTarget('add-sugg', ''), { dataset: { act: 'add-sugg', f: 'keywords' } }) });
   await settle();
   const sugCalls = posted.slice(beforeSug).filter((m) => m.method === 'tools/call' && m.params.name !== 'get_job').map((m) => [m.params.name, m.params.arguments]);
-  console.log(JSON.stringify({ linkPosts, rowsHtml, panelHtml, tickedHtml, checkCalls, checksHtml, sugCalls, updOtherTabHtml, updBusyHtml, updBusyFoldedHtml, updCalls, afterUpdHtml, runsHtml, openCalls, olderHtml, jobPolls, runTimers: timers.slice(timersBefore), topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml }));
+  // Review F3: a pick left on one site isn't saved to another.
+  listeners.doc.click({ target: Object.assign(clickTarget('tick-sugg', 'disa stigs'), { dataset: { act: 'tick-sugg', f: 'keywords', v: 'disa stigs' } }) });
+  listeners.doc.click({ target: clickTarget('pick-site', 'opencontrols.ai') });
+  listeners.doc.click({ target: Object.assign(clickTarget('tick-sugg', 'odrl'), { dataset: { act: 'tick-sugg', f: 'keywords', v: 'odrl' } }) });
+  const beforeF3 = posted.length;
+  listeners.doc.click({ target: Object.assign(clickTarget('add-sugg', ''), { dataset: { act: 'add-sugg', f: 'keywords' } }) });
+  await settle();
+  const f3Calls = posted.slice(beforeF3).filter((m) => m.method === 'tools/call').map((m) => [m.params.name, m.params.arguments]);
+  console.log(JSON.stringify({ midChecksHtml, f3Calls, linkPosts, rowsHtml, panelHtml, tickedHtml, checkCalls, checksHtml, sugCalls, updOtherTabHtml, updBusyHtml, updBusyFoldedHtml, updCalls, afterUpdHtml, runsHtml, openCalls, olderHtml, jobPolls, runTimers: timers.slice(timersBefore), topicHtml, sitesHtml, askHtml, posted, sent, afterError, capHtml, capSent, foldedHtml, busyHtml, doneHtml, runCalls, afterRunsHtml }));
 })();
 """
 
@@ -1027,7 +1048,7 @@ class DashboardTests(unittest.TestCase):
         self.assertNotIn("Send to Claude", self.out["askHtml"], "a run button runs; there is no second button")
         self.assertNotIn("Projects repo", h)
         self.assertIn('data-act="toggle-sites" aria-expanded="true"', h)
-        self.assertIn("1 saved", h)
+        self.assertIn("2 saved", h)
         for name in ["topics.json", "sites.json", "Projects repo"]:
             self.assertNotIn(name, h, name)
             self.assertNotIn(name, self.out["topicHtml"], name)
@@ -1145,6 +1166,12 @@ class DashboardTests(unittest.TestCase):
         h = self.out["checksHtml"]
         self.assertIn("rank check for stigviewer.com saved for $0.02.", h)
         self.assertIn("crawl blew up", h)
+        # Review F1: the rank check's result shows while the crawl still runs.
+        mid = self.out["midChecksHtml"]
+        self.assertIn("rank check for stigviewer.com saved for $0.02.", mid)
+        self.assertIn("running…", mid)
+        # Review F2: once all have settled the dashboard is read fresh, not taken from whichever check answered last.
+        self.assertEqual(calls[-1], ["open_dashboard", {"tab": "sites"}])
 
     def test_suggestions_are_ticked_and_added(self):
         p = self.out["panelHtml"]
@@ -1156,6 +1183,7 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("ranks #6 now", p)
         self.assertEqual(self.out["sugCalls"][0], ["suggest_for_site", {"domain": "stigviewer.com", "kind": "keywords"}])
         self.assertIn(["save_site", {"action": "add_keyword", "domain": "stigviewer.com", "value": "disa stig"}], self.out["sugCalls"])
+        self.assertEqual(self.out["f3Calls"], [["save_site", {"action": "add_keyword", "domain": "opencontrols.ai", "value": "odrl"}], ["open_dashboard", {"tab": "sites"}]], "review F3")
 
     def test_no_black_blocks(self):
         css = DASHBOARD.read_text().split("<style>", 1)[1].split("</style>", 1)[0]
