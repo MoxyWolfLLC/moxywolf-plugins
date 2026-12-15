@@ -56,5 +56,6 @@ Dated JSON files in the `MoxyWolfLLC/Projects` repository, under `MW Plugins/seo
 
 ## Version history
 
+- **0.1.2** (2026-12-14): shortens the plugin description to 449 characters, under the 500 claude.ai accepts for publishing. No code change.
 - **0.1.1** (2026-12-14): adds `GOVERNANCE.md` with a risk tier for every skill, and Install and Setup sections in this README. No code change.
 - **0.1.0** (2026-12-14, SEO-001): first release. Seven skills, the price table, the snapshot rules and the dashboard server.
