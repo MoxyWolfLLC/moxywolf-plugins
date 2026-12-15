@@ -31,16 +31,28 @@ export function composio(key = process.env.COMPOSIO_API_KEY, f = fetch, { deadli
     session = (await r.json()).session_id;
     return session;
   }
-  // Through Connect: one MCP tools/call of COMPOSIO_MULTI_EXECUTE_TOOL, unwrapped to the REST shape {data, error, instant_charge}.
-  async function viaConnect(slug, args, until) {
-    const r = await f(CONNECT, { method: "POST", headers, signal: signal(until), body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
-      params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: slug, arguments: args }], sync_response_to_workbench: false, thought: "seo-research dashboard run" } } }) });
+  async function mcp(name, args, until) {
+    const r = await f(CONNECT, { method: "POST", headers, signal: signal(until), body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });
     const text = await r.text();
     const json = /^\s*(event|data):/m.test(text) ? text.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).pop() : text;
     const rpc = JSON.parse(json);
+    return { r, rpc, outer: rpc.error ? null : JSON.parse(rpc.result?.content?.[0]?.text || "{}") };
+  }
+  // Through Connect: one MCP tools/call of COMPOSIO_MULTI_EXECUTE_TOOL, unwrapped to the REST shape {data, error, instant_charge}.
+  async function viaConnect(slug, args, until) {
+    const { r, rpc, outer } = await mcp("COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: slug, arguments: args }], sync_response_to_workbench: false, thought: "seo-research dashboard run" }, until);
     if (rpc.error) return { ok: false, status: r.status, body: { error: rpc.error } };
-    const outer = JSON.parse(rpc.result?.content?.[0]?.text || "{}");
-    const one = outer.data?.results?.[0]?.response || {};
+    let one = outer.data?.results?.[0]?.response || {};
+    // A large answer comes back as a preview, with the whole of it in a file in Composio's sandbox: read the file back, slimmed.
+    const file = outer.data?.remote_file_info?.file_path;
+    if (one.data === undefined && one.data_preview !== undefined) {
+      if (!/^[\w./-]+$/.test(file || "")) throw new Error("the answer was kept in Composio's sandbox with no file to read");
+      const b = await mcp("COMPOSIO_REMOTE_BASH_TOOL", { command: `python3 -c "$(echo ${b64(SLIM_PY)} | base64 -d)" '${file}' 0 ${b64(JSON.stringify(args.keywords || []))}` }, until);
+      const stdout = b.outer?.data?.stdout || "";
+      // ponytail: Connect's bash returns at most about 40,000 characters; a slimmed answer longer than that fails, never truncates.
+      if (stdout.length >= 39000) throw new Error(`too large to read back from Composio's sandbox (${stdout.length} characters)`);
+      one = JSON.parse(stdout);
+    }
     const error = outer.error || rpc.result?.isError && (outer.data || outer) || (one.successful === false ? one.error || "the call failed" : null);
     return { ok: r.ok, status: r.status, body: { data: one.data, error, instant_charge: outer.instant_charge } };
   }
@@ -69,6 +81,20 @@ export function composio(key = process.env.COMPOSIO_API_KEY, f = fetch, { deadli
   return { run, via: consumer ? "composio connect (consumer key)" : "composio tool router (project key)", spent: () => Math.round(spent * 1e4) / 1e4, calls: () => [...calls.values()] };
 }
 
+const b64 = (s) => Buffer.from(s).toString("base64");
+// Run in Composio's sandbox on a kept answer (file, result index, base64 JSON of the seed keywords): prints {successful, data} with
+// keyword rows cut to what the dashboard reads (sorted by volume, the first 300, monthly searches for the seeds only).
+export const SLIM_PY = `import json,sys,base64
+r=json.load(open(sys.argv[1]))["results"][int(sys.argv[2])]["response"]
+seeds=set(k.lower() for k in json.loads(base64.b64decode(sys.argv[3])))
+d=r.get("data") or {}
+for t in d.get("tasks") or []:
+    t.pop("data",None)
+    rows=t.get("result")
+    if isinstance(rows,list) and rows and isinstance(rows[0],dict) and "keyword" in rows[0] and "search_volume" in rows[0]:
+        rows=sorted(rows,key=lambda x:-(x.get("search_volume") or 0))[:300]
+        t["result"]=[dict({k:x.get(k) for k in ("keyword","search_volume","competition","cpc")},**({"monthly_searches":x.get("monthly_searches")} if str(x.get("keyword","")).lower() in seeds else {})) for x in rows]
+print(json.dumps({"successful":r.get("successful"),"data":d,"error":r.get("error")},separators=(",",":")))`;
 const task = (d) => (d.tasks || [])[0] || {};
 const result = (d) => (task(d).result || [])[0] || {};
 // DataForSEO's "accepted, still queued" statuses: wait, don't fail.

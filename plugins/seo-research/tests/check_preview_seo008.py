@@ -32,7 +32,7 @@ for domain, kind, want in [("stigviewer.com", "keywords", "AHREFS_RETRIEVE_ORGAN
     sg = [s for s in res["structuredContent"]["sites"] if s["domain"] == domain][0]["suggest"][kind]
     print(f"{domain} {kind}: {res['content'][0]['text']} source={sg['source']} first={[r['value'] for r in sg['rows'][:5]]}")
     assert sg["source"] == want and sg["rows"], (domain, kind, sg["source"], len(sg["rows"]))
-res = run("run_topic_research", {"topic": "policy as code"})
+res = run("run_topic_research", {"topic": "STIG"})
 snap = res["structuredContent"]["selected"]["snapshot"]
 r0 = snap["rankers"]["rows"][0]; pages = [p for r in snap["ai_cited"]["rows"] for p in r.get("pages", [])]
 print("topic run:", res["content"][0]["text"], "| top result:", r0.get("title"), "|", (r0.get("snippet") or "")[:80], "| cited pages:", [p["url"] for p in pages][:3])
