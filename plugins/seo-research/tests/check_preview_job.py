@@ -32,4 +32,6 @@ while True:
 snap = (g["structuredContent"].get("selected") or {}).get("snapshot") or {}
 print(f"get_job {g['structuredContent']['job']['status']} after {time.time() - t0:.0f}s: {g['content'][0]['text']}")
 print("snapshot", snap.get("topic"), snap.get("run_at"), "searches", (snap.get("metrics") or {}).get("monthly_searches", {}).get("value"), "top10", len((snap.get("rankers") or {}).get("rows", [])))
+print("billed via", snap.get("billed_via"))
 assert g["structuredContent"]["job"]["status"] == "done" and snap.get("topic") == topic
+assert snap.get("billed_via") == "composio connect (consumer key)", "the run wasn't billed through Composio Connect"

@@ -9,8 +9,8 @@ import { composio, researchTopic, checkSite } from "../research.mjs";
 // and reports what Composio charged.
 // What Composio charged rides on the result, or on the error when a run fails part way.
 async function charged(c, run) {
-  try { return { snapshot: await run(c), usd: c.spent(), calls: c.calls() }; }
-  catch (e) { e.usd = c.spent(); e.calls = c.calls(); throw e; }
+  try { return { snapshot: { ...(await run(c)), billed_via: c.via }, usd: c.spent(), calls: c.calls(), via: c.via }; }
+  catch (e) { e.usd = c.spent(); e.calls = c.calls(); e.via = c.via; throw e; }
 }
 // 250 s for the Composio calls leaves room inside Vercel's 300 s for the store writes.
 export const composioRunner = (make = () => composio(undefined, undefined, { deadline: Date.now() + 250000 })) => ({

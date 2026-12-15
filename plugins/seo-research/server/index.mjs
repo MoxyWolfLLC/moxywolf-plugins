@@ -386,7 +386,7 @@ function topicChanges(prev, snap) {
 }
 
 async function logRun(store, F, skill, target, estimate, r) {
-  const line = { at: new Date().toISOString(), skill, target, estimated_usd: estimate, actual_usd: r.usd, calls: r.calls, by: "dashboard", ...(r.failed ? { failed: true } : {}) };
+  const line = { at: new Date().toISOString(), skill, target, estimated_usd: estimate, actual_usd: r.usd, calls: r.calls, by: "dashboard", ...(r.via ? { billed_via: r.via } : {}), ...(r.failed ? { failed: true } : {}) };
   const key = `spend/${line.at.slice(0, 7)}/${line.at}-${Math.random().toString(36).slice(2, 8)}`;
   await store.insert(key, line);
   F.set(key, line);
@@ -394,7 +394,7 @@ async function logRun(store, F, skill, target, estimate, r) {
 
 // A run that fails part way has still been charged for the calls it made: log that, then say what failed.
 async function failed(store, F, skill, target, estimate, e) {
-  if (e && e.usd) await logRun(store, F, skill, target, estimate, { usd: e.usd, calls: e.calls || [], failed: true });
+  if (e && e.usd) await logRun(store, F, skill, target, estimate, { usd: e.usd, calls: e.calls || [], via: e.via, failed: true });
   throw new ToolError(`The run failed: ${e && e.message ? e.message : e}`);
 }
 

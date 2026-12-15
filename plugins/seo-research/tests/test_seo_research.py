@@ -266,6 +266,9 @@ mem.clear();
 mem.set("topics.json", { version: 1, topics: [], hidden: ["drone-fly-zone"] });
 mem.set("sites.json", { version: 1, sites: [{ domain: "stigviewer.com", keywords: ["stig viewer"] }] });
 const ran = [];
+const { composioRunner } = await import("../server/api/mcp.mjs");
+const viaRun = await composioRunner(() => ({ via: "composio connect (consumer key)", spent: () => 0.1, calls: () => [], run: async () => ({ tasks: [] }) })).site("x.com", "links", {});
+out.via = [viaRun.via, viaRun.snapshot.billed_via];
 const runner = {
   topic: async (t) => { ran.push(["topic", t]); return { snapshot: { schema: "seo-research/topic/1", topic: t, run_at: "2026-12-15T00:00:00Z", run_by: "dashboard",
     metrics: { monthly_searches: { value: 700 + ran.length, source: "x", read_at: "2026-12-15" } } }, usd: 0.23, calls: [{ slug: "X", count: 1, usd: 0.23 }] }; },
@@ -369,6 +372,7 @@ class HostedTests(unittest.TestCase):
         self.assertEqual(site["crawl"][0], True); self.assertIn("crawl timed out", site["crawl"][1])
         self.assertEqual(site["failedLogged"], [["site-crawl", 0.01]], "a failed run still logs what Composio charged")
         self.assertEqual(o["cap"], [True, True, 0])
+        self.assertEqual(o["via"], ["composio connect (consumer key)"] * 2)
         j = o["jobs"]
         self.assertEqual(j["first"], ["running", True, "Started researching jobs topic", True])
         self.assertEqual(j["running"], ["running", False], "the run finishes after the answer")
@@ -474,7 +478,7 @@ const cc = composio("ck_test", async (u, o) => { const b = JSON.parse(o.body); c
   return wrap({ successful: true, data: { results: [{ response: { successful: true, data: { status_code: 20000, tasks: [{ id: "x", status_code: 20100 }] } } }] }, error: null, instant_charge: { amount: "0.000600" } }); });
 const cd = await cc.run("DATAFORSEO_CREATE_SERP_GOOGLE_AUTOCOMPLETE_TASK", {});
 let cBad = null; try { await cc.run("BAD", {}); } catch (e) { cBad = e.message; }
-out.consumer = { sent: cSent, task: cd.tasks[0].id, spent: cc.spent(), bad: cBad };
+out.consumer = { sent: cSent, task: cd.tasks[0].id, spent: cc.spent(), bad: cBad, via: [cc.via, composio("ak_test", async () => ({})).via] };
 // Review 2 F2: when one task read fails, the run waits for the other before failing, so its charge counts.
 let acDone = false;
 const split = { run: async (s, a) => {
@@ -573,6 +577,7 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(c["sent"][0], ["https://connect.composio.dev/mcp", "ck_test", "COMPOSIO_MULTI_EXECUTE_TOOL", "DATAFORSEO_CREATE_SERP_GOOGLE_AUTOCOMPLETE_TASK"])
         self.assertEqual([c["task"], c["spent"]], ["x", 0.0006])
         self.assertIn("Invalid request data provided", c["bad"])
+        self.assertEqual(c["via"], ["composio connect (consumer key)", "composio tool router (project key)"])
         self.assertIn("top 10: 40501 gone", self.o["split"][0])
         self.assertTrue(self.o["split"][1], "the other task read finished before the run failed")
         self.assertEqual(self.o["queued"], [2, 42, None], "a queued crawl summary is waited on")

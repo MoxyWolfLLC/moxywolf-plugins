@@ -65,7 +65,8 @@ export function composio(key = process.env.COMPOSIO_API_KEY, f = fetch, { deadli
     for (const t0 of d.tasks || []) if (t0 && t0.status_code && t0.status_code !== 20000 && t0.status_code !== 20100) throw new Error(`${slug}: task ${t0.status_code} ${t0.status_message || ""}`.trim());
     return d;
   }
-  return { run, spent: () => Math.round(spent * 1e4) / 1e4, calls: () => [...calls.values()] };
+  // via: which Composio route billed the calls, saved with the run so a reader can tell whose wallet paid.
+  return { run, via: consumer ? "composio connect (consumer key)" : "composio tool router (project key)", spent: () => Math.round(spent * 1e4) / 1e4, calls: () => [...calls.values()] };
 }
 
 const task = (d) => (d.tasks || [])[0] || {};
