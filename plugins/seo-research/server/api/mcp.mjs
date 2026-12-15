@@ -3,7 +3,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { handle } from "../index.mjs";
 import { supabaseStore } from "../store-supabase.mjs";
-import { composio, researchTopic, checkSite } from "../research.mjs";
+import { composio, researchTopic, checkSite, suggestSite } from "../research.mjs";
 
 // Paid runs, made here so index.mjs stays free of network code: each run gets its own Composio session
 // and reports what Composio charged.
@@ -16,6 +16,7 @@ async function charged(c, run) {
 export const composioRunner = (make = () => composio(undefined, undefined, { deadline: Date.now() + 250000 })) => ({
   topic: (topic) => charged(make(), (c) => researchTopic(topic, c)),
   site: (domain, check, site) => charged(make(), (c) => checkSite(domain, check, site, c)),
+  suggest: (domain, kind, ctx) => charged(make(), (c) => suggestSite(domain, kind, ctx, c)),
 });
 
 // Vercel's waitUntil, read the way @vercel/functions reads it, so the server keeps no dependency.

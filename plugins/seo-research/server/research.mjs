@@ -183,11 +183,16 @@ export async function researchTopic(topic, c, { deadlineMs = 200000 } = {}) {
   const selfStage = stageOf(topic);
   if (selfStage && self?.search_volume) stages[selfStage] += self.search_volume;
 
-  const rankers = ((serp || {}).items || []).filter((i) => i.type === "organic").slice(0, 10).map((i) => ({ position: i.rank_group, domain: i.domain, url: i.url }));
+  const rankers = ((serp || {}).items || []).filter((i) => i.type === "organic").slice(0, 10).map((i) => ({ position: i.rank_group, domain: i.domain, url: i.url, title: i.title || null, snippet: i.description || null }));
   // ponytail: exact match only; partial match pulls unrelated pages for short terms (ODRL matched Laughlin hotels).
   const gptItems = gpt.status === "fulfilled" ? (result(gpt.value).items || []) : [];
   const cited = new Map();
-  for (const it of gptItems) for (const s of (it.sections || [it])) for (const a of (s.annotations || [])) { const d = host(a.url || ""); if (d) cited.set(d, 1); }
+  // Each cited domain keeps its cited pages (address without tracking parameters, and title).
+  for (const it of gptItems) for (const s of (it.sections || [it])) for (const a of (s.annotations || [])) {
+    const d = host(a.url || ""); if (!d) continue;
+    let url = a.url; try { const u = new URL(a.url); u.searchParams.delete("utm_source"); url = u.toString(); } catch {}
+    const pages = cited.get(d) || []; if (!pages.some((p) => p.url === url) && pages.length < 5) pages.push({ url, title: a.title || null }); cited.set(d, pages);
+  }
 
   const snapshot = {
     schema: "seo-research/topic/1", topic, run_at: new Date().toISOString(), location: "Worldwide", language: "en",
@@ -206,12 +211,42 @@ export async function researchTopic(topic, c, { deadlineMs = 200000 } = {}) {
     rankers: serp ? { source: "DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID", read_at, note: "United States", rows: rankers } : { rows: [], note: serpPost.status === "rejected" ? `The top-10 call failed: ${serpPost.reason?.message}` : "The top-10 task didn't finish in time; run again for it." },
     ai_cited: {
       source: "DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE", read_at, prompts: [`What is ${topic}?`], ...(gpt.status === "rejected" ? { note: `The ChatGPT call failed: ${gpt.reason?.message}` } : {}),
-      rows: [...cited.keys()].map((domain) => ({ domain, answers: 1, of: 1 })),
+      rows: [...cited.entries()].map(([domain, pages]) => ({ domain, answers: 1, of: 1, pages })),
       llm_mentions: { skipped: "LLM mentions run in chat (ai-answer-watch). DataForSEO accepts word_match or partial_match and Composio's schema exact_match or partial_match, so a dashboard run can't ask for a word match, and partial match returns unrelated pages for short terms.", rows: [] },
     },
     audience: { stand_in: "The audience map runs in chat (audience-map skill); a dashboard run doesn't include it.", panels: [], not_available: ["Gender", "Age", "Affinity", "Tool use", "LinkedIn overlap"] },
   };
   return snapshot;
+}
+
+// ---------- suggestions for one of my sites ----------
+
+// ctx: { tracked: what the site already tracks, topics: saved topic names, topDomains: [{value, overlap, reason}] from the
+// saved topics' newest top 10 }. Ahrefs first; a site Ahrefs has nothing for gets the labeled fallbacks.
+export async function suggestSite(domain, kind, ctx, c) {
+  const run_at = new Date().toISOString();
+  const date = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  const tracked = new Set((ctx.tracked || []).map((v) => String(v).toLowerCase()));
+  const fresh = (v) => v && !tracked.has(String(v).toLowerCase());
+  const snap = (source, note, rows) => ({ schema: "seo-research/site-suggest/1", domain, kind, run_at, source, note, rows });
+  if (kind === "keywords") {
+    const d = await c.run("AHREFS_RETRIEVE_ORGANIC_KEYWORDS", { target: domain, country: "us", date, select: "keyword,volume,best_position,best_position_url", order_by: "volume:desc", limit: 40 });
+    const rows = (d.keywords || []).filter((k) => fresh(k.keyword)).slice(0, 25)
+      .map((k) => ({ value: k.keyword, volume: k.volume ?? null, position: k.best_position ?? null, url: k.best_position_url ?? null, reason: k.best_position ? `ranks #${k.best_position} now` : "ranks for it now" }));
+    if (rows.length) return snap("AHREFS_RETRIEVE_ORGANIC_KEYWORDS", "Keywords this site ranks for in the United States, most searched first (Ahrefs).", rows);
+    const seeds = (ctx.topics || []).map((t) => String(t).toLowerCase()).slice(0, 20);
+    if (!seeds.length) return snap(null, "Ahrefs has no keywords for this site yet, and there are no saved topics to seed ideas: research or save a topic first.", []);
+    const g = await c.run("DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE", { keywords: seeds, language_code: "en", sort_by: "search_volume" });
+    const ideas = (task(g).result || []).filter((x) => x && fresh(x.keyword)).sort((a, b) => (b.search_volume || 0) - (a.search_volume || 0)).slice(0, 25)
+      .map((x) => ({ value: x.keyword, volume: x.search_volume ?? null, reason: "Google Ads idea from your saved topics" }));
+    return snap("DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE", "Ahrefs has no keywords for this site yet (it doesn't rank for anything). These are Google Ads ideas seeded with your saved topics.", ideas);
+  }
+  const d = await c.run("AHREFS_RETRIEVE_ORGANIC_COMPETITORS", { target: domain, country: "us", date, select: "competitor_domain,keywords_common,domain_rating", order_by: "keywords_common:desc", limit: 25 });
+  const rows = (d.competitors || []).filter((x) => x.competitor_domain !== domain && fresh(x.competitor_domain)).slice(0, 15)
+    .map((x) => ({ value: x.competitor_domain, overlap: x.keywords_common ?? null, reason: `shares ${x.keywords_common} ranking keywords` }));
+  if (rows.length) return snap("AHREFS_RETRIEVE_ORGANIC_COMPETITORS", "Sites that rank for the most of the same keywords in the United States (Ahrefs).", rows);
+  const ideas = (ctx.topDomains || []).filter((x) => x.value !== domain && fresh(x.value)).slice(0, 15);
+  return snap("saved topics' top 10", ideas.length ? "Ahrefs has no competitors for this site yet. These are the domains most often in Google's top 10 for your saved topics." : "Ahrefs has no competitors for this site yet, and your saved topics have no top 10 saved: research a topic first.", ideas);
 }
 
 // ---------- one site check ----------

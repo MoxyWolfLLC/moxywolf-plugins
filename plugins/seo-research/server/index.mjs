@@ -14,13 +14,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SERVER = { name: "seo-research", version: "0.3.3" };
+const SERVER = { name: "seo-research", version: "0.4.0" };
 const PROTOCOL = "2025-06-18";
 const SUPPORTED = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const UI_URI = "ui://seo-research/dashboard";
 const UI_MIME = "text/html;profile=mcp-app";
 const CAP_USD = 25;
-export const RUN_COST = { topic: 0.3, rank: 0.02, links: 0.03, crawl: 0.05 }; // estimates; the real charge is logged
+export const RUN_COST = { topic: 0.3, rank: 0.02, links: 0.03, crawl: 0.05, keywords: 0.15, competitors: 0.02 }; // estimates; the real charge is logged
 const ASK_USD = 1;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DASHBOARD_HTML = fs.readFileSync(path.join(HERE, "dashboard.html"), "utf8");
@@ -169,8 +169,27 @@ function listSites(F) {
       const k = listSnapshots(F, `sites/${s.domain}/${c}`)[0];
       latest[c] = k ? { date: base(k).replace(/\.json$/, ""), ...pickSiteSummary(c, F.get(k) || {}) } : null;
     }
-    return { ...s, latest };
+    // The newest suggestions of each kind, kept like any run.
+    const suggest = {};
+    for (const kind of ["keywords", "competitors"]) {
+      const k = listSnapshots(F, `sites/${s.domain}/suggest-${kind}`)[0];
+      const v = k ? F.get(k) || {} : null;
+      suggest[kind] = v ? { date: base(k).replace(/\.json$/, ""), run_at: v.run_at || null, source: v.source || null, note: v.note || null, rows: v.rows || [] } : null;
+    }
+    return { ...s, latest, suggest };
   });
+}
+
+// Domains most often in the top 10 of the saved topics' newest runs: a free signal for competitor ideas.
+function topDomains(F) {
+  const count = new Map();
+  for (const t of listTopics(F)) {
+    const k = listSnapshots(F, `topics/${t.slug}`)[0];
+    const seen = new Set(((k && F.get(k)?.rankers?.rows) || []).map((r) => String(r.domain || "").toLowerCase().replace(/^www\./, "")).filter(Boolean));
+    for (const d of seen) count.set(d, (count.get(d) || 0) + 1);
+  }
+  return [...count.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 30)
+    .map(([value, n]) => ({ value, overlap: n, reason: `in the top 10 for ${n} of your topics` }));
 }
 
 function pickSiteSummary(check, snap) {
@@ -282,6 +301,14 @@ export const TOOLS = [
     description: "Reads one run the dashboard started: running, done or failed, with the run's text or error; a done run comes with the dashboard for its topic or site. Free.",
     inputSchema: { type: "object", properties: { job: { type: "string" } }, required: ["job"], additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
+    _meta: UI_META,
+  },
+  {
+    name: "suggest_for_site",
+    title: "Suggest keywords or competitors for one of my sites",
+    description: "Suggests keywords a site should track (what it ranks for, from Ahrefs; for a site that doesn't rank yet, Google Ads ideas from the saved topics) or competitors to compare (sites sharing its ranking keywords, from Ahrefs; otherwise the domains most often in the saved topics' top 10). Leaves out what the site already tracks, saves the suggestions and adds nothing until save_site is called. About $0.15 for keywords and $0.02 for competitors, within the $25 monthly cap.",
+    inputSchema: { type: "object", properties: { domain: { type: "string" }, kind: { type: "string", enum: ["keywords", "competitors"] } }, required: ["domain", "kind"], additionalProperties: false },
+    annotations: { readOnlyHint: false, openWorldHint: true, destructiveHint: false },
     _meta: UI_META,
   },
   {
@@ -430,6 +457,15 @@ async function runSite(store, F, runner, domain, check, site) {
   return `${check} check for ${domain} saved for $${r.usd.toFixed(2)}.`;
 }
 
+async function runSuggest(store, F, runner, domain, kind, site) {
+  const ctx = { tracked: kind === "keywords" ? site.keywords || [] : [...(site.competitors || []), domain], topics: listTopics(F).map((t) => t.name), topDomains: topDomains(F) };
+  const r = await runner.suggest(domain, kind, ctx).catch((e) => failed(store, F, "site-suggest", domain, RUN_COST[kind], e));
+  await logRun(store, F, "site-suggest", domain, RUN_COST[kind], r);
+  await saveNew(store, F, `sites/${domain}/suggest-${kind}`, r.snapshot);
+  const n = r.snapshot.rows.length;
+  return `Suggested ${n} ${n === 1 ? kind.slice(0, -1) : kind} for ${domain} for $${r.usd.toFixed(2)}.`;
+}
+
 const STALE_MS = 330000; // Vercel stops a function at 300 s
 function jobState(F, job) {
   const state = job.kind === "site" ? dashboardState(F, { tab: "sites" }, true) : dashboardState(F, { topic: job.target }, true);
@@ -485,6 +521,21 @@ export async function callTool(name, args = {}, store, runner = null, defer = nu
       const text = await runSite(store, F, runner, domain, args.check, site);
       const state = jobState(F, { kind: "site", target: domain });
       return { content: [{ type: "text", text }], structuredContent: state, _meta: UI_META };
+    }
+    case "suggest_for_site": {
+      if (!runner) throw new ToolError("Suggestions run on the hosted SEO Research server, not this local copy.");
+      const domain = normDomain(str(args.domain, "domain"));
+      if (!domain) throw new ToolError("domain must look like example.com");
+      if (!["keywords", "competitors"].includes(args.kind)) throw new ToolError("kind must be keywords or competitors");
+      const site = loadSites(F).sites.find((s) => s.domain === domain);
+      if (!site) throw new ToolError(`${domain} isn't one of my sites; add it first`);
+      capCheck(F, RUN_COST[args.kind]);
+      if (defer) {
+        const job = await startJob(store, "site", domain, { suggest: args.kind }, () => runSuggest(store, F, runner, domain, args.kind, site), defer);
+        return { content: [{ type: "text", text: `Started suggesting ${args.kind} for ${domain}.` }], structuredContent: { ...jobState(F, job), job }, _meta: UI_META };
+      }
+      const text = await runSuggest(store, F, runner, domain, args.kind, site);
+      return { content: [{ type: "text", text }], structuredContent: jobState(F, { kind: "site", target: domain }), _meta: UI_META };
     }
     case "get_job": {
       const id = str(args.job, "job", 80);

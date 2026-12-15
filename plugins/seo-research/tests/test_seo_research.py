@@ -365,7 +365,7 @@ class HostedTests(unittest.TestCase):
             f.unlink()
         self.assertEqual(r.returncode, 0, r.stderr)
         o = json.loads(r.stdout)
-        self.assertEqual(o["init"], [200, "0.3.3", None])
+        self.assertEqual(o["init"], [200, "0.4.0", None])
         self.assertEqual(o["note"], 202)
         self.assertEqual(o["batch"][:3], [200, 2, "SEO research: $0.57 of $25 spent in " + o["batch"][2].split(" spent in ")[1]])
         self.assertEqual(o["batch"][3], "text/html;profile=mcp-app")
