@@ -39,8 +39,8 @@ Before any paid call:
    the wallet.
 2. When topic-research runs this skill, its estimate already includes this one.
    Skip steps 3 to 5 and leave the `log_spend` line to topic-research.
-3. Call the seo-research server's `get_spend` tool. If it isn't there, add up
-   this month's `spend/<YYYY-MM>.jsonl` the way `references/snapshots.md` says.
+3. Call the seo-research server's `get_spend` tool. If it isn't there, the SEO Research
+   connector isn't connected: stop and say so.
 4. If this month's spend plus the estimate would pass $25, stop. Say how much
    is left and what the run needs.
 5. If the run is over $1, state the total and the calls behind it and wait for
@@ -163,27 +163,25 @@ Store the same text in the snapshot as `audience.sparktoro_block`.
 ## Where it saves
 
 When topic-research runs it, return the audience object and let topic-research
-write it into the topic snapshot's `audience` field. When run on its own, write
-`topics/<topic-slug>/audience/<YYYY-MM-DD>.json` in the seo-research data folder
-(`MW Plugins/seo-research-data/` in the MoxyWolfLLC/Projects repo; see
-“Finding the folder” in `references/snapshots.md`) with `schema`
+write it into the topic snapshot's `audience` field. When run on its own, save `topics/<topic-slug>/audience/<YYYY-MM-DD>.json` with the seo-research server's
+`save_snapshot` tool (`path` is that path, `data` the snapshot) with `schema`
 (`seo-research/audience/1`), `topic`, `slug`, `run_at`, `audience` and
-`changes_since`. A second run that day is `<YYYY-MM-DD>-2.json`. Never write a
-file with only the audience into `topics/<topic-slug>/` itself: that folder
+`changes_since`. A second run that day is `<YYYY-MM-DD>-2.json`. Never save a
+snapshot with only the audience into `topics/<topic-slug>/` itself: that folder
 holds full topic runs, and topic-research compares against the newest one. The
 `audience` shape is the one in `references/snapshots.md`, starting with the
 `stand_in` line above.
 
-- Compare with the newest earlier audience, from `topics/<topic-slug>/audience/`
+- Compare with the newest earlier audience (`get_snapshots`), from `topics/<topic-slug>/audience/`
   or from a topic snapshot's `audience` field, whichever is newer, and write `changes_since`: new or dropped subreddits,
   channels, podcasts and authors. The first run writes
   `{"previous": null, "lines": ["First run"]}`.
 - Every number carries `source` (the slug or tool it came from) and `read_at`,
   at the panel level at least. A value nobody could read is `null` with a
   `note`.
-- After `log_spend`, commit the files this run wrote in the MoxyWolfLLC/Projects
-  repo, with any `topics.json`, `sites.json` or `spend/` changes the server left
-  uncommitted. Push, then pull back so the local checkout stays current.
+- Call `log_spend`, then `save_snapshot`. Nothing goes into a file or a commit:
+  the server keeps topics, sites, spend and snapshots in one store the whole org
+  shares.
 
 ## Reply
 

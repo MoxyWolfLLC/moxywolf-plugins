@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SEO-001: the seo-research plugin's files, its server and its dashboard.
+"""SEO-001 and SEO-002: the seo-research plugin's files, its server (stdio over a folder, and hosted), and its dashboard.
 
 Runs with the standard library and Node. Every check names what it examined; none skips silently.
 """
@@ -70,9 +70,9 @@ class ServerTests(unittest.TestCase):
         self.s.close()
         shutil.rmtree(self.data, ignore_errors=True)
 
-    def test_initialize_and_six_tools(self):
+    def test_initialize_and_seven_tools(self):
         tools = self.s.call("tools/list")["result"]["tools"]
-        self.assertEqual(sorted(t["name"] for t in tools), sorted(["open_dashboard", "get_snapshots", "get_spend", "log_spend", "save_topic", "save_site"]))
+        self.assertEqual(sorted(t["name"] for t in tools), sorted(["open_dashboard", "get_snapshots", "get_spend", "log_spend", "save_topic", "save_site", "save_snapshot"]))
         print(f"examined {len(tools)} tools")
 
     def test_dashboard_tool_returns_app_and_text(self):
@@ -161,6 +161,25 @@ class ServerTests(unittest.TestCase):
             self.assertTrue(r.get("isError"), (tool_name, r))
         self.assertIsNone(self.s.p.poll(), "the server stayed up")
 
+    def test_save_snapshot_writes_once_and_checks_the_path(self):
+        data = {"schema": "seo-research/topic/1", "topic": "ODRL", "run_at": "2026-12-15T00:00:00Z", "metrics": {"monthly_searches": {"value": 900}}}
+        r = self.s.tool("save_snapshot", path="topics/odrl/2026-12-15.json", data=data)
+        self.assertFalse(r.get("isError"), r)
+        self.assertEqual(json.loads((self.data / "topics" / "odrl" / "2026-12-15.json").read_text())["topic"], "ODRL")
+        again = self.s.tool("save_snapshot", path="topics/odrl/2026-12-15.json", data={"topic": "changed"})
+        self.assertTrue(again.get("isError"))
+        self.assertEqual(json.loads((self.data / "topics" / "odrl" / "2026-12-15.json").read_text())["topic"], "ODRL")
+        self.assertFalse(self.s.tool("save_snapshot", path="sites/stigviewer.com/rank/2026-12-15.json", data={"avg_position": 4}).get("isError"))
+        self.assertFalse(self.s.tool("save_snapshot", path="topics/odrl/audience/2026-12-15-2.json", data={"audience": {}}).get("isError"))
+        bad = ["../x/2026-12-15.json", "topics/ODRL/2026-12-15.json", "topics/odrl/notes.json", "sites/stigviewer.com/seo/2026-12-15.json",
+               "sites/../rank/2026-12-15.json", "topics.json", "spend/2026-12/1"]
+        for p in bad:
+            self.assertTrue(self.s.tool("save_snapshot", path=p, data={"x": 1}).get("isError"), p)
+        self.assertTrue(self.s.tool("save_snapshot", path="topics/odrl/2026-12-16.json", data=[1]).get("isError"))
+        st = self.s.tool("open_dashboard", topic="ODRL")["structuredContent"]
+        self.assertEqual(st["selected"]["snapshot"]["metrics"]["monthly_searches"]["value"], 900)
+        print(f"examined {len(bad) + 5} save_snapshot calls")
+
     def test_snapshots_newest_first_and_summary(self):
         folder = self.data / "topics" / "odrl"
         folder.mkdir(parents=True)
@@ -175,6 +194,75 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(topics[0]["awareness"]["stage"], "Solution aware")
 
 
+HOSTED_JS = r"""
+import { handle } from "../server/index.mjs";
+import handler, { tokenOk, mcpResponse } from "../server/api/mcp.mjs";
+import { supabaseStore } from "../server/store-supabase.mjs";
+const out = {};
+// The hosted path over a memory store: the same handle() the connector reaches.
+const mem = new Map();
+const store = { all: async () => new Map(mem), put: async (p, b) => { mem.set(p, b); }, insert: async (p, b) => (mem.has(p) ? false : (mem.set(p, b), true)) };
+const init = await mcpResponse({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }, store);
+out.init = [init.status, init.json.result.serverInfo.version];
+out.note = (await mcpResponse({ jsonrpc: "2.0", method: "notifications/initialized" }, store)).status;
+await mcpResponse({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "log_spend", arguments: { skill: "topic-research", target: "ODRL", estimated_usd: 0.57 } } }, store);
+const batch = await mcpResponse([{ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "open_dashboard", arguments: {} } }, { jsonrpc: "2.0", id: 4, method: "resources/read", params: { uri: "ui://seo-research/dashboard" } }], store);
+out.batch = [batch.status, batch.json.length, batch.json[0].result.content[0].text.split("\n")[0], batch.json[1].result.contents[0].mimeType];
+// The token: wrong, missing or unset is 404 before any store is built (no Supabase env is set here, so building one would throw).
+const res = () => { const r = { code: 0, status(c) { r.code = c; return r; }, setHeader() { return r; }, end() { return r; }, json(b) { r.body = b; return r; } }; return r; };
+process.env.SEO_RESEARCH_TOKEN = "right-token-0123456789";
+out.tokens = [];
+for (const q of [{ token: "wrong-token-0123456789" }, { token: "right" }, {}]) { const r = res(); await handler({ method: "POST", query: q, body: { jsonrpc: "2.0", id: 1, method: "ping" } }, r); out.tokens.push(r.code); }
+const g = res(); await handler({ method: "GET", query: { token: "right-token-0123456789" } }, g); out.get = g.code;
+delete process.env.SEO_RESEARCH_TOKEN;
+const u = res(); await handler({ method: "POST", query: { token: "" }, body: {} }, u); out.unset = u.code;
+out.tokenOk = [tokenOk("a", "a"), tokenOk("a", "b"), tokenOk(undefined, "a"), tokenOk("", "")];
+// The Supabase store against a fake PostgREST: the two functions, paging, the token in every call, upsert vs insert.
+const calls = []; const rows = Array.from({ length: 1500 }, (_, i) => ({ path: `p${i}`, body: { i } }));
+const fake = async (url, opt = {}) => { const b = JSON.parse(opt.body); calls.push([url.split("/rpc/")[1], b.p_token, opt.headers.Range || String(b.p_upsert)]);
+  if (url.endsWith("seo_research_read")) { const [a, z] = opt.headers.Range.split("-").map(Number); return { ok: true, status: 206, json: async () => rows.slice(a, z + 1) }; }
+  return { ok: true, status: 200, json: async () => !(b.p_path === "taken" && !b.p_upsert) }; };
+const sb = supabaseStore("tok", "https://x.supabase.co", "k", fake);
+out.all = (await sb.all()).size;
+out.insert = [await sb.insert("taken", {}), await sb.insert("free", {})];
+await sb.put("topics.json", {});
+out.calls = calls.map((c) => c.join(" "));
+console.log(JSON.stringify(out));
+"""
+
+
+@unittest.skipIf(NODE is None, "node is not installed")
+class HostedTests(unittest.TestCase):
+    def test_hosted_path_token_and_store(self):
+        f = PLUGIN / "tests" / ".hosted-check.mjs"
+        f.write_text(HOSTED_JS)
+        try:
+            r = subprocess.run([NODE, str(f)], capture_output=True, text=True, timeout=30, env={"PATH": os.environ.get("PATH", "")})
+        finally:
+            f.unlink()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        o = json.loads(r.stdout)
+        self.assertEqual(o["init"], [200, "0.2.0"])
+        self.assertEqual(o["note"], 202)
+        self.assertEqual(o["batch"][:3], [200, 2, "SEO research: $0.57 of $25 spent in " + o["batch"][2].split(" spent in ")[1]])
+        self.assertEqual(o["batch"][3], "text/html;profile=mcp-app")
+        self.assertEqual(o["tokens"], [404, 404, 404])
+        self.assertEqual(o["get"], 405)
+        self.assertEqual(o["unset"], 404)
+        self.assertEqual(o["tokenOk"], [True, False, False, False])
+        self.assertEqual(o["all"], 1500)
+        self.assertEqual(o["insert"], [False, True])
+        self.assertEqual(o["calls"], ["seo_research_read tok 0-999", "seo_research_read tok 1000-1999", "seo_research_write tok false", "seo_research_write tok false", "seo_research_write tok true"])
+        print(f"examined {len(o)} hosted checks")
+
+    def test_only_the_store_reaches_the_network(self):
+        code = (PLUGIN / "server" / "store-supabase.mjs").read_text()
+        self.assertEqual(set(re.findall(r"env\.([A-Z_]+)", code)), {"SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"})
+        api = (PLUGIN / "server" / "api" / "mcp.mjs").read_text()
+        self.assertEqual(set(re.findall(r"env\.([A-Z_]+)", api)), {"SEO_RESEARCH_TOKEN"})
+        self.assertNotIn("fetch(", api)
+
+
 class StaticTests(unittest.TestCase):
     def test_catalog_passes_seven_skills(self):
         for s in SKILLS:
@@ -187,11 +275,12 @@ class StaticTests(unittest.TestCase):
         m = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
         self.assertEqual(m["name"], "seo-research")
         self.assertRegex(m["version"], r"^\d+\.\d+\.\d+$")
-        for rel in ["README.md", "references/prices.md", "references/sources.md", "references/snapshots.md", ".mcp.json", "server/package.json", "server/package-lock.json"]:
+        for rel in ["README.md", "references/prices.md", "references/sources.md", "references/snapshots.md", "server/package.json", "server/package-lock.json",
+                    "server/api/mcp.mjs", "server/store-supabase.mjs", "server/vercel.json"]:
             self.assertTrue((PLUGIN / rel).is_file(), rel)
-        mcp = json.loads((PLUGIN / ".mcp.json").read_text())["mcpServers"]["seo-research"]
-        self.assertEqual(mcp["command"], "node")
-        self.assertTrue(mcp["args"][0].endswith("server/index.mjs"))
+        self.assertFalse((PLUGIN / ".mcp.json").exists(), "SEO-002: the plugin starts no server of its own")
+        vj = json.loads((PLUGIN / "server" / "vercel.json").read_text())
+        self.assertEqual(vj["rewrites"], [{"source": "/mcp/:token", "destination": "/api/mcp?token=:token"}])
         self.assertEqual(json.loads((PLUGIN / "server" / "package.json").read_text())["dependencies"], {})
 
     def test_slugs_are_instant_account_tools(self):
@@ -259,6 +348,22 @@ class StaticTests(unittest.TestCase):
         self.assertIn("seo-research", surf)
         self.assertIn("no snapshot yet", surf)
 
+    def test_skills_save_through_the_server(self):
+        for s in SKILLS:
+            text = skill_text(s)
+            self.assertIn("save_snapshot", text, s)
+            for bad in ["commit the files", "Push,", "seo-research-data", "Finding the folder", ".jsonl", "pull back"]:
+                self.assertNotIn(bad, text, (s, bad))
+        snaps = (PLUGIN / "references" / "snapshots.md").read_text()
+        self.assertIn("public.seo_research_files", snaps)
+        self.assertIn("archive", snaps)
+        cal = (REPO / "plugins" / "daily-briefings" / "commands" / "commitment-calendar.md").read_text()
+        self.assertIn("mcp__SEO_Research__get_snapshots", cal)
+        self.assertNotIn("mcp__plugin_seo-research_seo-research__", cal)
+        surf = (REPO / "plugins" / "daily-briefings" / "references" / "work-surfaces.md").read_text()
+        self.assertNotIn("seo-research-data", surf)
+        print(f"examined {len(SKILLS)} skills, snapshots.md and two daily-briefings files")
+
     def test_server_makes_no_network_calls(self):
         code = SERVER.read_text()
         imports = re.findall(r"""^\s*import\s+[^;]*?from\s+["']([^"']+)["']""", code, re.M)
@@ -282,7 +387,7 @@ class StaticTests(unittest.TestCase):
         self.assertEqual(e["seo-research"]["description"], manifest["description"])
         # claude.ai refuses to publish a plugin whose description is over 500 characters.
         self.assertLessEqual(len(manifest["description"]), 500)
-        self.assertEqual(e["daily-briefings"]["version"], "0.3.3")
+        self.assertEqual(e["daily-briefings"]["version"], "0.3.4")
         self.assertEqual(e["daily-briefings"]["version"], json.loads((REPO / "plugins/daily-briefings/.claude-plugin/plugin.json").read_text())["version"])
 
 
@@ -309,7 +414,7 @@ const snapshot = { topic: 'topic 49', run_at: '2026-12-14T00:00:00Z', location: 
   audience: { stand_in: 'A stand-in for SparkToro', panels: [{ label: 'LinkedIn posts and authors', source: 'GETANYAPI_LINKEDIN_SEARCH_POSTS_FULL', rows: [{ name: 'Posts on it', value: '64' }] },
     { label: 'LinkedIn pages, groups and people', source: 'scrape_linkedin_search_sales_nav_people', skipped: 'the day\'s LinkedIn limit was under half' }],
     not_available: ['Gender', 'Age'] } };
-const state = { data_dir: '/tmp/x', tab: 'topic', spend: { month: '2026-12', total_usd: 6.4, cap_usd: 25, left_usd: 18.6 }, topics,
+const state = { has_data: true, tab: 'topic', spend: { month: '2026-12', total_usd: 6.4, cap_usd: 25, left_usd: 18.6 }, topics,
   sites: [{ domain: 'stigviewer.com', keywords: ['stig viewer'], competitors: ['tenable.com'], latest: {} }],
   selected: { slug: 'topic-49', name: 'topic 49', snapshot, runs: 1 } };
 listeners.win.message({ source: parent, data: { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: state } } });

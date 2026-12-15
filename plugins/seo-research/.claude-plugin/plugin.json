@@ -1,7 +1,7 @@
 {
   "name": "seo-research",
-  "version": "0.1.2",
-  "description": "Topic-first SEO and audience research that replaces Ahrefs, Semrush and SparkToro with Composio per-call data: no signup or API key, every run priced first, the month capped at $25. Seven skills: topic-research, rank-watch, link-watch, competitor-gap, site-crawl, ai-answer-watch and audience-map. A small read-only MCP server serves the dashboard and keeps dated JSON snapshots in the Projects repo; it opens no network connection and holds no key.",
+  "version": "0.2.0",
+  "description": "Topic-first SEO and audience research that replaces Ahrefs, Semrush and SparkToro with Composio per-call data: no signup or API key, every run priced first, the month capped at $25. Seven skills: topic-research, rank-watch, link-watch, competitor-gap, site-crawl, ai-answer-watch and audience-map. A small hosted MCP server, the SEO Research connector, serves the dashboard to the whole org and keeps dated snapshots in Supabase; it holds no paid key.",
   "author": {
     "name": "MoxyWolf LLC"
   },

@@ -113,7 +113,7 @@ Mostly not dated, and that is worth stating plainly rather than inventing dates 
 
 ### `search-visibility`
 
-- **pull** — the seo-research plugin's snapshots, read-only: `get_snapshots` on its MCP server (`kind: "sites"`, then `kind: "site"` with `check` `rank`, `links`, `crawl` and `ai` and `limit: 2` for each site), or the files themselves under `Projects/MW Plugins/seo-research-data/sites/<domain>/<check>/` as that plugin's `references/snapshots.md` lays out. Compare the newest file with the one before it. The briefing never runs a seo-research skill, so it never spends.
+- **pull** — the seo-research plugin's snapshots, read-only: `get_snapshots` on the SEO Research connector, its hosted server (`kind: "sites"`, then `kind: "site"` with `check` `rank`, `links`, `crawl` and `ai` and `limit: 2` for each site), as that plugin's `references/snapshots.md` lays out. Compare the newest snapshot with the one before it. With the connector not connected, the surface is not checked, never empty. The briefing never runs a seo-research skill, so it never spends.
 - **dated** — none. A crawl or rank check happens when a seo-research skill runs, not on a calendar.
 - **undated** — new broken or non-indexable pages since the last crawl, material rank movement on tracked keywords, referring domains won or lost, and AI-answer prompts where the site stopped or started being cited. All are *Open loops* entries, capped at the top few so the section stays readable.
 - **no snapshot yet** — a site with no file for a check reads "no snapshot yet" for that line. A site list that can't be read is *not checked*, never empty.

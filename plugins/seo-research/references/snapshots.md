@@ -1,30 +1,25 @@
 # Where seo-research keeps its data
 
-Every skill writes here, the dashboard server reads here, and nothing else holds a copy. One place, one shape, so every run has a "last time" to compare against.
+Every skill saves here, the dashboard reads here, and nothing else holds a copy. One store, one shape, so every run has a "last time" to compare against.
 
-## The folder
+## The store
 
-The data lives in the `MoxyWolfLLC/Projects` repository, in one folder:
+Since SEO-002 the data lives in Supabase, in the research-pipeline project's `public.seo_research_files` table: one row per path, the path as the key and the JSON as the body. The hosted seo-research server (the "SEO Research" connector in claude.ai) is the only thing that reads or writes it, and the whole org shares it. Skills reach it through the server's tools, never directly:
 
 ```
-MW Plugins/seo-research-data/
-  topics.json                     saved topics and their groups
-  sites.json                      my sites, their keywords, competitors and AI prompts
-  spend/<YYYY-MM>.jsonl           one line per paid run; the $25 cap reads this
-  topics/<topic-slug>/<YYYY-MM-DD>.json
-  topics/<topic-slug>/audience/<YYYY-MM-DD>.json   audience-map run on its own
-  sites/<domain>/<check>/<YYYY-MM-DD>.json   check is rank, links, gap, crawl or ai
+topics.json                     saved topics and their groups        save_topic
+sites.json                      my sites, their keywords, competitors and AI prompts   save_site
+spend/<YYYY-MM>/<at>            one row per paid run; the $25 cap reads these   log_spend, get_spend
+topics/<topic-slug>/<YYYY-MM-DD>.json                              save_snapshot
+topics/<topic-slug>/audience/<YYYY-MM-DD>.json   audience-map run on its own
+sites/<domain>/<check>/<YYYY-MM-DD>.json   check is rank, links, gap, crawl or ai
 ```
 
-A second run on the same day writes `<YYYY-MM-DD>-2.json`, then `-3`, and so on. Files are never edited after they're written. The newest file in a folder is the latest run; the one before it is "last time". A file directly in `topics/<topic-slug>/` is always a full topic-research run. audience-map run on its own writes only to `audience/` beneath it, and the dashboard shows that audience in place of the snapshot's when it is newer.
+Read any of it with `get_snapshots`. A second run on the same day saves `<YYYY-MM-DD>-2.json`, then `-3`, and so on. Snapshots are never edited: `save_snapshot` refuses a path that already exists. The newest snapshot in a folder is the latest run; the one before it is "last time". A snapshot directly in `topics/<topic-slug>/` is always a full topic-research run. audience-map run on its own saves only to `audience/` beneath it, and the dashboard shows that audience in place of the snapshot's when it is newer.
 
 `<topic-slug>` is the topic lowercased, with every run of characters other than `a-z` and `0-9` turned into one hyphen and hyphens trimmed from both ends: `ODRL` is `odrl`, `policy as code` is `policy-as-code`. `<domain>` is the bare host, lowercased, without `www.`: `stigviewer.com`.
 
-**Finding the folder.** The dashboard server reads the absolute path from the `SEO_RESEARCH_DATA` environment variable. When it isn't set, the server looks for `Projects/MW Plugins/seo-research-data` under each Google Drive folder in `~/Library/CloudStorage/` (its `Shared drives/GitHub/` and `My Drive/GitHub/`), then under `~/GitHub/`. A skill finds it the same way: `drive_roots.py` in project-init prints the `github` root on a Mac. If the folder doesn't exist, the first skill that writes creates it.
-
-**Committing.** After a skill writes a file here, it commits the files it wrote in the Projects repository and pushes, then pulls back, the way every workspace document is kept. The dashboard server writes `topics.json`, `sites.json` and spend lines but never runs git; the next skill run commits them with its own files.
-
-**Later: Supabase.** Once the topic list outgrows files, the same shapes move into Supabase tables. v1 writes no database.
+**The old folder.** Before SEO-002 the same paths were files in `MW Plugins/seo-research-data/` in the MoxyWolfLLC/Projects repository, with the spend log as `spend/<YYYY-MM>.jsonl`. That folder is the archive of those runs; its contents were copied into the table on 2026-12-14, and nothing writes there now. Run directly with `node server/index.mjs` and `SEO_RESEARCH_DATA` set, the server still reads and writes a folder in that layout, which is how its tests run.
 
 ## Every number carries its source
 
