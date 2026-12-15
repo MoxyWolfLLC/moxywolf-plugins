@@ -4322,6 +4322,37 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 
 **Known limits, stated:** if Vercel doesn't keep the function alive after answering, the job stays running until the 330-second rule reports it failed, and the run's charge may be unlogged.
 
+### SEO-006 – A finished run reads as new, a topic updates on one press, and past runs stay readable
+
+**Status:** building.
+
+**Spec:** On 2026-12-15 at 6:51 AM PT Dorian ran ODRL from the dashboard and reported that it "doesn't seem to refresh" and says "not run"; he asked for an "update research" capability that keeps the past runs. The page did show "Researched ODRL for $0.13.", and both of his runs were saved (`topics/odrl/2026-12-15-8.json` and `-9.json`). Three things made the result look stale: My topics said "Yesterday" for a run made that morning (the page read the run's date as midnight UTC), the Awareness column said "not run" for a topic that was run but has no searches to grade, and nothing on the page said what the new run found against the last one, whose numbers were the same. Every run is already kept as its own dated snapshot; the dashboard shows only the newest.
+
+**Complexity:**
+
+- Future-proofing: none. One optional argument on `open_dashboard`, a history list on the selected topic, date and wording fixes, one button and one disclosure in the page.
+- Direct use: the existing snapshots (`topics/<slug>/<date>[-n].json`), `listSnapshots`, `changes_since`, `run_topic_research`.
+- Interfaces: every link below has a declared shape.
+
+**Links introduced:** `open_dashboard`'s optional `run` (a snapshot file name of the selected topic, such as `2026-12-15-8.json`); `selected.history` (`[{file, run_at, searches, difficulty, awareness, changes, actual_usd}]`, newest first, the 50 most recent runs), `selected.file` (the run shown) and `selected.latest` (the newest run's file); `last_run_at` (the newest run's full time) on each topic in `topics`.
+
+**Clarifications:**
+
+- Update research is a re-run of one topic at the same estimate ($0.30); it adds a new dated snapshot and never changes an old one (Dorian, 2026-12-15, "saving the past run's information as well").
+- The oldest saved run's changes read "First run"; a run whose numbers match the run before reads "No change since the last run", as `changes_since` already writes (agent's call, 2026-12-15).
+
+**Acceptance criteria**
+
+1. `open_dashboard {topic, run}` shows that saved run of the topic and `{topic}` the newest; an unknown run is a tool error. `selected.history` lists the topic's 50 most recent runs newest first, each with its date and time, searches, difficulty, awareness stage, what changed since the run before, and what Composio charged.
+2. My topics shows each topic's last run as a time in the viewer's own time zone ("Today, 6:51 AM"; an earlier day by its date), and a topic that was run but has no searches to grade shows "No searches to grade" where it said "not run"; "Not run" is kept for a topic saved and never run.
+3. After a run, the page says what the new run found against the run before it, from its `changes_since`, next to "Researched … for $…".
+4. The report has an Update research button with its cost that re-runs the topic shown, and a Past runs disclosure listing the saved runs; pressing a run shows it, marked as an older run, with a way back to the newest.
+5. `tests/test_seo_research.py` checks criteria 1 to 4, and `tests/check_preview_job.py` passes through the check ledger at the pull request's head and reads the new run back through `open_dashboard {topic, run}`. seo-research moves to 0.3.2 with its marketplace entry and the top-level version.
+
+**After merge, reported and not a release gate:** Dorian presses Update research in claude.ai and sees the new run, its time and what changed, and the earlier run under Past runs.
+
+**Not in this item:** the site-check checkboxes, keyword and competitor suggestions, ranking and citation links and their disclosures (the next item); deleting a run; comparing two runs side by side.
+
 ## Amendments log
 
 - 2026-12-11: SR-005 declared on Dorian's "Yes—approve both changes, with the $230 stop unchanged" (about 5:36 PM PT): the spec review reads its credential before it reserves, after a run with no credential booked its $54.35 reservation as spent.
@@ -4681,3 +4712,4 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-14: SEO-003 added on Dorian's three reports from the live dashboard (8:37 to 8:43 PM PT): the search card layout, the second confirm button, and the missing disclosure triangle on My sites. SEO-001 criterion 8 is amended to match, and its links text and criterion 7 are corrected where SEO-002 changed them.
 - 2026-12-15: SEO-004 added on Dorian's instruction ("Rebuild it.", 2026-12-14, with "You have my full authority to build this to completion."): a dashboard press calls the server's own tool, which runs the research through Composio with a scoped key and saves it; no chat message, no model. SEO-001 criterion 8, SEO-002's not-in-this-item and known-limits lines and SEO-003 criterion 2 are amended to match.
 - 2026-12-15: SEO-005 added after Dorian's "Request timed out" on a dashboard ODRL run (5:26 AM PT): a run press starts a job, the server finishes it after answering, and the dashboard polls it.
+- 2026-12-15: SEO-006 added after Dorian's report that a dashboard ODRL run doesn't refresh and says "not run" (6:51 and 6:52 AM PT), and his ask for an update-research capability that keeps past runs.
