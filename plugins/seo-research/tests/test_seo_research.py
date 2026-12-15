@@ -221,7 +221,7 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const store = { all: async () => new Map(mem), insert: async (p, b) => (mem.has(p) ? false : (mem.set(p, b), true)),
   cas: async (p, e, b) => (same(mem.get(p), e) ? (mem.set(p, b), true) : false) };
 const init = await mcpResponse({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }, store);
-out.init = [init.status, init.json.result.serverInfo.version];
+out.init = [init.status, init.json.result.serverInfo.version, init.json.result.serverInfo.commit];
 out.note = (await mcpResponse({ jsonrpc: "2.0", method: "notifications/initialized" }, store)).status;
 await mcpResponse({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "log_spend", arguments: { skill: "topic-research", target: "ODRL", estimated_usd: 0.57 } } }, store);
 const batch = await mcpResponse([{ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "open_dashboard", arguments: {} } }, { jsonrpc: "2.0", id: 4, method: "resources/read", params: { uri: "ui://seo-research/dashboard" } }], store);
@@ -265,7 +265,7 @@ class HostedTests(unittest.TestCase):
             f.unlink()
         self.assertEqual(r.returncode, 0, r.stderr)
         o = json.loads(r.stdout)
-        self.assertEqual(o["init"], [200, "0.2.0"])
+        self.assertEqual(o["init"], [200, "0.2.0", None])
         self.assertEqual(o["note"], 202)
         self.assertEqual(o["batch"][:3], [200, 2, "SEO research: $0.57 of $25 spent in " + o["batch"][2].split(" spent in ")[1]])
         self.assertEqual(o["batch"][3], "text/html;profile=mcp-app")
@@ -285,7 +285,7 @@ class HostedTests(unittest.TestCase):
         code = (PLUGIN / "server" / "store-supabase.mjs").read_text()
         self.assertEqual(set(re.findall(r"env\.([A-Z_]+)", code)), {"SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"})
         api = (PLUGIN / "server" / "api" / "mcp.mjs").read_text()
-        self.assertEqual(set(re.findall(r"env\.([A-Z_]+)", api)), {"SEO_RESEARCH_TOKEN"})
+        self.assertEqual(set(re.findall(r"env\.([A-Z_]+)", api)), {"SEO_RESEARCH_TOKEN", "VERCEL_GIT_COMMIT_SHA"})
         self.assertNotIn("fetch(", api)
 
 

@@ -13,6 +13,8 @@ export function tokenOk(given, expected) {
 export async function mcpResponse(body, store) {
   const batch = Array.isArray(body);
   const replies = (await Promise.all((batch ? body : [body]).map((m) => handle(m, store)))).filter(Boolean);
+  // The commit this deployment was built from, so a caller can bind what answered to a reviewed head.
+  for (const r of replies) if (r.result?.serverInfo) r.result.serverInfo.commit = process.env.VERCEL_GIT_COMMIT_SHA || null;
   if (!replies.length) return { status: 202, json: null };
   return { status: 200, json: batch ? replies : replies[0] };
 }

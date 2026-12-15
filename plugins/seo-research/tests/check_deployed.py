@@ -2,11 +2,14 @@
 """SEO-002 criteria 3 and 6 against the deployed server, the way claude.ai calls a connector.
 
 Reads SEO_RESEARCH_URL (https://<host>/mcp/<token>) from the environment and never prints it or the token.
-Writes nothing: initialize, tools/call open_dashboard, resources/read, then a wrong token and a bare path.
+Checks the deployment was built from this checkout's HEAD (serverInfo.commit), and, with SEO_RESEARCH_ARCHIVE set to
+the pre-SEO-002 Drive folder, that every migrated row equals its archive file.
+Writes nothing: initialize, tools/list, tools/call, resources/read, then a wrong token and a bare path.
 Exits non-zero on the first check that fails.
 """
 import json
 import os
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -33,6 +36,8 @@ def check(name, ok, detail=""):
 
 s, r = post(URL, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "check_deployed", "version": "1"}}})
 check("initialize 200", s == 200 and r["result"]["serverInfo"]["version"] == "0.2.0", f"{s} {r and r['result']['serverInfo']}")
+head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+check("built from this checkout's HEAD", r["result"]["serverInfo"].get("commit") == head, f"deployed {r['result']['serverInfo'].get('commit')}, HEAD {head}")
 s, r = post(URL, {"jsonrpc": "2.0", "method": "notifications/initialized"})
 check("notification 202", s == 202, str(s))
 s, r = post(URL, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
@@ -49,4 +54,31 @@ s, _ = post(f"{BASE}/mcp/wrong-token-0000000000000000000000000000000", {"jsonrpc
 check("wrong token 404", s == 404, str(s))
 s, _ = post(f"{BASE}/api/mcp", {"jsonrpc": "2.0", "id": 6, "method": "ping"})
 check("no token 404", s == 404, str(s))
+ARCHIVE = os.environ.get("SEO_RESEARCH_ARCHIVE")
+if ARCHIVE:
+    def tool(name, **args):
+        s, r = post(URL, {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": name, "arguments": args}})
+        assert s == 200 and not r["result"].get("isError"), (name, s)
+        return r["result"]["structuredContent"]
+    checked = 0
+    topics = json.load(open(os.path.join(ARCHIVE, "topics.json")))["topics"]
+    live = {t["slug"]: t for t in tool("get_snapshots", kind="topics")["topics"]}
+    for t in topics:
+        check(f"topics.json row {t['slug']}", all(live.get(t["slug"], {}).get(k) == v for k, v in t.items()), str(t)); checked += 1
+    for root, _, files in os.walk(os.path.join(ARCHIVE, "topics")):
+        for f in files:
+            rel = os.path.relpath(os.path.join(root, f), ARCHIVE).split(os.sep)
+            if rel[-2] == "audience":
+                snaps = tool("get_snapshots", kind="audience", name=rel[1], limit=20)["snapshots"]
+            else:
+                snaps = tool("get_snapshots", kind="topic", name=rel[1], limit=20)["snapshots"]
+            want = json.load(open(os.path.join(root, f)))
+            check(f"snapshot {'/'.join(rel)}", any(x["file"] == f and x["data"] == want for x in snaps)); checked += 1
+    for f in os.listdir(os.path.join(ARCHIVE, "spend")):
+        month = f[:7]
+        lines = [json.loads(x) for x in open(os.path.join(ARCHIVE, "spend", f)) if x.strip()]
+        want = round(sum(x["actual_usd"] if isinstance(x.get("actual_usd"), (int, float)) else x["estimated_usd"] for x in lines), 4)
+        sp = tool("get_spend", month=month)
+        check(f"spend {month}", sp["runs"] >= len(lines) and sp["total_usd"] >= want, f"archive {len(lines)} run(s) ${want}, live {sp['runs']} run(s) ${sp['total_usd']}"); checked += 1
+    print(f"examined {checked} archive rows against the deployed store")
 print("all deployed checks passed")
