@@ -417,8 +417,20 @@ const slow = await researchTopic("ODRL", { run: async (s) => notReady[s], spent:
 out.slow = [Date.now() - t0 < 2000, slow.rankers.note, slow.metrics.difficulty.note];
 // Round-1 F6: a failed call is named, not saved as an empty section.
 const broke = { run: async (s) => { if (s === "DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST" || s === "DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE") throw new Error("boom " + s.slice(10, 20)); return answers[s]; }, spent: () => 0, calls: () => [] };
-const part = await researchTopic("ODRL", broke, { deadlineMs: 5000 });
-out.part = [part.errors, part.rankers.note, part.ai_cited.note];
+let partErr = null; try { await researchTopic("ODRL", broke, { deadlineMs: 5000 }); } catch (e) { partErr = e.message; }
+out.part = partErr;
+// Round-2 F2: a request still pending at the run's deadline is cut off there, through the real client.
+const hang = (u, o) => { const b = JSON.parse(o.body);
+  if (u.endsWith("/session")) return Promise.resolve({ ok: true, json: async () => ({ session_id: "s" }) });
+  const a = { ...answers, DATAFORSEO_CREATE_ON_PAGE_TASK_POST: T(null, "crawl-1") }[b.tool_slug];
+  if (a && !/BY_ID$/.test(b.tool_slug)) return Promise.resolve({ ok: true, json: async () => ({ data: a }) });
+  return new Promise((_, rej) => o.signal.addEventListener("abort", () => rej(o.signal.reason))); };
+const keep = setInterval(() => {}, 1000); // AbortSignal.timeout's timer doesn't hold a bare script open; a server process is held by its socket
+const h0 = Date.now();
+const hungTopic = await researchTopic("ODRL", composio("k", hang), { deadlineMs: 400 });
+const hungCrawl = await checkSite("example.com", "crawl", {}, composio("k", hang), { deadlineMs: 400 });
+out.hung = [Date.now() - h0 < 3000, hungTopic.rankers.note, hungCrawl.pages_crawled.note, hungCrawl.task_id];
+clearInterval(keep);
 // Round-1 F5: a rank counts the site or its subdomains, not a domain that merely ends the same way.
 const rank = await checkSite("example.com", "rank", { keywords: ["k"] }, { run: async (s) => s.includes("TASK_POST") ? { tasks: [{ id: "t1" }] }
   : T([{ items: [{ type: "organic", domain: "anotherexample.com", rank_group: 1, url: "u1" }, { type: "organic", domain: "blog.example.com", rank_group: 4, url: "u4" }] }]) }, { deadlineMs: 5000 });
@@ -478,11 +490,15 @@ class ResearchTests(unittest.TestCase):
         self.assertTrue(slow[0], "a task wait stops at the deadline")
         self.assertIn("didn't finish in time", slow[1])
         self.assertEqual(slow[2], "not read: out of time")
-        errors, rankers, ai = self.o["part"]
-        self.assertEqual(len(errors), 2, errors)
-        self.assertTrue(errors[0].startswith("top 10: boom") and errors[1].startswith("ChatGPT answer: boom"), errors)
-        self.assertIn("The top-10 call failed", rankers)
-        self.assertIn("The ChatGPT call failed", ai)
+        # Round-2 F6: a failed call fails the run, naming each call (criterion 2); nothing is saved.
+        self.assertIn("Some calls failed, so nothing was saved: top 10: boom", self.o["part"])
+        self.assertIn("ChatGPT answer: boom", self.o["part"])
+        # Round-2 F2: polls hanging at the deadline are cut off; the topic and the crawl still return.
+        fast, topic_note, crawl_note, crawl_id = self.o["hung"]
+        self.assertTrue(fast)
+        self.assertIn("didn't finish in time", topic_note)
+        self.assertEqual(crawl_note, "the crawl was still running when this was saved")
+        self.assertEqual(crawl_id, "crawl-1")
         self.assertEqual(self.o["rank"], [[4, "u4"]])
 
 

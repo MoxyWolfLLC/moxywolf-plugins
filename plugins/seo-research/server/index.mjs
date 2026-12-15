@@ -413,8 +413,7 @@ export async function callTool(name, args = {}, store, runner = null) {
         return t;
       });
       const state = dashboardState(F, { topic }, true);
-      const partial = r.snapshot.errors?.length ? ` Some parts failed: ${r.snapshot.errors.join("; ")}.` : "";
-      return { content: [{ type: "text", text: `Researched ${topic} for $${r.usd.toFixed(2)}.${partial} ${dashboardText(state)}` }], structuredContent: state, _meta: UI_META };
+      return { content: [{ type: "text", text: `Researched ${topic} for $${r.usd.toFixed(2)}. ${dashboardText(state)}` }], structuredContent: state, _meta: UI_META };
     }
     case "run_site_check": {
       if (!runner) throw new ToolError("Checks run on the hosted SEO Research server, not this local copy.");

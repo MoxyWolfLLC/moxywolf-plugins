@@ -15,8 +15,9 @@ export function composio(key = process.env.COMPOSIO_API_KEY, f = fetch, { deadli
   let session = null;
   let spent = 0;
   const calls = new Map();
-  function signal() {
-    const left = deadline - Date.now();
+  // until: a call's own deadline (the run's task deadline); the client's deadline caps every call.
+  function signal(until = Infinity) {
+    const left = Math.min(deadline, until) - Date.now();
     if (left <= 0) throw new Error("out of time before Vercel's limit");
     return Number.isFinite(left) ? AbortSignal.timeout(left) : undefined;
   }
@@ -27,9 +28,9 @@ export function composio(key = process.env.COMPOSIO_API_KEY, f = fetch, { deadli
     session = (await r.json()).session_id;
     return session;
   }
-  async function run(slug, args) {
+  async function run(slug, args, { until } = {}) {
     const id = await open();
-    const r = await f(`${BASE}/session/${id}/execute`, { method: "POST", headers, signal: signal(), body: JSON.stringify({ tool_slug: slug, account: "instant_account", arguments: args }) });
+    const r = await f(`${BASE}/session/${id}/execute`, { method: "POST", headers, signal: signal(until), body: JSON.stringify({ tool_slug: slug, account: "instant_account", arguments: args }) });
     const body = await r.json().catch(() => ({}));
     const usd = Number(body?.instant_charge?.amount || 0);
     spent += usd;
@@ -55,9 +56,9 @@ async function waitFor(c, getSlug, ids, until) {
       if (out.has(id)) continue;
       if (Date.now() >= until) break;
       try {
-        const d = await c.run(getSlug, { id });
+        const d = await c.run(getSlug, { id }, { until });
         if (task(d).status_code === 20000) out.set(id, result(d));
-      } catch (e) { if (!/40601|40602|in queue|not ready/i.test(e.message)) throw e; }
+      } catch (e) { if (Date.now() >= until) break; if (!/40601|40602|in queue|not ready/i.test(e.message)) throw e; }
     }
     if (out.size < ids.length) await sleep(Math.max(0, Math.min(4000, until - Date.now())));
   }
@@ -100,11 +101,11 @@ export async function researchTopic(topic, c, { deadlineMs = 200000 } = {}) {
   const kwSlug = "DATAFORSEO_GET_KW_GOOGLE_ADS_KW_FOR_KW_LIVE";
   // The live reads and the task posts go out together.
   const [kw, serpPost, acPost, mentions, gpt] = await Promise.allSettled([
-    c.run(kwSlug, { keywords: [topic.toLowerCase()], language_code: "en", sort_by: "search_volume" }),
-    c.run("DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST", { tasks: [{ keyword: topic, depth: 10, language_code: "en", location_code: US }] }),
-    c.run("DATAFORSEO_CREATE_SERP_GOOGLE_AUTOCOMPLETE_TASK", { tasks: [{ keyword: topic, language_code: "en", location_code: US }] }),
-    c.run("DATAFORSEO_GET_AI_OPTIMIZATION_LLM_MENTIONS_TOP_DOMAINS_LIVE", { target: [{ keyword: topic, match_type: "exact_match" }], platform: "chat_gpt", location_code: US, language_code: "en", items_list_limit: 10 }),
-    c.run("DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE", { user_prompt: `What is ${topic}?`, model_name: "gpt-4.1-mini", web_search: true, force_web_search: true, max_output_tokens: 400 }),
+    c.run(kwSlug, { keywords: [topic.toLowerCase()], language_code: "en", sort_by: "search_volume" }, { until }),
+    c.run("DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST", { tasks: [{ keyword: topic, depth: 10, language_code: "en", location_code: US }] }, { until }),
+    c.run("DATAFORSEO_CREATE_SERP_GOOGLE_AUTOCOMPLETE_TASK", { tasks: [{ keyword: topic, language_code: "en", location_code: US }] }, { until }),
+    c.run("DATAFORSEO_GET_AI_OPTIMIZATION_LLM_MENTIONS_TOP_DOMAINS_LIVE", { target: [{ keyword: topic, match_type: "exact_match" }], platform: "chat_gpt", location_code: US, language_code: "en", items_list_limit: 10 }, { until }),
+    c.run("DATAFORSEO_GET_AI_OPTIMIZATION_CHAT_GPT_LLM_RESPONSES_LIVE", { user_prompt: `What is ${topic}?`, model_name: "gpt-4.1-mini", web_search: true, force_web_search: true, max_output_tokens: 400 }, { until }),
   ]);
   if (kw.status === "rejected") throw kw.reason; // without volumes there is no report
   const errors = [];
@@ -141,11 +142,13 @@ export async function researchTopic(topic, c, { deadlineMs = 200000 } = {}) {
   let difficulty = null; let diffNote = "United States";
   if (Date.now() >= until) { diffNote = "not read: out of time"; for (const r of rows) r.difficulty = null; } else try {
     const qs = [topic.toLowerCase(), ...rows.map((r) => r.query.toLowerCase())].filter((q) => q.length >= 3).slice(0, 1000);
-    const d = await c.run("DATAFORSEO_POST_DATAFORSEO_LABS_BULK_KEYWORD_DIFFICULTY_LIVE", { keywords: qs, language_code: "en", location_code: US });
+    const d = await c.run("DATAFORSEO_POST_DATAFORSEO_LABS_BULK_KEYWORD_DIFFICULTY_LIVE", { keywords: qs, language_code: "en", location_code: US }, { until });
     const by = new Map(((result(d).items) || []).map((i) => [i.keyword, i.keyword_difficulty]));
     difficulty = by.get(topic.toLowerCase()) ?? null;
     for (const r of rows) r.difficulty = by.get(r.query.toLowerCase()) ?? null;
   } catch (e) { for (const r of rows) r.difficulty = null; diffNote = `not read: ${e.message}`; errors.push(`difficulty: ${e.message}`); }
+
+  if (errors.length) throw new Error(`Some calls failed, so nothing was saved: ${errors.join("; ")}`);
 
   const stages = { rules: "moxywolf-skills:market-awareness-analyzer (its keyword patterns, as server rules)", Unaware: null, "Problem aware": 0, "Solution aware": 0, "Product aware": 0, "Most aware": 0 };
   for (const r of rows) if (r.stage && r.volume) stages[r.stage] += r.volume;
@@ -190,7 +193,7 @@ export async function checkSite(domain, check, site, c, { deadlineMs = 200000 } 
   const until = Date.now() + deadlineMs;
   const read_at = today();
   if (check === "links") {
-    const d = await c.run("DATAFORSEO_GET_BACKLINKS_SUMMARY_LIVE", { target: domain, include_subdomains: true });
+    const d = await c.run("DATAFORSEO_GET_BACKLINKS_SUMMARY_LIVE", { target: domain, include_subdomains: true }, { until });
     const r = result(d);
     return { schema: "seo-research/site-links/1", domain, run_at: new Date().toISOString(), run_by: "dashboard",
       backlinks: { value: r.backlinks ?? null, source: "DATAFORSEO_GET_BACKLINKS_SUMMARY_LIVE", read_at },
@@ -200,7 +203,7 @@ export async function checkSite(domain, check, site, c, { deadlineMs = 200000 } 
   if (check === "rank") {
     const kws = (site.keywords || []).slice(0, 25);
     if (!kws.length) throw new Error(`Add keywords to track for ${domain} first`);
-    const post = await c.run("DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST", { tasks: kws.map((k) => ({ keyword: k, depth: 10, language_code: "en", location_code: US })) });
+    const post = await c.run("DATAFORSEO_CREATE_SERP_GOOGLE_ORGANIC_TASK_POST", { tasks: kws.map((k) => ({ keyword: k, depth: 10, language_code: "en", location_code: US })) }, { until });
     const ids = (post.tasks || []).map((t) => t.id);
     const got = await waitFor(c, "DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID", ids, until);
     const keywords = ids.map((id, i) => {
@@ -213,14 +216,15 @@ export async function checkSite(domain, check, site, c, { deadlineMs = 200000 } 
       avg_position: { value: ranked.length ? Math.round((ranked.reduce((a, k) => a + k.position, 0) / ranked.length) * 10) / 10 : null, note: `${ranked.length} of ${keywords.length} keywords in the top 10, United States`, source: "DATAFORSEO_GET_SERP_GOOGLE_ORGANIC_TASK_ADVANCED_BY_ID", read_at } };
   }
   if (check === "crawl") {
-    const post = await c.run("DATAFORSEO_CREATE_ON_PAGE_TASK_POST", { target: domain, max_crawl_pages: 500 });
+    const post = await c.run("DATAFORSEO_CREATE_ON_PAGE_TASK_POST", { target: domain, max_crawl_pages: 500 }, { until });
     const id = task(post).id;
     let r = {};
     while (Date.now() < until) {
-      const d = await c.run("DATAFORSEO_GET_ON_PAGE_SUMMARY_BY_ID", { id });
+      let d;
+      try { d = await c.run("DATAFORSEO_GET_ON_PAGE_SUMMARY_BY_ID", { id }, { until }); } catch (e) { if (Date.now() >= until) break; throw e; }
       r = result(d);
       if (r.crawl_progress === "finished") break;
-      await sleep(6000);
+      await sleep(Math.max(0, Math.min(6000, until - Date.now())));
     }
     const p = r.page_metrics || {}; const chk = p.checks || {};
     const done = r.crawl_progress === "finished";
