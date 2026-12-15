@@ -138,7 +138,7 @@
         <div style="min-width:220px"><div class="small"><strong>${usd(sp.total_usd)}</strong> of ${usd(sp.cap_usd)} this month</div><div class="bar" aria-label="Spend against the monthly cap"><div style="width:${pct}%"></div></div></div>
       </header>
       ${S.error ? `<div class="notice ask" role="alert">${esc(S.error)} <button data-act="clear-error">Dismiss</button></div>` : ""}
-      ${!S.state.has_data ? `<div class="notice na">No data yet. The first topic-research run creates it.</div>` : ""}
+      ${!S.state.data_dir ? `<div class="notice na">No data folder yet. The first topic-research run creates it in the Projects repository (MW Plugins/seo-research-data).</div>` : ""}
       <nav class="tabs" role="tablist">
         <button role="tab" aria-selected="${S.tab === "topic"}" data-act="tab" data-v="topic">Topic research</button>
         <button role="tab" aria-selected="${S.tab === "sites"}" data-act="tab" data-v="sites">My sites</button>

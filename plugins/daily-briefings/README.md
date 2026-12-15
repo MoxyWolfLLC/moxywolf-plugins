@@ -109,7 +109,6 @@ plugins/daily-briefings/
 
 ## Version history
 
-- **0.3.4** (2026-12-14, SEO-002): the `search-visibility` surface reads seo-research snapshots through the SEO Research connector (`mcp__SEO_Research__get_snapshots`), its hosted server, since the plugin no longer starts one of its own and the old data folder is an archive.
 - **0.3.3** (2026-12-14, SEO-001): the `search-visibility` surface reads the seo-research plugin’s snapshots (rank, links, crawl and AI answers per site) instead of three Ahrefs tools the Free workspace can’t serve, and says “no snapshot yet” for a check with no file. `/commitment-calendar` names no Ahrefs tool.
 - **0.3.2** (2026-11-15, EV-015): `/crm-sync-health` adds check 5 (runs logged `ok` that still carry errors) and check 6 (the `derive_*` jobs). The scheduled prompt becomes a pointer to the skill, kept in `references/crm-sync-health-scheduled-prompt.md`, and carries no copy of the checks.
 - **0.3.1** (2026-10-06): `/crm-sync-health` never auto-releases a budget overrun.
