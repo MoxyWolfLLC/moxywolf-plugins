@@ -298,6 +298,8 @@ function dashboardState(F, args = {}, hasData = true) {
   const sites = listSites(F);
   const wanted = args.topic ? slugify(args.topic) : null;
   const pick = (wanted && topics.find((t) => t.slug === wanted)) || [...topics].filter((t) => t.last_run).sort((a, b) => (a.last_run < b.last_run ? 1 : -1))[0] || null;
+  // A run belongs to one named topic: never fall back to another topic's run of the same file name.
+  if (args.run && (!wanted || !pick || pick.slug !== wanted)) throw new ToolError(`a run needs a saved topic; ${args.topic ? `no topic ${args.topic}` : "give the topic too"}`);
   let selected = null;
   if (pick) {
     const files = listSnapshots(F, `topics/${pick.slug}`);

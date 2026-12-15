@@ -329,9 +329,11 @@ mem.set("topics/hist/2026-12-15-2.json", H("2026-12-15", "3", 720)); mem.set("to
 const hNew = (await callJ("open_dashboard", { topic: "hist" })).structuredContent;
 const hOld = (await callJ("open_dashboard", { topic: "hist", run: "2026-12-14.json" })).structuredContent;
 const hBad = await callJ("open_dashboard", { topic: "hist", run: "2026-12-01.json" });
+const hNoTopic = await callJ("open_dashboard", { topic: "nope", run: "2026-12-14.json" });
+const hNoName = await callJ("open_dashboard", { run: "2026-12-14.json" });
 out.hist = { file: hNew.selected.file, latest: hNew.selected.latest, order: hNew.selected.history.map((h) => h.file), first: hNew.selected.history[0],
   old: [hOld.selected.file, hOld.selected.latest, hOld.selected.snapshot.metrics.monthly_searches.value], bad: [!!hBad.isError, hBad.content[0].text],
-  lastRunAt: hNew.topics.find((x) => x.slug === "hist").last_run_at };
+  lastRunAt: hNew.topics.find((x) => x.slug === "hist").last_run_at, noTopic: [!!hNoTopic.isError, hNoTopic.content[0].text, !!hNoName.isError] };
 // At the cap a run is refused before the runner is called.
 const before = ran.length;
 mem.set("spend/2026-12/zz", { at: new Date().toISOString(), skill: "x", target: "x", estimated_usd: 0, actual_usd: 24.9 });
@@ -391,6 +393,7 @@ class HostedTests(unittest.TestCase):
         self.assertEqual(h["old"], ["2026-12-14.json", "2026-12-15-10.json", 700])
         self.assertEqual(h["bad"][0], True); self.assertIn("no run 2026-12-01.json", h["bad"][1])
         self.assertEqual(h["lastRunAt"], "2026-12-15T14:50:00Z")
+        self.assertEqual(h["noTopic"][0], True); self.assertIn("no topic nope", h["noTopic"][1]); self.assertEqual(h["noTopic"][2], True)
         j = o["jobs"]
         self.assertEqual(j["first"], ["running", True, "Started researching jobs topic", True])
         self.assertEqual(j["running"], ["running", False], "the run finishes after the answer")
@@ -960,7 +963,8 @@ class DashboardTests(unittest.TestCase):
         self.assertIn('data-act="update" data-v="topic 49"', self.out["topicHtml"])
         self.assertIn("Update research · about $0.30", self.out["topicHtml"])
         self.assertEqual(self.out["updCalls"], [["run_topic_research", {"topic": "topic 49"}]])
-        self.assertIn("Searches a month up from 1000 to 1049", self.out["afterUpdHtml"])
+        # The status line itself carries what changed (the report's own "Since your … run" box says it differently).
+        self.assertIn('role="status">Researched topic 49 for $0.23. SEO research: ... Against the run of 2026-12-13: Searches a month up from 1000 to 1049.</div>', self.out["afterUpdHtml"])
 
     def test_past_runs_open_an_older_run(self):
         self.assertIn("Past runs", self.out["topicHtml"])
