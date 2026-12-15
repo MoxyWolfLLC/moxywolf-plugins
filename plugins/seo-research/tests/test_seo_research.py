@@ -693,6 +693,12 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(its[0], {"type": "organic", "rank_group": 1, "domain": "a.com", "url": "https://a.com/x", "title": "A", "description": "about A"})
         self.assertEqual(its[1], {"type": "people_also_ask", "items": [{"title": "What is a STIG?"}]})
         self.assertEqual(its[2], {"type": "images"})
+        # Review F6: a difficulty read keeps its keyword and difficulty.
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "k.json")
+            json.dump({"success": True, "results": [{"response": {"successful": True, "data": {"status_code": 20000, "tasks": [{"status_code": 20000, "result": [{"items": [{"keyword": "stig", "keyword_difficulty": 41, "se_type": "google"}]}]}]}}}]}, open(f, "w"))
+            got = json.loads(subprocess.run(["python3", "-c", self.o["slimPy"], f, "0", base64.b64encode(b"[]").decode()], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(got["data"]["tasks"][0]["result"][0]["items"], [{"keyword": "stig", "keyword_difficulty": 41}])
         self.assertIn("top 10: 40501 gone", self.o["split"][0])
         self.assertTrue(self.o["split"][1], "the other task read finished before the run failed")
         self.assertEqual(self.o["queued"], [2, 42, None], "a queued crawl summary is waited on")
