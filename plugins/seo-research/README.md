@@ -57,6 +57,7 @@ One Supabase table, `public.seo_research_files` in the research-pipeline project
 
 ## Version history
 
+- **0.2.1** (2026-12-14): fixes the dashboard's search card. It is a flex row that `.card` turned into a column, so the field's 320px flex basis became its height and the field filled the card; the field now spans the card with the buttons beside or below it, and long source slugs wrap inside their cards.
 - **0.2.0** (2026-12-14, SEO-002): the dashboard server runs on Vercel and keeps its data in Supabase, so anyone in the org opens it from claude.ai through the SEO Research connector without Dorian's Mac. Adds `save_snapshot`; the skills save through it instead of writing files and committing. `.mcp.json` is gone: the plugin starts no server of its own.
 - **0.1.2** (2026-12-14): shortens the plugin description to 449 characters, under the 500 claude.ai accepts for publishing. No code change.
 - **0.1.1** (2026-12-14): adds `GOVERNANCE.md` with a risk tier for every skill, and Install and Setup sections in this README. No code change.

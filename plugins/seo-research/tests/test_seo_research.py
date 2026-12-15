@@ -498,6 +498,18 @@ class DashboardTests(unittest.TestCase):
         for needle in ["Find a topic", "All groups", "Least aware first", 'aria-expanded="true"', "$6.40", "of $25.00"]:
             self.assertIn(needle, h, needle)
 
+    def test_search_card_is_a_row_and_the_field_is_one_line_tall(self):
+        # SEO-001.8 regression, seen in claude.ai on 2026-12-14: .card's column direction overrode .row on the search
+        # form, so the field's 320px flex basis became its height and it filled the card.
+        css = DASHBOARD.read_text().split("<style>", 1)[1].split("</style>", 1)[0]
+        rule = lambda sel: (re.search(re.escape(sel) + r"\s*\{([^}]*)\}", css) or [None, ""])[1]
+        self.assertIn("flex-direction: row", rule(".card.row"))
+        self.assertNotIn("flex:", rule(".big"))
+        self.assertIn('class="card strong row" data-act="research"', DASHBOARD.read_text())
+        self.assertNotIn("flex:1 1 320px;display:flex;flex-direction:column", DASHBOARD.read_text())
+        self.assertIn("overflow-wrap: anywhere", rule(".src"))
+        self.assertIn('class="small muted src">Source:', DASHBOARD.read_text())
+
     def test_report_awareness_stages_and_audience(self):
         h = self.out["topicHtml"]
         for needle in ["Overall awareness", "Solution aware", "3.0 of 5", "72% of searches", "Not searchable", "Not available without a clickstream panel",
