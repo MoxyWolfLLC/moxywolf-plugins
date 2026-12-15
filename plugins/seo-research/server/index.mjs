@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SERVER = { name: "seo-research", version: "0.3.0" };
+const SERVER = { name: "seo-research", version: "0.3.1" };
 const PROTOCOL = "2025-06-18";
 const SUPPORTED = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const UI_URI = "ui://seo-research/dashboard";
@@ -276,6 +276,14 @@ export const TOOLS = [
     _meta: UI_META,
   },
   {
+    name: "get_job",
+    title: "How a run stands",
+    description: "Reads one run the dashboard started: running, done or failed, with the run's text or error; a done run comes with the dashboard for its topic or site. Free.",
+    inputSchema: { type: "object", properties: { job: { type: "string" } }, required: ["job"], additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    _meta: UI_META,
+  },
+  {
     name: "save_snapshot",
     title: "Save a run's snapshot",
     description: "Saves one dated snapshot after a skill's run, at the path references/snapshots.md gives: topics/<slug>/<YYYY-MM-DD>.json, topics/<slug>/audience/<YYYY-MM-DD>.json or sites/<domain>/<check>/<YYYY-MM-DD>.json (-2, -3 for a later run that day). Snapshots are never edited: an existing path is refused. Free; runs nothing.",
@@ -378,7 +386,7 @@ function topicChanges(prev, snap) {
 }
 
 async function logRun(store, F, skill, target, estimate, r) {
-  const line = { at: new Date().toISOString(), skill, target, estimated_usd: estimate, actual_usd: r.usd, calls: r.calls, by: "dashboard", ...(r.failed ? { failed: true } : {}) };
+  const line = { at: new Date().toISOString(), skill, target, estimated_usd: estimate, actual_usd: r.usd, calls: r.calls, by: "dashboard", ...(r.via ? { billed_via: r.via } : {}), ...(r.failed ? { failed: true } : {}) };
   const key = `spend/${line.at.slice(0, 7)}/${line.at}-${Math.random().toString(36).slice(2, 8)}`;
   await store.insert(key, line);
   F.set(key, line);
@@ -386,12 +394,58 @@ async function logRun(store, F, skill, target, estimate, r) {
 
 // A run that fails part way has still been charged for the calls it made: log that, then say what failed.
 async function failed(store, F, skill, target, estimate, e) {
-  if (e && e.usd) await logRun(store, F, skill, target, estimate, { usd: e.usd, calls: e.calls || [], failed: true });
+  if (e && e.usd) await logRun(store, F, skill, target, estimate, { usd: e.usd, calls: e.calls || [], via: e.via, failed: true });
   throw new ToolError(`The run failed: ${e && e.message ? e.message : e}`);
 }
 
+async function runTopic(store, F, runner, topic, slug) {
+  const r = await runner.topic(topic).catch((e) => failed(store, F, "topic-research", topic, RUN_COST.topic, e));
+  const prevKey = listSnapshots(F, `topics/${slug}`)[0];
+  const snap = { ...r.snapshot, slug, estimated_usd: RUN_COST.topic, actual_usd: r.usd, changes_since: topicChanges(prevKey ? F.get(prevKey) : null, r.snapshot) };
+  await logRun(store, F, "topic-research", topic, RUN_COST.topic, r); // the charge first: it is spent whatever happens next
+  await saveNew(store, F, `topics/${slug}`, snap);
+  await update(store, F, "topics.json", () => {
+    const t = loadTopics(F);
+    t.hidden = (Array.isArray(t.hidden) ? t.hidden : []).filter((h) => slugify(h) !== slug);
+    if (!t.hidden.length) delete t.hidden;
+    if (!t.topics.some((x) => (x.slug || slugify(x.name)) === slug)) t.topics.push({ name: topic, slug, group: "Unsorted", saved_at: new Date().toISOString().slice(0, 10) });
+    return t;
+  });
+  return `Researched ${topic} for $${r.usd.toFixed(2)}.`;
+}
+
+async function runSite(store, F, runner, domain, check, site) {
+  const skill = { rank: "rank-watch", links: "link-watch", crawl: "site-crawl" }[check];
+  const r = await runner.site(domain, check, site).catch((e) => failed(store, F, skill, domain, RUN_COST[check], e));
+  await logRun(store, F, skill, domain, RUN_COST[check], r);
+  await saveNew(store, F, `sites/${domain}/${check}`, r.snapshot);
+  return `${check} check for ${domain} saved for $${r.usd.toFixed(2)}.`;
+}
+
+const STALE_MS = 330000; // Vercel stops a function at 300 s
+function jobState(F, job) {
+  const state = job.kind === "site" ? dashboardState(F, { tab: "sites" }, true) : dashboardState(F, { topic: job.target }, true);
+  if (job.kind === "site") state.site = job.target;
+  return state;
+}
+
+// With a deferral (Vercel's waitUntil), answer at once with a job and finish the run afterwards.
+async function startJob(store, kind, target, extra, work, defer) {
+  const now = new Date().toISOString();
+  const id = `${now.replace(/[:.]/g, "-")}-${Math.random().toString(36).slice(2, 8)}`;
+  const job = { id, kind, target, ...extra, status: "running", started_at: now };
+  if (!(await store.insert(`jobs/${id}`, job))) throw new ToolError("couldn't start the run; try again");
+  defer((async () => {
+    let end;
+    try { end = { ...job, status: "done", message: await work(), ended_at: new Date().toISOString() }; }
+    catch (e) { end = { ...job, status: "failed", message: e.message || String(e), ended_at: new Date().toISOString() }; }
+    await store.cas(`jobs/${id}`, job, end);
+  })());
+  return job;
+}
+
 // ponytail: every call reads the whole store once (store.all()); fine to a few thousand snapshots, then read by prefix.
-export async function callTool(name, args = {}, store, runner = null) {
+export async function callTool(name, args = {}, store, runner = null, defer = null) {
   const F = await store.all();
   switch (name) {
     case "run_topic_research": {
@@ -400,20 +454,13 @@ export async function callTool(name, args = {}, store, runner = null) {
       const slug = slugify(topic);
       if (!slug) throw new ToolError("topic needs at least one letter or digit");
       capCheck(F, RUN_COST.topic);
-      const r = await runner.topic(topic).catch((e) => failed(store, F, "topic-research", topic, RUN_COST.topic, e));
-      const prevKey = listSnapshots(F, `topics/${slug}`)[0];
-      const snap = { ...r.snapshot, slug, estimated_usd: RUN_COST.topic, actual_usd: r.usd, changes_since: topicChanges(prevKey ? F.get(prevKey) : null, r.snapshot) };
-      await logRun(store, F, "topic-research", topic, RUN_COST.topic, r); // the charge first: it is spent whatever happens next
-      await saveNew(store, F, `topics/${slug}`, snap);
-      await update(store, F, "topics.json", () => {
-        const t = loadTopics(F);
-        t.hidden = (Array.isArray(t.hidden) ? t.hidden : []).filter((h) => slugify(h) !== slug);
-        if (!t.hidden.length) delete t.hidden;
-        if (!t.topics.some((x) => (x.slug || slugify(x.name)) === slug)) t.topics.push({ name: topic, slug, group: "Unsorted", saved_at: new Date().toISOString().slice(0, 10) });
-        return t;
-      });
+      if (defer) {
+        const job = await startJob(store, "topic", topic, {}, () => runTopic(store, F, runner, topic, slug), defer);
+        return { content: [{ type: "text", text: `Started researching ${topic}. It takes a minute or two; the dashboard shows it when it's done.` }], structuredContent: { ...dashboardState(F, { topic }, true), job }, _meta: UI_META };
+      }
+      const text = await runTopic(store, F, runner, topic, slug);
       const state = dashboardState(F, { topic }, true);
-      return { content: [{ type: "text", text: `Researched ${topic} for $${r.usd.toFixed(2)}. ${dashboardText(state)}` }], structuredContent: state, _meta: UI_META };
+      return { content: [{ type: "text", text: `${text} ${dashboardText(state)}` }], structuredContent: state, _meta: UI_META };
     }
     case "run_site_check": {
       if (!runner) throw new ToolError("Checks run on the hosted SEO Research server, not this local copy.");
@@ -423,13 +470,22 @@ export async function callTool(name, args = {}, store, runner = null) {
       const site = loadSites(F).sites.find((s) => s.domain === domain);
       if (!site) throw new ToolError(`${domain} isn't one of my sites; add it first`);
       capCheck(F, RUN_COST[args.check]);
-      const skill = { rank: "rank-watch", links: "link-watch", crawl: "site-crawl" }[args.check];
-      const r = await runner.site(domain, args.check, site).catch((e) => failed(store, F, skill, domain, RUN_COST[args.check], e));
-      await logRun(store, F, skill, domain, RUN_COST[args.check], r);
-      await saveNew(store, F, `sites/${domain}/${args.check}`, r.snapshot);
-      const state = dashboardState(F, { tab: "sites" }, true);
-      state.site = domain;
-      return { content: [{ type: "text", text: `${args.check} check for ${domain} saved for $${r.usd.toFixed(2)}.` }], structuredContent: state, _meta: UI_META };
+      if (defer) {
+        const job = await startJob(store, "site", domain, { check: args.check }, () => runSite(store, F, runner, domain, args.check, site), defer);
+        return { content: [{ type: "text", text: `Started the ${args.check} check for ${domain}.` }], structuredContent: { ...jobState(F, job), job }, _meta: UI_META };
+      }
+      const text = await runSite(store, F, runner, domain, args.check, site);
+      const state = jobState(F, { kind: "site", target: domain });
+      return { content: [{ type: "text", text }], structuredContent: state, _meta: UI_META };
+    }
+    case "get_job": {
+      const id = str(args.job, "job", 80);
+      let job = F.get(`jobs/${id}`);
+      if (!job) throw new ToolError(`no job ${id}`);
+      // ponytail: reports a stale run failed and writes nothing, so the run's own late write still lands.
+      if (job.status === "running" && Date.now() - Date.parse(job.started_at) > STALE_MS) job = { ...job, status: "failed", message: "The run stopped without finishing." };
+      if (job.status === "running") return { content: [{ type: "text", text: "Still running." }], structuredContent: { job }, _meta: UI_META };
+      return { content: [{ type: "text", text: job.message || job.status }], structuredContent: { ...jobState(F, job), job }, _meta: UI_META };
     }
     case "open_dashboard": {
       const state = dashboardState(F, args, F.size > 0);
@@ -534,7 +590,7 @@ export async function callTool(name, args = {}, store, runner = null) {
 
 // ---------- the MCP wire ----------
 
-export async function handle(msg, store, runner = null) {
+export async function handle(msg, store, runner = null, defer = null) {
   if (!msg || typeof msg !== "object") return null;
   const { id, method } = msg;
   const params = msg.params && typeof msg.params === "object" ? msg.params : {};
@@ -551,7 +607,7 @@ export async function handle(msg, store, runner = null) {
       return ok({ tools: TOOLS });
     case "tools/call":
       try {
-        return ok(await callTool(params.name, params.arguments || {}, store, runner));
+        return ok(await callTool(params.name, params.arguments || {}, store, runner, defer));
       } catch (e) {
         return ok({ content: [{ type: "text", text: e instanceof ToolError ? e.message : `seo-research server error: ${e.message}` }], isError: true });
       }
