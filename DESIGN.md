@@ -4252,7 +4252,7 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 
 ### SEO-004 – A dashboard button runs the research itself, with no chat message and no model
 
-**Status:** building.
+**Status:** done on merge of #522.
 
 **Spec:** In claude.ai a dashboard button sent a chat message asking Claude to run a skill. claude.ai then asked "This app wants to send Claude a message", Claude answered in text below the app, and in auto mode it refused the paid call because the request came from the app. Dorian, 2026-12-14: "You aren't following the MCP App methodology doing all of that. We don't need a full app. MCP apps are supposed to work without all of this. Rebuild it." A press now calls the server's own tool from the app (`tools/call`), the server makes the DataForSEO calls through Composio's instant account with its own key, saves the snapshot and the spend line, and the dashboard fills with the result. No message goes to the chat and no model is in the loop.
 
