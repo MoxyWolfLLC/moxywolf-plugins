@@ -5,14 +5,13 @@
 // plugin's data: topics, sites, the spend log and dated snapshots (references/snapshots.md). The data
 // is a map of relative paths to JSON bodies, held by a store. Hosted, the store is Supabase
 // (store-supabase.mjs, used by api/mcp.mjs on Vercel). Run directly over stdio, the store is a folder
-// (SEO_RESEARCH_DATA), which is how the tests run it. Paid data is never fetched here: a Research or
+// (SEO_RESEARCH_DATA and only that; it never looks for the old Drive folder), which is how the tests run it. Paid data is never fetched here: a Research or
 // Run press in the dashboard sends a chat message, and Claude runs the skill, which asks about cost first.
 //
 // No dependencies, and this file opens no network connection; the MCP wire is JSON-RPC 2.0.
 
 import fs from "node:fs";
 import path from "node:path";
-import os from "node:os";
 import { fileURLToPath } from "node:url";
 
 const SERVER = { name: "seo-research", version: "0.2.0" };
@@ -23,30 +22,16 @@ const UI_MIME = "text/html;profile=mcp-app";
 const CAP_USD = 25;
 const ASK_USD = 1;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const DATA_TAIL = path.join("Projects", "MW Plugins", "seo-research-data");
 export const DASHBOARD_HTML = fs.readFileSync(path.join(HERE, "dashboard.html"), "utf8");
 
 // ---------- the folder store (stdio and tests) ----------
 
+// The folder the stdio harness uses: SEO_RESEARCH_DATA or nothing. It never falls back to the pre-SEO-002
+// Drive folder, which is an archive now (references/snapshots.md).
 export function dataDir(env = process.env) {
-  if (env.SEO_RESEARCH_DATA) return path.resolve(env.SEO_RESEARCH_DATA);
-  const home = env.HOME || os.homedir();
-  const candidates = [];
-  const cloud = path.join(home, "Library", "CloudStorage");
-  try {
-    for (const d of fs.readdirSync(cloud)) {
-      if (!d.startsWith("GoogleDrive")) continue;
-      candidates.push(path.join(cloud, d, "Shared drives", "GitHub", DATA_TAIL));
-      candidates.push(path.join(cloud, d, "My Drive", "GitHub", DATA_TAIL));
-    }
-  } catch { /* not a Mac with Google Drive */ }
-  candidates.push(path.join(home, "GitHub", DATA_TAIL));
-  for (const c of candidates) if (isDir(c)) return c;
-  for (const c of candidates) if (isDir(path.dirname(c))) return c;
-  return null;
+  return env.SEO_RESEARCH_DATA ? path.resolve(env.SEO_RESEARCH_DATA) : null;
 }
 
-function isDir(p) { try { return fs.statSync(p).isDirectory(); } catch { return false; } }
 function readJson(p, fallback) { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return fallback; } }
 function writeJson(p, obj) {
   fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -85,16 +70,21 @@ export function folderStore(dir) {
       walk("");
       return files;
     },
-    async put(rel, body) {
+    // Write body only if the stored value is still `expected` (null: absent). One process, so no lock is needed.
+    async cas(rel, expected, body) {
+      needData(dir);
+      if (JSON.stringify(readJson(path.join(dir, rel), null)) !== JSON.stringify(expected)) return false;
+      writeJson(path.join(dir, rel), body);
+      return true;
+    },
+    async insert(rel, body) {
       needData(dir);
       const m = rel.match(SPEND_KEY);
       if (m) {
         fs.mkdirSync(path.join(dir, "spend"), { recursive: true });
         fs.appendFileSync(path.join(dir, "spend", `${m[1]}.jsonl`), JSON.stringify(body) + "\n");
-      } else writeJson(path.join(dir, rel), body);
-    },
-    async insert(rel, body) {
-      needData(dir);
+        return true;
+      }
       const p = path.join(dir, rel);
       if (fs.existsSync(p)) return false;
       writeJson(p, body);
@@ -236,8 +226,8 @@ export const TOOLS = [
   {
     name: "get_snapshots",
     title: "Read saved snapshots",
-    description: "Reads the seo-research data. kind=topics lists saved topics with their latest numbers; kind=topic returns a topic's newest snapshots (name required); kind=sites lists my sites; kind=site returns a site's newest snapshots for one check (name and check required). Reads only.",
-    inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["topics", "topic", "sites", "site"] }, name: { type: "string" }, check: { type: "string", enum: CHECKS }, limit: { type: "integer", minimum: 1, maximum: 20 } }, required: ["kind"], additionalProperties: false },
+    description: "Reads the seo-research data. kind=topics lists saved topics with their latest numbers; kind=topic returns a topic's newest snapshots (name required); kind=audience returns a topic's newest standalone audience-map snapshots (name required); kind=sites lists my sites; kind=site returns a site's newest snapshots for one check (name and check required). Reads only.",
+    inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["topics", "topic", "audience", "sites", "site"] }, name: { type: "string" }, check: { type: "string", enum: CHECKS }, limit: { type: "integer", minimum: 1, maximum: 20 } }, required: ["kind"], additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {
@@ -320,6 +310,20 @@ export function dashboardText(state) {
 
 const snapList = (F, folder, limit) => listSnapshots(F, folder).slice(0, limit).map((k) => ({ file: base(k), data: F.get(k) ?? null }));
 
+// Read-modify-write of a shared list (topics.json, sites.json) without losing a concurrent edit: change(F)
+// builds the new body from F, and the store writes it only if the row still holds what F held; otherwise
+// F is re-read and change runs again. ponytail: 5 tries, then the caller is told to retry.
+async function update(store, F, rel, change) {
+  for (let i = 0; i < 5; i++) {
+    const body = change();
+    if (await store.cas(rel, F.has(rel) ? F.get(rel) : null, body)) { F.set(rel, body); return body; }
+    const fresh = await store.all();
+    F.clear();
+    for (const [k, v] of fresh) F.set(k, v);
+  }
+  throw new ToolError(`${rel} kept changing under other edits; try again`);
+}
+
 // ponytail: every call reads the whole store once (store.all()); fine to a few thousand snapshots, then read by prefix.
 export async function callTool(name, args = {}, store) {
   const F = await store.all();
@@ -336,12 +340,15 @@ export async function callTool(name, args = {}, store) {
       else if (args.kind === "topic") {
         const slug = slugify(str(args.name, "name"));
         result = { slug, snapshots: snapList(F, `topics/${slug}`, limit) };
+      } else if (args.kind === "audience") {
+        const slug = slugify(str(args.name, "name"));
+        result = { slug, snapshots: snapList(F, `topics/${slug}/audience`, limit) };
       } else if (args.kind === "site") {
         const domain = normDomain(str(args.name, "name"));
         if (!domain) throw new ToolError("name must be a domain like example.com");
         if (!CHECKS.includes(args.check)) throw new ToolError(`check must be one of ${CHECKS.join(", ")}`);
         result = { domain, check: args.check, snapshots: snapList(F, `sites/${domain}/${args.check}`, limit) };
-      } else throw new ToolError("kind must be topics, topic, sites or site");
+      } else throw new ToolError("kind must be topics, topic, audience, sites or site");
       return { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
     }
     case "get_spend": {
@@ -360,7 +367,7 @@ export async function callTool(name, args = {}, store) {
       };
       const month = line.at.slice(0, 7);
       const key = `spend/${month}/${line.at}-${Math.random().toString(36).slice(2, 8)}`;
-      await store.put(key, line);
+      if (!(await store.insert(key, line))) throw new ToolError("the spend line collided with another; log it again");
       F.set(key, line);
       const s = spend(F, month);
       return { content: [{ type: "text", text: `Logged. $${s.total_usd.toFixed(2)} of $${s.cap_usd} spent in ${month}; $${s.left_usd.toFixed(2)} left.` }], structuredContent: s };
@@ -369,6 +376,7 @@ export async function callTool(name, args = {}, store) {
       const name = str(args.name, "name", 120);
       const slug = slugify(name);
       if (!slug) throw new ToolError("name needs at least one letter or digit");
+      const t = await update(store, F, "topics.json", () => {
       const t = loadTopics(F);
       const i = t.topics.findIndex((x) => (x.slug || slugify(x.name)) === slug);
       t.hidden = (Array.isArray(t.hidden) ? t.hidden : []).filter((h) => slugify(h) !== slug);
@@ -382,13 +390,14 @@ export async function callTool(name, args = {}, store) {
         t.hidden.push(slug); // its snapshots stay; it just leaves My topics
       } else throw new ToolError("action must be add, group or remove");
       if (!t.hidden.length) delete t.hidden;
-      await store.put("topics.json", t);
-      F.set("topics.json", t);
+      return t;
+      });
       return { content: [{ type: "text", text: `topics.json now holds ${t.topics.length} topic(s). Nothing was run.` }], structuredContent: { topics: listTopics(F) } };
     }
     case "save_site": {
       const domain = normDomain(str(args.domain, "domain"));
       if (!domain) throw new ToolError("domain must look like example.com");
+      const s = await update(store, F, "sites.json", () => {
       const s = loadSites(F);
       const site = s.sites.find((x) => x.domain === domain);
       const field = { add_keyword: "keywords", remove_keyword: "keywords", add_competitor: "competitors", remove_competitor: "competitors", add_prompt: "prompts", remove_prompt: "prompts" }[args.action];
@@ -404,8 +413,8 @@ export async function callTool(name, args = {}, store) {
         if (args.action.startsWith("add_")) { if (!site[field].includes(v)) site[field].push(v); }
         else site[field] = site[field].filter((x) => x !== v);
       } else throw new ToolError("unknown action");
-      await store.put("sites.json", s);
-      F.set("sites.json", s);
+      return s;
+      });
       return { content: [{ type: "text", text: `sites.json now holds ${s.sites.length} site(s). Nothing was run.` }], structuredContent: { sites: listSites(F) } };
     }
     case "save_snapshot": {

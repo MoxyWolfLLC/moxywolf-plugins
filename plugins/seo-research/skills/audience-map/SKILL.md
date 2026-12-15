@@ -172,8 +172,9 @@ holds full topic runs, and topic-research compares against the newest one. The
 `audience` shape is the one in `references/snapshots.md`, starting with the
 `stand_in` line above.
 
-- Compare with the newest earlier audience (`get_snapshots`), from `topics/<topic-slug>/audience/`
-  or from a topic snapshot's `audience` field, whichever is newer, and write `changes_since`: new or dropped subreddits,
+- Compare with the newest earlier audience, from `topics/<topic-slug>/audience/`
+  (`get_snapshots` with `kind: "audience"`)
+  or from a topic snapshot's `audience` field (`get_snapshots` with `kind: "topic"`), whichever is newer, and write `changes_since`: new or dropped subreddits,
   channels, podcasts and authors. The first run writes
   `{"previous": null, "lines": ["First run"]}`.
 - Every number carries `source` (the slug or tool it came from) and `read_at`,

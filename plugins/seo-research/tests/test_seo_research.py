@@ -123,6 +123,22 @@ class ServerTests(unittest.TestCase):
         self.assertIn("odrl", [t["slug"] for t in res["structuredContent"]["topics"]])
         self.assertNotIn("hidden", json.loads((self.data / "topics.json").read_text()))
 
+    def test_audience_history_is_readable(self):
+        a = self.data / "topics" / "odrl" / "audience"
+        a.mkdir(parents=True)
+        for d in ["2026-12-01", "2026-12-10"]:
+            (a / f"{d}.json").write_text(json.dumps({"topic": "ODRL", "run_at": f"{d}T00:00:00Z", "audience": {"panels": []}}))
+        snaps = self.s.tool("get_snapshots", kind="audience", name="ODRL", limit=2)["structuredContent"]["snapshots"]
+        self.assertEqual([x["file"] for x in snaps], ["2026-12-10.json", "2026-12-01.json"])
+        self.assertIn("kind: \"audience\"", skill_text("audience-map"))
+
+    def test_without_a_folder_nothing_is_written(self):
+        env = {"PATH": os.environ.get("PATH", ""), "HOME": str(self.data)}
+        p = subprocess.run([NODE, str(SERVER)], input=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "save_topic", "arguments": {"action": "add", "name": "x"}}}) + "\n",
+                           capture_output=True, text=True, env=env, timeout=20)
+        self.assertTrue(json.loads(p.stdout)["result"]["isError"])
+        self.assertEqual(list(self.data.iterdir()), [])
+
     def test_audience_only_topic_is_shown(self):
         a = self.data / "topics" / "odrl" / "audience"
         a.mkdir(parents=True)
@@ -201,13 +217,20 @@ import { supabaseStore } from "../server/store-supabase.mjs";
 const out = {};
 // The hosted path over a memory store: the same handle() the connector reaches.
 const mem = new Map();
-const store = { all: async () => new Map(mem), put: async (p, b) => { mem.set(p, b); }, insert: async (p, b) => (mem.has(p) ? false : (mem.set(p, b), true)) };
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const store = { all: async () => new Map(mem), insert: async (p, b) => (mem.has(p) ? false : (mem.set(p, b), true)),
+  cas: async (p, e, b) => (same(mem.get(p), e) ? (mem.set(p, b), true) : false) };
 const init = await mcpResponse({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }, store);
 out.init = [init.status, init.json.result.serverInfo.version];
 out.note = (await mcpResponse({ jsonrpc: "2.0", method: "notifications/initialized" }, store)).status;
 await mcpResponse({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "log_spend", arguments: { skill: "topic-research", target: "ODRL", estimated_usd: 0.57 } } }, store);
 const batch = await mcpResponse([{ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "open_dashboard", arguments: {} } }, { jsonrpc: "2.0", id: 4, method: "resources/read", params: { uri: "ui://seo-research/dashboard" } }], store);
 out.batch = [batch.status, batch.json.length, batch.json[0].result.content[0].text.split("\n")[0], batch.json[1].result.contents[0].mimeType];
+// Two people saving topics at once: both reads happen before either write, and neither edit is lost (F1).
+let gate; const held = new Promise((r) => (gate = r)); let reads = 0;
+const racing = { ...store, all: async () => { const m = new Map(mem); if (++reads <= 2) { if (reads === 2) gate(); await held; } return m; } };
+await Promise.all(["ODRL", "policy as code"].map((name, i) => mcpResponse({ jsonrpc: "2.0", id: 10 + i, method: "tools/call", params: { name: "save_topic", arguments: { action: "add", name } } }, racing)));
+out.race = mem.get("topics.json").topics.map((t) => t.slug).sort();
 // The token: wrong, missing or unset is 404 before any store is built (no Supabase env is set here, so building one would throw).
 const res = () => { const r = { code: 0, status(c) { r.code = c; return r; }, setHeader() { return r; }, end() { return r; }, json(b) { r.body = b; return r; } }; return r; };
 process.env.SEO_RESEARCH_TOKEN = "right-token-0123456789";
@@ -219,13 +242,13 @@ const u = res(); await handler({ method: "POST", query: { token: "" }, body: {} 
 out.tokenOk = [tokenOk("a", "a"), tokenOk("a", "b"), tokenOk(undefined, "a"), tokenOk("", "")];
 // The Supabase store against a fake PostgREST: the two functions, paging, the token in every call, upsert vs insert.
 const calls = []; const rows = Array.from({ length: 1500 }, (_, i) => ({ path: `p${i}`, body: { i } }));
-const fake = async (url, opt = {}) => { const b = JSON.parse(opt.body); calls.push([url.split("/rpc/")[1], b.p_token, opt.headers.Range || String(b.p_upsert)]);
+const fake = async (url, opt = {}) => { const b = JSON.parse(opt.body); calls.push([url.split("/rpc/")[1], b.p_token, opt.headers.Range || `${b.p_mode} ${JSON.stringify(b.p_expect)}`]);
   if (url.endsWith("seo_research_read")) { const [a, z] = opt.headers.Range.split("-").map(Number); return { ok: true, status: 206, json: async () => rows.slice(a, z + 1) }; }
-  return { ok: true, status: 200, json: async () => !(b.p_path === "taken" && !b.p_upsert) }; };
+  return { ok: true, status: 200, json: async () => b.p_path !== "taken" }; };
 const sb = supabaseStore("tok", "https://x.supabase.co", "k", fake);
 out.all = (await sb.all()).size;
 out.insert = [await sb.insert("taken", {}), await sb.insert("free", {})];
-await sb.put("topics.json", {});
+out.cas = [await sb.cas("topics.json", { v: 1 }, { v: 2 }), await sb.cas("taken", null, {})];
 out.calls = calls.map((c) => c.join(" "));
 console.log(JSON.stringify(out));
 """
@@ -252,7 +275,10 @@ class HostedTests(unittest.TestCase):
         self.assertEqual(o["tokenOk"], [True, False, False, False])
         self.assertEqual(o["all"], 1500)
         self.assertEqual(o["insert"], [False, True])
-        self.assertEqual(o["calls"], ["seo_research_read tok 0-999", "seo_research_read tok 1000-1999", "seo_research_write tok false", "seo_research_write tok false", "seo_research_write tok true"])
+        self.assertEqual(o["calls"], ["seo_research_read tok 0-999", "seo_research_read tok 1000-1999", "seo_research_write tok insert null",
+                                      "seo_research_write tok insert null", 'seo_research_write tok cas {"v":1}', "seo_research_write tok cas null"])
+        self.assertEqual(o["cas"], [True, False])
+        self.assertEqual(o["race"], ["odrl", "policy-as-code"])
         print(f"examined {len(o)} hosted checks")
 
     def test_only_the_store_reaches_the_network(self):
@@ -367,11 +393,12 @@ class StaticTests(unittest.TestCase):
     def test_server_makes_no_network_calls(self):
         code = SERVER.read_text()
         imports = re.findall(r"""^\s*import\s+[^;]*?from\s+["']([^"']+)["']""", code, re.M)
-        self.assertEqual(sorted(set(imports)), ["node:fs", "node:os", "node:path", "node:url"])
+        self.assertEqual(sorted(set(imports)), ["node:fs", "node:path", "node:url"])
         for bad in ["fetch(", "require(", "import(", "XMLHttpRequest", "WebSocket", "child_process", "node:http", "node:net"]:
             self.assertNotIn(bad, code, bad)
         envs = set(re.findall(r"env\.([A-Z_]+)", code))
-        self.assertEqual(envs, {"SEO_RESEARCH_DATA", "HOME"})
+        self.assertEqual(envs, {"SEO_RESEARCH_DATA"})  # SEO-002: no fallback to the archived Drive folder
+        self.assertNotIn("seo-research-data", code)
 
     def test_no_em_dash_in_plugin_prose(self):
         for p in PLUGIN.rglob("*"):

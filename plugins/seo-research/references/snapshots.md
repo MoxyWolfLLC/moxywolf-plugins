@@ -15,11 +15,11 @@ topics/<topic-slug>/audience/<YYYY-MM-DD>.json   audience-map run on its own
 sites/<domain>/<check>/<YYYY-MM-DD>.json   check is rank, links, gap, crawl or ai
 ```
 
-Read any of it with `get_snapshots`. A second run on the same day saves `<YYYY-MM-DD>-2.json`, then `-3`, and so on. Snapshots are never edited: `save_snapshot` refuses a path that already exists. The newest snapshot in a folder is the latest run; the one before it is "last time". A snapshot directly in `topics/<topic-slug>/` is always a full topic-research run. audience-map run on its own saves only to `audience/` beneath it, and the dashboard shows that audience in place of the snapshot's when it is newer.
+Read any of it with `get_snapshots` (`kind: "audience"` for a topic's standalone audience snapshots). `topics.json` and `sites.json` change by compare-and-swap, so two people editing them at once both keep their edit. A second run on the same day saves `<YYYY-MM-DD>-2.json`, then `-3`, and so on. Snapshots are never edited: `save_snapshot` refuses a path that already exists. The newest snapshot in a folder is the latest run; the one before it is "last time". A snapshot directly in `topics/<topic-slug>/` is always a full topic-research run. audience-map run on its own saves only to `audience/` beneath it, and the dashboard shows that audience in place of the snapshot's when it is newer.
 
 `<topic-slug>` is the topic lowercased, with every run of characters other than `a-z` and `0-9` turned into one hyphen and hyphens trimmed from both ends: `ODRL` is `odrl`, `policy as code` is `policy-as-code`. `<domain>` is the bare host, lowercased, without `www.`: `stigviewer.com`.
 
-**The old folder.** Before SEO-002 the same paths were files in `MW Plugins/seo-research-data/` in the MoxyWolfLLC/Projects repository, with the spend log as `spend/<YYYY-MM>.jsonl`. That folder is the archive of those runs; its contents were copied into the table on 2026-12-14, and nothing writes there now. Run directly with `node server/index.mjs` and `SEO_RESEARCH_DATA` set, the server still reads and writes a folder in that layout, which is how its tests run.
+**The old folder.** Before SEO-002 the same paths were files in `MW Plugins/seo-research-data/` in the MoxyWolfLLC/Projects repository, with the spend log as `spend/<YYYY-MM>.jsonl`. That folder is the archive of those runs; its contents were copied into the table on 2026-12-14, and nothing writes there now. Run directly with `node server/index.mjs` and `SEO_RESEARCH_DATA` set, the server reads and writes a folder in that layout, which is how its tests run; without that variable it has no store and writes nothing.
 
 ## Every number carries its source
 
