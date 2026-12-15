@@ -279,6 +279,9 @@ class StaticTests(unittest.TestCase):
         manifest = json.loads((REPO / "plugins" / "seo-research" / ".claude-plugin" / "plugin.json").read_text())
         self.assertEqual(e["seo-research"]["version"], manifest["version"])
         self.assertEqual(e["seo-research"]["source"], "./plugins/seo-research")
+        self.assertEqual(e["seo-research"]["description"], manifest["description"])
+        # claude.ai refuses to publish a plugin whose description is over 500 characters.
+        self.assertLessEqual(len(manifest["description"]), 500)
         self.assertEqual(e["daily-briefings"]["version"], "0.3.3")
         self.assertEqual(e["daily-briefings"]["version"], json.loads((REPO / "plugins/daily-briefings/.claude-plugin/plugin.json").read_text())["version"])
 
