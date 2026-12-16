@@ -1603,5 +1603,28 @@ class SpendByItem(unittest.TestCase):
         self.assertEqual((self.d / "state.json").read_text(), before)
 
 
+class RunCapReviewFixes(RunnerFixture):
+    """Review 20261216-094127-c6bd0e4-vh8ch04e F3, F4/F7: start validates its own state like any other,
+    and the CLI's cap refusal comes before the token and permission checks."""
+    put_run, cli = RunCap.put_run, RunCap.cli
+
+    def test_start_refuses_its_own_malformed_state(self):
+        for text in ("[]", "{}"):
+            p = self.put_run("g1", text=text)
+            with self.assertRaisesRegex(gr.Refused, f"^cannot read {re.escape(str(p))}$"):
+                self.start()
+
+    def test_cli_start_at_the_cap_refuses_before_the_token_check(self):
+        for g in ("x", "y", "z"):
+            self.put_run(g)
+        saved = {k: os.environ.pop(k, None) for k in ("GITHUB_TOKEN", "GSTACK_GOAL_RUN_TOKEN")}
+        try:
+            rc, out = self.cli("start", "g1", "--pr", "7", "--builder", "claude/x")
+        finally:
+            for k, v in saved.items():
+                os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+        self.assertEqual((rc, out.strip()), (1, "REFUSED: 3 goal runs are in progress: x, y, z"))
+
+
 if __name__ == "__main__":
     unittest.main()

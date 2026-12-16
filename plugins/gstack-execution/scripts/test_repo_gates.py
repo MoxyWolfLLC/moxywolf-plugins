@@ -94,5 +94,40 @@ class CheckFallsBackToTheRuleset(unittest.TestCase):
         self.assertEqual(rc, 2)
 
 
+class ReviewFixes(unittest.TestCase):
+    """Review 20261216-094127-c6bd0e4-vh8ch04e F1 and F2."""
+    check = CheckFallsBackToTheRuleset.check
+
+    def test_a_newer_failed_run_outranks_an_older_passing_status(self):
+        saved_api, saved_slug = rg.api, rg.slug
+        rg.slug = lambda repo: ("o", "r")
+        answers = {"/rules/branches/": (200, [RULES[1]]),
+                   "/check-runs": (200, {"check_runs": [
+                       {"id": 1, "name": "tests", "status": "completed", "conclusion": "failure", "completed_at": "2026-12-16T10:00:00Z"},
+                       {"id": 2, "name": "goal-tests", "status": "completed", "conclusion": "success", "completed_at": "2026-12-16T10:00:00Z"}]}),
+                   "/statuses": (200, [{"context": "tests", "state": "success", "updated_at": "2026-12-16T09:00:00Z"}])}
+
+        def api(path, token, method="GET", body=None):
+            return next((a for k, a in answers.items() if k in path), (404, None))
+        rg.api = api
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                rc = rg.cmd_ready("/x", "main", "a" * 40, token="t")
+        finally:
+            rg.api, rg.slug = saved_api, saved_slug
+        self.assertEqual((rc, out.getvalue().splitlines()[0]), (1, "tests: failed (failure)"))
+
+    def test_classic_and_ruleset_both_print_the_ruleset_list(self):
+        base = {"/commits/main": (200, {"sha": "b" * 40}),
+                "/check-runs": (200, {"check_runs": [{"name": "tests"}, {"name": "goal-tests"}]}),
+                "/rules/branches/": (200, RULES)}
+        rc, out = self.check({**base, "/protection": (200, {"required_status_checks": {"contexts": ["tests", "goal-tests"]}})})
+        self.assertIn("required (ruleset): tests, goal-tests", out)
+        rc, out = self.check({**base, "/protection": (200, {"required_status_checks": {"contexts": ["lint"]}})})
+        self.assertIn("required (ruleset): tests, goal-tests", out)
+        self.assertIn("required: lint", out)
+
+
 if __name__ == "__main__":
     unittest.main()
