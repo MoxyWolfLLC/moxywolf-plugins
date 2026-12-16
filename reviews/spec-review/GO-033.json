@@ -1,0 +1,73 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "7f523dc2445e4c2ca11feb2b6b62af2a",
+  "doc": "DESIGN.md",
+  "item": "GO-033",
+  "scope_sha256": "120eaff89169df4fbd22257d618da42e08bc2a68c8ff6736c226d467b27bd8bc",
+  "reviewed_at": "2026-12-16T19:08:50+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 1967,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8515,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8515,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8515,
+      "cache_creation_input_tokens": 2007,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2007,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 10594,
+      "output_tokens": 2375,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 366,
+      "cache_read_input_tokens": 10522,
+      "cache_creation_input_tokens": 134,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 134,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 19037,
+    "write": 10656
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "GO-033.2",
+        "GO-033.4"
+      ],
+      "question": "What does `spend` do when a result's `spend_lines` exceeds the ledger's actual non-blank line count (for example, a truncated ledger)? Does it refuse, clamp, or attribute the lines? Criterion 4 doesn't list this case as a refusal."
+    }
+  ]
+}

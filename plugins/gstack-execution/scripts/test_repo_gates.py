@@ -129,5 +129,34 @@ class ReviewFixes(unittest.TestCase):
         self.assertIn("required: lint", out)
 
 
+class NewestEntryDecides(unittest.TestCase):
+    """Spec review of GO-032 (C1): a newer success outranks an older pending status; the newest entry decides."""
+
+    def ready_api(self, statuses, runs):
+        saved_api, saved_slug = rg.api, rg.slug
+        rg.slug = lambda repo: ("o", "r")
+        answers = {"/rules/branches/": (200, [{"type": "required_status_checks", "parameters": {
+                       "required_status_checks": [{"context": "tests"}]}}]),
+                   "/check-runs": (200, {"check_runs": runs}), "/statuses": (200, statuses)}
+        rg.api = lambda path, token, method="GET", body=None: next((a for k, a in answers.items() if k in path), (404, None))
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                rc = rg.cmd_ready("/x", "main", "a" * 40, token="t")
+        finally:
+            rg.api, rg.slug = saved_api, saved_slug
+        return rc, out.getvalue().strip()
+
+    def test_a_newer_success_status_outranks_an_older_pending_one(self):
+        sts = [{"context": "tests", "state": "success", "updated_at": "2026-12-16T10:05:00Z"},
+               {"context": "tests", "state": "pending", "updated_at": "2026-12-16T10:00:00Z"}]   # newest first, as the API lists them
+        self.assertEqual(self.ready_api(sts, []), (0, "tests: passed"))
+
+    def test_a_newer_pending_status_makes_it_pending(self):
+        sts = [{"context": "tests", "state": "pending", "updated_at": "2026-12-16T10:05:00Z"},
+               {"context": "tests", "state": "success", "updated_at": "2026-12-16T10:00:00Z"}]
+        self.assertEqual(self.ready_api(sts, []), (1, "tests: pending"))
+
+
 if __name__ == "__main__":
     unittest.main()
