@@ -1543,5 +1543,65 @@ class RunCap(RunnerFixture):
         self.assertFalse(Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g-2", "state.json").exists())
 
 
+class SpendByItem(unittest.TestCase):
+    """GO-033: a run's spend split by item, from the ledger goal_spend.py writes."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = os.environ.get("GSTACK_GOAL_RUN_DIR")
+        os.environ["GSTACK_GOAL_RUN_DIR"] = self.tmp.name
+        self.d = Path(self.tmp.name, "s")
+        self.d.mkdir()
+
+    def tearDown(self):
+        os.environ.pop("GSTACK_GOAL_RUN_DIR", None) if self.saved is None else os.environ.__setitem__("GSTACK_GOAL_RUN_DIR", self.saved)
+        self.tmp.cleanup()
+
+    def seed(self, results, costs, raw=None):
+        (self.d / "state.json").write_text(json.dumps({"goal": "s", "outcome": None, "results": results}))
+        (self.d / "spend.jsonl").write_text(raw if raw is not None else "".join(
+            json.dumps({"provider": "openrouter", "cost": c, "transport": "api"}) + "\n" for c in costs))
+
+    def test_two_items_a_null_cost_and_lines_after_the_last_item(self):
+        self.seed([{"item": 1, "spend_lines": 2}, {"item": 2, "spend_lines": 4}], ["0.10", "0.20", None, "1.00", "0.05"])
+        self.assertEqual(gr.spend_by_item("s"), {"items": {"1": {"cost": "0.30", "calls": 2}, "2": {"cost": "1.00", "calls": 2}},
+                                                 "after_last_item": {"cost": "0.05", "calls": 1}, "unattributed_items": []})
+
+    def test_an_old_result_without_spend_lines_goes_to_the_next_item(self):
+        self.seed([{"item": 1}, {"item": 2, "spend_lines": 3}], ["0.10", "0.20", "0.30"])
+        self.assertEqual(gr.spend_by_item("s"), {"items": {"2": {"cost": "0.60", "calls": 3}},
+                                                 "after_last_item": {"cost": "0", "calls": 0}, "unattributed_items": [1]})
+
+    def test_blank_lines_are_skipped_and_an_empty_ledger_is_zero(self):
+        self.seed([{"item": 1, "spend_lines": 1}], [], raw='\n{"cost": "0.10"}\n\n')
+        self.assertEqual(gr.spend_by_item("s")["items"], {"1": {"cost": "0.10", "calls": 1}})
+        self.seed([], [], raw="")
+        self.assertEqual(gr.spend_by_item("s")["after_last_item"], {"cost": "0", "calls": 0})
+
+    def test_a_bad_line_or_a_falling_count_refuses(self):
+        self.seed([], [], raw='{"cost": "0.10"}\n{"cost": 0.2}\n')
+        with self.assertRaisesRegex(gr.Refused, r"^spend.jsonl line 2: "):
+            gr.spend_by_item("s")
+        self.seed([], [], raw='{"provider": "x"}\n')
+        with self.assertRaisesRegex(gr.Refused, r"^spend.jsonl line 1: "):
+            gr.spend_by_item("s")
+        self.seed([{"item": 1, "spend_lines": 2}, {"item": 2, "spend_lines": 1}], ["0.1", "0.2"])
+        with self.assertRaisesRegex(gr.Refused, "goes down"):
+            gr.spend_by_item("s")
+        (self.d / "spend.jsonl").unlink()
+        with self.assertRaisesRegex(gr.Refused, "no spend ledger"):
+            gr.spend_by_item("s")
+
+    def test_the_cli_prints_it_and_writes_nothing(self):
+        import contextlib, io
+        self.seed([{"item": 1, "spend_lines": 1}], ["0.10"])
+        before = (self.d / "state.json").read_text()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = gr.main(["spend", "s"])
+        self.assertEqual((rc, json.loads(out.getvalue())["items"]), (0, {"1": {"cost": "0.10", "calls": 1}}))
+        self.assertEqual((self.d / "state.json").read_text(), before)
+
+
 if __name__ == "__main__":
     unittest.main()
