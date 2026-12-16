@@ -1,0 +1,80 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "8a8e4c2e9d134ea2aaab9071ddab7c03",
+  "doc": "DESIGN.md",
+  "item": "GO-032",
+  "scope_sha256": "77a31447bae07d56038715a0430c1c1fda72a884c016ed4df8812523456ff0bd",
+  "reviewed_at": "2026-12-16T19:10:23+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 2868,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8712,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8712,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8712,
+      "cache_creation_input_tokens": 2908,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2908,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 10969,
+      "output_tokens": 2034,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 511,
+      "cache_read_input_tokens": 11620,
+      "cache_creation_input_tokens": 409,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 409,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 20332,
+    "write": 12029
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "GO-032.4"
+      ],
+      "question": "When the base's ruleset requires no check but readable classic protection does, does `check` print NO BRANCH PROTECTION (the ruleset 'counts as no protection') or print classic's `required:` list and report protection? State which one wins."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "GO-032.5",
+        "GO-032.4"
+      ],
+      "question": "What is `check`'s 'fallback' that criterion 5 requires tests for? Specify when it applies (rules unreadable? ruleset requires nothing?), what it falls back to, and what `check` prints and returns when the rules are unreadable."
+    }
+  ]
+}

@@ -13,6 +13,12 @@ team believes it is covered because the run exists. This tells the two apart.
          this repository's plan at all - which is a different answer from "no
          access", and the one a private repository on a free plan gives.
 
+  ready  --repo <path> [--branch main] --head <sha> [--rules <file>] [--checks <file>]
+         GO-032: merge-ready from the base's ruleset. One line per required
+         context, `passed`, `failed (<conclusion>)`, `pending` or `missing`
+         at the head. Exit 0 every required check passed, 1 not ready (or no
+         required check at all), 2 the rules or checks could not be read.
+
   ensure --repo <path> [--branch main] --require "<context>" [--require ...]
          Adds those contexts to the branch's required checks, preserving every
          other protection setting. NOT run as part of a build: protected-branch
@@ -184,6 +190,88 @@ def observed_contexts(owner, name, branch, token):
     return seen, sha
 
 
+def ruleset_contexts(rules):
+    """GO-032: the contexts every `required_status_checks` rule of a `rules/branches/<b>` answer
+    requires, in the order given, each once."""
+    out = []
+    for r in rules if isinstance(rules, list) else ():
+        if isinstance(r, dict) and r.get("type") == "required_status_checks":
+            for c in (r.get("parameters") or {}).get("required_status_checks") or []:
+                if isinstance(c, dict) and c.get("context") and c["context"] not in out:
+                    out.append(c["context"])
+    return out
+
+
+def verdict(context, runs):
+    """GO-032: passed, failed (<conclusion>), pending or missing, from runs listed oldest first. The
+    newest entry decides (spec review C1): not completed, or completed with no conclusion, is pending;
+    otherwise only success passes."""
+    mine = [r for r in runs if isinstance(r, dict) and r.get("name") == context]
+    if not mine:
+        return "missing"
+    r = mine[-1]
+    if r.get("status") != "completed" or r.get("conclusion") is None:
+        return "pending"
+    return "passed" if r["conclusion"] == "success" else f"failed ({r['conclusion']})"
+
+
+STATUS_STATE = {"success": ("completed", "success"), "pending": ("in_progress", None),
+                "failure": ("completed", "failure"), "error": ("completed", "error")}
+
+
+def head_runs(owner, name, head, token):
+    """Check runs and commit statuses at head, oldest first, as {name, status, conclusion}; None when
+    either can't be read."""
+    st, runs = api(f"/repos/{owner}/{name}/commits/{head}/check-runs?per_page=100", token)
+    if st != 200 or not isinstance(runs, dict):
+        return None
+    timed = [(r.get("completed_at") or r.get("started_at"),
+              {"name": r.get("name"), "status": r.get("status"), "conclusion": r.get("conclusion")})
+             for r in runs.get("check_runs") or [] if isinstance(r, dict)]
+    st, sts = api(f"/repos/{owner}/{name}/commits/{head}/statuses?per_page=100", token)
+    if st != 200 or not isinstance(sts, list):
+        return None
+    for s in reversed(sts):                            # the API lists newest first
+        status, conclusion = STATUS_STATE.get(s.get("state"), ("queued", None))
+        timed.append((s.get("updated_at"), {"name": s.get("context"), "status": status, "conclusion": conclusion}))
+    # review F1, spec review C1: one clock for both sources, the newest last; an entry with no time sorts newest
+    timed.sort(key=lambda e: (e[0] is None, e[0] or ""))
+    return [e for _, e in timed]
+
+
+def cmd_ready(repo, branch, head, rules_file=None, checks_file=None, token=""):
+    """GO-032: each required context's verdict at head; exit 0 only when all passed, 1 otherwise
+    (no required check included, so an unprotected branch is never ready), 2 when unreadable."""
+    def load(f):
+        try:
+            return json.loads(Path(f).read_text())
+        except (OSError, ValueError):
+            return None
+    owner = name = None
+    if not (rules_file and checks_file):
+        owner, name = slug(repo)
+    if rules_file:
+        rules = load(rules_file)
+    else:
+        st, rules = api(f"/repos/{owner}/{name}/rules/branches/{branch}?per_page=100", token)
+        rules = rules if st == 200 else None
+    if not isinstance(rules, list):
+        print("cannot read rules", file=sys.stderr)
+        return 2
+    contexts = ruleset_contexts(rules)
+    if not contexts:                                   # build review F3: answered before the checks are read
+        print(f"no required checks on {branch}")
+        return 1
+    runs = load(checks_file) if checks_file else head_runs(owner, name, head, token)
+    if not isinstance(runs, list):
+        print("cannot read checks", file=sys.stderr)
+        return 2
+    verdicts = [(c, verdict(c, runs)) for c in contexts]
+    for c, v in verdicts:
+        print(f"{c}: {v}")
+    return 0 if all(v == "passed" for _, v in verdicts) else 1
+
+
 def cmd_check(repo, branch, token):
     """Observed FIRST, protection second, because the two need different rights.
     Reading branch protection needs admin; the agent's app token deliberately does not
@@ -199,6 +287,12 @@ def cmd_check(repo, branch, token):
         print(f"  observed on {sha[:7]}: {', '.join(seen) if seen else '(none)'}")
 
     st, prot = api(f"/repos/{owner}/{name}/branches/{branch}/protection", token)
+    rst, rules = api(f"/repos/{owner}/{name}/rules/branches/{branch}?per_page=100", token)   # GO-032
+    ruled = ruleset_contexts(rules) if rst == 200 else []
+    if ruled:                                          # review F2: the ruleset's list, always under its own label
+        print(f"  required (ruleset): {', '.join(ruled)}")
+    if st == 404 and ruled:
+        st, prot = 200, {}
     if st == 404:
         print("  required: NO BRANCH PROTECTION. Nothing gates a merge; every check above is advisory.")
         if seen:
@@ -219,8 +313,10 @@ def cmd_check(repo, branch, token):
               f"token is not meant to have - so this is NOT evidence that nothing is required, and not "
               f"evidence that anything is. The Release Owner confirms it in Settings > Branches.")
         return 2
-    req = required_contexts(prot)
-    print(f"  required: {', '.join(req) if req else '(none)'}")
+    classic = required_contexts(prot)
+    if classic or not ruled:
+        print(f"  required: {', '.join(classic) if classic else '(none)'}")
+    req = classic + [c for c in ruled if c not in classic]   # both apply: each context once
     if seen is None:
         return 1 if not req else 0
     gap = [c for c in seen if c not in req]
@@ -358,10 +454,18 @@ def main():
                    help="proceed on a classic token. The capability separation is a design and not a "
                         "live control (GOVERNANCE.md), so the Release Owner is not blocked by it - but "
                         "the run says out loud that the administering token can also push.")
+    r = sub.add_parser("ready")                        # GO-032
+    r.add_argument("--repo", required=True); r.add_argument("--branch", default="main")
+    r.add_argument("--head", required=True); r.add_argument("--rules"); r.add_argument("--checks")
     sub.add_parser("selftest")
     a = ap.parse_args()
     if a.cmd == "selftest":
         selftest(); return 0
+    if a.cmd == "ready":
+        token = os.environ.get("GITHUB_TOKEN", "").strip()
+        if not (a.rules and a.checks) and not token:
+            sys.exit("GITHUB_TOKEN is not set. Run this under agent_token.py exec, which supplies the agent app's token for this one call.")
+        return cmd_ready(a.repo, a.branch, a.head, a.rules, a.checks, token)
     if a.cmd == "check":
         token = os.environ.get("GITHUB_TOKEN", "").strip()
         if not token:
