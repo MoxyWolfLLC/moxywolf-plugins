@@ -2571,6 +2571,70 @@ def merge_lanes(outs):
     return result
 
 
+# XE-074: the answers in a packet's model_selection.booleans that add a second reviewer. Risk never
+# removes one: a change skips review only through the light lane, which reads paths, not answers.
+SECOND_REVIEWER_WHEN = ("risky", "trust_boundary")
+
+
+def second_review_reasons(packet):
+    b = (packet.get("model_selection") or {}).get("booleans") or {}
+    return [k for k in SECOND_REVIEWER_WHEN if b.get(k) is True]
+
+
+def choose_second_reviewer(builder, first, packet):
+    """(tool, families tried). The first installed entry in REVIEWER_ORDER of a family that is neither
+    the builder's nor the first reviewer's, whose configured model meets its floor and whose use the
+    packet's data_use grants. (None, families) is a shortfall: the round goes on with one reviewer."""
+    skip = {family(builder), family(first)}
+    cands = [t for t in REVIEWER_ORDER if t in REVIEWERS and family(t) not in skip]
+    for t in cands:
+        if not installed(t) or not model_ok(t, REVIEWERS[t]["model"]):
+            continue
+        try:
+            data_permission(packet, tool=t)
+        except ValueError:
+            continue
+        return t, []
+    return None, sorted({family(t) for t in cands})
+
+
+def combine_reviews(outs):
+    """XE-074.4: findings through merge_lanes unchanged; then acceptance and blocker resolutions, which
+    merge_lanes takes from its first lane, are met or resolved only when every reviewer says so."""
+    m = merge_lanes(outs)
+    acc = [{c["criterion"]: c for c in o["acceptance"]} for o in outs]
+    m["acceptance"] = [dict(row, met=all(a.get(row["criterion"], {}).get("met") for a in acc),
+                            evidence=" | ".join(a[row["criterion"]]["evidence"] for a in acc if row["criterion"] in a))
+                       for row in outs[0]["acceptance"]]
+    res = [{r["id"]: r for r in o.get("blocker_resolutions") or []} for o in outs]
+    m["blocker_resolutions"] = [dict(r, resolved=all(x.get(r["id"], {}).get("resolved") for x in res),
+                                     evidence=" | ".join(x[r["id"]]["evidence"] for x in res if r["id"] in x))
+                                for r in outs[0].get("blocker_resolutions") or []]
+    blocked = (any(f["severity"] == "blocking" for f in m["findings"]) or not all(r["met"] for r in m["acceptance"])
+               or not all(r["resolved"] for r in m["blocker_resolutions"]))
+    m["verdict"] = "blocking_findings" if blocked else "no_blocking_findings"
+    m["notes"] = ((outs[0].get("notes") or "") + f" [merged from {len(outs)} reviewers]").strip()
+    return m
+
+
+def add_second_reviewer(record, packet, builder, first, call, raw, prior, dispositions):
+    """XE-074: records who reviewed and why, runs the second reviewer when the packet's answers call for
+    one, and returns the raw output the round validates. A second reviewer that fails raises, so the
+    round takes its outcome, as a lone reviewer's failure does. ponytail: runs after the first, not
+    beside it; run them at once if two-reviewer rounds get slow."""
+    reasons = second_review_reasons(packet)
+    record["reviewers"] = [{"tool": first, "family": family(first), "reasons": ["base"]}]
+    if not reasons:
+        return raw
+    second, tried = choose_second_reviewer(builder, first, packet)
+    if second is None:
+        record["shortfall"] = {"reasons": reasons, "families_tried": tried}
+        return raw
+    res = call(second)
+    record["reviewers"].append({"tool": second, "family": family(second), "reasons": reasons, "model": res[1]})
+    outs = [validate(r, packet, prior, dispositions) for r in (raw, res[0])]
+    return json.dumps(combine_reviews(outs))
+
 def run_review_lanes(reviewer, prompt, surf, timeout, named, groups, packet, prior, dispositions):
     """XE-049.13: lane 1 reviews the whole change on the surface itself; each focus lane gets its own
     copy of the surface (a CLI reviewer writes its schema and last message there) and runs at once.
@@ -4081,6 +4145,7 @@ def cmd_round(a):
                                          "resolution, so reads cannot be measured"}
         else:
             record["examined"] = examined_report(before, surf)
+        raw = add_second_reviewer(record, packet, state["builder"], reviewer, call, raw, prior, dispositions)   # XE-074
         record["raw"] = raw
         # XE-015. EV-001 applied to the reviewer: a round that opened none of the files it was
         # offered has examined nothing, whatever its verdict says. Refused here rather than left
