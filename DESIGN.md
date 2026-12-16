@@ -2812,6 +2812,30 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 **Known limits, stated:** the check reads what the agent wrote. It can't prove a command ran or returned what the entry says, and it doesn't look up whether a named `DR-<n>` record exists. The park rule is an instruction to the lead that runs the goal, carried by this command's step 8; nothing in `/gstack-goal` enforces it, and a breach shows only as a `login` card in the gate log. Each entry carries its command, so anyone can run it again before approving.
 
+### GO-031 – A goal run cap, and a new goal version closes the old run pull requests
+
+**Status:** building under goal factory-ideas, approved by Dorian 2026-12-16, 07:43 MST, recorded under DC-004.10 as gate-log line `f3a9a20951fe` (scope `factory-ideas`). The idea comes from the zazencodes software factory's job queue (github.com/zazencodes/zazencodes-season-3, src/software-factory-claude-code-v2); none of its code or text is used here, since it is GPLv3. The cap's value is council line `0245ff182f8f`.
+
+**Spec:** Nothing limited how many goals ran at once: one run per goal id and the swarm's width were capped in code, but any number of goals could run side by side, and parallel goals collide on the marketplace version. And when a goal failed its holdout or review and its next version started, the old version's run pull request stayed open: seven did after the correct-captures-corrections goals. After this item, `goal_run.py start` refuses a new run while 3 goal runs are in progress, and starting a version `<base>-<n>` closes the open run pull requests of its earlier versions with a comment naming the new goal. It never deletes a branch, so a closed one can be reopened.
+
+**Complexity:**
+
+- Future-proofing: none. One constant, `RUN_CAP`, and three small functions.
+- Direct use: `goal_run.py start`, `goal_run.py runs` and `goal_run.py superseded`.
+- Interfaces: the run folders under `GSTACK_GOAL_RUN_DIR`, and GitHub's REST pulls list, issue comments and pull update, through the `gb.github` reader and `_api` writer goal_run.py already has, under the run's own token, which holds pull_requests write.
+- Boundary tests: no vocabulary, metric or graph work.
+
+**Links introduced:** `goal_run.py runs`, which prints `{"in_progress": [...], "cap": 3}` and exits 0 below the cap and 3 at it; `goal_run.py superseded <id> --prs <file>`, which prints the numbers start would close; and `start`'s keyword parameters `list_prs` and `close_pr`, which `_main` builds from the token.
+
+**Acceptance criteria**
+
+1. A run is in progress when its folder under `GSTACK_GOAL_RUN_DIR` holds a `state.json` whose outcome is null; its goal id is the folder's name. A folder with no `state.json` isn't a run. A `state.json` that can't be read as a JSON object with an `outcome` key refuses with `REFUSED: cannot read <its full path>`.
+2. `goal_run.py runs` prints `{"in_progress": [<ids, sorted>], "cap": 3}` and exits 0 below 3 runs and 3 at 3 or more. It writes nothing.
+3. `goal_run.py start` refuses with `REFUSED: <count> goal runs are in progress: <ids>` at 3 or more, before it fetches, verifies or writes anything.
+4. The earlier versions of `<base>-<n>`, n of 2 or more (the last hyphen-separated part, matching `[1-9][0-9]*`), are `<base>` and `<base>-2` to `<base>-(n-1)`. `goal_run.py superseded <id> --prs <file>` prints, ascending, the numbers of the open pull requests into `main` whose head is exactly an earlier version's `goal/<v>`.
+5. After every other start check passes and before `state.json` is written, start lists the open pull requests into `main` page by page, and for each superseded one posts `Superseded by goal <id>.` and then closes it. The first failure refuses the start with `REFUSED: could not close superseded pull request #<n>: <reason>`; a failed list refuses with `REFUSED: can't read the open pull requests: <reason>`. It never deletes a branch.
+6. `test_goal_run.py` covers the cap at 2, 3 and 4 runs, an ended run and a folder without state, an unreadable state, the version rule (`demo`, `demo-2`, `demo-4`, `demo-tools`, `demo-02`), the `superseded` command, a refused start that closes nothing and a failed close.
+
 ## Twelfth objective: the Chief of Staff
 
 Opened 2026-10-06. That morning the marketplace took in eight department agents from headcount (`cbrock84/headcount` at `98d1c17`, MIT): finance, people, it-operations, security, pmo, operations, corporate-strategy and customer-experience. Each one is good inside its own remit. None of them knows the others exist, and nobody owns routing an ask between them, running them on a schedule or keeping track of what they decided. Dorian asked for a Chief of Staff to do that job, built to three outside sources: Anthropic’s Claude Managed Agents article, the Agent SDK cookbook’s Chief of Staff agent, and AI Maker’s “AI Chief of Staff setup” post (all read 2026-10-06).

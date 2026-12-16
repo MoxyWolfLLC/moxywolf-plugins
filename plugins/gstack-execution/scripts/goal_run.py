@@ -155,6 +155,50 @@ def run_dir(goal_id):
     return Path(root, goal_id)
 
 
+RUN_CAP = 3   # GO-031: goal runs in progress at once (council line 0245ff182f8f)
+VERSION = re.compile(r"^(.+)-([1-9][0-9]*)$")
+
+
+def runs_in_progress():
+    """GO-031: the goal ids whose run folder holds a state.json with a null outcome, sorted. A folder
+    with no state.json isn't a run; a state.json that can't be read as an object with an outcome refuses.
+    ponytail: a crashed run with no outcome counts until `goal_run.py stop` ends it."""
+    root = os.environ.get("GSTACK_GOAL_RUN_DIR")
+    if not root:
+        raise Refused("set GSTACK_GOAL_RUN_DIR to a durable folder (the vault), not the session's home")
+    running = []
+    for d in sorted(Path(root).iterdir()) if Path(root).is_dir() else ():
+        f = d / "state.json"
+        if not d.is_dir() or not f.is_file():
+            continue
+        try:
+            s = json.loads(f.read_text())
+            if not isinstance(s, dict) or "outcome" not in s:
+                raise ValueError(f)
+        except (OSError, ValueError):
+            raise Refused(f"cannot read {f}")
+        if s["outcome"] is None:
+            running.append(d.name)
+    return sorted(running)
+
+
+def earlier_versions(goal_id):
+    """GO-031: `<base>` and `<base>-2` .. `<base>-(n-1)` for `<base>-<n>`, n of 2 or more; else none."""
+    m = VERSION.match(goal_id)
+    if not m or int(m.group(2)) < 2:
+        return set()
+    base, n = m.group(1), int(m.group(2))
+    return {base} | {f"{base}-{k}" for k in range(2, n)}
+
+
+def superseded(goal_id, prs):
+    """GO-031: the numbers, ascending, of the open pull requests into main whose head is exactly an
+    earlier version's goal branch."""
+    heads = {f"goal/{v}" for v in earlier_versions(goal_id)}
+    return sorted(p["number"] for p in prs if isinstance(p, dict) and p.get("state") == "open"
+                  and p.get("base") == "main" and p.get("head") in heads)
+
+
 def load(goal_id):
     f = run_dir(goal_id) / "state.json"
     if not f.is_file():
@@ -193,10 +237,14 @@ def tree_on(repo, ref, goal_id):
     return r.stdout.strip() or None
 
 
-def start(repo, goal_id, pr, builder, verify, granted, create_branch, base="origin/main", repo_name=REPO, *, environments):
+def start(repo, goal_id, pr, builder, verify, granted, create_branch, base="origin/main", repo_name=REPO, *, environments,
+          list_prs=None, close_pr=None):
     d = run_dir(goal_id)
     if (d / "state.json").is_file() and load(goal_id).get("outcome") is None:
         raise Refused(f"{goal_id} already has a run in progress")
+    running = runs_in_progress()                       # GO-031: before anything is fetched or written
+    if len(running) >= RUN_CAP:
+        raise Refused(f"{len(running)} goal runs are in progress: {', '.join(running)}")
     if base.startswith("origin/"):                     # GO-005.5 assesses current main, so fetch it first
         b = base.split("/", 1)[1]
         try:
@@ -250,6 +298,16 @@ def start(repo, goal_id, pr, builder, verify, granted, create_branch, base="orig
         state["parallel"] = {str(i["n"]): {"id": i["id"], "integrate_after": sorted(by_id[x] for x in before[i["id"]])}
                              for i in plan["items"]}
     state["delivery"] = initial_delivery(repo, checkout_repo(repo, repo_name), record, state, secs)    # GO-012.1, before any side effect
+    if list_prs and close_pr:                          # GO-031: every other check passed; close superseded run PRs
+        try:
+            prs = list_prs()
+        except Exception as e:
+            raise Refused(f"can't read the open pull requests: {e}")
+        for n in superseded(goal_id, prs):
+            try:
+                close_pr(n, f"Superseded by goal {goal_id}.")
+            except Exception as e:
+                raise Refused(f"could not close superseded pull request #{n}: {e}")
     gguard.open_ledger(d / "ledger.jsonl", goal_id, pr, builder)               # GO-005.4
     gguard.granted(d / "ledger.jsonl", "vcs.push", f"goal/{goal_id}", [])
     create_branch(f"goal/{goal_id}", main_sha)
@@ -1551,7 +1609,7 @@ def main(argv, repo=gb.ROOT):
     if rc == 2 and argv[:1] == ["may"]:
         return rc                                     # GO-013 review F3: a usage error reads and delivers nothing
     goal_id = (argv + [None, None])[1]
-    if goal_id and argv[0] not in ("record",) and ge.GOAL_ID.match(goal_id or "") and os.environ.get("GSTACK_GOAL_RUN_DIR"):
+    if goal_id and argv[0] not in ("record", "superseded") and ge.GOAL_ID.match(goal_id or "") and os.environ.get("GSTACK_GOAL_RUN_DIR"):
         msgs = outbox(goal_id)
         if msgs:                                      # GO-006: relay each one to Dorian
             print(json.dumps({"messages": [{k: m[k] for k in ("n", "kind", "trigger", "waits", "text")} for m in msgs]}))
@@ -1562,6 +1620,19 @@ def _main(argv, repo=gb.ROOT):
     cmd, goal_id = (argv + [None, None])[:2]
     opts = dict(zip(argv[2::2], argv[3::2]))
     try:
+        if cmd == "runs" and goal_id is None:          # GO-031
+            running = runs_in_progress()
+            print(json.dumps({"in_progress": running, "cap": RUN_CAP}))
+            return 3 if len(running) >= RUN_CAP else 0
+        if cmd == "superseded" and goal_id and set(opts) == {"--prs"}:
+            try:
+                prs = json.loads(Path(opts["--prs"]).read_text())
+                if not isinstance(prs, list):
+                    raise ValueError("not a list")
+            except (OSError, ValueError):
+                raise Refused(f"cannot read {opts['--prs']}")
+            print(json.dumps(superseded(goal_id, prs)))
+            return 0
         if cmd == "start" and goal_id and {"--pr", "--builder"} <= set(opts) <= {"--pr", "--builder", "--repo"}:
             token = os.environ.get("GITHUB_TOKEN")
             if not token or os.environ.get("GSTACK_GOAL_RUN_TOKEN") != "1":
@@ -1577,9 +1648,25 @@ def _main(argv, repo=gb.ROOT):
             def create_branch(ref, sha):
                 ge.git(repo, "push", "origin", f"{sha}:refs/heads/{ref}")
 
+            def list_prs():                            # GO-031: page by page until a short page
+                out, page = [], 1
+                while True:
+                    batch = get(f"repos/{name}/pulls?state=open&base=main&per_page=100&page={page}")
+                    if not isinstance(batch, list):
+                        raise ValueError(f"page {page} isn't a list")
+                    out += [{"number": p["number"], "state": p["state"], "head": p["head"]["ref"],
+                             "base": p["base"]["ref"]} for p in batch]
+                    if len(batch) < 100:
+                        return out
+                    page += 1
+
+            def close_pr(n, body):
+                _api(token, "POST", f"repos/{name}/issues/{n}/comments", {"body": body})
+                _api(token, "PATCH", f"repos/{name}/pulls/{n}", {"state": "closed"})
+
             start(repo, goal_id, int(opts["--pr"]), opts["--builder"],
                   lambda g, p, n: gb.verify(g, p, n, get), granted, create_branch, repo_name=name,
-                  environments=environments_of(get, name))
+                  environments=environments_of(get, name), list_prs=list_prs, close_pr=close_pr)
             print(json.dumps({"started": goal_id}))
             return 0
         if cmd == "resume" and goal_id and set(opts) <= {"--repo"}:
