@@ -1627,5 +1627,31 @@ class RunCapReviewFixes(RunnerFixture):
         self.assertEqual((rc, out.strip()), (1, "REFUSED: 3 goal runs are in progress: x, y, z"))
 
 
+class BuildReviewFixes(RunnerFixture):
+    """Review 20261216-112038-6c0a5f0-k_9xnw01 F1 and F2."""
+    put_run, cli = RunCap.put_run, RunCap.cli
+
+    def test_a_refused_start_reads_and_writes_no_run_state(self):
+        p = self.put_run("g1", text="[]")
+        rc, out = self.cli("start", "g1", "--pr", "7", "--builder", "claude/x")
+        self.assertEqual((rc, out.strip()), (1, f"REFUSED: cannot read {p}"))
+        self.put_run("g1", text=json.dumps({"goal": "g1", "outcome": "stopped",
+                                            "messages": [{"n": 1, "delivered": False, "kind": "digest", "trigger": None,
+                                                          "waits": False, "text": "x"}]}))
+        for g in ("x", "y", "z"):
+            self.put_run(g)
+        before = Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1", "state.json").read_text()
+        rc, out = self.cli("start", "g1", "--pr", "7", "--builder", "claude/x")
+        self.assertEqual((rc, out.strip()), (1, "REFUSED: 3 goal runs are in progress: x, y, z"))
+        self.assertEqual(Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1", "state.json").read_text(), before)
+
+    def test_a_merged_runs_record_ends_with_spend_by_item(self):
+        self.start()
+        st = gr.load("g1"); st["merge"] = "f" * 40; gr.save(st)
+        rec = gr.record("g1")
+        self.assertIn("## Rolling back", rec)
+        self.assertTrue(rec.rstrip().split("\n## ")[-1].startswith("Spend by item"), rec[-300:])
+
+
 if __name__ == "__main__":
     unittest.main()

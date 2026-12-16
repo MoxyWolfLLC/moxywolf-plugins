@@ -158,5 +158,17 @@ class NewestEntryDecides(unittest.TestCase):
         self.assertEqual(self.ready_api(sts, []), (1, "tests: pending"))
 
 
+class EmptyRulesetFirst(unittest.TestCase):
+    """Review 20261216-112038-6c0a5f0-k_9xnw01 F3: a ruleset that requires nothing answers before the checks are read."""
+
+    def test_no_required_checks_wins_over_unreadable_checks(self):
+        d = tempfile.mkdtemp()
+        rf, cf = Path(d, "rules.json"), Path(d, "checks.json")
+        rf.write_text(json.dumps([{"type": "non_fast_forward"}])); cf.write_text("{not json")
+        r = subprocess.run([sys.executable, str(HERE / "repo_gates.py"), "ready", "--repo", d, "--branch", "main",
+                            "--head", "a" * 40, "--rules", str(rf), "--checks", str(cf)], capture_output=True, text=True, timeout=60)
+        self.assertEqual((r.returncode, r.stdout), (1, "no required checks on main\n"))
+
+
 if __name__ == "__main__":
     unittest.main()
