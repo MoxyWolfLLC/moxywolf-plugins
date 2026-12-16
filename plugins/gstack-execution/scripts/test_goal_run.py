@@ -1,6 +1,7 @@
 """GO-003: the runner, with stub builds. Every 'item' here is a commit made by the test; the runner
 only sees heads, the goal folder on main and its own ledger, as it would in a real run."""
 import json
+import re
 import os
 import socket
 import subprocess
