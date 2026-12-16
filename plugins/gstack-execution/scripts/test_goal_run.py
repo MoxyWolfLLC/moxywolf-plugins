@@ -1653,5 +1653,19 @@ class BuildReviewFixes(RunnerFixture):
         self.assertTrue(rec.rstrip().split("\n## ")[-1].startswith("Spend by item"), rec[-300:])
 
 
+    def test_the_record_still_writes_when_the_split_refuses(self):   # build review F4, criterion GO-033.5
+        self.start()
+        ledger = Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1", "spend.jsonl")
+        for text in ('{"provider": "x"}\n', None):                 # a line with no cost, then no ledger at all
+            if text is None:
+                ledger.unlink()
+            else:
+                ledger.write_text(text)
+            tail = gr.record("g1").rstrip().split("\n## ")[-1]
+            self.assertTrue(tail.startswith("Spend by item"), tail)
+            self.assertIn('"spend_by_item": null', tail)
+            self.assertIn('"unavailable"', tail)
+
+
 if __name__ == "__main__":
     unittest.main()
