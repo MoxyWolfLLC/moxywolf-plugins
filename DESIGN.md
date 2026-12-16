@@ -2831,10 +2831,10 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 1. A run is in progress when its folder under `GSTACK_GOAL_RUN_DIR` holds a `state.json` whose outcome is null; its goal id is the folder's name. A folder with no `state.json` isn't a run. A `state.json` that can't be read as a JSON object with an `outcome` key refuses with `REFUSED: cannot read <its full path>`.
 2. `goal_run.py runs` prints `{"in_progress": [<ids, sorted>], "cap": 3}` and exits 0 below 3 runs and 3 at 3 or more. It writes nothing.
-3. `goal_run.py start` refuses with `REFUSED: <count> goal runs are in progress: <ids>` at 3 or more, before it fetches, verifies or writes anything.
+3. `goal_run.py start` refuses with `REFUSED: <count> goal runs are in progress: <ids>` at 3 or more, before it fetches, verifies or writes anything; the command makes this check before its token and permission checks, and start reads every run's `state.json`, its own goal's included, before deciding whether that goal already has a run (whole-goal review 20261216-094127-c6bd0e4-vh8ch04e, F3 and F4).
 4. The earlier versions of `<base>-<n>`, n of 2 or more (the last hyphen-separated part, matching `[1-9][0-9]*`), are `<base>` and `<base>-2` to `<base>-(n-1)`. `goal_run.py superseded <id> --prs <file>` prints, ascending, the numbers of the open pull requests into `main` whose head is exactly an earlier version's `goal/<v>`.
 5. After every other start check passes and before `state.json` is written, start lists the open pull requests into `main` page by page, and for each superseded one posts `Superseded by goal <id>.` and then closes it. The first failure refuses the start with `REFUSED: could not close superseded pull request #<n>: <reason>`; a failed list refuses with `REFUSED: can't read the open pull requests: <reason>`. It never deletes a branch.
-6. `test_goal_run.py` covers the cap at 2, 3 and 4 runs, an ended run and a folder without state, an unreadable state, the version rule (`demo`, `demo-2`, `demo-4`, `demo-tools`, `demo-02`), the `superseded` command, a refused start that closes nothing and a failed close.
+6. `test_goal_run.py` covers the cap at 2, 3 and 4 runs, an ended run and a folder without state, an unreadable state, the version rule (`demo`, `demo-2`, `demo-4`, `demo-tools`, `demo-02`), the `superseded` command, a refused start that closes nothing, a failed close, start refusing its own malformed state, and the command's cap refusal coming before its token check.
 
 ### GO-032 – Merge-ready is read from the base's ruleset
 
@@ -2854,10 +2854,10 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 **Acceptance criteria**
 
 1. `ready` takes the contexts of every `required_status_checks` rule, in order, each once, and prints `<context>: passed`, `failed (<conclusion>)`, `pending` or `missing` for each.
-2. A queued or in-progress run, or a completed run with no conclusion, makes its context pending; otherwise the most recently completed run decides, and only success passes. A commit status counts as a run: success passed, pending pending, failure and error failed.
+2. A queued or in-progress run, or a completed run with no conclusion, makes its context pending; otherwise the most recently completed run decides, and only success passes. A commit status counts as a run: success passed, pending pending, failure and error failed. Check runs and commit statuses are ordered on one clock (a run's `completed_at`, a status's `updated_at`), so a newer failed run outranks an older passing status (review F1).
 3. It exits 0 only when every required context passed. A ruleset with no required status check prints `no required checks on <base>` and exits 1, so an unprotected branch is never ready.
-4. `check` prints `required (ruleset): <contexts>` for a branch a ruleset protects and no longer reports it unprotected; with both classic protection and a ruleset, the required list is both, each once; a ruleset with no required check still reads as NO BRANCH PROTECTION.
-5. `test_repo_gates.py` covers passed, failed, pending, missing, the latest run deciding, no required checks, unreadable rules and checks, and `check`'s fallback.
+4. When the base's ruleset requires at least one check, `check` prints `required (ruleset): <contexts>` and no longer reports the branch unprotected; a ruleset that requires no check counts as no protection, so it still reads as NO BRANCH PROTECTION (spec review C1, disposed on Dorian's words 2026-12-16). When classic protection also requires checks, `check` prints them as `required: <contexts>` beside the ruleset's line, and the gap is read against both, each once (review F2).
+5. `test_repo_gates.py` covers passed, failed, pending, missing, the latest run deciding, a newer failed run outranking an older passing status, no required checks, unreadable rules and checks, `check`'s fallback, and both lists printed when classic protection and a ruleset apply.
 
 ### GO-033 – A run's spend is split by item
 
