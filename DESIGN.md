@@ -2859,6 +2859,30 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 4. `check` prints `required (ruleset): <contexts>` for a branch a ruleset protects and no longer reports it unprotected; with both classic protection and a ruleset, the required list is both, each once; a ruleset with no required check still reads as NO BRANCH PROTECTION.
 5. `test_repo_gates.py` covers passed, failed, pending, missing, the latest run deciding, no required checks, unreadable rules and checks, and `check`'s fallback.
 
+### GO-033 – A run's spend is split by item
+
+**Status:** building under goal factory-ideas, approved by Dorian 2026-12-16, recorded under DC-004.10 as gate-log line `f3a9a20951fe`. Dorian chose this smaller form of the zazencodes factory's cost per job (07:54 MST): it reads the ledger goal_spend.py already writes, not Claude Code transcripts, whose format isn't a documented interface. None of the factory's code or text is used here.
+
+**Spec:** A goal run's spend was one total. goal_spend.py, a CODEOWNERS path, records each metered call in the run's `spend.jsonl` and stops the run at 80% of its cap, but nothing said which item spent what. After this item, `goal_run.py merged` records the ledger's line count when each item merges, and `goal_run.py spend` and the run record split the ledger by item. goal_spend.py is unchanged.
+
+**Complexity:**
+
+- Future-proofing: none. One count at merge, one reader.
+- Direct use: `goal_run.py spend <id>` and the run record's `## Spend by item`.
+- Interfaces: the run's `spend.jsonl` as goal_spend.py writes it, and the run's `state.json` results.
+- Boundary tests: no vocabulary, metric or graph work.
+
+**Links introduced:** `spend_lines` on each result in `state.json`; `goal_run.py spend <id>`, which prints `{"items": {"<n>": {"cost", "calls"}}, "after_last_item": {"cost", "calls"}, "unattributed_items": [...]}` and exits 0, or `REFUSED: <reason>` and 1.
+
+**Acceptance criteria**
+
+1. `merged` records `spend_lines`, the ledger's non-blank line count when it runs.
+2. `spend` gives each item the ledger lines after the previous result's `spend_lines` up to its own, in merge order, and the rest to `after_last_item`. A null cost counts as a call and adds no cost. Costs are summed as Decimal; an empty bucket is `"0"`.
+3. A result with no `spend_lines` has its lines in the next item that has one, and is listed in `unattributed_items`.
+4. A ledger line that isn't a JSON object with a null or decimal-string `cost`, a `spend_lines` that goes down, or no ledger refuses, naming the line or the item. `spend` writes nothing.
+5. The run record ends with the same object under `spend_by_item`.
+6. `test_goal_run.py` covers two items, a null cost, lines after the last item, an old result, blank lines and an empty ledger, the refusals and the command.
+
 ## Twelfth objective: the Chief of Staff
 
 Opened 2026-10-06. That morning the marketplace took in eight department agents from headcount (`cbrock84/headcount` at `98d1c17`, MIT): finance, people, it-operations, security, pmo, operations, corporate-strategy and customer-experience. Each one is good inside its own remit. None of them knows the others exist, and nobody owns routing an ask between them, running them on a schedule or keeping track of what they decided. Dorian asked for a Chief of Staff to do that job, built to three outside sources: Anthropic’s Claude Managed Agents article, the Agent SDK cookbook’s Chief of Staff agent, and AI Maker’s “AI Chief of Staff setup” post (all read 2026-10-06).

@@ -824,7 +824,8 @@ def merged(repo, goal_id, head, item, unsure="", review_files=()):
                 subprocess.run(["git", "-C", str(repo), "worktree", "remove", "--force", d], capture_output=True)
     state["done"].append(remaining[0]["n"])
     state["results"].append({"item": remaining[0]["n"], "head": head, "results": results, "unsure": unsure,
-                             "blocking_files": sorted(set(review_files))})
+                             "blocking_files": sorted(set(review_files)),
+                             "spend_lines": ledger_lines(run_dir(goal_id) / "spend.jsonl")})   # GO-033
     kinds = dict(state["tests"])
     bad = [f"invariant {t} {r}" for t, r in results.items() if kinds[t] == "invariant" and r != "passed"]
     bad += [f"outcome {t} passed before and is now {r}" for t, r in results.items()
@@ -843,6 +844,55 @@ def merged(repo, goal_id, head, item, unsure="", review_files=()):
                      f"{state['results'][-2]['item']} and {remaining[0]['n']} in a row", waits=True)
     save(state)
     return {"item": remaining[0]["n"], "results": results}
+
+
+def ledger_lines(path):
+    """GO-033: the non-blank lines of a spend ledger, the count merged records as spend_lines."""
+    p = Path(path)
+    return sum(1 for ln in p.read_text().splitlines() if ln.strip()) if p.is_file() else 0
+
+
+def spend_by_item(goal_id):
+    """GO-033: the ledger's cost and calls per item, split at each result's spend_lines in merge order.
+    A result with no spend_lines (recorded before GO-033) has its lines in the next item that has one."""
+    from decimal import Decimal, InvalidOperation
+    state, f = load(goal_id), run_dir(goal_id) / "spend.jsonl"
+    if not f.is_file():
+        raise Refused(f"no spend ledger at {f}")
+    costs = []
+    for k, ln in enumerate(f.read_text().splitlines(), 1):
+        if not ln.strip():
+            continue
+        try:
+            e = json.loads(ln)
+        except ValueError:
+            raise Refused(f"spend.jsonl line {k}: not JSON")
+        if not isinstance(e, dict) or "cost" not in e:
+            raise Refused(f"spend.jsonl line {k}: no cost")
+        c = e["cost"]
+        if c is not None:
+            try:
+                c = Decimal(c) if isinstance(c, str) else None
+            except InvalidOperation:
+                c = None
+            if c is None or not c.is_finite() or c < 0:
+                raise Refused(f"spend.jsonl line {k}: cost {e['cost']!r} isn't a decimal string")
+        costs.append(c)
+
+    def bucket(seg):
+        return {"cost": str(sum((c for c in seg if c is not None), Decimal(0))), "calls": len(seg)}
+    items, unattributed, prev, seen = {}, set(), 0, {}
+    for r in state.get("results") or []:
+        s = r.get("spend_lines")
+        if s is None:
+            unattributed.add(r["item"])
+            continue
+        if s < prev:
+            raise Refused(f"spend_lines goes down at item {r['item']} ({prev} to {s})")
+        seen.setdefault(str(r["item"]), []).extend(costs[prev:s])
+        prev = s
+    items = {n: bucket(seg) for n, seg in seen.items()}
+    return {"items": items, "after_last_item": bucket(costs[prev:]), "unattributed_items": sorted(unattributed)}
 
 
 def finishing(goal_id):
@@ -1242,6 +1292,11 @@ def record(goal_id):
             lines.append(f"- checkout {spec.get('name')} ({spec.get('path')}), as last recorded, not a fresh observation: "
                          + (f"synced at {str(s.get('sha'))[:12]}" if s.get("status") == "synced"
                             else f"{s.get('status')}: {s.get('reason')}" if s else "not synchronized"))
+    try:                                               # GO-033
+        split = json.dumps({"spend_by_item": spend_by_item(goal_id)}, indent=1)
+    except Refused as e:
+        split = json.dumps({"spend_by_item": None, "unavailable": str(e)})
+    lines += ["", "## Spend by item", "", "```json", split, "```"]
     if state["merge"]:
         lines += ["", "## Rolling back", "", "```", ge.revert_commands(state["merge"]), "```"]
     return "\n".join(lines) + "\n"
@@ -1609,7 +1664,7 @@ def main(argv, repo=gb.ROOT):
     if rc == 2 and argv[:1] == ["may"]:
         return rc                                     # GO-013 review F3: a usage error reads and delivers nothing
     goal_id = (argv + [None, None])[1]
-    if goal_id and argv[0] not in ("record", "superseded") and ge.GOAL_ID.match(goal_id or "") and os.environ.get("GSTACK_GOAL_RUN_DIR"):
+    if goal_id and argv[0] not in ("record", "superseded", "spend") and ge.GOAL_ID.match(goal_id or "") and os.environ.get("GSTACK_GOAL_RUN_DIR"):
         msgs = outbox(goal_id)
         if msgs:                                      # GO-006: relay each one to Dorian
             print(json.dumps({"messages": [{k: m[k] for k in ("n", "kind", "trigger", "waits", "text")} for m in msgs]}))
@@ -1791,6 +1846,9 @@ def _main(argv, repo=gb.ROOT):
                 raise Refused("complete needs GITHUB_TOKEN: run it under agent_token.py exec --")
             print(json.dumps(complete(goal_id, int(opts["--pr"]), opts["--merge"], gb.github(token),
                                       opts.get("--repo", REPO))))
+            return 0
+        if cmd == "spend" and goal_id and not opts:    # GO-033
+            print(json.dumps(spend_by_item(goal_id)))
             return 0
         if cmd == "record" and goal_id and not opts:
             print(record(goal_id), end="")
