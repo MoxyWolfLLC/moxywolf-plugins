@@ -1,28 +1,39 @@
 {
   "schema": "spec-review/3",
-  "review_id": "2f4b646549204ac5aecebcd09690ccef",
+  "review_id": "8a8e4c2e9d134ea2aaab9071ddab7c03",
   "doc": "DESIGN.md",
   "item": "GO-032",
-  "scope_sha256": "caa039890d8a4909e2aaefb7e08a2addd9cefaf212020ca4f51b557d2130ef61",
-  "reviewed_at": "2026-12-16T19:08:08+00:00",
+  "scope_sha256": "77a31447bae07d56038715a0430c1c1fda72a884c016ed4df8812523456ff0bd",
+  "reviewed_at": "2026-12-16T19:10:23+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 139,
+      "output_tokens": 2868,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 8705,
+      "cache_creation_input_tokens": 8712,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8705,
+        "ephemeral_5m_input_tokens": 8712,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 10314,
-      "output_tokens": 2715,
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8712,
+      "cache_creation_input_tokens": 2908,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2908,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 10969,
+      "output_tokens": 2034,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -34,39 +45,28 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1498,
-      "cache_read_input_tokens": 8705,
-      "cache_creation_input_tokens": 495,
+      "output_tokens": 511,
+      "cache_read_input_tokens": 11620,
+      "cache_creation_input_tokens": 409,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 495,
+        "ephemeral_5m_input_tokens": 409,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 8705,
-    "write": 9200
+    "read": 20332,
+    "write": 12029
   },
-  "contradictions": [
-    {
-      "id": "C1",
-      "requirements": [
-        "GO-032.2",
-        "GO-032.3"
-      ],
-      "scope": "item",
-      "scenario": "A required context has an older pending commit status and a newer success status (or a newer success check run). GO-032.2 orders statuses and runs by one clock (`updated_at` or `completed_at`) and lets the most recent decide, so the context passes. GO-032.3 says a queued or pending entry has no completion time, orders after every completed one and makes its context pending regardless, so the context is pending. Both cannot hold for the same input.",
-      "smallest_change": "In GO-032.3, limit the 'no completion time, orders last' rule to check runs that are queued or in progress. Say that a commit status is ordered by its `updated_at` like any other entry, so a newer success outranks an older pending status."
-    }
-  ],
+  "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
         "GO-032.4"
       ],
-      "question": "When the base's ruleset requires no check but classic protection requires some and the token can read them, does `check` print NO BRANCH PROTECTION or `required: <contexts>`? The criterion says a no-check ruleset 'counts as no protection' and also that classic checks print beside the ruleset's line."
+      "question": "When the base's ruleset requires no check but readable classic protection does, does `check` print NO BRANCH PROTECTION (the ruleset 'counts as no protection') or print classic's `required:` list and report protection? State which one wins."
     },
     {
       "id": "A2",
@@ -74,14 +74,7 @@
         "GO-032.5",
         "GO-032.4"
       ],
-      "question": "What is `check`'s 'fallback'? No criterion says what triggers it or what it prints. It could mean unreadable classic protection, rules that can't be read, or a ruleset with no required checks."
-    },
-    {
-      "id": "A3",
-      "requirements": [
-        "GO-032.2"
-      ],
-      "question": "Are commit statuses read as the full history per context or only the latest per context? GitHub's combined status returns only the latest per context, so 'a newer failed run outranks an older passing status' and C1 depend on the answer."
+      "question": "What is `check`'s 'fallback' that criterion 5 requires tests for? Specify when it applies (rules unreadable? ruleset requires nothing?), what it falls back to, and what `check` prints and returns when the rules are unreadable."
     }
   ]
 }
