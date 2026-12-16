@@ -1442,5 +1442,106 @@ class EndToEndDemonstration(RunnerFixture):
         self.log("completion", st["outcome"], st["reason"])
 
 
+class RunCap(RunnerFixture):
+    """GO-031: at most RUN_CAP goal runs in progress, and a new goal version closes its earlier
+    versions' open run pull requests."""
+
+    def put_run(self, goal_id, outcome=None, text=None):
+        d = Path(os.environ["GSTACK_GOAL_RUN_DIR"], goal_id)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "state.json").write_text(text if text is not None else json.dumps({"goal": goal_id, "outcome": outcome}))
+        return d / "state.json"
+
+    def cli(self, *argv):
+        import contextlib, io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = gr.main(list(argv), self.repo)
+        return rc, out.getvalue()
+
+    def test_runs_below_the_cap_exits_0(self):
+        self.put_run("b"); self.put_run("a")
+        rc, out = self.cli("runs")
+        self.assertEqual((rc, json.loads(out)), (0, {"in_progress": ["a", "b"], "cap": 3}))
+
+    def test_runs_at_and_above_the_cap_exits_3(self):
+        for g in ("a", "b", "c"):
+            self.put_run(g)
+        self.assertEqual(self.cli("runs")[0], 3)
+        self.put_run("d")
+        rc, out = self.cli("runs")
+        self.assertEqual((rc, json.loads(out)["in_progress"]), (3, ["a", "b", "c", "d"]))
+
+    def test_an_ended_run_is_not_counted_and_a_folder_without_state_is_skipped(self):
+        self.put_run("a"); self.put_run("b"); self.put_run("done", outcome="complete")
+        Path(os.environ["GSTACK_GOAL_RUN_DIR"], "empty").mkdir()
+        Path(os.environ["GSTACK_GOAL_RUN_DIR"], "note.txt").write_text("x")
+        rc, out = self.cli("runs")
+        self.assertEqual((rc, json.loads(out)["in_progress"]), (0, ["a", "b"]))
+
+    def test_an_unreadable_state_refuses_with_its_path(self):
+        p = self.put_run("bad", text="{not json")
+        rc, out = self.cli("runs")
+        self.assertEqual((rc, out.strip()), (1, f"REFUSED: cannot read {p}"))
+        self.put_run("bad", text=json.dumps({"goal": "bad"}))
+        self.assertEqual(self.cli("runs")[0], 1)
+
+    def test_start_at_the_cap_refuses_before_anything_is_written(self):
+        for g in ("x", "y", "z"):
+            self.put_run(g)
+        with self.assertRaisesRegex(gr.Refused, r"^3 goal runs are in progress: x, y, z$"):
+            self.start()
+        self.assertEqual(self.branches, [])
+        self.assertFalse(Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1").exists())
+
+    def test_the_version_rule(self):
+        prs = [{"number": n, "state": "open", "head": f"goal/{h}", "base": "main"}
+               for n, h in ((5, "demo"), (3, "demo-2"), (9, "demo-tools"), (4, "demo-3"))]
+        self.assertEqual(gr.superseded("demo-4", prs), [3, 4, 5])
+        self.assertEqual(gr.superseded("demo-2", prs), [5])
+        self.assertEqual(gr.superseded("demo", prs), [])
+        self.assertEqual(gr.superseded("demo-tools", prs), [])
+        self.assertEqual(gr.superseded("demo-02", prs), [])
+        closed = [dict(p, state="closed") for p in prs] + [dict(prs[0], base="dev")]
+        self.assertEqual(gr.superseded("demo-4", closed), [])
+
+    def test_superseded_cli_reads_a_file(self):
+        f = Path(self.tmp.name, "prs.json")
+        f.write_text(json.dumps([{"number": 7, "state": "open", "head": "goal/demo", "base": "main"}]))
+        rc, out = self.cli("superseded", "demo-2", "--prs", str(f))
+        self.assertEqual((rc, json.loads(out)), (0, [7]))
+        rc, out = self.cli("superseded", "demo-2", "--prs", str(f) + ".missing")
+        self.assertEqual((rc, out.strip()), (1, f"REFUSED: cannot read {f}.missing"))
+
+    def test_start_closes_earlier_versions_and_a_refused_start_closes_nothing(self):
+        prs = [{"number": 2, "state": "open", "head": "goal/g", "base": "main"},
+               {"number": 8, "state": "open", "head": "goal/other", "base": "main"}]
+        closed = []
+        self.git("mv", "goals/g1", "goals/g-2"); self.git("commit", "-q", "-m", "rename")
+        self.tree = self.git("rev-parse", "main:goals/g-2")
+        with self.assertRaisesRegex(gr.Refused, "verify refused"):
+            gr.start(self.repo, "g-2", 7, "claude/c", self.verify(errors=["no"]), {"contents": "write"}, self.create,
+                     base="main", repo_name="o/r", environments=lambda: ["goal-holdout"],
+                     list_prs=lambda: prs, close_pr=lambda n, body: closed.append((n, body)))
+        self.assertEqual(closed, [])
+        gr.start(self.repo, "g-2", 7, "claude/c", self.verify(), {"contents": "write"}, self.create,
+                 base="main", repo_name="o/r", environments=lambda: ["goal-holdout"],
+                 list_prs=lambda: prs, close_pr=lambda n, body: closed.append((n, body)))
+        self.assertEqual(closed, [(2, "Superseded by goal g-2.")])
+
+    def test_a_failed_close_refuses_the_start_and_names_the_pull_request(self):
+        prs = [{"number": 2, "state": "open", "head": "goal/g", "base": "main"}]
+        self.git("mv", "goals/g1", "goals/g-2"); self.git("commit", "-q", "-m", "rename")
+        self.tree = self.git("rev-parse", "main:goals/g-2")
+
+        def boom(n, body):
+            raise OSError("HTTP 403")
+        with self.assertRaisesRegex(gr.Refused, r"could not close superseded pull request #2: HTTP 403"):
+            gr.start(self.repo, "g-2", 7, "claude/c", self.verify(), {"contents": "write"}, self.create,
+                     base="main", repo_name="o/r", environments=lambda: ["goal-holdout"],
+                     list_prs=lambda: prs, close_pr=boom)
+        self.assertFalse(Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g-2", "state.json").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
