@@ -182,6 +182,17 @@ def runs_in_progress():
     return sorted(running)
 
 
+def start_check(goal_id):
+    """GO-031: before start fetches, verifies or writes anything: every run's state is read, this goal's
+    too (review F3), then this goal's own run and the cap refuse. The CLI calls it before its token
+    and permission checks (review F4)."""
+    running = runs_in_progress()
+    if goal_id in running:
+        raise Refused(f"{goal_id} already has a run in progress")
+    if len(running) >= RUN_CAP:
+        raise Refused(f"{len(running)} goal runs are in progress: {', '.join(running)}")
+
+
 def earlier_versions(goal_id):
     """GO-031: `<base>` and `<base>-2` .. `<base>-(n-1)` for `<base>-<n>`, n of 2 or more; else none."""
     m = VERSION.match(goal_id)
@@ -240,11 +251,7 @@ def tree_on(repo, ref, goal_id):
 def start(repo, goal_id, pr, builder, verify, granted, create_branch, base="origin/main", repo_name=REPO, *, environments,
           list_prs=None, close_pr=None):
     d = run_dir(goal_id)
-    if (d / "state.json").is_file() and load(goal_id).get("outcome") is None:
-        raise Refused(f"{goal_id} already has a run in progress")
-    running = runs_in_progress()                       # GO-031: before anything is fetched or written
-    if len(running) >= RUN_CAP:
-        raise Refused(f"{len(running)} goal runs are in progress: {', '.join(running)}")
+    start_check(goal_id)                               # GO-031: before anything is fetched or written
     if base.startswith("origin/"):                     # GO-005.5 assesses current main, so fetch it first
         b = base.split("/", 1)[1]
         try:
@@ -1689,6 +1696,7 @@ def _main(argv, repo=gb.ROOT):
             print(json.dumps(superseded(goal_id, prs)))
             return 0
         if cmd == "start" and goal_id and {"--pr", "--builder"} <= set(opts) <= {"--pr", "--builder", "--repo"}:
+            start_check(goal_id)                       # GO-031 review F4: before the token and permission checks
             token = os.environ.get("GITHUB_TOKEN")
             if not token or os.environ.get("GSTACK_GOAL_RUN_TOKEN") != "1":
                 raise Refused("start needs a goal-run token: run it under agent_token.py exec --goal-run --")

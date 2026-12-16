@@ -225,16 +225,18 @@ def head_runs(owner, name, head, token):
     st, runs = api(f"/repos/{owner}/{name}/commits/{head}/check-runs?per_page=100", token)
     if st != 200 or not isinstance(runs, dict):
         return None
-    out = sorted((r for r in runs.get("check_runs") or [] if isinstance(r, dict)),
-                 key=lambda r: (r.get("completed_at") is None, r.get("completed_at") or "", r.get("id") or 0))
-    out = [{"name": r.get("name"), "status": r.get("status"), "conclusion": r.get("conclusion")} for r in out]
+    timed = [(r.get("completed_at"), {"name": r.get("name"), "status": r.get("status"), "conclusion": r.get("conclusion")})
+             for r in runs.get("check_runs") or [] if isinstance(r, dict)]
     st, sts = api(f"/repos/{owner}/{name}/commits/{head}/statuses?per_page=100", token)
     if st != 200 or not isinstance(sts, list):
         return None
     for s in reversed(sts):                            # the API lists newest first
         status, conclusion = STATUS_STATE.get(s.get("state"), ("queued", None))
-        out.append({"name": s.get("context"), "status": status, "conclusion": conclusion})
-    return out
+        timed.append((s.get("updated_at") if status == "completed" else None,
+                      {"name": s.get("context"), "status": status, "conclusion": conclusion}))
+    # review F1: one clock for both sources, so a newer failed run outranks an older passing status
+    timed.sort(key=lambda e: (e[0] is None, e[0] or ""))
+    return [e for _, e in timed]
 
 
 def cmd_ready(repo, branch, head, rules_file=None, checks_file=None, token=""):
@@ -287,11 +289,10 @@ def cmd_check(repo, branch, token):
     st, prot = api(f"/repos/{owner}/{name}/branches/{branch}/protection", token)
     rst, rules = api(f"/repos/{owner}/{name}/rules/branches/{branch}?per_page=100", token)   # GO-032
     ruled = ruleset_contexts(rules) if rst == 200 else []
-    if st == 404 and ruled:
+    if ruled:                                          # review F2: the ruleset's list, always under its own label
         print(f"  required (ruleset): {', '.join(ruled)}")
-        st, prot = 200, {"required_status_checks": {"contexts": ruled}}
-    elif st == 200 and ruled:                          # both apply: each context once
-        prot = {"required_status_checks": {"contexts": required_contexts(prot) + [c for c in ruled if c not in required_contexts(prot)]}}
+    if st == 404 and ruled:
+        st, prot = 200, {}
     if st == 404:
         print("  required: NO BRANCH PROTECTION. Nothing gates a merge; every check above is advisory.")
         if seen:
@@ -312,9 +313,10 @@ def cmd_check(repo, branch, token):
               f"token is not meant to have - so this is NOT evidence that nothing is required, and not "
               f"evidence that anything is. The Release Owner confirms it in Settings > Branches.")
         return 2
-    req = required_contexts(prot)
-    if not ruled or required_contexts(prot) != ruled:
-        print(f"  required: {', '.join(req) if req else '(none)'}")
+    classic = required_contexts(prot)
+    if classic or not ruled:
+        print(f"  required: {', '.join(classic) if classic else '(none)'}")
+    req = classic + [c for c in ruled if c not in classic]   # both apply: each context once
     if seen is None:
         return 1 if not req else 0
     gap = [c for c in seen if c not in req]
