@@ -4202,7 +4202,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-074 – Review depth follows the change's risk
 
-**Status:** planned. Approved by Dorian 2026-12-16 (16:35 MST): "Yes", to the draft with one reviewer kept as the floor for every change, against the council's answer that docs-only changes skip review (line 464d7f8a260a).
+**Status:** building. Approved by Dorian 2026-12-16 (16:35 MST): "Yes", to the draft with one reviewer kept as the floor for every change, against the council's answer that docs-only changes skip review (line 464d7f8a260a).
 
 **Spec:** Every change gets one independent reviewer today, whatever it touches. The zazencodes software factory scales review to risk, and Dorian chose that idea for its own item on 2026-12-16 ("Let's run with idea three"). The build's model selector already asks the decider council whether each packet is risky or crosses a trust boundary and records the answers in the packet. After this item, a packet whose recorded answers mark it risky or trust-boundary gets a second reviewer from another model family, and both review the whole change with the same prompt. Their findings merge the way review lanes already merge. Every other packet keeps one reviewer, as today. Risk never removes review: a change skips review only through the existing light lane, which is decided by the paths it changes, not by a model's answer. When only one family other than the builder's is available, the review runs with one reviewer and its round record names the shortfall.
 
