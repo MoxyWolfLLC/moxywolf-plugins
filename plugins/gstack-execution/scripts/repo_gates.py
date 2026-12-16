@@ -203,16 +203,16 @@ def ruleset_contexts(rules):
 
 
 def verdict(context, runs):
-    """GO-032: passed, failed (<conclusion>), pending or missing, from runs listed oldest first. Any
-    run not completed, or completed with no conclusion, makes the context pending; otherwise the most
-    recently completed run decides, and only success passes."""
+    """GO-032: passed, failed (<conclusion>), pending or missing, from runs listed oldest first. The
+    newest entry decides (spec review C1): not completed, or completed with no conclusion, is pending;
+    otherwise only success passes."""
     mine = [r for r in runs if isinstance(r, dict) and r.get("name") == context]
     if not mine:
         return "missing"
-    if any(r.get("status") != "completed" or r.get("conclusion") is None for r in mine):
+    r = mine[-1]
+    if r.get("status") != "completed" or r.get("conclusion") is None:
         return "pending"
-    c = mine[-1]["conclusion"]
-    return "passed" if c == "success" else f"failed ({c})"
+    return "passed" if r["conclusion"] == "success" else f"failed ({r['conclusion']})"
 
 
 STATUS_STATE = {"success": ("completed", "success"), "pending": ("in_progress", None),
@@ -225,16 +225,16 @@ def head_runs(owner, name, head, token):
     st, runs = api(f"/repos/{owner}/{name}/commits/{head}/check-runs?per_page=100", token)
     if st != 200 or not isinstance(runs, dict):
         return None
-    timed = [(r.get("completed_at"), {"name": r.get("name"), "status": r.get("status"), "conclusion": r.get("conclusion")})
+    timed = [(r.get("completed_at") or r.get("started_at"),
+              {"name": r.get("name"), "status": r.get("status"), "conclusion": r.get("conclusion")})
              for r in runs.get("check_runs") or [] if isinstance(r, dict)]
     st, sts = api(f"/repos/{owner}/{name}/commits/{head}/statuses?per_page=100", token)
     if st != 200 or not isinstance(sts, list):
         return None
     for s in reversed(sts):                            # the API lists newest first
         status, conclusion = STATUS_STATE.get(s.get("state"), ("queued", None))
-        timed.append((s.get("updated_at") if status == "completed" else None,
-                      {"name": s.get("context"), "status": status, "conclusion": conclusion}))
-    # review F1: one clock for both sources, so a newer failed run outranks an older passing status
+        timed.append((s.get("updated_at"), {"name": s.get("context"), "status": status, "conclusion": conclusion}))
+    # review F1, spec review C1: one clock for both sources, the newest last; an entry with no time sorts newest
     timed.sort(key=lambda e: (e[0] is None, e[0] or ""))
     return [e for _, e in timed]
 
