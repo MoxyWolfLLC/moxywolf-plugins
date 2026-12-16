@@ -2814,7 +2814,7 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 ### GO-031 – A goal run cap, and a new goal version closes the old run pull requests
 
-**Status:** building under goal factory-ideas, approved by Dorian 2026-12-16, 07:43 MST, recorded under DC-004.10 as gate-log line `f3a9a20951fe` (scope `factory-ideas`). The idea comes from the zazencodes software factory's job queue (github.com/zazencodes/zazencodes-season-3, src/software-factory-claude-code-v2); none of its code or text is used here, since it is GPLv3. The cap's value is council line `0245ff182f8f`.
+**Status:** done on merge of #531. Built under goal factory-ideas, approved by Dorian 2026-12-16, 07:43 MST, recorded under DC-004.10 as gate-log line `f3a9a20951fe` (scope `factory-ideas`). The idea comes from the zazencodes software factory's job queue (github.com/zazencodes/zazencodes-season-3, src/software-factory-claude-code-v2); none of its code or text is used here, since it is GPLv3. The cap's value is council line `0245ff182f8f`.
 
 **Spec:** Nothing limited how many goals ran at once: one run per goal id and the swarm's width were capped in code, but any number of goals could run side by side, and parallel goals collide on the marketplace version. And when a goal failed its holdout or review and its next version started, the old version's run pull request stayed open: seven did after the correct-captures-corrections goals. After this item, `goal_run.py start` refuses a new run while 3 goal runs are in progress, and starting a version `<base>-<n>` closes the open run pull requests of its earlier versions with a comment naming the new goal. It never deletes a branch, so a closed one can be reopened.
 
@@ -2838,7 +2838,7 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 ### GO-032 – Merge-ready is read from the base's ruleset
 
-**Status:** building under goal factory-ideas, approved by Dorian 2026-12-16, recorded under DC-004.10 as gate-log line `f3a9a20951fe`. The idea, checks that decide before anything else does, comes from the zazencodes software factory's gate; none of its code or text is used here.
+**Status:** done on merge of #531. Built under goal factory-ideas, approved by Dorian 2026-12-16, recorded under DC-004.10 as gate-log line `f3a9a20951fe`. The idea, checks that decide before anything else does, comes from the zazencodes software factory's gate; none of its code or text is used here.
 
 **Spec:** The team rule says merge-ready means every required check passed at the head (feedback_merge_ready_means_every_required_check_passed.md), but nothing read the required checks: `repo_gates.py check` read classic branch protection only, which moxywolf-plugins doesn't use, so it printed NO BRANCH PROTECTION on every pull request while a ruleset required four checks. After this item, `repo_gates.py ready` reads the base's ruleset and the checks at a head and names each required check as passed, failed, pending or missing, and `check` reads the ruleset when classic protection isn't there. goal_guard.py, a CODEOWNERS path, is unchanged.
 
@@ -2861,7 +2861,7 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 ### GO-033 – A run's spend is split by item
 
-**Status:** building under goal factory-ideas, approved by Dorian 2026-12-16, recorded under DC-004.10 as gate-log line `f3a9a20951fe`. Dorian chose this smaller form of the zazencodes factory's cost per job (07:54 MST): it reads the ledger goal_spend.py already writes, not Claude Code transcripts, whose format isn't a documented interface. None of the factory's code or text is used here.
+**Status:** done on merge of #531. Built under goal factory-ideas, approved by Dorian 2026-12-16, recorded under DC-004.10 as gate-log line `f3a9a20951fe`. Dorian chose this smaller form of the zazencodes factory's cost per job (07:54 MST): it reads the ledger goal_spend.py already writes, not Claude Code transcripts, whose format isn't a documented interface. None of the factory's code or text is used here.
 
 **Spec:** A goal run's spend was one total. goal_spend.py, a CODEOWNERS path, records each metered call in the run's `spend.jsonl` and stops the run at 80% of its cap, but nothing said which item spent what. After this item, `goal_run.py merged` records the ledger's line count when each item merges, and `goal_run.py spend` and the run record split the ledger by item. goal_spend.py is unchanged.
 
