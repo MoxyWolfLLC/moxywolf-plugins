@@ -2836,6 +2836,29 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 5. After every other start check passes and before `state.json` is written, start lists the open pull requests into `main` page by page, and for each superseded one posts `Superseded by goal <id>.` and then closes it. The first failure refuses the start with `REFUSED: could not close superseded pull request #<n>: <reason>`; a failed list refuses with `REFUSED: can't read the open pull requests: <reason>`. It never deletes a branch.
 6. `test_goal_run.py` covers the cap at 2, 3 and 4 runs, an ended run and a folder without state, an unreadable state, the version rule (`demo`, `demo-2`, `demo-4`, `demo-tools`, `demo-02`), the `superseded` command, a refused start that closes nothing and a failed close.
 
+### GO-032 – Merge-ready is read from the base's ruleset
+
+**Status:** building under goal factory-ideas, approved by Dorian 2026-12-16, recorded under DC-004.10 as gate-log line `f3a9a20951fe`. The idea, checks that decide before anything else does, comes from the zazencodes software factory's gate; none of its code or text is used here.
+
+**Spec:** The team rule says merge-ready means every required check passed at the head (feedback_merge_ready_means_every_required_check_passed.md), but nothing read the required checks: `repo_gates.py check` read classic branch protection only, which moxywolf-plugins doesn't use, so it printed NO BRANCH PROTECTION on every pull request while a ruleset required four checks. After this item, `repo_gates.py ready` reads the base's ruleset and the checks at a head and names each required check as passed, failed, pending or missing, and `check` reads the ruleset when classic protection isn't there. goal_guard.py, a CODEOWNERS path, is unchanged.
+
+**Complexity:**
+
+- Future-proofing: none. Three small functions and one subcommand.
+- Direct use: `repo_gates.py ready`, and `repo_gates.py check`'s required list.
+- Interfaces: GitHub's `rules/branches/<base>`, check runs and commit statuses at a commit, read with the push token through the `api` helper repo_gates.py already has; `--rules` and `--checks` files stand in for them.
+- Boundary tests: no vocabulary, metric or graph work.
+
+**Links introduced:** `repo_gates.py ready --repo <path> --branch <base> --head <sha> [--rules <file>] [--checks <file>]`, whose caller reads exit 0 as every required check passed, 1 as not ready (each context's verdict on stdout, or `no required checks on <base>`), and 2 as `cannot read rules` or `cannot read checks` on stderr.
+
+**Acceptance criteria**
+
+1. `ready` takes the contexts of every `required_status_checks` rule, in order, each once, and prints `<context>: passed`, `failed (<conclusion>)`, `pending` or `missing` for each.
+2. A queued or in-progress run, or a completed run with no conclusion, makes its context pending; otherwise the most recently completed run decides, and only success passes. A commit status counts as a run: success passed, pending pending, failure and error failed.
+3. It exits 0 only when every required context passed. A ruleset with no required status check prints `no required checks on <base>` and exits 1, so an unprotected branch is never ready.
+4. `check` prints `required (ruleset): <contexts>` for a branch a ruleset protects and no longer reports it unprotected; with both classic protection and a ruleset, the required list is both, each once; a ruleset with no required check still reads as NO BRANCH PROTECTION.
+5. `test_repo_gates.py` covers passed, failed, pending, missing, the latest run deciding, no required checks, unreadable rules and checks, and `check`'s fallback.
+
 ## Twelfth objective: the Chief of Staff
 
 Opened 2026-10-06. That morning the marketplace took in eight department agents from headcount (`cbrock84/headcount` at `98d1c17`, MIT): finance, people, it-operations, security, pmo, operations, corporate-strategy and customer-experience. Each one is good inside its own remit. None of them knows the others exist, and nobody owns routing an ask between them, running them on a schedule or keeping track of what they decided. Dorian asked for a Chief of Staff to do that job, built to three outside sources: Anthropic’s Claude Managed Agents article, the Agent SDK cookbook’s Chief of Staff agent, and AI Maker’s “AI Chief of Staff setup” post (all read 2026-10-06).
