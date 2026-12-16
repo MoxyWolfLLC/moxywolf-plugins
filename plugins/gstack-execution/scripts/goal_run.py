@@ -1692,6 +1692,9 @@ def _main(argv, repo=gb.ROOT):
             token = os.environ.get("GITHUB_TOKEN")
             if not token or os.environ.get("GSTACK_GOAL_RUN_TOKEN") != "1":
                 raise Refused("start needs a goal-run token: run it under agent_token.py exec --goal-run --")
+            running = runs_in_progress()               # GO-031: the cap refuses before the token is asked anything
+            if len(running) >= RUN_CAP:
+                raise Refused(f"{len(running)} goal runs are in progress: {', '.join(running)}")
             name = opts.get("--repo", REPO)
             get = gb.github(token)
             perms = subprocess.run([sys.executable, str(Path(__file__).with_name("agent_token.py")), "permissions",
