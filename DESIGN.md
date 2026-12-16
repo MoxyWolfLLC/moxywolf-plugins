@@ -4218,7 +4218,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 1. A constant table in `peer_review.py` maps `model_selection.booleans.risky` and `model_selection.booleans.trust_boundary` to a second reviewer. A packet with neither true, or with no `booleans`, gets one reviewer, chosen as today.
 2. The second reviewer is the first installed entry in the reviewer order whose family differs from both the builder's and the first reviewer's, above the same model floors (XE-013).
-3. When a second reviewer is due and no such entry is installed, the round runs with one reviewer, and its record carries the `shortfall` field naming the families tried. It is not `review_unavailable`.
+3. When a second reviewer is due and no such entry is installed, the round runs with one reviewer, and its record carries the `shortfall` field naming the families tried. It is not `review_unavailable`. A second reviewer that starts and then fails (timeout, malformed output, below the floor, unusable) gives the round that outcome, as a lone reviewer's failure does today; it isn't a shortfall.
 4. Both reviewers get the same prompt and surface for the whole change. Their outputs merge through the existing review-lane merge (`merge_lanes`), unchanged: once per file, line and category, the stronger severity winning. In a fix round, every prior blocker needs a resolution from each reviewer in that round, whoever raised it; one that any of them leaves unresolved stays blocking. An unmet acceptance criterion from either reviewer blocks.
 5. Each round record has a `reviewers` list naming each reviewer's tool, family and reasons; a second reviewer due for both answers lists both.
 6. A new `test_*.py` beside the dispatcher, which `run_all_tests.py` discovers unedited, covers: no risk (one reviewer), risky (two), trust boundary (two), the shortfall, and the merge.
@@ -4230,6 +4230,8 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 - Where the rule lives: a constant table in `peer_review.py` (council line 464d7f8a260a, unanimous).
 - What the second reviewer reviews: the whole change with the same prompt (council line 464d7f8a260a, Jev's answer; the other two voices chose a security focus prompt).
 - A fix round whose roster differs from an earlier round's: every reviewer in the current round must resolve each prior blocker (council line 1cab78920e8f, Jev's answer and the majority).
+- A second reviewer that fails at run time: the round takes its outcome, as today (council line 6862118c6e48, unanimous).
+- Coverage and release: the merged round carries coverage as one review does today, and a shortfall round releases normally (council line 6862118c6e48, unanimous).
 - The `shortfall` record, the reasons when both answers hold, and the merge: answered from this item's own Spec and Links (a separate field, both reasons, the existing lane merge).
 - Does a docs-only change get less review: no, one reviewer stays the floor (Dorian, 2026-12-16, reversing the council's unanimous answer on line 464d7f8a260a).
 
