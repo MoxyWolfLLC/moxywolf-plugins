@@ -1299,13 +1299,13 @@ def record(goal_id):
             lines.append(f"- checkout {spec.get('name')} ({spec.get('path')}), as last recorded, not a fresh observation: "
                          + (f"synced at {str(s.get('sha'))[:12]}" if s.get("status") == "synced"
                             else f"{s.get('status')}: {s.get('reason')}" if s else "not synchronized"))
-    try:                                               # GO-033
+    if state["merge"]:
+        lines += ["", "## Rolling back", "", "```", ge.revert_commands(state["merge"]), "```"]
+    try:                                               # GO-033: the record ends with it (build review F2)
         split = json.dumps({"spend_by_item": spend_by_item(goal_id)}, indent=1)
     except Refused as e:
         split = json.dumps({"spend_by_item": None, "unavailable": str(e)})
     lines += ["", "## Spend by item", "", "```json", split, "```"]
-    if state["merge"]:
-        lines += ["", "## Rolling back", "", "```", ge.revert_commands(state["merge"]), "```"]
     return "\n".join(lines) + "\n"
 
 
@@ -1670,6 +1670,8 @@ def main(argv, repo=gb.ROOT):
     rc = _main(argv, repo)
     if rc == 2 and argv[:1] == ["may"]:
         return rc                                     # GO-013 review F3: a usage error reads and delivers nothing
+    if rc and argv[:1] == ["start"]:
+        return rc                                     # GO-031 build review F1: a refused start reads and writes no run state
     goal_id = (argv + [None, None])[1]
     if goal_id and argv[0] not in ("record", "superseded", "spend") and ge.GOAL_ID.match(goal_id or "") and os.environ.get("GSTACK_GOAL_RUN_DIR"):
         msgs = outbox(goal_id)

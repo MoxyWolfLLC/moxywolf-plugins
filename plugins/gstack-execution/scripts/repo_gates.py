@@ -258,14 +258,14 @@ def cmd_ready(repo, branch, head, rules_file=None, checks_file=None, token=""):
     if not isinstance(rules, list):
         print("cannot read rules", file=sys.stderr)
         return 2
+    contexts = ruleset_contexts(rules)
+    if not contexts:                                   # build review F3: answered before the checks are read
+        print(f"no required checks on {branch}")
+        return 1
     runs = load(checks_file) if checks_file else head_runs(owner, name, head, token)
     if not isinstance(runs, list):
         print("cannot read checks", file=sys.stderr)
         return 2
-    contexts = ruleset_contexts(rules)
-    if not contexts:
-        print(f"no required checks on {branch}")
-        return 1
     verdicts = [(c, verdict(c, runs)) for c in contexts]
     for c, v in verdicts:
         print(f"{c}: {v}")
