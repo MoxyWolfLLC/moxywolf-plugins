@@ -4210,17 +4210,17 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 - Future-proofing: none. Two reviewers at most; the table names two answers.
 - Direct use: the reviewer choice and round in `plugins/gstack-execution/scripts/peer_review.py`, one new test file, the README Version history, the version in `plugin.json`, its marketplace entry and the marketplace top level.
-- Interfaces: each round record gains a `reviewers` list. No packet field, command flag or vocabulary term is added.
+- Interfaces: each round record gains a `reviewers` list and, when a second reviewer was due and none ran, a `shortfall` field. No packet field, command flag or vocabulary term is added.
 
-**Links introduced:** the dispatcher reads the packet's existing `model_selection.booleans` (`risky`, `trust_boundary`), which `model_select.mjs recommend` writes; nothing else writes them. Each round record's new `reviewers` list holds, per reviewer, the tool, its model family and the reason it ran (`base`, `risky`, `trust_boundary`), plus a `shortfall` line when a second reviewer was due and none was available. `release` and `record-release` read the round's verdict as before and don't read the list.
+**Links introduced:** the dispatcher reads the packet's existing `model_selection.booleans` (`risky`, `trust_boundary`), which `model_select.mjs recommend` writes; nothing else writes them. Each round record's new `reviewers` list holds, per reviewer, the tool, its model family and the reasons it ran (`base` for the first; `risky`, `trust_boundary` or both for the second). The round record's separate `shortfall` field, present only when a second reviewer was due and none ran, names the families tried. `release` and `record-release` read the round's verdict as before and don't read the list.
 
 **Acceptance criteria**
 
 1. A constant table in `peer_review.py` maps `model_selection.booleans.risky` and `model_selection.booleans.trust_boundary` to a second reviewer. A packet with neither true, or with no `booleans`, gets one reviewer, chosen as today.
 2. The second reviewer is the first installed entry in the reviewer order whose family differs from both the builder's and the first reviewer's, above the same model floors (XE-013).
-3. When a second reviewer is due and no such entry is installed, the round runs with one reviewer, and its record carries a `shortfall` line naming the families tried. It is not `review_unavailable`.
-4. Both reviewers get the same prompt and surface for the whole change. Their outputs merge once per file, line and category, the stronger severity winning. Every prior blocker needs a resolution from each reviewer that ran; one that either reviewer leaves unresolved stays blocking. An unmet acceptance criterion from either reviewer blocks.
-5. Each round record has a `reviewers` list naming each reviewer's tool, family and reason.
+3. When a second reviewer is due and no such entry is installed, the round runs with one reviewer, and its record carries the `shortfall` field naming the families tried. It is not `review_unavailable`.
+4. Both reviewers get the same prompt and surface for the whole change. Their outputs merge through the existing review-lane merge (`merge_lanes`), unchanged: once per file, line and category, the stronger severity winning. In a fix round, every prior blocker needs a resolution from each reviewer in that round, whoever raised it; one that any of them leaves unresolved stays blocking. An unmet acceptance criterion from either reviewer blocks.
+5. Each round record has a `reviewers` list naming each reviewer's tool, family and reasons; a second reviewer due for both answers lists both.
 6. A new `test_*.py` beside the dispatcher, which `run_all_tests.py` discovers unedited, covers: no risk (one reviewer), risky (two), trust boundary (two), the shortfall, and the merge.
 7. The plugin version moves a minor step in `plugin.json` and its marketplace entry, and the marketplace top-level version moves a minor step. The README Version history gains an entry naming XE-074.
 
@@ -4229,6 +4229,8 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 - Only one other family available: run one reviewer and record the shortfall (council line 464d7f8a260a, unanimous).
 - Where the rule lives: a constant table in `peer_review.py` (council line 464d7f8a260a, unanimous).
 - What the second reviewer reviews: the whole change with the same prompt (council line 464d7f8a260a, Jev's answer; the other two voices chose a security focus prompt).
+- A fix round whose roster differs from an earlier round's: every reviewer in the current round must resolve each prior blocker (council line 1cab78920e8f, Jev's answer and the majority).
+- The `shortfall` record, the reasons when both answers hold, and the merge: answered from this item's own Spec and Links (a separate field, both reasons, the existing lane merge).
 - Does a docs-only change get less review: no, one reviewer stays the floor (Dorian, 2026-12-16, reversing the council's unanimous answer on line 464d7f8a260a).
 
 **Not in this item:** a security-focused prompt, a third reviewer, cheaper reviewer models for low risk, and any change to the light lane or to `model_select.mjs`.
