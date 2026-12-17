@@ -3736,8 +3736,8 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Acceptance criteria**
 
-1. `ask_gate.py stop` reads the Stop hook's JSON on stdin, loads the last assistant message from `transcript_path`, and finds its questions: every sentence ending in `?`, outside fenced code, inline code and quoted text (a `>` blockquote or text inside quotation marks).
-2. A question is tagged when `(reserved: <category>)` with a category in `RESERVED`, or `(escalated: <id>)` with a non-empty id, follows its `?` on the same line. An unknown category or an empty id is untagged.
+1. `ask_gate.py stop` reads the Stop hook's JSON on stdin, loads the last assistant message from `transcript_path`, and finds its questions: every sentence ending in `?`, outside fenced code, inline code and quoted text (a `>` blockquote or text inside quotation marks). A `?` inside quoted text is never a question, tagged or not; a sentence counts when its final `?` is outside the quote.
+2. A question is tagged when `(reserved: <category>)` with a category in `RESERVED`, or `(escalated: <id>)` with a non-empty id, comes right after its `?` (spaces allowed). A tag covers only the question it follows. As with a card's marker, the id is checked for shape only, and `unrun` is an id. An unknown category or an empty id is untagged.
 3. With every question tagged, or no question, or `stop_hook_active` true, or `GSTACK_ASK_GATE=off`, `stop` exits 0 with no output.
 4. With an untagged question and `stop_hook_active` false, `stop` prints `{"decision": "block", "reason": ...}`. The reason quotes each untagged question, gives the steps the card deny reason gives (questions file, input file, `decider_council.py ask --caller ask_gate`, act on the answer, one line to Dorian with the ledger line id), and says to tag a question that is Dorian's.
 5. Input that isn't JSON, a missing or unreadable transcript, or an exception lets the stop through and writes the error to stderr. A broken gate never holds a reply.
@@ -3751,6 +3751,8 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 - What counts as a question: any sentence ending in `?` outside code and quotes (council line 5b09e5193c35, unanimous).
 - The tag: visible, at the end of the question (council line 5b09e5193c35, Jev and the majority).
 - An untagged question: hold the stop once with the council steps (council line 5b09e5193c35, unanimous).
+- A tag covers only the question it follows (council line de80d5559673, unanimous).
+- The escalated id is checked for shape, as DC-004's marker is, and a `?` inside a quote is never a question: answered from DC-004 and this item's own criterion 1.
 - Inside an approved goal: the prose check reads only the tags; DC-004.10's approval check stays with cards (council line 5b09e5193c35, unanimous).
 
 **Not in this item:** judging whether a tagged question really is Dorian's (the gate trusts the tag, as it trusts a card's marker); reading messages before the last one of the turn; a check in sessions without the council plugin.
