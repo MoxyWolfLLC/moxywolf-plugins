@@ -2602,6 +2602,33 @@ def combine_reviews(outs):
     """XE-074.4: findings through merge_lanes unchanged; then acceptance and blocker resolutions, which
     merge_lanes takes from its first lane, are met or resolved only when every reviewer says so."""
     m = merge_lanes(outs)
+    # Review F1: merge_lanes renumbers F1..; a fix round needs each prior blocker under its own id. A finding
+    # takes the id of a blocker some reviewer named in blocker_resolutions when it sits where that reviewer
+    # reported it; every other finding takes the lowest id no prior blocker or kept finding uses.
+    key = lambda f: (f["file"], f["line"], f.get("category", "general"))
+    prior = {r["id"] for o in outs for r in o.get("blocker_resolutions") or []}
+    claims = {}
+    for o in outs:
+        for f in o["findings"]:
+            if f["id"] in prior:
+                claims.setdefault(key(f), f["id"])
+    used, final = set(), {}
+    for f in m["findings"]:
+        fid = claims.get(key(f))
+        if fid and fid not in used:
+            final[key(f)] = fid
+            used.add(fid)
+    n = 0
+    for f in m["findings"]:
+        if key(f) not in final:
+            n += 1
+            while f"F{n}" in used or f"F{n}" in prior:
+                n += 1
+            final[key(f)] = f"F{n}"
+            used.add(f"F{n}")
+    m["findings"] = [dict(f, id=final[key(f)]) for f in m["findings"]]
+    regs = [final[key(f)] for o in outs for f in o["findings"] if f["id"] in (o.get("regressions_from_fixes") or [])]
+    m["regressions_from_fixes"] = sorted(set(regs), key=regs.index)
     acc = [{c["criterion"]: c for c in o["acceptance"]} for o in outs]
     m["acceptance"] = [dict(row, met=all(a.get(row["criterion"], {}).get("met") for a in acc),
                             evidence=" | ".join(a[row["criterion"]]["evidence"] for a in acc if row["criterion"] in a))
@@ -2617,21 +2644,29 @@ def combine_reviews(outs):
     return m
 
 
-def add_second_reviewer(record, packet, builder, first, call, raw, prior, dispositions):
+def add_second_reviewer(record, packet, builder, first, call, raw, prior, dispositions,
+                        examine=lambda tool, run: (run(), None)):
     """XE-074: records who reviewed and why, runs the second reviewer when the packet's answers call for
     one, and returns the raw output the round validates. A second reviewer that fails raises, so the
     round takes its outcome, as a lone reviewer's failure does. ponytail: runs after the first, not
     beside it; run them at once if two-reviewer rounds get slow."""
     reasons = second_review_reasons(packet)
-    record["reviewers"] = [{"tool": first, "family": family(first), "reasons": ["base"]}]
+    record["reviewers"] = [{"tool": first, "family": family(first), "reasons": ["base"]}] + record.get("reviewers", [])[1:]
     if not reasons:
         return raw
     second, tried = choose_second_reviewer(builder, first, packet)
     if second is None:
         record["shortfall"] = {"reasons": reasons, "families_tried": tried}
         return raw
-    res = call(second)
-    record["reviewers"].append({"tool": second, "family": family(second), "reasons": reasons, "model": res[1]})
+    entry = {"tool": second, "family": family(second), "reasons": reasons, "model": None}
+    record["reviewers"].append(entry)   # review F2: on the roster before it runs, so a failure keeps it
+    res, examined = examine(second, lambda: call(second))
+    entry["model"] = res[1]
+    if examined is not None:   # review F3: the second reviewer is held to the read check the first is
+        entry["examined"] = examined
+        if examined_nothing(examined):
+            raise ReviewError("examined_nothing", f"second reviewer {second} opened 0 of "
+                              f"{examined.get('offered_count')} offered files")
     outs = [validate(r, packet, prior, dispositions) for r in (raw, res[0])]
     return json.dumps(combine_reviews(outs))
 
@@ -4108,6 +4143,7 @@ def cmd_round(a):
                 finally:   # ME-003 review F1: a refused advisor is recorded too; run_reviewer resets it on entry
                     if tool == "claude":
                         record["reviewer_advisor"] = LAST_REVIEWER_ADVISOR
+        record["reviewers"] = [{"tool": reviewer, "family": family(reviewer), "reasons": ["base"]}]   # XE-074 review F2
         reviewer, is_fallback, result, tried = run_with_fallback(state["builder"], packet, reviewer, is_fallback, call)
         if tried:   # XE-049.19: the record and state name the reviewer that ran, and every one passed over
             record["fallbacks"] = tried
@@ -4145,7 +4181,14 @@ def cmd_round(a):
                                          "resolution, so reads cannot be measured"}
         else:
             record["examined"] = examined_report(before, surf)
-        raw = add_second_reviewer(record, packet, state["builder"], reviewer, call, raw, prior, dispositions)   # XE-074
+        def examine(tool, run):   # XE-074 review F3: the read check, per reviewer
+            if REVIEWERS[tool]["transport"] != "cli" or (_SELFTEST and os.environ.get("GSTACK_PEER_REVIEW_FAKE_CMD")):
+                return run(), {"read_tracking": "not_applicable", "why": "api transport or selftest fake reviewer"}
+            _age_atimes(surf)
+            b = _atime_map(surf) if read_tracking_probe(surf) else None
+            res = run()
+            return res, examined_report(b, surf)
+        raw = add_second_reviewer(record, packet, state["builder"], reviewer, call, raw, prior, dispositions, examine)   # XE-074
         record["raw"] = raw
         # XE-015. EV-001 applied to the reviewer: a round that opened none of the files it was
         # offered has examined nothing, whatever its verdict says. Refused here rather than left
@@ -4206,6 +4249,8 @@ def cmd_round(a):
         if getattr(e, "tried", None):   # XE-049.19: who was passed over, and who was running when it stopped
             record["fallbacks"] = e.tried
             record["reviewer"], record["reviewer_family"], record["reviewer_is_fallback"] = e.reviewer, family(e.reviewer), True
+            if record.get("reviewers") and len(record["reviewers"]) == 1:   # XE-074 review F2
+                record["reviewers"][0].update(tool=e.reviewer, family=family(e.reviewer))
     finally:
         teardown(packet["repos"], root)
     record["outcome"] = outcome
