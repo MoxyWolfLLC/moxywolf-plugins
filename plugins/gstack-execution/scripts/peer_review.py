@@ -2644,6 +2644,25 @@ def combine_reviews(outs):
     return m
 
 
+def _coverage(examined, sent=None):
+    """(read or sent, offered) for one reviewer, or None when neither could be measured."""
+    ex = examined or {}
+    if ex.get("read_tracking") == "available" and ex.get("offered_count"):
+        return ex.get("examined_count", 0), ex["offered_count"]
+    s = ex.get("sent") or sent or {}
+    return (s.get("sent_count", 0), s["offered_count"]) if s.get("offered_count") else None
+
+
+def weakest_coverage(reviewers):
+    """XE-074 review F3: a merged round can't claim more than its weakest reviewer saw. reviewers is
+    [(tool, examined, sent)]; the one with the smallest share read (CLI) or sent (api) is the round's."""
+    seen = [(t, c) for t, ex, sent in reviewers for c in [_coverage(ex, sent)] if c]
+    if not seen:
+        return {"tool": None, "examined": None, "offered": None, "why": "no reviewer's reads could be measured"}
+    tool, (n, of) = min(seen, key=lambda x: x[1][0] / x[1][1])
+    return {"tool": tool, "examined": n, "offered": of}
+
+
 def add_second_reviewer(record, packet, builder, first, call, raw, prior, dispositions,
                         examine=lambda tool, run: (run(), None)):
     """XE-074: records who reviewed and why, runs the second reviewer when the packet's answers call for
@@ -2667,6 +2686,8 @@ def add_second_reviewer(record, packet, builder, first, call, raw, prior, dispos
         if examined_nothing(examined):
             raise ReviewError("examined_nothing", f"second reviewer {second} opened 0 of "
                               f"{examined.get('offered_count')} offered files")
+    record["weakest_coverage"] = weakest_coverage([(first, record.get("examined"), record.get("sent")),
+                                                   (second, examined, None)])
     outs = [validate(r, packet, prior, dispositions) for r in (raw, res[0])]
     return json.dumps(combine_reviews(outs))
 
@@ -4182,8 +4203,14 @@ def cmd_round(a):
         else:
             record["examined"] = examined_report(before, surf)
         def examine(tool, run):   # XE-074 review F3: the read check, per reviewer
-            if REVIEWERS[tool]["transport"] != "cli" or (_SELFTEST and os.environ.get("GSTACK_PEER_REVIEW_FAKE_CMD")):
-                return run(), {"read_tracking": "not_applicable", "why": "api transport or selftest fake reviewer"}
+            if _SELFTEST and os.environ.get("GSTACK_PEER_REVIEW_FAKE_CMD"):
+                return run(), {"read_tracking": "not_applicable", "why": "selftest fake reviewer"}
+            if REVIEWERS[tool]["transport"] != "cli":   # review F3 round 2: an api reviewer's coverage is what it was sent
+                res = run()
+                sent = LAST_SENT_SURFACE or []
+                return res, {"read_tracking": "not_applicable", "why": "api transport; it read what it was sent",
+                             "sent": {"files": sent, "sent_count": sum(1 for f in sent if f.get("sent")),
+                                      "offered_count": len(sent)}}
             _age_atimes(surf)
             b = _atime_map(surf) if read_tracking_probe(surf) else None
             res = run()
