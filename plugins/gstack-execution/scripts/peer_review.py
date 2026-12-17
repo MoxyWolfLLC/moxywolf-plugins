@@ -2663,6 +2663,25 @@ def weakest_coverage(reviewers):
     return {"tool": tool, "examined": n, "offered": of}
 
 
+
+def examine_reviewer(tool, run, surf):
+    """XE-074 review F3: (result, examined) for one reviewer's run: its reads on a CLI transport, what it
+    was sent on an api one, and not_applicable for the selftest fake."""
+    if _SELFTEST and os.environ.get("GSTACK_PEER_REVIEW_FAKE_CMD"):
+        return run(), {"read_tracking": "not_applicable", "why": "selftest fake reviewer"}
+    if REVIEWERS[tool]["transport"] != "cli":   # review F3 round 2: an api reviewer's coverage is what it was sent
+        res = run()
+        # review F3 round 3: lanes run in child processes and return their sent list as res[3]
+        sent = (res[3] if len(res) > 3 else LAST_SENT_SURFACE) or []
+        return res, {"read_tracking": "not_applicable", "why": "api transport; it read what it was sent",
+                     "sent": {"files": sent, "sent_count": sum(1 for f in sent if f.get("sent")),
+                              "offered_count": len(sent)}}
+    _age_atimes(surf)
+    b = _atime_map(surf) if read_tracking_probe(surf) else None
+    res = run()
+    return res, examined_report(b, surf)
+
+
 def add_second_reviewer(record, packet, builder, first, call, raw, prior, dispositions,
                         examine=lambda tool, run: (run(), None)):
     """XE-074: records who reviewed and why, runs the second reviewer when the packet's answers call for
@@ -4202,20 +4221,8 @@ def cmd_round(a):
                                          "resolution, so reads cannot be measured"}
         else:
             record["examined"] = examined_report(before, surf)
-        def examine(tool, run):   # XE-074 review F3: the read check, per reviewer
-            if _SELFTEST and os.environ.get("GSTACK_PEER_REVIEW_FAKE_CMD"):
-                return run(), {"read_tracking": "not_applicable", "why": "selftest fake reviewer"}
-            if REVIEWERS[tool]["transport"] != "cli":   # review F3 round 2: an api reviewer's coverage is what it was sent
-                res = run()
-                sent = LAST_SENT_SURFACE or []
-                return res, {"read_tracking": "not_applicable", "why": "api transport; it read what it was sent",
-                             "sent": {"files": sent, "sent_count": sum(1 for f in sent if f.get("sent")),
-                                      "offered_count": len(sent)}}
-            _age_atimes(surf)
-            b = _atime_map(surf) if read_tracking_probe(surf) else None
-            res = run()
-            return res, examined_report(b, surf)
-        raw = add_second_reviewer(record, packet, state["builder"], reviewer, call, raw, prior, dispositions, examine)   # XE-074
+        raw = add_second_reviewer(record, packet, state["builder"], reviewer, call, raw, prior, dispositions,
+                                  lambda tool, run: examine_reviewer(tool, run, surf))   # XE-074
         record["raw"] = raw
         # XE-015. EV-001 applied to the reviewer: a round that opened none of the files it was
         # offered has examined nothing, whatever its verdict says. Refused here rather than left
