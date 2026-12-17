@@ -192,5 +192,33 @@ class Round1Fixes(unittest.TestCase):
                                        json.dumps(out()), None, {}, examine=lambda tool, run: (run(), nothing))
         self.assertEqual(e.exception.outcome, "examined_nothing")
 
+
+class Round2Fixes(unittest.TestCase):
+    """Review 20261216-155625-8ff167d-m5klto_6 round 2, F3: the round names its weaker reviewer's coverage."""
+
+    def step(self, first_ex, second_ex):
+        record = {"examined": first_ex}
+        with mock.patch.object(pr, "installed", lambda t: True), mock.patch.object(pr, "model_ok", lambda t, m: True):
+            pr.add_second_reviewer(record, packet(risky=True), "claude", "codex", lambda t: (json.dumps(out()), "m"),
+                                   json.dumps(out()), None, {}, examine=lambda tool, run: (run(), second_ex))
+        return record
+
+    def test_the_weaker_coverage_is_the_rounds(self):
+        full = {"read_tracking": "available", "examined_count": 4, "offered_count": 4}
+        part = {"read_tracking": "available", "examined_count": 1, "offered_count": 4}
+        record = self.step(full, part)
+        self.assertEqual(record["weakest_coverage"], {"tool": "gemini", "examined": 1, "offered": 4})
+        self.assertEqual(self.step(part, full)["weakest_coverage"], {"tool": "codex", "examined": 1, "offered": 4})
+
+    def test_an_api_reviewers_sent_surface_counts(self):
+        full = {"read_tracking": "available", "examined_count": 4, "offered_count": 4}
+        sent = {"read_tracking": "not_applicable", "sent": {"sent_count": 2, "offered_count": 4}}
+        self.assertEqual(self.step(full, sent)["weakest_coverage"], {"tool": "gemini", "examined": 2, "offered": 4})
+
+    def test_unmeasurable_coverage_is_said_so(self):
+        na = {"read_tracking": "unavailable"}
+        self.assertEqual(self.step(na, na)["weakest_coverage"], {"tool": None, "examined": None, "offered": None,
+                                                                  "why": "no reviewer's reads could be measured"})
+
 if __name__ == "__main__":
     unittest.main()
