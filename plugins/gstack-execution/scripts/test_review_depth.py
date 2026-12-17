@@ -220,5 +220,17 @@ class Round2Fixes(unittest.TestCase):
         self.assertEqual(self.step(na, na)["weakest_coverage"], {"tool": None, "examined": None, "offered": None,
                                                                   "why": "no reviewer's reads could be measured"})
 
+
+class Round3Fixes(unittest.TestCase):
+    """Review 20261216-155625-8ff167d-m5klto_6 round 3, F3: an api reviewer run as lanes reports what its lanes were sent."""
+
+    def test_lanes_sent_list_is_the_second_reviewers(self):
+        lanes_sent = [{"path": "a.py", "sent": True}, {"path": "b.py", "sent": False}]
+        with mock.patch.object(pr, "LAST_SENT_SURFACE", [{"path": "stale.py", "sent": True}]):
+            _, ex = pr.examine_reviewer("openrouter-gemini", lambda: ("raw", "m", {}, lanes_sent, None, []), None)
+            self.assertEqual((ex["sent"]["sent_count"], ex["sent"]["offered_count"]), (1, 2))
+            _, ex = pr.examine_reviewer("openrouter-gemini", lambda: ("raw", "m"), None)
+            self.assertEqual((ex["sent"]["sent_count"], ex["sent"]["offered_count"]), (1, 1))
+
 if __name__ == "__main__":
     unittest.main()
