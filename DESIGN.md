@@ -3720,6 +3720,41 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** the coverage scorer's spend (`packet_coverage.mjs`, capped only by the key's Vercel budget), the ask gate's unbudgeted suggestion, and any other review tool. Each stays parked.
 
+### DC-009 – The ask gate reads a reply's prose questions too
+
+**Status:** planned. Dorian approved starting the build 2026-12-16 (19:32 MST): "Yes", to building the check for "Questions that aren't Dorian's go to the council, not to him" after `/correct` logged his repeat of it (#534).
+
+**Spec:** DC-004's gate stops a question card that isn't Dorian's, but a question written into a reply passes, and DC-004 left a Stop hook for the day the prose rule was ignored. That day was 2026-12-16: the lead asked Dorian design questions in a reply, and he said "Why are you asking me these design rules? You should be asking the council." After this item, when a turn ends, the gate reads the reply's last assistant message. Each question in it must carry a visible tag at its end, `(reserved: <category>)` with a category from the same reserved list or `(escalated: <line id>)`. A reply with an untagged question is held once: the session gets the same council steps a denied card gets and rewrites the reply. The next stop always goes through, so a wrong hold costs one rewrite, never a loop. The approved-goal check of DC-004.10 stays with cards; the prose check reads only the tags.
+
+**Complexity:**
+
+- Future-proofing: none. One mode on the existing gate script, one hook entry.
+- Direct use: a `stop` mode in `plugins/council/scripts/ask_gate.py`, a `Stop` entry in `plugins/council/hooks/hooks.json`, cases in `test_ask_gate.py`, the council README, the team rule `feedback_questions_go_to_council.md`, the council plugin's version and the marketplace version.
+- Interfaces: the reply tags `(reserved: <category>)` and `(escalated: <line id>)`. No new file, ledger or flag besides the existing `GSTACK_ASK_GATE=off`.
+
+**Links introduced:** the `Stop` hook entry, which runs `ask_gate.py stop` on the hook's stdin; the hook input's `transcript_path`, which `stop` reads to find the turn's last assistant message, and `stop_hook_active`, which lets the second stop through; the reply tags, whose reader (`stop`) assumes `reserved:` names a category in `RESERVED` and `escalated:` names a decider ledger line or `unrun`. The reserved list stays one constant, read by both modes.
+
+**Acceptance criteria**
+
+1. `ask_gate.py stop` reads the Stop hook's JSON on stdin, loads the last assistant message from `transcript_path`, and finds its questions: every sentence ending in `?`, outside fenced code, inline code and quoted text (a `>` blockquote or text inside quotation marks).
+2. A question is tagged when `(reserved: <category>)` with a category in `RESERVED`, or `(escalated: <id>)` with a non-empty id, follows its `?` on the same line. An unknown category or an empty id is untagged.
+3. With every question tagged, or no question, or `stop_hook_active` true, or `GSTACK_ASK_GATE=off`, `stop` exits 0 with no output.
+4. With an untagged question and `stop_hook_active` false, `stop` prints `{"decision": "block", "reason": ...}`. The reason quotes each untagged question, gives the steps the card deny reason gives (questions file, input file, `decider_council.py ask --caller ask_gate`, act on the answer, one line to Dorian with the ledger line id), and says to tag a question that is Dorian's.
+5. Input that isn't JSON, a missing or unreadable transcript, or an exception lets the stop through and writes the error to stderr. A broken gate never holds a reply.
+6. `hooks.json` runs `ask_gate.py stop` on `Stop`, beside the existing `PreToolUse` entries.
+7. `test_ask_gate.py` covers, with transcripts written to a temporary folder and the script run as a subprocess: an untagged question held; each tag form let through; an unknown category and an empty id held; a question inside fenced code, inline code, a blockquote and quotation marks ignored; no question let through; `stop_hook_active` let through; `GSTACK_ASK_GATE=off` let through; bad stdin and a missing transcript let through with stderr written.
+8. The council README describes the tags. The team rule `feedback_questions_go_to_council.md` says prose questions are now checked and names the tags, and it no longer says no hook sees them; it's committed to `MoxyWolfLLC/Projects` as that directory's `INDEX.md` says.
+9. The council plugin's version moves a minor step in its `plugin.json` and marketplace entry, and the marketplace top-level version moves a minor step.
+
+**Clarifications:**
+
+- What counts as a question: any sentence ending in `?` outside code and quotes (council line 5b09e5193c35, unanimous).
+- The tag: visible, at the end of the question (council line 5b09e5193c35, Jev and the majority).
+- An untagged question: hold the stop once with the council steps (council line 5b09e5193c35, unanimous).
+- Inside an approved goal: the prose check reads only the tags; DC-004.10's approval check stays with cards (council line 5b09e5193c35, unanimous).
+
+**Not in this item:** judging whether a tagged question really is Dorian's (the gate trusts the tag, as it trusts a card's marker); reading messages before the last one of the turn; a check in sessions without the council plugin.
+
 ### XE-052 – A light-lane change that claims no design item releases without a coverage report, and /correct uses that path
 
 **Status:** done on merge of #445. Approved by Dorian 2026-12-02 ("Approve (Recommended)", about 7:25 AM PT, on a card marked `reserved:design`).
@@ -4560,6 +4595,7 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 
 - 2026-12-16: GO-031 to GO-033 added from goal factory-ideas (Dorian approved the goal at 07:43 MST and its scope at 07:54), built in goal factory-ideas-2 and brought to main through #531 after its whole-goal review's four findings were fixed; *Test the boundaries before adding item IDs* waived for GO-033 on his scope words, recorded by the decider council (line 536cf3361195).
 - 2026-12-16: XE-074 added: review depth follows the risk answers the model selector already records; a risky or trust-boundary change gets a second reviewer from another family. Dorian approved it at 16:35 MST, keeping one reviewer as the floor for every change.
+- 2026-12-16: DC-009 added: the ask gate reads a reply's prose questions on Stop, the hook DC-004 left for when the prose rule was ignored. Dorian repeated the rule that day and approved starting the build (19:32 MST).
 - 2026-12-11: SR-005 declared on Dorian's "Yes—approve both changes, with the $230 stop unchanged" (about 5:36 PM PT): the spec review reads its credential before it reserves, after a run with no credential booked its $54.35 reservation as spent.
 - 2026-12-11: SR-004 declared on Dorian's "Raise the reviewer's limit; keep I-177 together" (about 6:55 AM PT): the spec review's executor `max_tokens` and the bound's `O` go from 20,000 to 32,000, read from one constant, after two I-177 reviews stopped on the executor's limit. SR-003.3's `O` amended with it.
 - 2026-12-03: GO-029's Options compared says only a deleted, renamed or non-firing trigger stops the judges (review `20261202-215112-6636c78-32zjfu0i` F2, on Dorian's word). The pre-merge gate constraint says the app is on `main-gate`'s bypass list and keeps it, with `administration: write` on its installation, on his `reserved:design` answer “Yes, say it keeps the bypass”. The three goal checks stay required, and the agent never uses its bypass to merge (spec review A3). Dorian approved both edits and PR #466 at head `95945dc` at 5:58 AM PT (“Yes to all.”, answering “Approve the design wording fixes in PR #466? I'd say yes, and add a rule that the agent never uses its bypass to merge.”). On that answer the never-bypass rule is worded once, in "How it's built", the constraint and GO-029's Clarifications: the agent merges only when every gate passes, and on his instruction where the route needs one, and a change whose required checks can't pass, like GO-029, is merged by Dorian under his own login (spec review A1 of 2026-12-03). GO-029's Interfaces line says the holdout script is unchanged and the `goal-holdout` workflow passes over a `goal/**` base through `resolve --base main`, which finds the one pull request as criterion 3 says and outputs `skip=true` with exit 0 when its base isn't `main`, as built; this settles spec review C1 of the re-run after main merged in (the lead's call inside the approved goal).
