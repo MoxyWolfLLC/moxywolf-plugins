@@ -2571,6 +2571,145 @@ def merge_lanes(outs):
     return result
 
 
+# XE-074: the answers in a packet's model_selection.booleans that add a second reviewer. Risk never
+# removes one: a change skips review only through the light lane, which reads paths, not answers.
+SECOND_REVIEWER_WHEN = ("risky", "trust_boundary")
+
+
+def second_review_reasons(packet):
+    b = (packet.get("model_selection") or {}).get("booleans") or {}
+    return [k for k in SECOND_REVIEWER_WHEN if b.get(k) is True]
+
+
+def choose_second_reviewer(builder, first, packet):
+    """(tool, families tried). The first installed entry in REVIEWER_ORDER of a family that is neither
+    the builder's nor the first reviewer's, whose configured model meets its floor and whose use the
+    packet's data_use grants. (None, families) is a shortfall: the round goes on with one reviewer."""
+    skip = {family(builder), family(first)}
+    cands = [t for t in REVIEWER_ORDER if t in REVIEWERS and family(t) not in skip]
+    for t in cands:
+        if not installed(t) or not model_ok(t, REVIEWERS[t]["model"]):
+            continue
+        try:
+            data_permission(packet, tool=t)
+        except ValueError:
+            continue
+        return t, []
+    return None, sorted({family(t) for t in cands})
+
+
+def combine_reviews(outs):
+    """XE-074.4: findings through merge_lanes unchanged; then acceptance and blocker resolutions, which
+    merge_lanes takes from its first lane, are met or resolved only when every reviewer says so."""
+    m = merge_lanes(outs)
+    # Review F1: merge_lanes renumbers F1..; a fix round needs each prior blocker under its own id. A finding
+    # takes the id of a blocker some reviewer named in blocker_resolutions when it sits where that reviewer
+    # reported it; every other finding takes the lowest id no prior blocker or kept finding uses.
+    key = lambda f: (f["file"], f["line"], f.get("category", "general"))
+    prior = {r["id"] for o in outs for r in o.get("blocker_resolutions") or []}
+    claims = {}
+    for o in outs:
+        for f in o["findings"]:
+            if f["id"] in prior:
+                claims.setdefault(key(f), f["id"])
+    used, final = set(), {}
+    for f in m["findings"]:
+        fid = claims.get(key(f))
+        if fid and fid not in used:
+            final[key(f)] = fid
+            used.add(fid)
+    n = 0
+    for f in m["findings"]:
+        if key(f) not in final:
+            n += 1
+            while f"F{n}" in used or f"F{n}" in prior:
+                n += 1
+            final[key(f)] = f"F{n}"
+            used.add(f"F{n}")
+    m["findings"] = [dict(f, id=final[key(f)]) for f in m["findings"]]
+    regs = [final[key(f)] for o in outs for f in o["findings"] if f["id"] in (o.get("regressions_from_fixes") or [])]
+    m["regressions_from_fixes"] = sorted(set(regs), key=regs.index)
+    acc = [{c["criterion"]: c for c in o["acceptance"]} for o in outs]
+    m["acceptance"] = [dict(row, met=all(a.get(row["criterion"], {}).get("met") for a in acc),
+                            evidence=" | ".join(a[row["criterion"]]["evidence"] for a in acc if row["criterion"] in a))
+                       for row in outs[0]["acceptance"]]
+    res = [{r["id"]: r for r in o.get("blocker_resolutions") or []} for o in outs]
+    m["blocker_resolutions"] = [dict(r, resolved=all(x.get(r["id"], {}).get("resolved") for x in res),
+                                     evidence=" | ".join(x[r["id"]]["evidence"] for x in res if r["id"] in x))
+                                for r in outs[0].get("blocker_resolutions") or []]
+    blocked = (any(f["severity"] == "blocking" for f in m["findings"]) or not all(r["met"] for r in m["acceptance"])
+               or not all(r["resolved"] for r in m["blocker_resolutions"]))
+    m["verdict"] = "blocking_findings" if blocked else "no_blocking_findings"
+    m["notes"] = ((outs[0].get("notes") or "") + f" [merged from {len(outs)} reviewers]").strip()
+    return m
+
+
+def _coverage(examined, sent=None):
+    """(read or sent, offered) for one reviewer, or None when neither could be measured."""
+    ex = examined or {}
+    if ex.get("read_tracking") == "available" and ex.get("offered_count"):
+        return ex.get("examined_count", 0), ex["offered_count"]
+    s = ex.get("sent") or sent or {}
+    return (s.get("sent_count", 0), s["offered_count"]) if s.get("offered_count") else None
+
+
+def weakest_coverage(reviewers):
+    """XE-074 review F3: a merged round can't claim more than its weakest reviewer saw. reviewers is
+    [(tool, examined, sent)]; the one with the smallest share read (CLI) or sent (api) is the round's."""
+    seen = [(t, c) for t, ex, sent in reviewers for c in [_coverage(ex, sent)] if c]
+    if not seen:
+        return {"tool": None, "examined": None, "offered": None, "why": "no reviewer's reads could be measured"}
+    tool, (n, of) = min(seen, key=lambda x: x[1][0] / x[1][1])
+    return {"tool": tool, "examined": n, "offered": of}
+
+
+
+def examine_reviewer(tool, run, surf):
+    """XE-074 review F3: (result, examined) for one reviewer's run: its reads on a CLI transport, what it
+    was sent on an api one, and not_applicable for the selftest fake."""
+    if _SELFTEST and os.environ.get("GSTACK_PEER_REVIEW_FAKE_CMD"):
+        return run(), {"read_tracking": "not_applicable", "why": "selftest fake reviewer"}
+    if REVIEWERS[tool]["transport"] != "cli":   # review F3 round 2: an api reviewer's coverage is what it was sent
+        res = run()
+        # review F3 round 3: lanes run in child processes and return their sent list as res[3]
+        sent = (res[3] if len(res) > 3 else LAST_SENT_SURFACE) or []
+        return res, {"read_tracking": "not_applicable", "why": "api transport; it read what it was sent",
+                     "sent": {"files": sent, "sent_count": sum(1 for f in sent if f.get("sent")),
+                              "offered_count": len(sent)}}
+    _age_atimes(surf)
+    b = _atime_map(surf) if read_tracking_probe(surf) else None
+    res = run()
+    return res, examined_report(b, surf)
+
+
+def add_second_reviewer(record, packet, builder, first, call, raw, prior, dispositions,
+                        examine=lambda tool, run: (run(), None)):
+    """XE-074: records who reviewed and why, runs the second reviewer when the packet's answers call for
+    one, and returns the raw output the round validates. A second reviewer that fails raises, so the
+    round takes its outcome, as a lone reviewer's failure does. ponytail: runs after the first, not
+    beside it; run them at once if two-reviewer rounds get slow."""
+    reasons = second_review_reasons(packet)
+    record["reviewers"] = [{"tool": first, "family": family(first), "reasons": ["base"]}] + record.get("reviewers", [])[1:]
+    if not reasons:
+        return raw
+    second, tried = choose_second_reviewer(builder, first, packet)
+    if second is None:
+        record["shortfall"] = {"reasons": reasons, "families_tried": tried}
+        return raw
+    entry = {"tool": second, "family": family(second), "reasons": reasons, "model": None}
+    record["reviewers"].append(entry)   # review F2: on the roster before it runs, so a failure keeps it
+    res, examined = examine(second, lambda: call(second))
+    entry["model"] = res[1]
+    if examined is not None:   # review F3: the second reviewer is held to the read check the first is
+        entry["examined"] = examined
+        if examined_nothing(examined):
+            raise ReviewError("examined_nothing", f"second reviewer {second} opened 0 of "
+                              f"{examined.get('offered_count')} offered files")
+    record["weakest_coverage"] = weakest_coverage([(first, record.get("examined"), record.get("sent")),
+                                                   (second, examined, None)])
+    outs = [validate(r, packet, prior, dispositions) for r in (raw, res[0])]
+    return json.dumps(combine_reviews(outs))
+
 def run_review_lanes(reviewer, prompt, surf, timeout, named, groups, packet, prior, dispositions):
     """XE-049.13: lane 1 reviews the whole change on the surface itself; each focus lane gets its own
     copy of the surface (a CLI reviewer writes its schema and last message there) and runs at once.
@@ -4044,6 +4183,7 @@ def cmd_round(a):
                 finally:   # ME-003 review F1: a refused advisor is recorded too; run_reviewer resets it on entry
                     if tool == "claude":
                         record["reviewer_advisor"] = LAST_REVIEWER_ADVISOR
+        record["reviewers"] = [{"tool": reviewer, "family": family(reviewer), "reasons": ["base"]}]   # XE-074 review F2
         reviewer, is_fallback, result, tried = run_with_fallback(state["builder"], packet, reviewer, is_fallback, call)
         if tried:   # XE-049.19: the record and state name the reviewer that ran, and every one passed over
             record["fallbacks"] = tried
@@ -4081,6 +4221,8 @@ def cmd_round(a):
                                          "resolution, so reads cannot be measured"}
         else:
             record["examined"] = examined_report(before, surf)
+        raw = add_second_reviewer(record, packet, state["builder"], reviewer, call, raw, prior, dispositions,
+                                  lambda tool, run: examine_reviewer(tool, run, surf))   # XE-074
         record["raw"] = raw
         # XE-015. EV-001 applied to the reviewer: a round that opened none of the files it was
         # offered has examined nothing, whatever its verdict says. Refused here rather than left
@@ -4141,6 +4283,8 @@ def cmd_round(a):
         if getattr(e, "tried", None):   # XE-049.19: who was passed over, and who was running when it stopped
             record["fallbacks"] = e.tried
             record["reviewer"], record["reviewer_family"], record["reviewer_is_fallback"] = e.reviewer, family(e.reviewer), True
+            if record.get("reviewers") and len(record["reviewers"]) == 1:   # XE-074 review F2
+                record["reviewers"][0].update(tool=e.reviewer, family=family(e.reviewer))
     finally:
         teardown(packet["repos"], root)
     record["outcome"] = outcome

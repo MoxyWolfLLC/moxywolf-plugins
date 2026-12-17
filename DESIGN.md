@@ -4200,6 +4200,43 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** drawing a goal that is already approved or running, comparing the drawing with the built result, any change to `goal_new.py` or the intake check, and installing Archify.
 
+### XE-074 – Review depth follows the change's risk
+
+**Status:** done on merge of #532. Approved by Dorian 2026-12-16 (16:35 MST): "Yes", to the draft with one reviewer kept as the floor for every change, against the council's answer that docs-only changes skip review (line 464d7f8a260a).
+
+**Spec:** Every change gets one independent reviewer today, whatever it touches. The zazencodes software factory scales review to risk, and Dorian chose that idea for its own item on 2026-12-16 ("Let's run with idea three"). The build's model selector already asks the decider council whether each packet is risky or crosses a trust boundary and records the answers in the packet. After this item, a packet whose recorded answers mark it risky or trust-boundary gets a second reviewer from another model family, and both review the whole change with the same prompt. Their findings merge the way review lanes already merge. Every other packet keeps one reviewer, as today. Risk never removes review: a change skips review only through the existing light lane, which is decided by the paths it changes, not by a model's answer. When only one family other than the builder's is available, the review runs with one reviewer and its round record names the shortfall.
+
+**Complexity:**
+
+- Future-proofing: none. Two reviewers at most; the table names two answers.
+- Direct use: the reviewer choice and round in `plugins/gstack-execution/scripts/peer_review.py`, one new test file, the README Version history, the version in `plugin.json`, its marketplace entry and the marketplace top level.
+- Interfaces: each round record gains a `reviewers` list and, when a second reviewer was due and none ran, a `shortfall` field. No packet field, command flag or vocabulary term is added.
+
+**Links introduced:** the dispatcher reads the packet's existing `model_selection.booleans` (`risky`, `trust_boundary`), which `model_select.mjs recommend` writes; nothing else writes them. Each round record's new `reviewers` list holds, per reviewer, the tool, its model family and the reasons it ran (`base` for the first; `risky`, `trust_boundary` or both for the second). The round record's separate `shortfall` field, present only when a second reviewer was due and none ran, names the families tried. `release` and `record-release` read the round's verdict as before and don't read the list.
+
+**Acceptance criteria**
+
+1. A constant table in `peer_review.py` maps `model_selection.booleans.risky` and `model_selection.booleans.trust_boundary` to a second reviewer. A packet with neither true, or with no `booleans`, gets one reviewer, chosen as today.
+2. The second reviewer is the first installed entry in the reviewer order whose family differs from both the builder's and the first reviewer's and whose configured model meets the same floors (XE-013). An entry configured below the floor isn't eligible, so having only that one is a shortfall; a reviewer that reports a model below the floor at run time is a failure under criterion 3.
+3. When a second reviewer is due and no such entry is installed, the round runs with one reviewer, and its record carries the `shortfall` field naming the families tried. It is not `review_unavailable`. A second reviewer that starts and then fails (timeout, malformed output, below the floor, unusable) gives the round that outcome, as a lone reviewer's failure does today; it isn't a shortfall.
+4. Both reviewers get the same prompt and surface for the whole change. Their findings merge through the existing review-lane merge (`merge_lanes`), unchanged: once per file, line and category, the stronger severity winning. Acceptance and blocker resolutions, which `merge_lanes` takes from its first lane only, are combined in a separate step after it: a criterion is met only when every reviewer says so. In a fix round, every prior blocker needs a resolution from each reviewer in that round, whoever raised it; one that any of them leaves unresolved stays blocking. An unmet acceptance criterion from either reviewer blocks.
+5. Each round record has a `reviewers` list naming each reviewer's tool, family and reasons; a second reviewer due for both answers lists both.
+6. A new `test_*.py` beside the dispatcher, which `run_all_tests.py` discovers unedited, covers: no risk (one reviewer), risky (two), trust boundary (two), the shortfall, and the merge.
+7. The plugin version moves a minor step in `plugin.json` and its marketplace entry, and the marketplace top-level version moves a minor step. The README Version history gains an entry naming XE-074.
+
+**Clarifications:**
+
+- Only one other family available: run one reviewer and record the shortfall (council line 464d7f8a260a, unanimous).
+- Where the rule lives: a constant table in `peer_review.py` (council line 464d7f8a260a, unanimous).
+- What the second reviewer reviews: the whole change with the same prompt (council line 464d7f8a260a, Jev's answer; the other two voices chose a security focus prompt).
+- A fix round whose roster differs from an earlier round's: every reviewer in the current round must resolve each prior blocker (council line 1cab78920e8f, Jev's answer and the majority).
+- A second reviewer that fails at run time: the round takes its outcome, as today (council line 6862118c6e48, unanimous).
+- Coverage and release: the merged round carries coverage as one review does today, and a shortfall round releases normally (council line 6862118c6e48, unanimous). When the two reviewers report different coverage, the round carries the weaker, as a merged review can't claim more than its weakest part.
+- The `shortfall` record, the reasons when both answers hold, and the merge: answered from this item's own Spec and Links (a separate field, both reasons, the existing lane merge).
+- Does a docs-only change get less review: no, one reviewer stays the floor (Dorian, 2026-12-16, reversing the council's unanimous answer on line 464d7f8a260a).
+
+**Not in this item:** a security-focused prompt, a third reviewer, cheaper reviewer models for low risk, and any change to the light lane or to `model_select.mjs`.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -4522,6 +4559,7 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 ## Amendments log
 
 - 2026-12-16: GO-031 to GO-033 added from goal factory-ideas (Dorian approved the goal at 07:43 MST and its scope at 07:54), built in goal factory-ideas-2 and brought to main through #531 after its whole-goal review's four findings were fixed; *Test the boundaries before adding item IDs* waived for GO-033 on his scope words, recorded by the decider council (line 536cf3361195).
+- 2026-12-16: XE-074 added: review depth follows the risk answers the model selector already records; a risky or trust-boundary change gets a second reviewer from another family. Dorian approved it at 16:35 MST, keeping one reviewer as the floor for every change.
 - 2026-12-11: SR-005 declared on Dorian's "Yes—approve both changes, with the $230 stop unchanged" (about 5:36 PM PT): the spec review reads its credential before it reserves, after a run with no credential booked its $54.35 reservation as spent.
 - 2026-12-11: SR-004 declared on Dorian's "Raise the reviewer's limit; keep I-177 together" (about 6:55 AM PT): the spec review's executor `max_tokens` and the bound's `O` go from 20,000 to 32,000, read from one constant, after two I-177 reviews stopped on the executor's limit. SR-003.3's `O` amended with it.
 - 2026-12-03: GO-029's Options compared says only a deleted, renamed or non-firing trigger stops the judges (review `20261202-215112-6636c78-32zjfu0i` F2, on Dorian's word). The pre-merge gate constraint says the app is on `main-gate`'s bypass list and keeps it, with `administration: write` on its installation, on his `reserved:design` answer “Yes, say it keeps the bypass”. The three goal checks stay required, and the agent never uses its bypass to merge (spec review A3). Dorian approved both edits and PR #466 at head `95945dc` at 5:58 AM PT (“Yes to all.”, answering “Approve the design wording fixes in PR #466? I'd say yes, and add a rule that the agent never uses its bypass to merge.”). On that answer the never-bypass rule is worded once, in "How it's built", the constraint and GO-029's Clarifications: the agent merges only when every gate passes, and on his instruction where the route needs one, and a change whose required checks can't pass, like GO-029, is merged by Dorian under his own login (spec review A1 of 2026-12-03). GO-029's Interfaces line says the holdout script is unchanged and the `goal-holdout` workflow passes over a `goal/**` base through `resolve --base main`, which finds the one pull request as criterion 3 says and outputs `skip=true` with exit 0 when its base isn't `main`, as built; this settles spec review C1 of the re-run after main merged in (the lead's call inside the approved goal).
