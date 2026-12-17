@@ -210,5 +210,78 @@ open(a.log, "a").write(json.dumps(row, ensure_ascii=False) + "\\n")
         self.assertNotIn("hooks", m)
 
 
+
+class StopGate(unittest.TestCase):
+    """DC-009.7: ask_gate.py stop, run as the Stop hook runs it, on transcripts in a temporary folder."""
+
+    def stop(self, text, active=False, transcript=True, stdin=None, **env):
+        d = Path(tempfile.mkdtemp())
+        t = d / "t.jsonl"
+        if transcript:
+            lines = [{"type": "user", "message": {"role": "user", "content": "go"}},
+                     {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "earlier?"}]}},
+                     {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "name": "Bash", "input": {}}]}},
+                     {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}]
+            t.write_text("\n".join(json.dumps(x) for x in lines) + "\n")
+        hook = {"hook_event_name": "Stop", "transcript_path": str(t), "stop_hook_active": active}
+        e = {k: v for k, v in os.environ.items() if k != "GSTACK_ASK_GATE"}
+        e.update(env)
+        return subprocess.run([sys.executable, str(GATE), "stop"], input=json.dumps(hook) if stdin is None else stdin,
+                              capture_output=True, text=True, env=e, timeout=30)
+
+    def passed(self, r):
+        self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
+
+    def held(self, r):
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("decider_council.py ask --caller ask_gate", out["reason"])
+        return out["reason"]
+
+    def test_an_untagged_question_is_held_and_quoted(self):
+        reason = self.held(self.stop("Done. Which layout do you want, flat or nested?"))
+        self.assertIn("Which layout do you want, flat or nested?", reason)
+        self.assertIn("(reserved: <category>)", reason)
+
+    def test_each_tag_form_passes(self):
+        for cat in RESERVED:
+            self.passed(self.stop(f"Should I merge #532? (reserved: {cat})"))
+        self.passed(self.stop("Flat or nested? (escalated: 5b09e5193c35)"))
+        self.passed(self.stop("Flat or nested? (escalated: unrun)"))
+        self.passed(self.stop("**Merge it?** (reserved: release)"))
+
+    def test_an_unknown_category_or_empty_id_is_held(self):
+        self.held(self.stop("Merge it? (reserved: whim)"))
+        self.held(self.stop("Merge it? (escalated: )"))
+
+    def test_a_tag_covers_only_the_question_it_follows(self):
+        reason = self.held(self.stop("Flat or nested? Merge it? (reserved: release)"))
+        self.assertIn("Flat or nested?", reason)
+        self.assertNotIn("Merge it?", reason)
+
+    def test_code_and_quotes_are_not_questions(self):
+        for text in ["Run this:\n```\nwhy?\n```\nDone.", "The flag is `--ask?` now.", "> Why are you asking me?\nNoted.",
+                     'He said "why are you asking me?" and I fixed it.', "He said \u201cwhy?\u201d so I fixed it.",
+                     "See https://example.com/a?b=1 for it."]:
+            self.passed(self.stop(text))
+
+    def test_no_question_passes(self):
+        self.passed(self.stop("Merged. Nothing else to do."))
+
+    def test_the_second_stop_always_passes(self):
+        self.passed(self.stop("Which layout?", active=True))
+
+    def test_the_switch_passes(self):
+        self.passed(self.stop("Which layout?", GSTACK_ASK_GATE="off"))
+
+    def test_a_broken_input_passes_loudly(self):
+        r = self.stop("x", stdin="not json")
+        self.passed(r)
+        self.assertIn("ask_gate", r.stderr)
+        r = self.stop("Which layout?", transcript=False)
+        self.passed(r)
+        self.assertIn("ask_gate", r.stderr)
+
 if __name__ == "__main__":
     unittest.main()

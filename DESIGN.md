@@ -3722,7 +3722,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### DC-009 – The ask gate reads a reply's prose questions too
 
-**Status:** planned. Dorian approved starting the build 2026-12-16 (19:32 MST): "Yes", to building the check for "Questions that aren't Dorian's go to the council, not to him" after `/correct` logged his repeat of it (#534).
+**Status:** building. Dorian approved the amendment 2026-12-17 (10:24 MST): "Yes". He approved starting the build 2026-12-16 (19:32 MST): "Yes", to building the check for "Questions that aren't Dorian's go to the council, not to him" after `/correct` logged his repeat of it (#534).
 
 **Spec:** DC-004's gate stops a question card that isn't Dorian's, but a question written into a reply passes, and DC-004 left a Stop hook for the day the prose rule was ignored. That day was 2026-12-16: the lead asked Dorian design questions in a reply, and he said "Why are you asking me these design rules? You should be asking the council." After this item, when a turn ends, the gate reads the reply's last assistant message. Each question in it must carry a visible tag at its end, `(reserved: <category>)` with a category from the same reserved list or `(escalated: <line id>)`. A reply with an untagged question is held once: the session gets the same council steps a denied card gets and rewrites the reply. The next stop always goes through, so a wrong hold costs one rewrite, never a loop. The approved-goal check of DC-004.10 stays with cards; the prose check reads only the tags.
 
