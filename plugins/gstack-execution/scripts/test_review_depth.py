@@ -142,5 +142,55 @@ class Round(unittest.TestCase):
         self.assertEqual(e.exception.outcome, "timeout")
 
 
+
+class Round1Fixes(unittest.TestCase):
+    """Review 20261216-155625-8ff167d-m5klto_6: F1 ids in a fix round, F2 roster on failure, F3 each reviewer examined."""
+    PRIOR = {"findings": [f("F1", "a.py", 1, "blocking"), f("F2", "b.py", 1, "blocking")]}
+    DISP = {"F1": "fixed", "F2": "fixed"}
+
+    def res(self, fid, ok):
+        return {"id": fid, "resolved": ok, "evidence": "e"}
+
+    def test_a_retained_prior_blocker_keeps_its_id(self):
+        a = out([f("F2", "b.py", 1, "blocking")], resolutions=[self.res("F1", True), self.res("F2", False)])
+        b = out([f("F2", "b.py", 1, "blocking"), f("F3", "c.py", 2, "blocking")],
+                resolutions=[self.res("F1", True), self.res("F2", False)])
+        m = pr.validate(json.dumps(pr.combine_reviews([a, b])), packet(risky=True), self.PRIOR, self.DISP)
+        self.assertEqual(sorted((x["id"], x["file"]) for x in m["findings"]), [("F2", "b.py"), ("F3", "c.py")])
+        self.assertEqual({r["id"]: r["resolved"] for r in m["blocker_resolutions"]}, {"F1": True, "F2": False})
+
+    def test_one_reviewer_keeping_a_blocker_keeps_it_blocking(self):
+        a = out(resolutions=[self.res("F1", True), self.res("F2", True)])
+        b = out([f("F1", "a.py", 1, "blocking")], resolutions=[self.res("F1", False), self.res("F2", True)])
+        m = pr.validate(json.dumps(pr.combine_reviews([a, b])), packet(risky=True), self.PRIOR, self.DISP)
+        self.assertEqual([(x["id"], x["severity"]) for x in m["findings"]], [("F1", "blocking")])
+        self.assertEqual(m["verdict"], "blocking_findings")
+
+    def test_a_new_finding_never_takes_a_prior_blockers_id(self):
+        a = out([f("F1", "z.py", 9, "blocking")], resolutions=[self.res("F1", False)])
+        b = out([f("F1", "a.py", 1, "blocking"), f("F2", "y.py", 4)], resolutions=[self.res("F1", False)])
+        ids = [x["id"] for x in pr.combine_reviews([a, b])["findings"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(ids.count("F1"), 1)
+
+    def test_a_failed_second_reviewer_is_on_the_roster(self):
+        record = {}
+
+        def call(tool):
+            raise pr.ReviewError("timeout", "slow")
+        with mock.patch.object(pr, "installed", lambda t: True), mock.patch.object(pr, "model_ok", lambda t, m: True):
+            with self.assertRaises(pr.ReviewError):
+                pr.add_second_reviewer(record, packet(risky=True), "claude", "codex", call, json.dumps(out()), None, {})
+        self.assertEqual([(r["tool"], r["model"]) for r in record["reviewers"][1:]], [("gemini", None)])
+
+    def test_a_second_reviewer_that_opened_nothing_fails_the_round(self):
+        nothing = {"read_tracking": "measured", "offered_count": 3, "examined_count": 0, "examined": []}
+        with mock.patch.object(pr, "installed", lambda t: True), mock.patch.object(pr, "model_ok", lambda t, m: True), \
+                mock.patch.object(pr, "examined_nothing", lambda ex: ex is nothing):
+            with self.assertRaises(pr.ReviewError) as e:
+                pr.add_second_reviewer({}, packet(risky=True), "claude", "codex", lambda t: (json.dumps(out()), "m"),
+                                       json.dumps(out()), None, {}, examine=lambda tool, run: (run(), nothing))
+        self.assertEqual(e.exception.outcome, "examined_nothing")
+
 if __name__ == "__main__":
     unittest.main()
