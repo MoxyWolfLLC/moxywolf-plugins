@@ -38,9 +38,9 @@ def test_fallback_is_permitted_but_recorded_as_one():
     with _on_path("codex", "gemini"):
         tool, fb = pr.choose_reviewer("claude")
         assert (tool, fb) == ("codex", False), (tool, fb)
-    with _on_path("gemini"):                      # preferred reviewer absent
-        tool, fb = pr.choose_reviewer("claude")
-        assert (tool, fb) == ("gemini", True), (tool, fb)
+    with _on_path("claude"):                      # preferred reviewer absent (XE-075: the gemini CLI left the order)
+        tool, fb = pr.choose_reviewer("gemini")
+        assert (tool, fb) == ("claude", True), (tool, fb)
 
 
 def test_no_independent_reviewer_is_unavailable_not_a_pass():
@@ -82,10 +82,10 @@ def test_open_records_which_independence_was_obtained():
                         "allow_repository": True, "allow_history": True,
                         "allowed_tools": ["claude", "codex", "gemini"], "allowed_commands": [],
                         "output_roots": ["/tmp"]}}
-    with _on_path("gemini"):
-        tool, fb = pr.choose_reviewer("claude")
+    with _on_path("claude"):   # XE-075: a gemini builder, the preferred codex absent
+        tool, fb = pr.choose_reviewer("gemini")
     # the record must carry family and fallback, not only the tool name
-    assert pr.family(tool) == "gemini" and fb is True
+    assert pr.family(tool) == "claude" and fb is True
     assert pr.family("codex") == "gpt" != pr.family("claude")
 
 
