@@ -108,6 +108,12 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/peer_review.py" round <review-id> --head 
 
 Each fix round must return `blocker_resolutions` with one `{id, resolved: boolean, evidence}` entry for every prior blocker. A resolved blocker requires a `fixed` or `disproved` disposition; an unresolved blocker remains a blocking finding. Omission cannot resolve it. Base becomes the previous head; the reviewer verifies the dispositions and checks for regressions from the fixes; it does not restart a full review. Two fix-verification rounds by default. When the limit is hit with blockers open, the outcome is `rounds_exhausted` and `round-N.json` carries an `escalation` list: present it to the user as the exact disagreement, one line per finding, and stop. Exhaustion is never approval. Nonpassing rounds exit nonzero. Only `opened` and `blocking_findings` permit another round; terminal outcomes require a new review.
 
+## Step 4b: Walkthrough for the Release Owner (optional)
+
+Once, after the final round of the review, whatever its outcome, and only when at least one round completed (otherwise the report carries no `Walkthrough:` line): if the `archify-pr` skill (tt-a1i/archify, with its core `archify` skill; listed as `archify-pr` or `archify:archify-pr`) is in the session's skill list, run it on each repository's final reviewed range, base..head from the last completed round, and save one walkthrough per repository as `$GSTACK_PEER_REVIEW_DIR/<review-id>/walkthrough-<index>-<repo>.html`, where `<index>` is the repository's zero-based position in the packet's `repos` and `<repo>` its directory's name. Each repository gets its own `Walkthrough:` line in the report, naming its file or its reason. If the skill is not in the list, every line is `Walkthrough: not built (archify-pr not installed)`. If a run does not complete without error with a non-empty HTML file, delete any partial file and that repository's line is `Walkthrough: not built (archify-pr failed)`; each line stands on its own, so one repository can be built while another failed. A round after this step belongs to a new review, which builds its own.
+
+The walkthrough is for the Release Owner only. It is not put in a packet, the reviewer's surface or prompt, a disposition or a release handoff, and it is not evidence for any acceptance criterion. Do not run Archify's `pr attach`: this step posts to no pull request, issue or comment and commits or pushes nothing. It never changes an outcome or blocks a step. Do not copy Archify's text into the report.
+
 ## Step 5: Report
 
 ```
@@ -123,6 +129,7 @@ Findings:  {N blocking → fixed/disproved/deferred/unresolved}, {N follow_up}, 
 Escalation: {exact disagreement per unresolved finding, or "none"}
 Verified:   {what the reviewer opened and what tests the builder ran, through which path}
 Unverified: {what was not, and why}
+Walkthrough: {path | not built (<reason>)}  (one line per repo)
 ```
 
 A passing review is not release authorization. Follow the [release handoff contract](../skills/gstack-execution/references/peer-review-contract.md#release-boundary): `release` prepares evidence and stops; the agent merges the reviewed head under DR-113 (a `CODEOWNERS` path also needs the Release Owner's approval); `record-release` reads that merge record.

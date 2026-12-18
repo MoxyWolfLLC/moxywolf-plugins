@@ -1,0 +1,94 @@
+{
+  "schema": "spec-review/3",
+  "doc": "DESIGN.md",
+  "item": "SEO-004",
+  "scope_sha256": "6b4c82d2e881a01f3465203a6843d188f6ea646c3d86f2a60a76ddf8b1cfbc53",
+  "reviewed_at": "2026-12-15T07:06:22+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-1",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 9593,
+      "output_tokens": 6271,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 15904,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 12324,
+      "output_tokens": 1272,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-1"
+    },
+    {
+      "input_tokens": 16302,
+      "output_tokens": 1237,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "Constraints: Endform E2E gate / SEO-002 evidence bullet",
+        "SEO-004 criterion 5",
+        "SEO-004 After merge"
+      ],
+      "question": "SEO-004 ships a dashboard, yet the constraint says SEO-002's endpoint has nothing a browser could load and its evidence is calls against the deployed URL. Which evidence is required for SEO-004 to reach released: the pre-merge Mac run over a scratch store, calls against the deployed URL, or the post-merge browser run that is not a release gate?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "SEO-004 criterion 2",
+        "SEO-004 criterion 3"
+      ],
+      "question": "What is saved, logged and returned when a topic or rank task is still queued (40601 or 40602) at the 200-second stop? Does a run that fails part way save a snapshot?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "The agent merges on a clean review, not on words",
+        "Coverage is mandatory",
+        "XE-049.7"
+      ],
+      "question": "A `light`-lane change has no review (XE-049.7), yet the merge bullet refers to a `light`-lane review and *Coverage is mandatory* requires coverage `checked` for a `light`-lane change that claims a design item. What is coverage measured on when there is no review?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "SEO-004 criterion 4",
+        "SEO-004 Clarifications (page lock)"
+      ],
+      "question": "Criterion 4 blocks a second run 'until it ends', but the Clarifications unlock the page when the tool call returns even if a crawl is still running. Does 'ends' mean the tool call returning or the underlying run finishing?"
+    }
+  ]
+}

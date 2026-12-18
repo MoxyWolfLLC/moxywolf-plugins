@@ -1,0 +1,12 @@
+{
+  "name": "seo-research-dashboard-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The seo-research dashboard's MCP server. No dependencies: it speaks the MCP stdio wire itself, so the plugin starts with no install step.",
+  "type": "module",
+  "main": "index.mjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {}
+}

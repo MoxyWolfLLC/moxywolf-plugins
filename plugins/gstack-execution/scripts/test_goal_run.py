@@ -1,6 +1,7 @@
 """GO-003: the runner, with stub builds. Every 'item' here is a commit made by the test; the runner
 only sees heads, the goal folder on main and its own ledger, as it would in a real run."""
 import json
+import re
 import os
 import socket
 import subprocess
@@ -1440,6 +1441,230 @@ class EndToEndDemonstration(RunnerFixture):
         self.assertEqual(json.loads(self.git("show", f"{goal_merge}:.claude-plugin/marketplace.json"))["version"], "1.1.0")
         self.assertEqual(out["delivery_status"], "complete"); self.assertEqual(st["outcome"], "complete")
         self.log("completion", st["outcome"], st["reason"])
+
+
+class RunCap(RunnerFixture):
+    """GO-031: at most RUN_CAP goal runs in progress, and a new goal version closes its earlier
+    versions' open run pull requests."""
+
+    def put_run(self, goal_id, outcome=None, text=None):
+        d = Path(os.environ["GSTACK_GOAL_RUN_DIR"], goal_id)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "state.json").write_text(text if text is not None else json.dumps({"goal": goal_id, "outcome": outcome}))
+        return d / "state.json"
+
+    def cli(self, *argv):
+        import contextlib, io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = gr.main(list(argv), self.repo)
+        return rc, out.getvalue()
+
+    def test_runs_below_the_cap_exits_0(self):
+        self.put_run("b"); self.put_run("a")
+        rc, out = self.cli("runs")
+        self.assertEqual((rc, json.loads(out)), (0, {"in_progress": ["a", "b"], "cap": 3}))
+
+    def test_runs_at_and_above_the_cap_exits_3(self):
+        for g in ("a", "b", "c"):
+            self.put_run(g)
+        self.assertEqual(self.cli("runs")[0], 3)
+        self.put_run("d")
+        rc, out = self.cli("runs")
+        self.assertEqual((rc, json.loads(out)["in_progress"]), (3, ["a", "b", "c", "d"]))
+
+    def test_an_ended_run_is_not_counted_and_a_folder_without_state_is_skipped(self):
+        self.put_run("a"); self.put_run("b"); self.put_run("done", outcome="complete")
+        Path(os.environ["GSTACK_GOAL_RUN_DIR"], "empty").mkdir()
+        Path(os.environ["GSTACK_GOAL_RUN_DIR"], "note.txt").write_text("x")
+        rc, out = self.cli("runs")
+        self.assertEqual((rc, json.loads(out)["in_progress"]), (0, ["a", "b"]))
+
+    def test_an_unreadable_state_refuses_with_its_path(self):
+        p = self.put_run("bad", text="{not json")
+        rc, out = self.cli("runs")
+        self.assertEqual((rc, out.strip()), (1, f"REFUSED: cannot read {p}"))
+        self.put_run("bad", text=json.dumps({"goal": "bad"}))
+        self.assertEqual(self.cli("runs")[0], 1)
+
+    def test_start_at_the_cap_refuses_before_anything_is_written(self):
+        for g in ("x", "y", "z"):
+            self.put_run(g)
+        with self.assertRaisesRegex(gr.Refused, r"^3 goal runs are in progress: x, y, z$"):
+            self.start()
+        self.assertEqual(self.branches, [])
+        self.assertFalse(Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1").exists())
+
+    def test_the_version_rule(self):
+        prs = [{"number": n, "state": "open", "head": f"goal/{h}", "base": "main"}
+               for n, h in ((5, "demo"), (3, "demo-2"), (9, "demo-tools"), (4, "demo-3"))]
+        self.assertEqual(gr.superseded("demo-4", prs), [3, 4, 5])
+        self.assertEqual(gr.superseded("demo-2", prs), [5])
+        self.assertEqual(gr.superseded("demo", prs), [])
+        self.assertEqual(gr.superseded("demo-tools", prs), [])
+        self.assertEqual(gr.superseded("demo-02", prs), [])
+        closed = [dict(p, state="closed") for p in prs] + [dict(prs[0], base="dev")]
+        self.assertEqual(gr.superseded("demo-4", closed), [])
+
+    def test_superseded_cli_reads_a_file(self):
+        f = Path(self.tmp.name, "prs.json")
+        f.write_text(json.dumps([{"number": 7, "state": "open", "head": "goal/demo", "base": "main"}]))
+        rc, out = self.cli("superseded", "demo-2", "--prs", str(f))
+        self.assertEqual((rc, json.loads(out)), (0, [7]))
+        rc, out = self.cli("superseded", "demo-2", "--prs", str(f) + ".missing")
+        self.assertEqual((rc, out.strip()), (1, f"REFUSED: cannot read {f}.missing"))
+
+    def test_start_closes_earlier_versions_and_a_refused_start_closes_nothing(self):
+        prs = [{"number": 2, "state": "open", "head": "goal/g", "base": "main"},
+               {"number": 8, "state": "open", "head": "goal/other", "base": "main"}]
+        closed = []
+        self.git("mv", "goals/g1", "goals/g-2"); self.git("commit", "-q", "-m", "rename")
+        self.tree = self.git("rev-parse", "main:goals/g-2")
+        with self.assertRaisesRegex(gr.Refused, "verify refused"):
+            gr.start(self.repo, "g-2", 7, "claude/c", self.verify(errors=["no"]), {"contents": "write"}, self.create,
+                     base="main", repo_name="o/r", environments=lambda: ["goal-holdout"],
+                     list_prs=lambda: prs, close_pr=lambda n, body: closed.append((n, body)))
+        self.assertEqual(closed, [])
+        gr.start(self.repo, "g-2", 7, "claude/c", self.verify(), {"contents": "write"}, self.create,
+                 base="main", repo_name="o/r", environments=lambda: ["goal-holdout"],
+                 list_prs=lambda: prs, close_pr=lambda n, body: closed.append((n, body)))
+        self.assertEqual(closed, [(2, "Superseded by goal g-2.")])
+
+    def test_a_failed_close_refuses_the_start_and_names_the_pull_request(self):
+        prs = [{"number": 2, "state": "open", "head": "goal/g", "base": "main"}]
+        self.git("mv", "goals/g1", "goals/g-2"); self.git("commit", "-q", "-m", "rename")
+        self.tree = self.git("rev-parse", "main:goals/g-2")
+
+        def boom(n, body):
+            raise OSError("HTTP 403")
+        with self.assertRaisesRegex(gr.Refused, r"could not close superseded pull request #2: HTTP 403"):
+            gr.start(self.repo, "g-2", 7, "claude/c", self.verify(), {"contents": "write"}, self.create,
+                     base="main", repo_name="o/r", environments=lambda: ["goal-holdout"],
+                     list_prs=lambda: prs, close_pr=boom)
+        self.assertFalse(Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g-2", "state.json").exists())
+
+
+class SpendByItem(unittest.TestCase):
+    """GO-033: a run's spend split by item, from the ledger goal_spend.py writes."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = os.environ.get("GSTACK_GOAL_RUN_DIR")
+        os.environ["GSTACK_GOAL_RUN_DIR"] = self.tmp.name
+        self.d = Path(self.tmp.name, "s")
+        self.d.mkdir()
+
+    def tearDown(self):
+        os.environ.pop("GSTACK_GOAL_RUN_DIR", None) if self.saved is None else os.environ.__setitem__("GSTACK_GOAL_RUN_DIR", self.saved)
+        self.tmp.cleanup()
+
+    def seed(self, results, costs, raw=None):
+        (self.d / "state.json").write_text(json.dumps({"goal": "s", "outcome": None, "results": results}))
+        (self.d / "spend.jsonl").write_text(raw if raw is not None else "".join(
+            json.dumps({"provider": "openrouter", "cost": c, "transport": "api"}) + "\n" for c in costs))
+
+    def test_two_items_a_null_cost_and_lines_after_the_last_item(self):
+        self.seed([{"item": 1, "spend_lines": 2}, {"item": 2, "spend_lines": 4}], ["0.10", "0.20", None, "1.00", "0.05"])
+        self.assertEqual(gr.spend_by_item("s"), {"items": {"1": {"cost": "0.30", "calls": 2}, "2": {"cost": "1.00", "calls": 2}},
+                                                 "after_last_item": {"cost": "0.05", "calls": 1}, "unattributed_items": []})
+
+    def test_an_old_result_without_spend_lines_goes_to_the_next_item(self):
+        self.seed([{"item": 1}, {"item": 2, "spend_lines": 3}], ["0.10", "0.20", "0.30"])
+        self.assertEqual(gr.spend_by_item("s"), {"items": {"2": {"cost": "0.60", "calls": 3}},
+                                                 "after_last_item": {"cost": "0", "calls": 0}, "unattributed_items": [1]})
+
+    def test_blank_lines_are_skipped_and_an_empty_ledger_is_zero(self):
+        self.seed([{"item": 1, "spend_lines": 1}], [], raw='\n{"cost": "0.10"}\n\n')
+        self.assertEqual(gr.spend_by_item("s")["items"], {"1": {"cost": "0.10", "calls": 1}})
+        self.seed([], [], raw="")
+        self.assertEqual(gr.spend_by_item("s")["after_last_item"], {"cost": "0", "calls": 0})
+
+    def test_a_bad_line_or_a_falling_count_refuses(self):
+        self.seed([], [], raw='{"cost": "0.10"}\n{"cost": 0.2}\n')
+        with self.assertRaisesRegex(gr.Refused, r"^spend.jsonl line 2: "):
+            gr.spend_by_item("s")
+        self.seed([], [], raw='{"provider": "x"}\n')
+        with self.assertRaisesRegex(gr.Refused, r"^spend.jsonl line 1: "):
+            gr.spend_by_item("s")
+        self.seed([{"item": 1, "spend_lines": 2}, {"item": 2, "spend_lines": 1}], ["0.1", "0.2"])
+        with self.assertRaisesRegex(gr.Refused, "goes down"):
+            gr.spend_by_item("s")
+        (self.d / "spend.jsonl").unlink()
+        with self.assertRaisesRegex(gr.Refused, "no spend ledger"):
+            gr.spend_by_item("s")
+
+    def test_the_cli_prints_it_and_writes_nothing(self):
+        import contextlib, io
+        self.seed([{"item": 1, "spend_lines": 1}], ["0.10"])
+        before = (self.d / "state.json").read_text()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = gr.main(["spend", "s"])
+        self.assertEqual((rc, json.loads(out.getvalue())["items"]), (0, {"1": {"cost": "0.10", "calls": 1}}))
+        self.assertEqual((self.d / "state.json").read_text(), before)
+
+
+class RunCapReviewFixes(RunnerFixture):
+    """Review 20261216-094127-c6bd0e4-vh8ch04e F3, F4/F7: start validates its own state like any other,
+    and the CLI's cap refusal comes before the token and permission checks."""
+    put_run, cli = RunCap.put_run, RunCap.cli
+
+    def test_start_refuses_its_own_malformed_state(self):
+        for text in ("[]", "{}"):
+            p = self.put_run("g1", text=text)
+            with self.assertRaisesRegex(gr.Refused, f"^cannot read {re.escape(str(p))}$"):
+                self.start()
+
+    def test_cli_start_at_the_cap_refuses_before_the_token_check(self):
+        for g in ("x", "y", "z"):
+            self.put_run(g)
+        saved = {k: os.environ.pop(k, None) for k in ("GITHUB_TOKEN", "GSTACK_GOAL_RUN_TOKEN")}
+        try:
+            rc, out = self.cli("start", "g1", "--pr", "7", "--builder", "claude/x")
+        finally:
+            for k, v in saved.items():
+                os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+        self.assertEqual((rc, out.strip()), (1, "REFUSED: 3 goal runs are in progress: x, y, z"))
+
+
+class BuildReviewFixes(RunnerFixture):
+    """Review 20261216-112038-6c0a5f0-k_9xnw01 F1 and F2."""
+    put_run, cli = RunCap.put_run, RunCap.cli
+
+    def test_a_refused_start_reads_and_writes_no_run_state(self):
+        p = self.put_run("g1", text="[]")
+        rc, out = self.cli("start", "g1", "--pr", "7", "--builder", "claude/x")
+        self.assertEqual((rc, out.strip()), (1, f"REFUSED: cannot read {p}"))
+        self.put_run("g1", text=json.dumps({"goal": "g1", "outcome": "stopped",
+                                            "messages": [{"n": 1, "delivered": False, "kind": "digest", "trigger": None,
+                                                          "waits": False, "text": "x"}]}))
+        for g in ("x", "y", "z"):
+            self.put_run(g)
+        before = Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1", "state.json").read_text()
+        rc, out = self.cli("start", "g1", "--pr", "7", "--builder", "claude/x")
+        self.assertEqual((rc, out.strip()), (1, "REFUSED: 3 goal runs are in progress: x, y, z"))
+        self.assertEqual(Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1", "state.json").read_text(), before)
+
+    def test_a_merged_runs_record_ends_with_spend_by_item(self):
+        self.start()
+        st = gr.load("g1"); st["merge"] = "f" * 40; gr.save(st)
+        rec = gr.record("g1")
+        self.assertIn("## Rolling back", rec)
+        self.assertTrue(rec.rstrip().split("\n## ")[-1].startswith("Spend by item"), rec[-300:])
+
+
+    def test_the_record_still_writes_when_the_split_refuses(self):   # build review F4, criterion GO-033.5
+        self.start()
+        ledger = Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1", "spend.jsonl")
+        for text in ('{"provider": "x"}\n', None):                 # a line with no cost, then no ledger at all
+            if text is None:
+                ledger.unlink()
+            else:
+                ledger.write_text(text)
+            tail = gr.record("g1").rstrip().split("\n## ")[-1]
+            self.assertTrue(tail.startswith("Spend by item"), tail)
+            self.assertIn('"spend_by_item": null', tail)
+            self.assertIn('"unavailable"', tail)
 
 
 if __name__ == "__main__":

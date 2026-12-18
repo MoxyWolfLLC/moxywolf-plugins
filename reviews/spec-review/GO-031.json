@@ -1,0 +1,82 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "9d3a84c8e5fb49e7b409a5463779e9f2",
+  "doc": "DESIGN.md",
+  "item": "GO-031",
+  "scope_sha256": "4199f5788b0c1e8d810485ab86484e5c039a1d9001db8bd01bccd64100c84c59",
+  "reviewed_at": "2026-12-16T19:07:29+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 3472,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8981,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8981,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8981,
+      "cache_creation_input_tokens": 3512,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3512,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 10981,
+      "output_tokens": 4096,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1754,
+      "cache_read_input_tokens": 12493,
+      "cache_creation_input_tokens": 513,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 513,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 21474,
+    "write": 13006
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "GO-031.3",
+        "GO-031.5"
+      ],
+      "question": "GO-031.5 closes superseded pull requests 'after every other start check passes and before state.json is written'. GO-031.3 puts the cap check before start 'fetches, verifies or writes anything'. Do fetch and verify run before or after the close step? If a later step fails, such as fetch, verify or the state.json write, do the closed superseded pull requests stay closed although no new run started?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "GO-031 Complexity (Links introduced)",
+        "GO-031.4",
+        "GO-031.5"
+      ],
+      "question": "The Complexity paragraph commits to a declared shape for every link. The input format of `superseded <id> --prs <file>` is undeclared (raw GitHub pulls-list JSON, or a list of number/head/base objects?). The signatures and return shapes of `list_prs` and `close_pr` are undeclared too. It is also unstated whether `close_pr` covers both the comment and the close that GO-031.5 describes as two steps."
+    }
+  ]
+}

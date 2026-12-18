@@ -1,0 +1,97 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "98e4f09f728d4bd5800dce8f8161b759",
+  "doc": "DESIGN.md",
+  "item": "SEO-002",
+  "scope_sha256": "aba83e7f956fb0bbcc1e146d522e3973050b5ba3c22a9df3260d68488deefe4c",
+  "reviewed_at": "2026-12-15T04:04:58+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 4884,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 10700,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 10700,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 10700,
+      "cache_creation_input_tokens": 4924,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 4924,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 13121,
+      "output_tokens": 4096,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 856,
+      "cache_read_input_tokens": 15624,
+      "cache_creation_input_tokens": 54,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 54,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 26324,
+    "write": 15678
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "SEO-002.2",
+        "SEO-002 Links introduced"
+      ],
+      "question": "The path token is compared to SEO_RESEARCH_TOKEN and gets 404 with no data touched. The database separately checks the SHA-256 and returns 401 as an isError tool result. Which requests hit which check, and what should a caller see when the env token and the stored hash disagree?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "SEO-002.6",
+        "SEO-002 Links introduced"
+      ],
+      "question": "resources/read never reads the store, but criterion 6 expects the dashboard HTML from it. Does the dashboard resource contain data, such as spend and topics, or is it a static shell filled in by open_dashboard?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "SEO-002 Not in this item",
+        "SEO-002 Known limits, stated"
+      ],
+      "question": "Holders of the URL 'can't spend', yet they can write spend rows and use up the $25 cap. Which sense of 'spend' does the first claim use: paid API calls or logged spend?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "SEO-002 Complexity",
+        "SEO-002.1"
+      ],
+      "question": "Complexity lists two changes to the server's shape (the audience kind and the spend log). Criterion 1 adds a third, save_snapshot. Is save_snapshot covered by the Complexity answer?"
+    }
+  ]
+}

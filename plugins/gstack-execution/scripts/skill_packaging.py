@@ -67,6 +67,33 @@ def _fold(lines):
     return "\n".join(" ".join(p) for p in paras)
 
 
+def _nested_map(key, cont, i):
+    """XE-071: one level of `k: v` lines under a key with no value, as YAML reads it. Anything
+    deeper, an unclosed quote, an unquoted ': ' in a value or a repeated key is still Unreadable."""
+    lines = [l for l in cont if l.strip()]
+    pad, out = _indent(lines[0]), {}
+    for n, l in enumerate(lines):
+        where = f"line {i + 3 + n}"
+        if _indent(l) != pad:
+            raise Unreadable(f"{where}: deeper indent inside the nested map `{key}` -- only one level is read")
+        m = KEY.match(l.strip())
+        if not m:
+            raise Unreadable(f"{where}: not `key: value` inside `{key}` -- {l.strip()[:60]!r}")
+        k, v = m.group(1), (m.group(2) or "").strip()
+        if not v:
+            raise Unreadable(f"{where}: `{key}.{k}` opens a deeper map -- only one level is read")
+        if v[:1] in ("'", '"'):
+            if len(v) < 2 or v[-1] != v[0]:
+                raise Unreadable(f"{where}: quoted value for `{key}.{k}` is not closed on its line")
+            v = v[1:-1]
+        elif ": " in v or v.endswith(":"):
+            raise Unreadable(f"{where}: unquoted ':' in the plain value of `{key}.{k}`")
+        if k in out:
+            raise Unreadable(f"{where}: duplicate key `{key}.{k}`")
+        out[k] = v
+    return out
+
+
 def frontmatter(text):
     """The leading `---` block, as {key: value}. Raises Unreadable.
 
@@ -121,6 +148,8 @@ def frontmatter(text):
             value = raw[1:-1].replace("\\n", "\n").replace('\\"', '"')
         elif raw[:1] in ("[", "{"):
             value = " ".join([raw] + [l.strip() for l in cont if l.strip()])
+        elif not raw and [l for l in cont if l.strip()] and KEY.match(next(l for l in cont if l.strip()).strip()):
+            value = _nested_map(key, cont, i)   # XE-071: `metadata:` over indented `k: v` lines
         else:
             parts = [raw] + [l.strip() for l in cont if l.strip()]
             for n, p in enumerate(parts):
@@ -228,6 +257,14 @@ def _selftest():
     d = fm("---\ndescription: >\n  Audit vault health: links, orphans.\n---\n")
     assert d["description"] == "Audit vault health: links, orphans.\n", d
 
+    # 4b. XE-071: a one-level nested map (Archify's `metadata:`), as YAML reads it
+    d = fm('---\nname: a\ndescription: "d"\nmetadata:\n  version: "3.3"\n  author: tt-a1i\n---\n')
+    assert d["metadata"] == {"version": "3.3", "author": "tt-a1i"}, d
+    assert d["description"] == "d", d
+    unreadable("---\nmetadata:\n  a:\n    b: c\n---\n", "a map nested deeper than one level")
+    unreadable("---\nmetadata:\n  a: b: c\n---\n", "an unquoted ': ' inside a nested value")
+    unreadable("---\nmetadata:\n  a: 1\n  a: 2\n---\n", "a repeated key inside the nested map")
+
     # 5. quoted scalars
     assert fm('---\ndescription: "a: b"\n---\n')["description"] == "a: b"
     assert fm("---\ndescription: ''\n---\n")["description"] == ""
@@ -279,7 +316,7 @@ def _selftest():
         assert run(t) == []
         assert main(["--root", t]) == 1, "examining zero packages must FAIL, not pass"
 
-    print("skill_packaging selftest OK: 12 fixtures, 28 assertions")
+    print("skill_packaging selftest OK: 13 fixtures, 33 assertions")
     return 0
 
 

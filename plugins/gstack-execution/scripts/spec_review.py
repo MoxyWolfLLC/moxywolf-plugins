@@ -261,7 +261,8 @@ def scoped(doc, text, item=None, constraints=False):
 PRICES = Path(__file__).resolve().with_name("spec_review_prices.json")
 RATE_KEYS = ("input", "output", "cache_read", "cache_write")
 # SR-003.3, frozen on Dorian's choice of 2026-11-21 ("Tight formula + allowance"); see worst_case_usd.
-N_ITER, O_TOK, A_CALLS, M_TOK, K_TOK, M_REMIND, F_E, F_A = 10, 20000, 3, 4096, 4160, 200, 10000, 10000
+# SR-004: O_TOK raised from 20000 to 32000 (Dorian, 2026-12-11); review() sends it as max_tokens
+N_ITER, O_TOK, A_CALLS, M_TOK, K_TOK, M_REMIND, F_E, F_A = 10, 32000, 3, 4096, 4160, 200, 10000, 10000
 R_REQ = 1 + MAX_RESUMES + 1   # the first request, six resumptions, one reminder
 
 
@@ -474,6 +475,8 @@ class Metered:
         if self.rid is None:
             return False
         known, certain = charged(self.responses, self.prices)
+        # SR-005: an empty or partial response list after a failed transport call never means nothing was
+        # spent; a request may have been sent, so the scope settles at max(reservation, known charge).
         actual = known if (certain and self.certain) else None
         path = ledger_path(self.ledger)
         with _locked()(path) as db:
@@ -502,7 +505,7 @@ def review(scope_text, post=post):
     cache = {"read": 0, "write": 0}
     while True:
         # ME-002.1: automatic caching; tools and thinking never change mid-run, so resends read the prefix
-        resp = post({"model": EXECUTOR, "max_tokens": 20000, "system": SYSTEM, "cache_control": {"type": "ephemeral"},
+        resp = post({"model": EXECUTOR, "max_tokens": O_TOK, "system": SYSTEM, "cache_control": {"type": "ephemeral"},
                      "thinking": {"type": "adaptive"}, "tools": tools, "messages": messages})
         u = resp.get("usage") or {}
         if isinstance(cache, dict):   # one response without the fields makes the run's cache unknown, never 0
@@ -522,7 +525,9 @@ def review(scope_text, post=post):
             messages.append({"role": "assistant", "content": content})   # unchanged; the server resumes
             continue
         if resp.get("stop_reason") == "max_tokens":
-            raise Refused("executor hit max_tokens before closing its findings block")
+            n = u.get("output_tokens")
+            raise Refused(f"executor hit max_tokens {O_TOK} before closing its findings block; "
+                          f"output_tokens {n if isinstance(n, int) and not isinstance(n, bool) else 'unknown'}")
         if advisor_calls == 0 and not reminded:   # findings come from the reply after the reminder
             messages += [{"role": "assistant", "content": content}, {"role": "user", "content": REMINDER}]
             text, reminded = [], True
@@ -611,6 +616,8 @@ def cmd_run(doc, items=None, post=post, constraints=False, ledger=None, prices=N
         _rates(prices, EXECUTOR), _rates(prices, ADVISOR)
         if not ledger_path(ledger).exists():
             raise Refused(f"budget_refused: no spend ledger at {ledger_path(ledger)}; a person creates one with `budget init`")
+    if real:   # SR-005: a missing or unusable credential refuses here, before any scope reserves money
+        headers()
     for name, sent, map_ids in scopes:
         meter = Metered(post, ledger, name, doc.name, prices) if metered else None
         try:   # SR-003.4: whatever ends the scope, including a failed record write, settles it once

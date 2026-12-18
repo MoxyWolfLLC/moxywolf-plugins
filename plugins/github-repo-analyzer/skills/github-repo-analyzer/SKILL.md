@@ -325,7 +325,7 @@ Verify whether closed issue(s) were actually fixed with code changes, or merely 
 The health report covers these sections:
 
 - **Repository Overview** — Name, description, primary language, license, visibility, last updated
-- **Architecture & Structure** — Directory layout, monorepo detection, framework identification, design patterns. When a graphify graph is available, anchor this section on its god nodes (core abstractions, with edge counts) and communities (module decomposition) rather than tree-shape alone.
+- **Architecture & Structure** — Directory layout, monorepo detection, framework identification, design patterns. When a graphify graph is available, anchor this section on its god nodes (core abstractions, with edge counts) and communities (module decomposition) rather than tree-shape alone. It carries one diagram line from the optional Archify step: `Architecture diagram: {repo-name}-architecture.html`, or `Architecture diagram: not drawn (<reason>)` where the reason is quick mode, no local clone, archify not installed, or archify failed.
 - **Tech Stack Inventory** — Languages, frameworks, databases, infrastructure, CI/CD, detected from package files, configs, and imports
 - **Stack Conformance** — Side-by-side comparison against MoxyWolf's approved stack with match/deviation/missing status for each layer
 - **Code Quality Signals** — Linter configs, test frameworks, CI pipelines, code coverage indicators, formatting tools

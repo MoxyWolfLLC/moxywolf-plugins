@@ -2,7 +2,7 @@
 
 Canonical home for every plugin authored by MoxyWolf LLC, plus a bundle of the standalone skills used across the team. Hosted as a Claude Code / Cowork marketplace at `github.com/MoxyWolfLLC/moxywolf-plugins`.
 
-Adding this marketplace on any Mac gives that machine all 37 plugins in one shot, with updates flowing from `main` whenever someone pushes a fix.
+Adding this marketplace on any Mac gives that machine all 56 plugins in one shot, with updates flowing from `main` whenever someone pushes a fix.
 
 ## Contents
 
@@ -34,35 +34,58 @@ Adding this marketplace on any Mac gives that machine all 37 plugins in one shot
 ```
 moxywolf-plugins/                       ← repo root (this is the marketplace root)
 ├── .claude-plugin/
-│   └── marketplace.json                ← catalog (37 plugins) — source of truth for versions
+│   └── marketplace.json                ← catalog (56 plugins) — source of truth for versions
 ├── README.md                            ← this file
-├── plugins/                             ← 35 MoxyWolf-owned plugins
+├── plugins/                             ← 55 MoxyWolf-owned plugins
 │   ├── 4d-blog-engine/             All commands prefixed /blog-* — init, voice, start, pillar, delegate, describe, discern, diligence, pipeline, publish, social, status — base doc → 4-phase pipeline → publication-ready blog with Release Owner Gate. Single front door for every MoxyWolf blog property (targets/ registry), hub-and-spoke: every post picks a target + pillar (new/existing); /blog-pillar manages pillars + linking maps; each pillar carries a why: belief statement (Sinek Golden Circle) that drafts open from and the Release Owner Celery-Tests. /blog-social is channel-aware (discovers your authorable LinkedIn channels via Chrome): on a Company/Showcase Page it produces an Article-led trio (Article → teaser Post w/ image → first comment linking back), personal stays Post + first-comment; plus Twitter (thread), Facebook (single post). /blog-publish can publish to the chosen channel via Chrome and nudge #general on Slack to reshare
 │   ├── academic-pipeline/          BibTeX → critiqued, publication-ready academic article
 │   ├── analytics/                  Read-only reporting, one command per source — /analytics:google-analytics (GA4 Data API, generic + Lens-Test campaign reports); built to add Clarity/Ahrefs/PostHog
+│   ├── archify/                    Archify (tt-a1i/archify, Apache-2.0) vendored at a pinned commit: validated architecture, workflow, sequence and ERD diagrams as standalone HTML, plus visual pull-request walkthroughs (/archify-pr)
+│   ├── asd-ste100/                 Rewrites text an agent will build or act from (DESIGN.md items, goal briefs, SKILL.md files, tool descriptions) into ASD-STE100 Simplified Technical English
 │   ├── bibtex-builder/             Build + enrich BibTeX with AI-generated abstracts
 │   ├── board-deck/                 PPTX board deck from LivePlan/GA4/Taskade/GitHub
+│   ├── chief-of-staff/             Routes an ask to the department agents that own it, runs them in parallel, checks what they return, and brings back a result, a proposal or a decision memo
 │   ├── composio/                   Composio Tool Router — 1000+ app toolkits for apps with no native MCP
+│   ├── corporate-strategy/         Corporate strategy department agent: portfolio strategy, corporate development, strategic alliances, scenario planning
 │   ├── council/                    Multi-model deliberation with vault-aware memory; v0.9.0: `jev_route.py --selftest` runs offline against a stubbed gateway on every machine, and the live three-call check moves to `--selftest --live`, where a missing key exits 3 instead of passing
+│   ├── customer-experience/        Customer experience department agent: support operations, escalation management, voice of customer, self-service
+│   ├── daily-briefings/            Scheduled personal briefings rendered as self-contained HTML on the owner's own machine; the commitment calendar reads seo-research snapshots
 │   ├── daily-ops/                  Energy-aware standup/triage/review + fitness coach
 │   ├── dev-infrastructure-skills/  React/Next/Supabase/TDD/Playwright best practices
+│   ├── diagram-design/             Pointer to diagram-design (cathrynlavery/diagram-design, MIT): an agent skill that draws forty-five diagram types as one self-contained HTML file with inline SVG
 │   ├── document-analysis/          Document → Markdown ingestion via MarkItDown (batch, frontmatter, manifest, OCR)
 │   ├── editorial-forge/            AI content → author-owned via voice + DOB framing
+│   ├── email-lifecycle/            Stage-sharded /email-* commands for the product email lifecycle: activation, nurture, convert, retain, and /email-lifecycle for the whole arc
 │   ├── excalidraw-vault/           Generate Excalidraw diagrams directly into the MoxyWolf Vault in zsviczian's native .excalidraw.md format — /excalidraw <description> and /excalidraw-here; diagrams embed in any note via wikilink and version in git. Parallels vault-code-learn and graphify-vault on the diagram axis
+│   ├── finance/                    Finance department agent: financial modeling, budgeting and forecasting, unit economics, financial decision support
 │   ├── frontier-founder/           Draft markdown → SEO/AEO-structured blog post (JSON-LD, FAQ, canonical) + hero image
 │   ├── frontier-founder-smb/       SMB all-in-one (FFSMB) — cash flow, invoicing, CRM, campaigns, hiring on Clarify/Stripe/QuickBooks/DocuSign/Google/claude.ai/design; fork of Anthropic's Small Business
 │   ├── github-repo-analyzer/       Repo health, security issue review, PRD reverse-engineering, fix verification; v0.12.0 adds /review-retrieval, which asks a RAG pipeline to prove its reranking, top-k cut, grounding floor and citations did their work, and an opt-in probe that runs the pipeline or says it did not
 │   ├── graphify/                   Standalone knowledge-graph runner — /graphify any dir, /graphify-supabase databases, /graphify-vault the Obsidian vault; Obsidian-format exports back into the vault
 │   ├── gstack-execution/           Code review, adversarial Codex review, security audit, debug, QA, ship; carries the verification-discipline contract as a hook — claims are checked through the user's own path, /gstack-ship reports Verified/Unverified lines, and the checks load without the skill being invoked. v0.9.0: cloud sessions fire SessionStart before synced plugins register (DR-089), so the checks now also arrive on the first user prompt, once per session; v0.40.0: a review won't open on a criterion about a place the reviewer can't see (the Mac, the vault, a local run) unless the criterion names an in-repo evidence file (XE-025); v0.120.0: one policy table generates CODEOWNERS and decides the release lane, the lane posts as the commit status `gstack/release-lane`, and `/gstack-watch` runs every 20 minutes as a GitHub Actions workflow that fixes or comments on the agent's own pull requests, once per head (GA-013)
+│   ├── it-operations/              IT operations department agent: service desk, systems and network administration, virtualization and cloud, telephony, endpoints, assets, identity lifecycle, backup and recovery
 │   ├── linkedin-gtm/               Daily LinkedIn GTM via the GTM API MCP server: signals, drafts in Dorian's voice, ONE daily approval batch signed by the Release Owner, then approved items only through preview/confirm; stops on any limit, block or checkpoint
+│   ├── mapping/                    Compliance-mapping extraction and crosswalk tooling
+│   ├── marcom-audit/               /marcom-best-practices [target] finds and applies best practices for any MARCOM project, channel or campaign by sweeping our installed tools, the tool catalog and the web
+│   ├── marketing-department/       Marketing department agent the Chief of Staff routes to: audience, positioning, campaign and content planning, performance analysis; drafts only, publishes nothing without recorded approval
+│   ├── mcp-demand-harness/         Finds out what a product's customers will ask its MCP server and REST gateway, then turns that into tests
+│   ├── model-router/               Classifies every tool call by code against an ontology, routes only subagent launches that carry a model choice, and writes a per-session ledger; recommends and never rewrites a tool input unless MODEL_ROUTER_REWRITE=1 (MR-003, MR-004)
 │   ├── obsidian-skills/            Steph Ango / Obsidian's five official agent skills (markdown, bases, canvas, cli, defuddle) vendored so every teammate gets them with one marketplace install
 │   ├── obsidian-update/            Vault-native personal OS + Council integration; v2.8.0 standup harvests team completions from Jira (MOXY); v2.7.0 added DR auto-routing + Operating Norms _INDEX.md master index
+│   ├── operations/                 Operations department agent: program management, process design, vendor and supplier management, operational delivery
+│   ├── people/                     People department agent: org design, hiring and interviewing, compensation and leveling, workforce planning
+│   ├── pmo/                        PMO department agent: portfolio governance, program and project delivery, dependencies and delivery risk, benefits realization, adoption
 │   ├── ponytail/                   Horizontal restraint layer for coding work — always-on "lazy senior dev" ruleset injected every turn; v0.2.0 delivers it on the first prompt in cloud sessions, where SessionStart fires before the plugin registers (DR-089)
 │   ├── product-orchestrator/       Council-backed product scope/arch/GTM decisions + project charter governance
 │   ├── project-init/               /init-project /session-start /session-end; the session-start briefing's Shared services line reports whether the gstack-execution / ponytail hooks actually delivered (v0.28.0 knows the cloud first-prompt case); v0.31.0: /session-end turns the session's mistakes, gathered from reviews, failed runs and user corrections, into checks or rules at the point of action, in a per-project ledger that scripts/mistake_ledger.py validates
+│   ├── rea/                        Pointer to REA, Reverse Engineer Anything (morluto/rea, MIT): one MCP server and CLI that inspects shipped artifacts such as native binaries, Electron and JavaScript trees, .NET, Go, APKs and firmware
 │   ├── research-pipeline/          Literature discovery, verification, synthesis
 │   ├── saas-frontend-designer/     Next/React/Tailwind/shadcn SaaS UI pipeline
 │   ├── saas-pricing-engine/        Pricing research, modeling, page copy
+│   ├── sales-department/           Sales department agent the Chief of Staff routes to: account qualification, pipeline analysis, sales preparation and draft outreach; drafts only, sends nothing without recorded approval
+│   ├── security/                   Security department agent: threat modeling, security architecture review, incident response, vulnerability management, access and identity
+│   ├── seo-research/               Topic-first SEO and audience research in place of Ahrefs, Semrush and SparkToro: seven skills (/topic-research, rank-watch, link-watch, competitor-gap, site-crawl, ai-answer-watch, audience-map) on Composio per-call data, every run priced first, $25 monthly cap, dated snapshots in the Projects repo, MCP-app dashboard
+│   ├── small-model/                Sends menial text work (first-pass shrinking, extraction, sorting) to small open models on the Vercel AI Gateway instead of Claude
 │   ├── synergy-engine/             Topic-synergy outreach, 3 centers — author/content discovery (comment-first via Apify + Claude in Chrome) + citation center (bibliography -> OpenAlex/Apollo/Apify -> "we cited you" email + LinkedIn connect, with the send discipline); xlsx tracker + citation registry; human-gated, never auto-sends
 │   ├── team-kanban/                Jira (MOXY) team board from Obsidian/GDrive/Cal/Gmail/Slack — subtasks, issue links, slim #general digest
 │   ├── understand-anything/        Pointer to Understand-Anything (Egonex-AI, MIT) — multi-agent pipeline that turns a codebase into deep narrative documentation
@@ -84,7 +107,7 @@ The `moxywolf-skills` bundle contains: `moxywolf`, `voice-injection`, `stigviewe
    ```
    MoxyWolfLLC/moxywolf-plugins
    ```
-3. Click **Sync**. The 37 plugins appear in the marketplace list.
+3. Click **Sync**. The 56 plugins appear in the marketplace list.
 4. Install each one you want (or all of them — the easy path).
 
 ### From Claude Code CLI
@@ -93,15 +116,18 @@ The `moxywolf-skills` bundle contains: `moxywolf`, `voice-injection`, `stigviewe
 claude plugin marketplace add MoxyWolfLLC/moxywolf-plugins
 
 # install everything in one go
-for p in 4d-blog-engine academic-pipeline analytics bibtex-builder board-deck composio council \
-         daily-ops dev-infrastructure-skills document-analysis editorial-forge excalidraw-vault \
-         frontier-founder frontier-founder-smb github-repo-analyzer graphify gstack-execution \
-         linkedin-gtm \
-         obsidian-skills obsidian-update ponytail product-orchestrator \
-         project-init research-pipeline saas-frontend-designer saas-pricing-engine \
-         synergy-engine team-kanban understand-anything \
-         vault-code-learn vault-skills vtt-to-text \
-         moxywolf-skills; do
+for p in 4d-blog-engine academic-pipeline analytics archify asd-ste100 bibtex-builder \
+         board-deck chief-of-staff composio corporate-strategy council \
+         customer-experience daily-briefings daily-ops dev-infrastructure-skills \
+         diagram-design document-analysis editorial-forge email-lifecycle \
+         excalidraw-vault finance frontier-founder frontier-founder-smb \
+         github-repo-analyzer graphify gstack-execution it-operations linkedin-gtm \
+         mapping marcom-audit marketing-department mcp-demand-harness model-router \
+         obsidian-skills obsidian-update operations people pmo ponytail \
+         product-orchestrator project-init rea research-pipeline \
+         saas-frontend-designer saas-pricing-engine sales-department security \
+         seo-research small-model synergy-engine team-kanban understand-anything \
+         vault-code-learn vault-skills vtt-to-text moxywolf-skills; do
   claude plugin install "$p@moxywolf-plugins"
 done
 ```

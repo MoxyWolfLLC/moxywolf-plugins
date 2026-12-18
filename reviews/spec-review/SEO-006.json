@@ -1,0 +1,105 @@
+{
+  "schema": "spec-review/3",
+  "doc": "DESIGN.md",
+  "item": "SEO-006",
+  "scope_sha256": "20be1bac3c620f71a17518c231becb2c06b16924e0fa365ccd4f4ae418c2cc0f",
+  "reviewed_at": "2026-12-15T14:55:12+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-1",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 8386,
+      "output_tokens": 5328,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 13754,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11517,
+      "output_tokens": 1806,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-1"
+    },
+    {
+      "input_tokens": 14414,
+      "output_tokens": 1542,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "SEO-006 criterion 1",
+        "SEO-006 criterion 4",
+        "SEO-006 Clarifications"
+      ],
+      "question": "Criterion 1 caps selected.history at the 50 most recent runs. Criterion 4's Past runs disclosure lists 'the saved runs', and the Clarifications give the 'oldest saved run' the reading 'First run'. With more than 50 runs, which run reads 'First run'? Does the oldest listed run compare against its predecessor outside the list? Can a run older than the 50 be reached through open_dashboard {topic, run}?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "SEO-006 criterion 5",
+        "Constraints: Vercel project seo-research-mcp evidence"
+      ],
+      "question": "Criterion 5 has check_preview_job.py pass at the pull request's head and read the run back. The constraint says evidence is 'calls against the deployed URL'. Does a preview deployment count as the deployed URL for this item?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "SEO-006 criterion 1",
+        "SEO-006 criterion 2",
+        "SEO-006 Links introduced"
+      ],
+      "question": "How is 'newest' decided among same-day snapshots (`<date>[-n].json`, e.g. -9 against -10): by run_at, by numeric suffix, or by file name? What do run_at and last_run_at show for an older snapshot that has only a date, and what does 'Today, 6:51 AM' become for it?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "SEO-006 criterion 2",
+        "SEO-006 criterion 3",
+        "SEO-006 criterion 4",
+        "SEO-006 criterion 5"
+      ],
+      "question": "Criterion 5 says tests/test_seo_research.py checks criteria 1 to 4. For criteria 2-4 (viewer-time-zone label, Update research button with cost, Past runs disclosure, older-run marker with a way back) what counts as a passing check: tool-payload assertions, inspection of the page's HTML or script, or a DOM or browser harness?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "SEO-006 criterion 5",
+        "Constraints: Coverage is mandatory (XE-052)",
+        "Constraints: The agent merges on a clean review, not on words"
+      ],
+      "question": "SEO-006 names no lane and no design item. Is its change a light-lane change (merging on green tests and a clear check ledger, with coverage not_applicable), or a reviewed change that needs a clean cross-vendor review with coverage checked or an owner exception before release? The text doesn't let the release path be decided."
+    }
+  ]
+}

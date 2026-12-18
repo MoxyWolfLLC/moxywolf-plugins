@@ -155,6 +155,61 @@ def run_dir(goal_id):
     return Path(root, goal_id)
 
 
+RUN_CAP = 3   # GO-031: goal runs in progress at once (council line 0245ff182f8f)
+VERSION = re.compile(r"^(.+)-([1-9][0-9]*)$")
+
+
+def runs_in_progress():
+    """GO-031: the goal ids whose run folder holds a state.json with a null outcome, sorted. A folder
+    with no state.json isn't a run; a state.json that can't be read as an object with an outcome refuses.
+    ponytail: a crashed run with no outcome counts until `goal_run.py stop` ends it."""
+    root = os.environ.get("GSTACK_GOAL_RUN_DIR")
+    if not root:
+        raise Refused("set GSTACK_GOAL_RUN_DIR to a durable folder (the vault), not the session's home")
+    running = []
+    for d in sorted(Path(root).iterdir()) if Path(root).is_dir() else ():
+        f = d / "state.json"
+        if not d.is_dir() or not f.is_file():
+            continue
+        try:
+            s = json.loads(f.read_text())
+            if not isinstance(s, dict) or "outcome" not in s:
+                raise ValueError(f)
+        except (OSError, ValueError):
+            raise Refused(f"cannot read {f}")
+        if s["outcome"] is None:
+            running.append(d.name)
+    return sorted(running)
+
+
+def start_check(goal_id):
+    """GO-031: before start fetches, verifies or writes anything: every run's state is read, this goal's
+    too (review F3), then this goal's own run and the cap refuse. The CLI calls it before its token
+    and permission checks (review F4)."""
+    running = runs_in_progress()
+    if goal_id in running:
+        raise Refused(f"{goal_id} already has a run in progress")
+    if len(running) >= RUN_CAP:
+        raise Refused(f"{len(running)} goal runs are in progress: {', '.join(running)}")
+
+
+def earlier_versions(goal_id):
+    """GO-031: `<base>` and `<base>-2` .. `<base>-(n-1)` for `<base>-<n>`, n of 2 or more; else none."""
+    m = VERSION.match(goal_id)
+    if not m or int(m.group(2)) < 2:
+        return set()
+    base, n = m.group(1), int(m.group(2))
+    return {base} | {f"{base}-{k}" for k in range(2, n)}
+
+
+def superseded(goal_id, prs):
+    """GO-031: the numbers, ascending, of the open pull requests into main whose head is exactly an
+    earlier version's goal branch."""
+    heads = {f"goal/{v}" for v in earlier_versions(goal_id)}
+    return sorted(p["number"] for p in prs if isinstance(p, dict) and p.get("state") == "open"
+                  and p.get("base") == "main" and p.get("head") in heads)
+
+
 def load(goal_id):
     f = run_dir(goal_id) / "state.json"
     if not f.is_file():
@@ -193,10 +248,10 @@ def tree_on(repo, ref, goal_id):
     return r.stdout.strip() or None
 
 
-def start(repo, goal_id, pr, builder, verify, granted, create_branch, base="origin/main", repo_name=REPO, *, environments):
+def start(repo, goal_id, pr, builder, verify, granted, create_branch, base="origin/main", repo_name=REPO, *, environments,
+          list_prs=None, close_pr=None):
     d = run_dir(goal_id)
-    if (d / "state.json").is_file() and load(goal_id).get("outcome") is None:
-        raise Refused(f"{goal_id} already has a run in progress")
+    start_check(goal_id)                               # GO-031: before anything is fetched or written
     if base.startswith("origin/"):                     # GO-005.5 assesses current main, so fetch it first
         b = base.split("/", 1)[1]
         try:
@@ -250,6 +305,16 @@ def start(repo, goal_id, pr, builder, verify, granted, create_branch, base="orig
         state["parallel"] = {str(i["n"]): {"id": i["id"], "integrate_after": sorted(by_id[x] for x in before[i["id"]])}
                              for i in plan["items"]}
     state["delivery"] = initial_delivery(repo, checkout_repo(repo, repo_name), record, state, secs)    # GO-012.1, before any side effect
+    if list_prs and close_pr:                          # GO-031: every other check passed; close superseded run PRs
+        try:
+            prs = list_prs()
+        except Exception as e:
+            raise Refused(f"can't read the open pull requests: {e}")
+        for n in superseded(goal_id, prs):
+            try:
+                close_pr(n, f"Superseded by goal {goal_id}.")
+            except Exception as e:
+                raise Refused(f"could not close superseded pull request #{n}: {e}")
     gguard.open_ledger(d / "ledger.jsonl", goal_id, pr, builder)               # GO-005.4
     gguard.granted(d / "ledger.jsonl", "vcs.push", f"goal/{goal_id}", [])
     create_branch(f"goal/{goal_id}", main_sha)
@@ -766,7 +831,8 @@ def merged(repo, goal_id, head, item, unsure="", review_files=()):
                 subprocess.run(["git", "-C", str(repo), "worktree", "remove", "--force", d], capture_output=True)
     state["done"].append(remaining[0]["n"])
     state["results"].append({"item": remaining[0]["n"], "head": head, "results": results, "unsure": unsure,
-                             "blocking_files": sorted(set(review_files))})
+                             "blocking_files": sorted(set(review_files)),
+                             "spend_lines": ledger_lines(run_dir(goal_id) / "spend.jsonl")})   # GO-033
     kinds = dict(state["tests"])
     bad = [f"invariant {t} {r}" for t, r in results.items() if kinds[t] == "invariant" and r != "passed"]
     bad += [f"outcome {t} passed before and is now {r}" for t, r in results.items()
@@ -785,6 +851,55 @@ def merged(repo, goal_id, head, item, unsure="", review_files=()):
                      f"{state['results'][-2]['item']} and {remaining[0]['n']} in a row", waits=True)
     save(state)
     return {"item": remaining[0]["n"], "results": results}
+
+
+def ledger_lines(path):
+    """GO-033: the non-blank lines of a spend ledger, the count merged records as spend_lines."""
+    p = Path(path)
+    return sum(1 for ln in p.read_text().splitlines() if ln.strip()) if p.is_file() else 0
+
+
+def spend_by_item(goal_id):
+    """GO-033: the ledger's cost and calls per item, split at each result's spend_lines in merge order.
+    A result with no spend_lines (recorded before GO-033) has its lines in the next item that has one."""
+    from decimal import Decimal, InvalidOperation
+    state, f = load(goal_id), run_dir(goal_id) / "spend.jsonl"
+    if not f.is_file():
+        raise Refused(f"no spend ledger at {f}")
+    costs = []
+    for k, ln in enumerate(f.read_text().splitlines(), 1):
+        if not ln.strip():
+            continue
+        try:
+            e = json.loads(ln)
+        except ValueError:
+            raise Refused(f"spend.jsonl line {k}: not JSON")
+        if not isinstance(e, dict) or "cost" not in e:
+            raise Refused(f"spend.jsonl line {k}: no cost")
+        c = e["cost"]
+        if c is not None:
+            try:
+                c = Decimal(c) if isinstance(c, str) else None
+            except InvalidOperation:
+                c = None
+            if c is None or not c.is_finite() or c < 0:
+                raise Refused(f"spend.jsonl line {k}: cost {e['cost']!r} isn't a decimal string")
+        costs.append(c)
+
+    def bucket(seg):
+        return {"cost": str(sum((c for c in seg if c is not None), Decimal(0))), "calls": len(seg)}
+    items, unattributed, prev, seen = {}, set(), 0, {}
+    for r in state.get("results") or []:
+        s = r.get("spend_lines")
+        if s is None:
+            unattributed.add(r["item"])
+            continue
+        if s < prev:
+            raise Refused(f"spend_lines goes down at item {r['item']} ({prev} to {s})")
+        seen.setdefault(str(r["item"]), []).extend(costs[prev:s])
+        prev = s
+    items = {n: bucket(seg) for n, seg in seen.items()}
+    return {"items": items, "after_last_item": bucket(costs[prev:]), "unattributed_items": sorted(unattributed)}
 
 
 def finishing(goal_id):
@@ -1186,6 +1301,11 @@ def record(goal_id):
                             else f"{s.get('status')}: {s.get('reason')}" if s else "not synchronized"))
     if state["merge"]:
         lines += ["", "## Rolling back", "", "```", ge.revert_commands(state["merge"]), "```"]
+    try:                                               # GO-033: the record ends with it (build review F2)
+        split = json.dumps({"spend_by_item": spend_by_item(goal_id)}, indent=1)
+    except Refused as e:
+        split = json.dumps({"spend_by_item": None, "unavailable": str(e)})
+    lines += ["", "## Spend by item", "", "```json", split, "```"]
     return "\n".join(lines) + "\n"
 
 
@@ -1550,8 +1670,10 @@ def main(argv, repo=gb.ROOT):
     rc = _main(argv, repo)
     if rc == 2 and argv[:1] == ["may"]:
         return rc                                     # GO-013 review F3: a usage error reads and delivers nothing
+    if rc and argv[:1] == ["start"]:
+        return rc                                     # GO-031 build review F1: a refused start reads and writes no run state
     goal_id = (argv + [None, None])[1]
-    if goal_id and argv[0] not in ("record",) and ge.GOAL_ID.match(goal_id or "") and os.environ.get("GSTACK_GOAL_RUN_DIR"):
+    if goal_id and argv[0] not in ("record", "superseded", "spend") and ge.GOAL_ID.match(goal_id or "") and os.environ.get("GSTACK_GOAL_RUN_DIR"):
         msgs = outbox(goal_id)
         if msgs:                                      # GO-006: relay each one to Dorian
             print(json.dumps({"messages": [{k: m[k] for k in ("n", "kind", "trigger", "waits", "text")} for m in msgs]}))
@@ -1562,7 +1684,21 @@ def _main(argv, repo=gb.ROOT):
     cmd, goal_id = (argv + [None, None])[:2]
     opts = dict(zip(argv[2::2], argv[3::2]))
     try:
+        if cmd == "runs" and goal_id is None:          # GO-031
+            running = runs_in_progress()
+            print(json.dumps({"in_progress": running, "cap": RUN_CAP}))
+            return 3 if len(running) >= RUN_CAP else 0
+        if cmd == "superseded" and goal_id and set(opts) == {"--prs"}:
+            try:
+                prs = json.loads(Path(opts["--prs"]).read_text())
+                if not isinstance(prs, list):
+                    raise ValueError("not a list")
+            except (OSError, ValueError):
+                raise Refused(f"cannot read {opts['--prs']}")
+            print(json.dumps(superseded(goal_id, prs)))
+            return 0
         if cmd == "start" and goal_id and {"--pr", "--builder"} <= set(opts) <= {"--pr", "--builder", "--repo"}:
+            start_check(goal_id)                       # GO-031 review F4: before the token and permission checks
             token = os.environ.get("GITHUB_TOKEN")
             if not token or os.environ.get("GSTACK_GOAL_RUN_TOKEN") != "1":
                 raise Refused("start needs a goal-run token: run it under agent_token.py exec --goal-run --")
@@ -1577,9 +1713,25 @@ def _main(argv, repo=gb.ROOT):
             def create_branch(ref, sha):
                 ge.git(repo, "push", "origin", f"{sha}:refs/heads/{ref}")
 
+            def list_prs():                            # GO-031: page by page until a short page
+                out, page = [], 1
+                while True:
+                    batch = get(f"repos/{name}/pulls?state=open&base=main&per_page=100&page={page}")
+                    if not isinstance(batch, list):
+                        raise ValueError(f"page {page} isn't a list")
+                    out += [{"number": p["number"], "state": p["state"], "head": p["head"]["ref"],
+                             "base": p["base"]["ref"]} for p in batch]
+                    if len(batch) < 100:
+                        return out
+                    page += 1
+
+            def close_pr(n, body):
+                _api(token, "POST", f"repos/{name}/issues/{n}/comments", {"body": body})
+                _api(token, "PATCH", f"repos/{name}/pulls/{n}", {"state": "closed"})
+
             start(repo, goal_id, int(opts["--pr"]), opts["--builder"],
                   lambda g, p, n: gb.verify(g, p, n, get), granted, create_branch, repo_name=name,
-                  environments=environments_of(get, name))
+                  environments=environments_of(get, name), list_prs=list_prs, close_pr=close_pr)
             print(json.dumps({"started": goal_id}))
             return 0
         if cmd == "resume" and goal_id and set(opts) <= {"--repo"}:
@@ -1704,6 +1856,9 @@ def _main(argv, repo=gb.ROOT):
                 raise Refused("complete needs GITHUB_TOKEN: run it under agent_token.py exec --")
             print(json.dumps(complete(goal_id, int(opts["--pr"]), opts["--merge"], gb.github(token),
                                       opts.get("--repo", REPO))))
+            return 0
+        if cmd == "spend" and goal_id and not opts:    # GO-033
+            print(json.dumps(spend_by_item(goal_id)))
             return 0
         if cmd == "record" and goal_id and not opts:
             print(record(goal_id), end="")

@@ -1,0 +1,73 @@
+{
+  "schema": "spec-review/3",
+  "doc": "DESIGN.md",
+  "item": "SEO-008",
+  "scope_sha256": "3e9fe7b01f12fcd9bb443f8090b0fbaba8c3bf5acde18d5ca7f4de4549dd4d06",
+  "reviewed_at": "2026-12-15T16:00:29+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-1",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 9392,
+      "output_tokens": 3480,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 10997,
+      "output_tokens": 1952,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-1"
+    },
+    {
+      "input_tokens": 13659,
+      "output_tokens": 1201,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "SEO-008 criterion 5",
+        "Constraints: This repository serves no web page and has no Playwright suite (amended 2026-12-14)"
+      ],
+      "question": "The amended constraint says SEO-002's evidence is calls against the deployed URL and that nothing a browser test could load exists. Criterion 5 gates on the Vercel preview of the PR head. Which target counts as the evidence? How does `tests/test_seo_research.py` check the panel behaviours in criteria 1, 3 and 4 (default-ticked checkboxes, button price, disclosure, `ui/open-link`) without a browser test?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "SEO-008 criterion 1",
+        "SEO-008 criterion 2",
+        "SEO-008 Clarifications: A suggestion's charge is what Composio reported"
+      ],
+      "question": "Does the cap check that decides 'would pass the cap' use the RUN_COST estimate ($0.15 or $0.02) or the actual Composio-reported charge? What happens when the estimate fits but the actual charge doesn't?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "SEO-008 criterion 4"
+      ],
+      "question": "A 'What AI answers cite' row can have several cited pages. Which address does the row's link open: the domain, or the first page? Does the disclosure list all pages?"
+    }
+  ]
+}

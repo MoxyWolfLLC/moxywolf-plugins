@@ -6,7 +6,7 @@ credential is read, and GSTACK_ANTHROPIC_ENV unset. Prices come from a temp file
 
 Interface assumed (frozen by DESIGN.md SR-003; the implementation must provide it):
   spec_review.worst_case_usd(body_bytes, executor, advisor, prices) -> float, criterion 3's formula with
-      N=10, R=8, O=20000, A=3, M=4096, K=4160, m=200, F_e=F_a=10000, each input priced at
+      N=10, R=8, O=32000, A=3, M=4096, K=4160, m=200, F_e=F_a=10000, each input priced at
       max(input, cache_write) of its model; `prices` is what load_prices returns.
   spec_review.load_prices(path=None) -> the prices dict (path None = spec_review_prices.json beside the
       script). run looks prices up through the module attribute, so patching it injects the temp file.
@@ -42,6 +42,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import spec_review as sr  # noqa: E402
+REAL_HEADERS = sr.headers   # SR-005: setUp stubs headers; these tests put the real one back
 
 DESIGN = """# Fixture
 
@@ -70,7 +71,7 @@ EX, ADV = sr.EXECUTOR, sr.ADVISOR
 RATES = {EX: {"input": 1e-6, "output": 5e-6, "cache_read": 1e-7, "cache_write": 3e-6},
          ADV: {"input": 4e-6, "output": 2e-5, "cache_read": 2e-7, "cache_write": 2e-6}}
 CLEAN = {"contradictions": [], "ambiguities": []}
-N, R, O, A, M, K, m, F_E, F_A = 10, 8, 20000, 3, 4096, 4160, 200, 10000, 10000
+N, R, O, A, M, K, m, F_E, F_A = 10, 8, 32000, 3, 4096, 4160, 200, 10000, 10000
 
 
 def prices_file(path, models=(EX, ADV)):
@@ -434,6 +435,22 @@ class Budget(unittest.TestCase):
                 self.assertAlmostEqual(row["actual_usd"], cost(step) * n, places=12)
                 self.assertAlmostEqual(led["spent_usd"], cost(step) * n, places=12)
 
+    def test_sr004_executor_limit_is_32000_in_the_request_and_the_bound(self):
+        """SR-004: every executor request asks for max_tokens O, the same O the bound reserves, and a
+        max_tokens refusal names that limit and the output tokens the response used."""
+        self.assertEqual(sr.O_TOK, 32000)
+        step = [it(EX, inp=100, out=20, cw=5), it(ADV, inp=50, out=9, kind="advisor_message")]
+        ledger = self.d / "r-sr004.json"
+        self.init(self.r_low * 3, ledger=ledger)
+        last = {**end(step), "stop_reason": "max_tokens"}
+        last["usage"] = {**last.get("usage", {}), "output_tokens": 32000}
+        net = self.use_net(Urlopen([pause(step), last]))
+        with self.assertRaises(sr.Refused) as cm:
+            self.run_real(ledger=ledger)
+        self.assertEqual([json.loads(c.data)["max_tokens"] for c in net.calls], [32000, 32000])
+        self.assertIn("max_tokens 32000", str(cm.exception))
+        self.assertIn("output_tokens 32000", str(cm.exception))
+
     def test_an_actual_above_the_reservation_writes_the_record_then_stops_with_budget_overrun(self):
         self.init(self.r_low * 10)
         huge = [it(EX, inp=10 ** 10, out=10)]
@@ -463,6 +480,49 @@ class Budget(unittest.TestCase):
             self.run_real(("FX-002",))
         self.assertTrue(str(cm.exception).startswith("budget_refused:"), str(cm.exception))
         self.assertEqual(len(net2.calls), 0)
+
+    # --- SR-005: the credential is read before anything is reserved ---
+
+    def test_sr005_missing_credential_sends_nothing_and_charges_nothing(self):
+        self.init(100)
+        before = self.ledger.read_bytes()
+        nokey = self.d / "nokey.env"
+        nokey.write_text("OTHER=1\n")
+        for env in (None, str(self.d / "missing.env"), str(nokey)):
+            with self.subTest(env=env), mock.patch.object(sr, "headers", REAL_HEADERS):
+                os.environ.pop("GSTACK_ANTHROPIC_ENV", None)
+                if env:
+                    os.environ["GSTACK_ANTHROPIC_ENV"] = env
+                try:
+                    self.assertRefusedBeforeAnyRequest()
+                finally:
+                    os.environ.pop("GSTACK_ANTHROPIC_ENV", None)
+                self.assertEqual(self.ledger.read_bytes(), before, "the ledger changed")
+
+    def test_sr005_an_earlier_success_stays_charged_after_a_timeout(self):
+        self.init(100)
+        first = [it(EX, inp=1000, out=500)]
+        self.use_net(Urlopen([pause(first), socket.timeout("timed out")]))
+        with self.assertRaises(Exception):
+            self.run_real()
+        self.assertEqual(len(self.net.calls), 2)
+        row = self.settled_row()
+        self.assertGreaterEqual(row["actual_usd"], cost(first))
+        self.assertAlmostEqual(self.read()["spent_usd"], row["actual_usd"], places=12)
+
+    def test_sr005_a_failure_after_dispatch_with_no_response_settles_the_reservation(self):
+        for exc in (socket.timeout("timed out"), urllib.error.URLError("connection reset")):
+            with self.subTest(exc=type(exc).__name__):
+                self.ledger.unlink(missing_ok=True)
+                self.init(100)
+                self.use_net(Urlopen([exc]))
+                with self.assertRaises(Exception):
+                    self.run_real()
+                self.assertEqual(len(self.net.calls), 1)
+                row = self.settled_row()
+                self.assertGreater(row["actual_usd"], 0)
+                self.assertEqual(row["actual_usd"], row["reserved_usd"])
+                self.assertEqual(self.read()["spent_usd"], row["actual_usd"])
 
     # --- concurrency: two processes, and a lock holder killed with SIGKILL ---
 

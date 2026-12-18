@@ -137,6 +137,7 @@ After install, run `/4d-blog-engine:blog-init` once to set up your blog project.
 
 ## Version history
 
+- **0.24.0**: XE-072. `scripts/rewrite_guard.py` saves a document before a rewrite (`save`, into a `versions` folder beside it) and checks the rewrite against it (`check`): it fails when an item of the approved content map is missing, or the rewrite is more than 10% shorter without Dorian's words in `--trim-approved`. The 4D skill runs it on every rewrite of an existing document. Test: `scripts/test_rewrite_guard.py`.
 - **0.23.2**: SM-013: Taskade is retired; paths that pointed into Taskade now point at the project's GitHub/Projects folder.
 - **0.23.1**: this version history starts; no behaviour change.
 - **0.23.0**: BP-003 (goal shared-prose-lint, item 1). `social_score.py` runs the BP-002 prose lint in short-form on every social post. Findings print under a `Prose lint` heading, one line per finding with its rule id and severity, and go into the JSON sidecar as `lint_findings`, apart from the format `findings`. A Major or Medium lint finding fails the check (exit 1) and the post is held back; a Minor one is printed only. Test: `tests/test_social_score.py`.
