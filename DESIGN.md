@@ -4336,6 +4336,35 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** writing to Supabase; a Stop-hook backstop for a line the agent didn't copy; changing the inbox line's shape.
 
+### XE-077 – Every cloud session's corrections land in one inbox
+
+**Status:** building. Approved by Dorian 2026-12-18 (16:46 MST, "Build it", then on the follow-up card "One inbox for all Projects"), after XE-076 shipped with the gap that its copy lives in whichever claude.ai Project is attached.
+
+**Spec:** XE-076 has the agent copy each correction a cloud session logs into a doc in the attached claude.ai Project. Each Project has its own docs, so a correction typed in a STIGViewer session lands in the STIGViewer Project, and the corrections command run from MW Plugins never sees it. After this item a cloud session's correction goes into one table that every session reaches through the Supabase connector, whatever Project is attached, and the corrections command reads that table. The Project doc stays as the fallback when the connector isn't there.
+
+**Complexity:**
+
+- Future-proofing: none. One table, one changed hook message, one changed command step.
+- Direct use: the Supabase connector (in most MoxyWolf sessions, not guaranteed in every one, hence the fallback in criteria 1 and 2), the `moxywolf-crm` project (MoxyWolf's own system of record), XE-076's inbox line.
+- Interfaces: one table, and the SQL the hook prints.
+
+**Links introduced:** the table `agent_ops.corrections_inbox` in the Supabase project `moxywolf-crm` (`easplopgieskgqaifajp`): `id` identity, `at timestamptz`, `session text`, `cwd text`, `text text`, `inserted_at timestamptz default now()`, unique on `(session, text)`, row-level security on with no policy, so only the connector's owner role reads or writes it. It is created with plain SQL, not a migration, so the CRM repo's migration history doesn't gain a version its folder lacks. A reader assumes it holds every correction an agent inserted from a cloud session. The hook prints the insert, `insert ... select ... from jsonb_to_record('<line>'::jsonb) ... on conflict do nothing`, with the line's single quotes doubled; the agent runs it with the connector. The same three gaps as XE-076 leave a line in the container only.
+
+**Acceptance criteria**
+
+1. With `CLAUDE_CODE_REMOTE=true` and no `GSTACK_HISTORY_DIR`, a newly logged correction's `additionalContext` holds the exact JSON line (XE-076's shape, unchanged), names `agent_ops.corrections_inbox` and the project id `easplopgieskgqaifajp`, and holds one insert statement for it; running that statement inserts one row whose `text` equals the line's, even when the text holds a single quote, and running it again inserts nothing. The hook can't see which connectors the session has, so the same context also says that an agent without the Supabase connector appends the line to the Project doc `claude/corrections-inbox.jsonl` instead (XE-076); the agent decides. A duplicate prints nothing; outside a cloud session nothing is printed, as before.
+2. `commands/correct.md` step 2 also reads `select at, session, cwd, text from agent_ops.corrections_inbox` through the Supabase connector (project `easplopgieskgqaifajp`), with the XE-076 sources, keyed on session and text; a session without the connector says so in its final report.
+3. The table exists in `moxywolf-crm` with the columns, unique key and row-level security above, and an insert of the hook's statement through the connector succeeds there, run with session `xe077-check` and deleted after it is read back, so no test row reaches `/correct`.
+4. Tests in `scripts/test_pstack_hooks.py`, seen failing before the code changes: the cloud context holds the line, the table, the project id and an insert whose quoted literal, read back with doubled quotes undone, is the line; a prompt with a single quote round-trips. gstack-execution moves a minor version at its three sites.
+
+**Clarifications:**
+
+- Is a row transcript-derived data under the publish-gate constraint (spec review A1)? No, as for XE-076: a row is one line of Dorian's own prompt that matched a correction, not something built from a session file, and the table is readable only by the connector's owner role, Dorian's own account. Dorian chose one shared inbox on 2026-12-18 ("One inbox for all Projects").
+- Who decides the connector is missing, and is the test row kept (second spec review A2, A1)? The agent; the hook prints both instructions. The check row is deleted once read back. Both now in criteria 1 and 3.
+- Does every session have the connector (spec review A3)? Most do, not all; the Project doc is the fallback and a session without the connector says so. Complexity now says so.
+
+**Not in this item:** marking rows read once `/correct` has used them; a Stop-hook backstop; moving the Mac's local inbox into the table.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -5023,3 +5052,4 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-15: SEO-007 added after Dorian's "I clicked Update research by ODRL and nothing happened" (7:42 AM PT); the run had started, and its feedback showed at the top of the page.
 - 2026-12-15: SEO-008 added on Dorian's site-panel and report requests (5:30 and 5:33 AM PT) and his "Please build it to production" (7:42 AM PT).
 - 2026-12-18: XE-076 added on Dorian's "Write that fixed before we close this session. I approve the design." (STIGViewer cloud session): a cloud session's corrections reach /correct through the Project.
+- 2026-12-18: XE-077 added on Dorian's "Build it" (16:46 MST) and his card answer "One inbox for all Projects": a cloud correction goes to one Supabase table, not the attached Project's doc.
