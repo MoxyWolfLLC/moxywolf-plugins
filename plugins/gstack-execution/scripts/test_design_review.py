@@ -202,7 +202,8 @@ def test_readiness_is_a_real_call_and_a_failure_is_the_reason():
             d.choose("claude")
             raise AssertionError("only codex answered; the loop must not start")
         except SystemExit as e:
-            assert "gemini (gemini): review_unavailable: gemini exited 1: not authenticated" in str(e), str(e)
+            # XE-075: the gemini CLI left REVIEWER_ORDER, so openrouter-gemini is the gemini family's entry
+            assert "openrouter-gemini (gemini): review_unavailable: openrouter-gemini exited 1: not authenticated" in str(e), str(e)
     finally:
         pr.run_reviewer = real
 

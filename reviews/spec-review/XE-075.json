@@ -1,0 +1,73 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "cb0170fe5304441695228ae8e71a8a98",
+  "doc": "DESIGN.md",
+  "item": "XE-075",
+  "scope_sha256": "84548489e06bc2b6108938144fbe84670fdcb51fed16c43a6eace65f20d6f85f",
+  "reviewed_at": "2026-12-18T01:59:45+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 2843,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8941,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8941,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8941,
+      "cache_creation_input_tokens": 2883,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2883,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11183,
+      "output_tokens": 2877,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 972,
+      "cache_read_input_tokens": 11824,
+      "cache_creation_input_tokens": 528,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 528,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 20765,
+    "write": 12352
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-075.4",
+        "XE-075 Spec"
+      ],
+      "question": "For a lane review, is a reviewer's raw output the merged result its call returns, or each lane's own output? If a lane's output cannot be parsed or merged, what is written to round-<n>-raw-<k>.txt so the failing lane can be identified?"
+    }
+  ]
+}

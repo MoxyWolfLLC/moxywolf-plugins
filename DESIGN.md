@@ -4237,6 +4237,38 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** a security-focused prompt, a third reviewer, cheaper reviewer models for low risk, and any change to the light lane or to `model_select.mjs`.
 
+### XE-075 – Two-reviewer rounds that finish: XE-074's open findings and its first live run
+
+**Status:** done on merge of #536. Dorian approved the design 2026-12-18 (10:31 MST): "Yes". Dorian, 2026-12-17 (18:53 MST): "Fix it first", choosing to fix XE-074 before DC-009's review.
+
+**Spec:** XE-074 merged with three review findings open (#533), and its first live use, DC-009's review on 2026-12-17, failed three times. The gemini command-line tool now exits with "This client is no longer supported", but it still counts as installed. With Gemini through OpenRouter in its place, both reviews ended `malformed_output` because a reviewer named a criterion in slightly different text. No reviewer's raw output was kept, so nobody could tell which one. After this item, the second reviewer works on its own copy of the surface, the lane path keeps earlier blockers' IDs, a criterion is matched after normalizing its text, every reviewer's raw output is saved, and the retired gemini tool is out of the automatic order. A second reviewer that fails at run time still gives the round its outcome, and the round's weakest coverage still counts only reviewers that could be measured.
+
+**Complexity:**
+
+- Future-proofing: none.
+- Direct use: `plugins/gstack-execution/scripts/peer_review.py` (`cmd_round`, `run_review_lanes`, `validate`, the reviewer order and fallback chain), `test_review_depth.py` and the tests that name the gemini tool in the automatic order, the README Version history, the plugin's version and the marketplace version.
+- Interfaces: each round writes `round-<n>-raw-<k>.txt`, one per reviewer that returned output. No packet field or flag is added.
+
+**Links introduced:** `round-<n>-raw-<k>.txt` in the review folder, written by `cmd_round` for reviewer `k` (1 the first, 2 the second) and read by no code; the second reviewer's own surface copy, a temporary folder made from the built surface before the first reviewer runs and removed when the round ends.
+
+**Acceptance criteria**
+
+1. The second reviewer runs on its own copy of the surface, made before the first reviewer runs, so nothing the first reviewer writes is on it. The copy is removed when the round ends, pass or fail.
+2. A whole-goal review's lane merge keeps each earlier blocker's ID, the way `combine_reviews` does: one step does that renumbering and both paths call it.
+3. `validate` matches an acceptance row to a criterion after normalizing both: Unicode NFKC, curly quotes as straight, backticks removed, runs of whitespace as one space, ends trimmed. An exact match is tried first; a normalized match counts only when exactly one criterion matches. The row's `criterion` is then set to the packet's exact text. Two rows that land on the same criterion are still a duplicate.
+4. `cmd_round` writes each reviewer's raw output to `round-<n>-raw-<k>.txt` as soon as it returns, before validation, so a failed round still has it. For a lane review it's what the reviewer's call returns: its lanes already merged.
+5. The `gemini` command-line entry leaves `REVIEWER_ORDER` and `FALLBACK_CHAIN`; `openrouter-gemini` stays. `GSTACK_REVIEWER=gemini` still runs it when forced.
+6. Tests cover: the second reviewer's surface has no file the first wrote; a lane fix round that keeps blocker F2 and resolves F1 validates with F2 under its own ID; a criterion with curly quotes, missing backticks and extra spaces matches, and two rows normalizing to one criterion are refused; raw output is on disk after a round whose two-reviewer combine step raises; the automatic order no longer holds `gemini`.
+7. The plugin's version and the marketplace's top-level version each move a minor step, and the README Version history names XE-075.
+
+**Clarifications:**
+
+- Criterion matching: normalize, then map to the exact text (council line 44d2073327bd, Jev and the majority).
+- A second reviewer that fails at run time: the round takes its outcome, as today (council line 44d2073327bd, Jev's answer; one voice wanted a fallback).
+- An unmeasurable reviewer: the round's weakest coverage stays the measured reviewer's, so #533's F2 closes as decided, not fixed (council line 44d2073327bd, Jev's answer; two voices wanted "unknown"). This is the round record's `weakest_coverage`, not the packet's coverage report, which release reads as before.
+
+**Not in this item:** a fallback chain for the second reviewer, a health probe for installed reviewers, and any change to the light lane.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -4560,6 +4592,7 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 
 - 2026-12-16: GO-031 to GO-033 added from goal factory-ideas (Dorian approved the goal at 07:43 MST and its scope at 07:54), built in goal factory-ideas-2 and brought to main through #531 after its whole-goal review's four findings were fixed; *Test the boundaries before adding item IDs* waived for GO-033 on his scope words, recorded by the decider council (line 536cf3361195).
 - 2026-12-16: XE-074 added: review depth follows the risk answers the model selector already records; a risky or trust-boundary change gets a second reviewer from another family. Dorian approved it at 16:35 MST, keeping one reviewer as the floor for every change.
+- 2026-12-17: XE-075 added: XE-074's open findings and its first live run (DC-009's review) fixed before DC-009 is reviewed, on Dorian's "Fix it first".
 - 2026-12-11: SR-005 declared on Dorian's "Yes—approve both changes, with the $230 stop unchanged" (about 5:36 PM PT): the spec review reads its credential before it reserves, after a run with no credential booked its $54.35 reservation as spent.
 - 2026-12-11: SR-004 declared on Dorian's "Raise the reviewer's limit; keep I-177 together" (about 6:55 AM PT): the spec review's executor `max_tokens` and the bound's `O` go from 20,000 to 32,000, read from one constant, after two I-177 reviews stopped on the executor's limit. SR-003.3's `O` amended with it.
 - 2026-12-03: GO-029's Options compared says only a deleted, renamed or non-firing trigger stops the judges (review `20261202-215112-6636c78-32zjfu0i` F2, on Dorian's word). The pre-merge gate constraint says the app is on `main-gate`'s bypass list and keeps it, with `administration: write` on its installation, on his `reserved:design` answer “Yes, say it keeps the bypass”. The three goal checks stay required, and the agent never uses its bypass to merge (spec review A3). Dorian approved both edits and PR #466 at head `95945dc` at 5:58 AM PT (“Yes to all.”, answering “Approve the design wording fixes in PR #466? I'd say yes, and add a rule that the agent never uses its bypass to merge.”). On that answer the never-bypass rule is worded once, in "How it's built", the constraint and GO-029's Clarifications: the agent merges only when every gate passes, and on his instruction where the route needs one, and a change whose required checks can't pass, like GO-029, is merged by Dorian under his own login (spec review A1 of 2026-12-03). GO-029's Interfaces line says the holdout script is unchanged and the `goal-holdout` workflow passes over a `goal/**` base through `resolve --base main`, which finds the one pull request as criterion 3 says and outputs `skip=true` with exit 0 when its base isn't `main`, as built; this settles spec review C1 of the re-run after main merged in (the lead's call inside the approved goal).
