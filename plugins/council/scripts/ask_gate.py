@@ -182,9 +182,17 @@ def cli(argv):
     return 0
 
 
-# DC-009: a question's `?` is followed by the end, a space or markdown closers; a URL's `?y=1` isn't one.
-QMARK = re.compile(r"\?(?=[*_)\]\"'\u201d\u2019]*(\s|$))")
+# DC-009: a `?` counts unless a word character or URL punctuation follows it (`?y=1` isn't a question).
+QMARK = re.compile(r"\?(?![\w=&/%])")
 TAG = re.compile(r"[*_)\]\"'\u201d\u2019]*[ \t]*\((reserved|escalated):[ \t]*([^)]*)\)")
+# Masked spans: fenced code, inline code (matching backtick runs), blockquote lines, and paired quotes,
+# which may cross lines (review F2 and F3).
+MASKS = [re.compile(r"(?ms)^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$"),
+         re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)", re.S),
+         re.compile(r"(?m)^[ \t]*>.*$"),
+         re.compile(r'"[^"]*"|\u201c[^\u201d]*\u201d|\u2018[^\u2019]*\u2019')]
+# A sentence starts after an unmasked .!? and a space, or at a paragraph or list-item start.
+BOUNDARY = re.compile(r"[.!?][*_)\]\"'\u201d\u2019]*\s+|\n[ \t]*\n|\n[ \t]*(?:[-*+]|\d+\.)[ \t]+|^[ \t]*(?:[-*+]|\d+\.)?[ \t]*")
 
 STOP_REASON = """DC-009 ask gate: this reply asks Dorian questions that aren't marked as his, so the decider council answers them, not him.
 
@@ -216,23 +224,24 @@ def last_assistant_text(path):
 
 
 def untagged_questions(text):
-    """DC-009.1 and .2: every question outside code and quotes with no valid tag right after its `?`."""
-    text = re.sub(r"(?ms)^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$", "", text)   # fenced code
-    found = []
-    for line in text.splitlines():
-        if line.lstrip().startswith(">"):
-            continue
-        line = re.sub(r"`[^`]*`", lambda m: " " * len(m.group()), line)   # inline code
-        line = re.sub(r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d', lambda m: " " * len(m.group()), line)   # quoted text
-        start = 0
-        for m in QMARK.finditer(line):
-            tag = TAG.match(line, m.end())
-            ok = tag and ((tag.group(1) == "reserved" and tag.group(2).strip() in RESERVED)
-                          or (tag.group(1) == "escalated" and tag.group(2).strip()))
-            sentence = re.split(r"(?<=[.!?])\s+", line[start:m.end()].strip())[-1].strip(" *_-")
-            if not ok and sentence:
-                found.append(sentence)
-            start = tag.end() if tag else m.end()
+    """DC-009.1 and .2: every question outside code and quotes with no valid tag right after its `?`,
+    quoted whole from the original text (review F4)."""
+    masked = list(text)
+    for rx in MASKS:   # each pass masks on what the earlier passes left, so a quote inside code stays code
+        for m in rx.finditer("".join(masked)):
+            masked[m.start():m.end()] = [c if c == "\n" else " " for c in text[m.start():m.end()]]
+    flat = "".join(masked)
+    found, start = [], 0
+    for m in QMARK.finditer(flat):
+        tag = TAG.match(text, m.end())
+        ok = tag and ((tag.group(1) == "reserved" and tag.group(2).strip() in RESERVED)
+                      or (tag.group(1) == "escalated" and tag.group(2).strip()))
+        bounds = [b.end() for b in BOUNDARY.finditer(flat, start, m.start()) if b.end() <= m.start()]
+        begin = bounds[-1] if bounds else start
+        sentence = " ".join(text[begin:m.end()].split()).strip(" *_-")
+        if not ok and sentence:
+            found.append(sentence)
+        start = tag.end() if tag else m.end()
     return found
 
 
