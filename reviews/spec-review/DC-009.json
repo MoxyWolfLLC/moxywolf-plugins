@@ -1,0 +1,85 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "4efcf92591d94ef9a37390007b08062d",
+  "doc": "DESIGN.md",
+  "item": "DC-009",
+  "scope_sha256": "c528f66134e125fc72af9e8da731f40dbb70e4bb713535759e77e611cb12108e",
+  "reviewed_at": "2026-12-17T02:36:48+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 2911,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9358,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9358,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 10967,
+      "output_tokens": 2637,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1577,
+      "cache_read_input_tokens": 9358,
+      "cache_creation_input_tokens": 3524,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3524,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 9358,
+    "write": 12882
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "DC-009.2",
+        "DC-009 Links introduced"
+      ],
+      "question": "What shape does an `(escalated: <id>)` id have? Does any non-empty string pass, or must it look like a decider ledger line id or `unrun`?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "DC-009.1"
+      ],
+      "question": "Which quotation marks make text 'quoted' (straight, curly, single, apostrophes), and how is an unclosed quote treated?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "DC-009.1",
+        "DC-009.2"
+      ],
+      "question": "How is 'a sentence ending in ?' and its 'final ?' decided when one sentence has several `?` marks, or when a tag or other text follows the `?`?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "DC-009.1",
+        "DC-009.5"
+      ],
+      "question": "When the turn's last assistant message has no text (tool-use only) or the transcript has no assistant message, does the stop pass silently or count as an unreadable transcript?"
+    }
+  ]
+}

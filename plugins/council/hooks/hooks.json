@@ -21,6 +21,17 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/ask_gate.py\" stop",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

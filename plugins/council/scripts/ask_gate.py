@@ -18,12 +18,18 @@ citing the line, unless metadata.stop names one of STOPS. No log, or no line for
 
   ask_gate.py approve --scope <id> --words "<his words>" --said-at <ISO time> [--log <path>]
   ask_gate.py approval --scope <id> [--log <path>]   # exit 0 and the line as JSON, or exit 1
+
+DC-009: `ask_gate.py stop` is the Stop hook. It reads the turn's last assistant message from the hook's
+transcript_path and holds the stop once ({"decision": "block"}) when a question in it, a sentence ending in
+`?` outside code and quotes, has no tag right after its `?`: `(reserved: <category>)` or `(escalated: <id>)`.
+stop_hook_active (the second stop), GSTACK_ASK_GATE=off, or any failure lets the stop through.
 """
 import argparse
 import glob
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -176,7 +182,94 @@ def cli(argv):
     return 0
 
 
+# DC-009: a `?` counts unless a word character or URL punctuation follows it (`?y=1` isn't a question).
+QMARK = re.compile(r"\?(?![\w=&/%])")
+TAG = re.compile(r"[*_)\]\"'\u201d\u2019]*[ \t]*\((reserved|escalated):[ \t]*([^)]*)\)")
+# Masked spans: fenced code, inline code (matching backtick runs), blockquote lines, and paired quotes,
+# which may cross lines (review F2 and F3).
+MASKS = [re.compile(r"(?ms)^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$"),
+         re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)", re.S),
+         re.compile(r"(?m)^[ \t]*>.*$"),
+         re.compile(r'"[^"]*"|\u201c[^\u201d]*\u201d|\u2018[^\u2019]*\u2019'),
+         re.compile(r"(?<!\w)'[^'\n]*'(?!\w)")]   # straight singles on one line; an apostrophe sits inside a word
+# A sentence starts after an unmasked .!? and a space, or at a paragraph or list-item start.
+BOUNDARY = re.compile(r"[.!?][*_)\]\"'\u201d\u2019]*\s+|\n[ \t]*\n|\n[ \t]*(?:[-*+]|\d+\.)[ \t]+|^[ \t]*(?:[-*+]|\d+\.)?[ \t]*")
+
+STOP_REASON = """DC-009 ask gate: this reply asks Dorian questions that aren't marked as his, so the decider council answers them, not him.
+
+Untagged:
+{questions}
+
+If a question IS his (one of: {cats}), keep it and put "(reserved: <category>)" right after its "?". If the council couldn't settle it, put "(escalated: <line id>)" there, or "(escalated: unrun)" when ask couldn't run.
+Otherwise take it out of the reply and put it to the council the way a denied card goes (DC-004): write a questions file (each question as a choice with 2 to 4 candidate answers) and an input file, run decider_council.py ask --caller ask_gate --ref <session or item id> --input <file> --questions <file> from the Mac's own shell with GSTACK_AIGATEWAY_ENV, GSTACK_HISTORY_DIR and DC set as the card reason gives, act on Jev's answer until decider_council.py gate --caller ask_gate passes (the majority after), and tell Dorian in one line what was decided and the ledger line id. Then rewrite the reply."""
+
+
+def last_assistant_text(path):
+    """The text of the transcript's last assistant entry that has any; '' when none has."""
+    text = ""
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            entry = json.loads(line)
+            msg = entry.get("message") if isinstance(entry, dict) else None
+            if not isinstance(msg, dict) or msg.get("role", entry.get("type")) != "assistant":
+                continue
+            content = msg.get("content")
+            parts = [content] if isinstance(content, str) else [
+                c.get("text", "") for c in content or [] if isinstance(c, dict) and c.get("type") == "text"]
+            joined = "\n".join(p for p in parts if p)
+            if joined.strip():
+                text = joined
+    return text
+
+
+def untagged_questions(text):
+    """DC-009.1 and .2: every question outside code and quotes with no valid tag right after its `?`,
+    quoted whole from the original text (review F4)."""
+    masked = list(text)
+    for rx in MASKS:   # each pass masks on what the earlier passes left, so a quote inside code stays code
+        for m in rx.finditer("".join(masked)):
+            # \x00, not a space: a masked fragment is still part of its sentence (review round 2, F4)
+            masked[m.start():m.end()] = [c if c == "\n" else "\x00" for c in text[m.start():m.end()]]
+    flat = "".join(masked)
+    found, start = [], 0
+    for m in QMARK.finditer(flat):
+        tag = TAG.match(text, m.end())
+        ok = tag and ((tag.group(1) == "reserved" and tag.group(2).strip() in RESERVED)
+                      or (tag.group(1) == "escalated" and tag.group(2).strip()))
+        bounds = [b.end() for b in BOUNDARY.finditer(flat, start, m.start()) if b.end() <= m.start()]
+        begin = bounds[-1] if bounds else start
+        sentence = " ".join(text[begin:m.end()].split()).strip(" *_-")
+        if not ok and sentence:
+            found.append(sentence)
+        start = tag.end() if tag else m.end()
+    return found
+
+
+def stop(hook):
+    """DC-009: None to let the stop through, or the block reason."""
+    if os.environ.get("GSTACK_ASK_GATE") == "off" or hook.get("stop_hook_active"):
+        return None
+    qs = untagged_questions(last_assistant_text(hook["transcript_path"]))
+    if not qs:
+        return None
+    return STOP_REASON.format(questions="\n".join(f"- {q}" for q in qs), cats=", ".join(sorted(RESERVED)))
+
+
 def main():
+    if sys.argv[1:] == ["stop"]:   # DC-009.5: fail open, loudly
+        try:
+            hook = json.loads(sys.stdin.read())
+            if not isinstance(hook, dict):
+                raise ValueError("hook input is not a JSON object")
+            reason = stop(hook)
+        except Exception as e:
+            print(f"ask_gate: letting the stop through, the gate failed: {type(e).__name__}: {e}", file=sys.stderr)
+            return 0
+        if reason:
+            print(json.dumps({"decision": "block", "reason": reason}))
+        return 0
     if len(sys.argv) > 1:
         return cli(sys.argv[1:])
     try:
