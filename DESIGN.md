@@ -4308,7 +4308,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-076 – A correction typed in a cloud session reaches /correct from a later session
 
-**Status:** building. Approved by Dorian 2026-12-18: "Write that fixed before we close this session. I approve the design. Just let me know when this is merged to production and finished." Brief: Project doc `claude/brief-corrections-inbox-cloud-2026-12-18.md`.
+**Status:** done on merge of #538. Approved by Dorian 2026-12-18: "Write that fixed before we close this session. I approve the design. Just let me know when this is merged to production and finished." Brief: Project doc `claude/brief-corrections-inbox-cloud-2026-12-18.md`.
 
 **Spec:** In the 2026-12-18 STIGViewer cloud session Dorian's correction ("Why do you keep forgetting that?") matched the prompt hook's pattern, yet nobody found an inbox line: the agent looked where its own shell pointed and found nothing. A second cloud session the same day shows why. The hook does fire there, but it writes to a plugin data folder whose location the harness gives to hooks only, so neither the agent's shell nor the corrections command looks there. That line also held only the message's leading system reminders, cut off before Dorian's words began. And a cloud container's files go with the container, so the corrections command in a later session can't read any of it. After this item the hook logs Dorian's own words, a cloud session also copies each logged line to the attached claude.ai Project, and the corrections command reads that copy and the plugin data folder.
 
