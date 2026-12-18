@@ -283,5 +283,29 @@ class StopGate(unittest.TestCase):
         self.passed(r)
         self.assertIn("ask_gate", r.stderr)
 
+
+class StopGateReview(StopGate):
+    """DC-009 review 20261218-101137-60815d1-25pd78ho: F1/F8 adjacent tags, F2 multi-line quotes, F3 double
+    backticks, F4 the reason quotes the whole question."""
+
+    def test_an_adjacent_tag_is_read(self):
+        self.passed(self.stop("Merge it?(reserved: release)"))
+        self.held(self.stop("Merge it?(reserved: whim)"))
+        self.held(self.stop("Merge it?(escalated: )"))
+        self.held(self.stop("Why?(unrelated aside)"))
+
+    def test_a_quote_across_lines_is_not_a_question(self):
+        self.passed(self.stop('He said "Which layout?\nFlat or nested?" and I recorded it.'))
+        self.passed(self.stop("She wrote \u2018why now?\u2019 in the doc."))
+
+    def test_double_backtick_code_is_not_a_question(self):
+        self.passed(self.stop("The literal is ``why?`` today."))
+
+    def test_the_reason_quotes_the_whole_question(self):
+        reason = self.held(self.stop("Done.\n\nWhich layout should\nwe use?"))
+        self.assertIn("Which layout should we use?", reason)
+        reason = self.held(self.stop('Should I choose "flat" or "nested"?'))
+        self.assertIn('Should I choose "flat" or "nested"?', reason)
+
 if __name__ == "__main__":
     unittest.main()
