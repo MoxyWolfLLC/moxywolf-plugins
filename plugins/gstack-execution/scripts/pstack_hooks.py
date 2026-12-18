@@ -50,7 +50,7 @@ CORRECTION = re.compile(
     r"|\bbullshit\b", re.I | re.S)
 # XE-060: an explicit marker is always logged.
 MARKER = re.compile(r"\[correction\]|^\s*/correct(?=\s|$)", re.I)
-REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>\s*", re.S)   # XE-076: the block and the whitespace after it; nothing else
+REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>\n?", re.S)   # XE-076: the block and its own line break; nothing else
 RESUME_GOAL = re.compile(
     r"\b(resume|pick up|continue|back to|carry on with)\b.{0,40}\bgoal\b|\bgoal/[A-Za-z0-9._-]+", re.I)
 PROSE_RULE = re.compile(r"\b(always|never|must|do not|don'?t)\b", re.I)
