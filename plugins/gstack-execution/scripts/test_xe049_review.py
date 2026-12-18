@@ -247,7 +247,7 @@ class ReviewLanes(unittest.TestCase):
 
 
 class ReviewerFallback(unittest.TestCase):
-    """XE-049.19: codex -> openrouter-gpt -> gemini -> openrouter-gemini, each needing the data_use grant."""
+    """XE-049.19: codex -> openrouter-gpt -> openrouter-gemini (XE-075: the gemini CLI is retired), each needing the data_use grant."""
     def packet(self, tools):
         return {"release_owner": "o", "data_use": {"owner": "o", "classification": "internal", "allow_repository": True, "allow_history": True,
                              "allowed_tools": tools, "allowed_commands": [], "output_roots": []}}
@@ -278,7 +278,7 @@ class ReviewerFallback(unittest.TestCase):
         call, ran = self.call({"codex": "review_unavailable", "openrouter-gpt": "unusable", "gemini": "review_unavailable"})
         tool, fb, out, tried = pr.run_with_fallback("claude", self.packet(["codex", "openrouter-gpt", "gemini", "openrouter-gemini"]), "codex", False, call)
         self.assertEqual(tool, "openrouter-gemini")
-        self.assertEqual(ran, ["codex", "openrouter-gpt", "gemini", "openrouter-gemini"])
+        self.assertEqual(ran, ["codex", "openrouter-gpt", "openrouter-gemini"])   # XE-075: the gemini CLI is out of the chain
 
     def test_a_tool_the_grant_leaves_out_is_skipped(self):
         call, ran = self.call({"codex": "review_unavailable"})
