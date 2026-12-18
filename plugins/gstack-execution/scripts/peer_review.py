@@ -110,7 +110,8 @@ for _n, _c in REVIEWERS.items():
 # XE-013.7: a reviewer that opens its own surface comes first, because EV-008 can only
 # measure what a reviewer CHOSE to read when it does the choosing. The api entries are
 # the fallback that stops a missing binary from landing a checkpoint unreviewed.
-REVIEWER_ORDER = ["codex", "claude", "gemini",
+# XE-075: the gemini CLI is out of the automatic order: Google retired its client (2026-12-17). GSTACK_REVIEWER=gemini still forces it.
+REVIEWER_ORDER = ["codex", "claude",
                   "openrouter-gpt", "openrouter-gemini", "openrouter-claude", "openrouter-deepseek"]
 # Builders are the tools that write code here. Their family decides who may review them.
 OTHER_TOOL = {"claude": "codex", "codex": "claude"}  # kept: task_graph.py and --builder choices
@@ -2232,7 +2233,7 @@ API_SURFACE_CAP = 400_000          # characters of surface sent to an api review
 # XE-049.19 (Dorian, 2026-11-23: "default to openrouter if codex is unavailable", "Then route to gemini",
 # "If openrouter doesn't work"): the reviewers tried, in order, when the one before can't run or can't
 # be sent the surface. Each still needs the packet's data_use grant and a family other than the builder's.
-FALLBACK_CHAIN = ["codex", "openrouter-gpt", "gemini", "openrouter-gemini"]
+FALLBACK_CHAIN = ["codex", "openrouter-gpt", "openrouter-gemini"]   # XE-075: no gemini CLI
 
 
 def run_with_fallback(builder, packet, reviewer, is_fallback, call):
@@ -2598,10 +2599,8 @@ def choose_second_reviewer(builder, first, packet):
     return None, sorted({family(t) for t in cands})
 
 
-def combine_reviews(outs):
-    """XE-074.4: findings through merge_lanes unchanged; then acceptance and blocker resolutions, which
-    merge_lanes takes from its first lane, are met or resolved only when every reviewer says so."""
-    m = merge_lanes(outs)
+def keep_blocker_ids(m, outs):
+    """XE-075.2: one renumbering for both merges, a lane review's and a two-reviewer round's."""
     # Review F1: merge_lanes renumbers F1..; a fix round needs each prior blocker under its own id. A finding
     # takes the id of a blocker some reviewer named in blocker_resolutions when it sits where that reviewer
     # reported it; every other finding takes the lowest id no prior blocker or kept finding uses.
@@ -2610,7 +2609,7 @@ def combine_reviews(outs):
     claims = {}
     for o in outs:
         for f in o["findings"]:
-            if f["id"] in prior:
+            if f["id"] in prior and f["severity"] == "blocking":   # a kept blocker stays blocking
                 claims.setdefault(key(f), f["id"])
     used, final = set(), {}
     for f in m["findings"]:
@@ -2629,6 +2628,18 @@ def combine_reviews(outs):
     m["findings"] = [dict(f, id=final[key(f)]) for f in m["findings"]]
     regs = [final[key(f)] for o in outs for f in o["findings"] if f["id"] in (o.get("regressions_from_fixes") or [])]
     m["regressions_from_fixes"] = sorted(set(regs), key=regs.index)
+    return m
+
+
+def merge_lane_outputs(outs):
+    """XE-049.13 lanes, merged with each earlier blocker under its own id (XE-075.2)."""
+    return keep_blocker_ids(merge_lanes(outs), outs)
+
+
+def combine_reviews(outs):
+    """XE-074.4: findings through merge_lanes unchanged; then acceptance and blocker resolutions, which
+    merge_lanes takes from its first lane, are met or resolved only when every reviewer says so."""
+    m = keep_blocker_ids(merge_lanes(outs), outs)
     acc = [{c["criterion"]: c for c in o["acceptance"]} for o in outs]
     m["acceptance"] = [dict(row, met=all(a.get(row["criterion"], {}).get("met") for a in acc),
                             evidence=" | ".join(a[row["criterion"]]["evidence"] for a in acc if row["criterion"] in a))
@@ -2682,8 +2693,18 @@ def examine_reviewer(tool, run, surf):
     return res, examined_report(b, surf)
 
 
+def second_surface(surf, packet):
+    """XE-075.1: a copy of the built surface for the second reviewer, made before the first runs, or None
+    when no second reviewer is due. The caller removes its parent folder when the round ends."""
+    if not second_review_reasons(packet):
+        return None
+    copy = Path(tempfile.mkdtemp(prefix="gstack-second-")) / "surface"
+    shutil.copytree(surf, copy, symlinks=True)
+    return copy
+
+
 def add_second_reviewer(record, packet, builder, first, call, raw, prior, dispositions,
-                        examine=lambda tool, run: (run(), None)):
+                        examine=lambda tool, run: (run(), None), save=lambda k, raw: None):
     """XE-074: records who reviewed and why, runs the second reviewer when the packet's answers call for
     one, and returns the raw output the round validates. A second reviewer that fails raises, so the
     round takes its outcome, as a lone reviewer's failure does. ponytail: runs after the first, not
@@ -2699,6 +2720,7 @@ def add_second_reviewer(record, packet, builder, first, call, raw, prior, dispos
     entry = {"tool": second, "family": family(second), "reasons": reasons, "model": None}
     record["reviewers"].append(entry)   # review F2: on the roster before it runs, so a failure keeps it
     res, examined = examine(second, lambda: call(second))
+    save(2, res[0])   # XE-075.4: on disk before anything can raise
     entry["model"] = res[1]
     if examined is not None:   # review F3: the second reviewer is held to the read check the first is
         entry["examined"] = examined
@@ -2736,11 +2758,26 @@ def run_review_lanes(reviewer, prompt, surf, timeout, named, groups, packet, pri
     lanes = [{"lane": i + 1, "files": None if i == 0 else groups[i - 1], "model": m, "usage": u,
               "findings": len(o["findings"])} for i, ((_, m, u, _s, _a), o) in enumerate(zip(results, outs))]
     _, model, usage, sent, advisor = results[0]
-    return json.dumps(merge_lanes(outs)), model, usage, sent, advisor, lanes
+    return json.dumps(merge_lane_outputs(outs)), model, usage, sent, advisor, lanes
 
 
 def disposition_value(value):
     return value.get("disposition") if isinstance(value, dict) else value
+
+
+def _norm_criterion(text):
+    import unicodedata
+    t = unicodedata.normalize("NFKC", text)
+    t = t.translate({0x201c: '"', 0x201d: '"', 0x2018: "'", 0x2019: "'"}).replace("`", "")
+    return " ".join(t.split())
+
+
+def match_criterion(text, expected):
+    """XE-075.3: the exact criterion, else the one criterion that matches after normalizing, else None."""
+    if text in expected:
+        return text
+    hits = [c for c in expected if _norm_criterion(c) == _norm_criterion(text)]
+    return hits[0] if len(hits) == 1 else None
 
 
 def validate(raw, packet, prior=None, dispositions=None):
@@ -2777,8 +2814,9 @@ def validate(raw, packet, prior=None, dispositions=None):
         if (not isinstance(row, dict) or not isinstance(row.get("criterion"), str) or
                 type(row.get("met")) is not bool or not isinstance(row.get("evidence"), str) or not row["evidence"].strip()):
             raise ReviewError("malformed_output", "acceptance requires criterion, boolean met, and evidence")
-        criterion = row["criterion"]
-        if criterion not in expected or criterion in seen:
+        criterion = match_criterion(row["criterion"], expected)
+        row["criterion"] = criterion
+        if criterion is None or criterion in seen:
             raise ReviewError("malformed_output", "unknown or duplicate acceptance criterion")
         seen.add(criterion)
     if seen != set(expected):
@@ -4101,6 +4139,7 @@ def cmd_round(a):
               "release_lane": state.get("release_lane"),   # GA-010.3, on every round record, error rounds included (F5)
               "red_first_not_shown": red_first_not_shown(packet),   # XE-058.3: present on error rounds too
               "vocabulary_version": VOCAB_VERSION}
+    temps_second = []   # XE-075.1
     try:
         # resolved BEFORE the data_use gate, not after. Availability changes between open and round,
         # and a fallback is a property of the run, so the tool recorded at open is an intention and
@@ -4172,14 +4211,17 @@ def cmd_round(a):
             before = _atime_map(surf) if read_tracking_probe(surf) else None
         groups = lane_groups(packet)   # XE-049.13: a whole-goal review runs as parallel lanes
         global LAST_REVIEWER_USAGE, LAST_SENT_SURFACE, LAST_REVIEWER_ADVISOR
+        surf2 = second_surface(surf, packet)   # XE-075.1: before the first reviewer can write on surf
+        if surf2:
+            temps_second.append(surf2.parent)
         if groups:
-            def call(tool):
-                return run_review_lanes(tool, prompt, surf, state["timeout"], surf_stats["criterion_files"],
+            def call(tool, on=surf):
+                return run_review_lanes(tool, prompt, on, state["timeout"], surf_stats["criterion_files"],
                                         groups, packet, prior, dispositions)
         else:
-            def call(tool):
+            def call(tool, on=surf):
                 try:
-                    return run_reviewer(tool, prompt, surf, state["timeout"], named=surf_stats["criterion_files"])
+                    return run_reviewer(tool, prompt, on, state["timeout"], named=surf_stats["criterion_files"])
                 finally:   # ME-003 review F1: a refused advisor is recorded too; run_reviewer resets it on entry
                     if tool == "claude":
                         record["reviewer_advisor"] = LAST_REVIEWER_ADVISOR
@@ -4199,6 +4241,7 @@ def cmd_round(a):
                 record["reviewer_advisor"] = LAST_REVIEWER_ADVISOR
         else:
             raw, record["model"] = result
+        (d / f"round-{round_no}-raw-1.txt").write_text(raw or "")   # XE-075.4: before validation
         record["reviewer_usage"] = LAST_REVIEWER_USAGE   # XE-012 criterion 3
         if api:
             # XE-013.6: this reviewer opened nothing because it cannot open anything. EV-008
@@ -4221,8 +4264,9 @@ def cmd_round(a):
                                          "resolution, so reads cannot be measured"}
         else:
             record["examined"] = examined_report(before, surf)
-        raw = add_second_reviewer(record, packet, state["builder"], reviewer, call, raw, prior, dispositions,
-                                  lambda tool, run: examine_reviewer(tool, run, surf))   # XE-074
+        raw = add_second_reviewer(record, packet, state["builder"], reviewer, lambda t: call(t, on=surf2), raw, prior,
+                                  dispositions, lambda tool, run: examine_reviewer(tool, run, surf2),
+                                  save=lambda k, text: (d / f"round-{round_no}-raw-{k}.txt").write_text(text or ""))   # XE-074, XE-075
         record["raw"] = raw
         # XE-015. EV-001 applied to the reviewer: a round that opened none of the files it was
         # offered has examined nothing, whatever its verdict says. Refused here rather than left
@@ -4287,6 +4331,8 @@ def cmd_round(a):
                 record["reviewers"][0].update(tool=e.reviewer, family=family(e.reviewer))
     finally:
         teardown(packet["repos"], root)
+        for t in temps_second:   # XE-075.1: the second reviewer's copy goes, pass or fail
+            shutil.rmtree(t, ignore_errors=True)
     record["outcome"] = outcome
     # The reviewer is another vendor's model: its output is external text, examined by the
     # schema check and the finding-shape check this round already ran on it.

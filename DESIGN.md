@@ -4239,7 +4239,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-075 – Two-reviewer rounds that finish: XE-074's open findings and its first live run
 
-**Status:** building. Dorian approved the design 2026-12-18 (10:31 MST): "Yes". Dorian, 2026-12-17 (18:53 MST): "Fix it first", choosing to fix XE-074 before DC-009's review.
+**Status:** done on merge of #536. Dorian approved the design 2026-12-18 (10:31 MST): "Yes". Dorian, 2026-12-17 (18:53 MST): "Fix it first", choosing to fix XE-074 before DC-009's review.
 
 **Spec:** XE-074 merged with three review findings open (#533), and its first live use, DC-009's review on 2026-12-17, failed three times. The gemini command-line tool now exits with "This client is no longer supported", but it still counts as installed. With Gemini through OpenRouter in its place, both reviews ended `malformed_output` because a reviewer named a criterion in slightly different text. No reviewer's raw output was kept, so nobody could tell which one. After this item, the second reviewer works on its own copy of the surface, the lane path keeps earlier blockers' IDs, a criterion is matched after normalizing its text, every reviewer's raw output is saved, and the retired gemini tool is out of the automatic order. A second reviewer that fails at run time still gives the round its outcome, and the round's weakest coverage still counts only reviewers that could be measured.
 
