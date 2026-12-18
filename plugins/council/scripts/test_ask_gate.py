@@ -307,5 +307,19 @@ class StopGateReview(StopGate):
         reason = self.held(self.stop('Should I choose "flat" or "nested"?'))
         self.assertIn('Should I choose "flat" or "nested"?', reason)
 
+
+class StopGateReview2(StopGate):
+    """DC-009 review round 2: F2 straight single quotes, F4 a question that starts with a quote or code."""
+
+    def test_straight_single_quotes_are_quotes_and_apostrophes_are_not(self):
+        self.passed(self.stop("She wrote 'why now?' in the doc."))
+        self.held(self.stop("It's done, isn't it?"))
+
+    def test_the_reason_keeps_a_leading_quote_or_code(self):
+        reason = self.held(self.stop('"Flat" or "nested"?'))
+        self.assertIn('"Flat" or "nested"?', reason)
+        reason = self.held(self.stop("`--fast` or `--full`?"))
+        self.assertIn("`--fast` or `--full`?", reason)
+
 if __name__ == "__main__":
     unittest.main()
