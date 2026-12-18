@@ -4172,6 +4172,11 @@ def cmd_round(a):
                                          red_first_runs=red_first_runs(packet),   # XE-055.2
                                          red_first_not_shown=red_first_not_shown(packet),   # XE-058.3
                                          archive_dir=d / "ci-logs")   # XE-027 F1: outlives the surface
+        # XE-075.1: the copy is made here, before the first reviewer can write on surf and before its
+        # read baseline is taken, so the copy's own reads are never counted as the reviewer's (review F1)
+        surf2 = second_surface(surf, packet)
+        if surf2:
+            temps_second.append(surf2.parent)
         record["evidence"] = surf_stats.pop("evidence")   # XE-018.6
         record["ci_logs"] = surf_stats.pop("ci_logs")     # XE-027 F1
         record["ci_summaries"] = surf_stats.pop("ci_summaries", [])   # review 20261102-095221 F9
@@ -4211,9 +4216,6 @@ def cmd_round(a):
             before = _atime_map(surf) if read_tracking_probe(surf) else None
         groups = lane_groups(packet)   # XE-049.13: a whole-goal review runs as parallel lanes
         global LAST_REVIEWER_USAGE, LAST_SENT_SURFACE, LAST_REVIEWER_ADVISOR
-        surf2 = second_surface(surf, packet)   # XE-075.1: before the first reviewer can write on surf
-        if surf2:
-            temps_second.append(surf2.parent)
         if groups:
             def call(tool, on=surf):
                 return run_review_lanes(tool, prompt, on, state["timeout"], surf_stats["criterion_files"],
