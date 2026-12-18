@@ -4306,6 +4306,29 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** a fallback chain for the second reviewer, a health probe for installed reviewers, and any change to the light lane.
 
+### XE-076 – A correction typed in a cloud session reaches /correct from a later session
+
+**Status:** building. Approved by Dorian 2026-12-18: "Write that fixed before we close this session. I approve the design. Just let me know when this is merged to production and finished." Brief: Project doc `claude/brief-corrections-inbox-cloud-2026-12-18.md`.
+
+**Spec:** In the 2026-12-18 STIGViewer cloud session Dorian's correction ("Why do you keep forgetting that?") matched the hook's pattern, yet no inbox line was found: `GSTACK_HISTORY_DIR` and `CLAUDE_PLUGIN_DATA` were unset in the agent's shell and `~/.gstack/` held no inbox. A second cloud session on 2026-12-18 (21:27 UTC) shows why. The hook does fire there, and it writes to `CLAUDE_PLUGIN_DATA`, which the harness sets for hooks only (`~/.claude/plugins/data/gstack-execution-synced/`); the agent's shell, and `/correct` step 2's `$CLAUDE_PLUGIN_DATA/...` path, never see it. That line also held only the message's leading `<system-reminder>` blocks, cut at 500 characters before Dorian's words began. And a cloud container's files go with the container, so `/correct` in a later session can't read any of it. After this item the hook logs Dorian's own words, a cloud session also copies each logged line to the attached claude.ai Project, and `/correct` reads that copy and the plugin data folder.
+
+**Complexity:**
+
+- Future-proofing: none.
+- Direct use: `pstack_hooks.py prompt`, its inbox line (shape unchanged), the Projects tool the session already has, `/correct` step 2.
+- Interfaces: one hook output in cloud sessions, one Project doc.
+
+**Links introduced:** the Project doc `claude/corrections-inbox.jsonl`, one inbox line per row, which a reader assumes holds every correction a cloud session logged while a Project was attached. A hook has no Project credential and no Supabase key in the container, so the hook can't write it; in a cloud session (`CLAUDE_CODE_REMOTE=true` and no `GSTACK_HISTORY_DIR`) the hook prints the line as `additionalContext` and the agent appends it with the Projects tool. A session the agent ends before it writes, or one with no Project attached, leaves the line in the container only.
+
+**Acceptance criteria**
+
+1. `pstack_hooks.py prompt` drops every `<system-reminder>...</system-reminder>` block from the prompt before it matches and before it stores. A prompt whose text outside those blocks is at most 500 characters is stored whole; a longer one is stored as the 500 characters starting 200 before the match (or from the start, if the match is nearer than that).
+2. With `CLAUDE_CODE_REMOTE=true` and no `GSTACK_HISTORY_DIR`, a newly logged correction is written to the local inbox as before and the hook prints `additionalContext` that holds the exact JSON line and names `claude/corrections-inbox.jsonl` and the Projects tool. A duplicate (same session and text) prints nothing. Outside a cloud session, or with `GSTACK_HISTORY_DIR` set, a logged correction prints nothing, as before.
+3. `commands/correct.md` step 2 reads `~/.claude/plugins/data/gstack-execution*/corrections-inbox.jsonl` (the hook's `CLAUDE_PLUGIN_DATA`, unset in the agent's shell) besides the three XE-056 paths, and the Project doc `claude/corrections-inbox.jsonl` when a Project is attached, and counts a line seen in more than one of them once, keyed on session and text.
+4. Tests in `scripts/test_pstack_hooks.py`, seen failing before the code changes: a cloud prompt with no `GSTACK_HISTORY_DIR` puts the line in the local inbox and the same line in the printed context; a duplicate prints nothing; a prompt wrapped in a system-reminder block stores only the words outside it; a reminder-only prompt whose reminder holds a correction phrase logs nothing. gstack-execution moves a minor version at its three sites.
+
+**Not in this item:** writing to Supabase; a Stop-hook backstop for a line the agent didn't copy; changing the inbox line's shape.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -4992,3 +5015,4 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-15: SEO-006 added after Dorian's report that a dashboard ODRL run doesn't refresh and says "not run" (6:51 and 6:52 AM PT), and his ask for an update-research capability that keeps past runs.
 - 2026-12-15: SEO-007 added after Dorian's "I clicked Update research by ODRL and nothing happened" (7:42 AM PT); the run had started, and its feedback showed at the top of the page.
 - 2026-12-15: SEO-008 added on Dorian's site-panel and report requests (5:30 and 5:33 AM PT) and his "Please build it to production" (7:42 AM PT).
+- 2026-12-18: XE-076 added on Dorian's "Write that fixed before we close this session. I approve the design." (STIGViewer cloud session): a cloud session's corrections reach /correct through the Project.
