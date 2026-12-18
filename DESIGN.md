@@ -4241,7 +4241,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Status:** planned. Dorian, 2026-12-17 (18:53 MST): "Fix it first", choosing to fix XE-074 before DC-009's review.
 
-**Spec:** XE-074 merged with three review findings open (#533), and its first live use, DC-009's review on 2026-12-17, failed three times. The gemini command-line tool now exits with "This client is no longer supported", but it still counts as installed. With Gemini through OpenRouter in its place, both reviews ended `malformed_output` because a reviewer named a criterion in slightly different text. No reviewer's raw output was kept, so nobody could tell which one. After this item, each reviewer works on its own copy of the surface, the lane path keeps earlier blockers' IDs, a criterion is matched after normalizing its text, every reviewer's raw output is saved, and the retired gemini tool is out of the automatic order. A second reviewer that fails at run time still gives the round its outcome, and the round's weakest coverage still counts only reviewers that could be measured.
+**Spec:** XE-074 merged with three review findings open (#533), and its first live use, DC-009's review on 2026-12-17, failed three times. The gemini command-line tool now exits with "This client is no longer supported", but it still counts as installed. With Gemini through OpenRouter in its place, both reviews ended `malformed_output` because a reviewer named a criterion in slightly different text. No reviewer's raw output was kept, so nobody could tell which one. After this item, the second reviewer works on its own copy of the surface, the lane path keeps earlier blockers' IDs, a criterion is matched after normalizing its text, every reviewer's raw output is saved, and the retired gemini tool is out of the automatic order. A second reviewer that fails at run time still gives the round its outcome, and the round's weakest coverage still counts only reviewers that could be measured.
 
 **Complexity:**
 
@@ -4255,8 +4255,8 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 1. The second reviewer runs on its own copy of the surface, made before the first reviewer runs, so nothing the first reviewer writes is on it. The copy is removed when the round ends, pass or fail.
 2. A whole-goal review's lane merge keeps each earlier blocker's ID, the way `combine_reviews` does: one step does that renumbering and both paths call it.
-3. `validate` matches an acceptance row to a criterion after normalizing both: Unicode NFKC, curly quotes as straight, backticks removed, runs of whitespace as one space, ends trimmed. The row's `criterion` is then set to the packet's exact text. Two rows that normalize to the same criterion are still a duplicate.
-4. `cmd_round` writes each reviewer's raw output to `round-<n>-raw-<k>.txt` as soon as it returns, before validation, so a failed round still has it.
+3. `validate` matches an acceptance row to a criterion after normalizing both: Unicode NFKC, curly quotes as straight, backticks removed, runs of whitespace as one space, ends trimmed. An exact match is tried first; a normalized match counts only when exactly one criterion matches. The row's `criterion` is then set to the packet's exact text. Two rows that land on the same criterion are still a duplicate.
+4. `cmd_round` writes each reviewer's raw output to `round-<n>-raw-<k>.txt` as soon as it returns, before validation, so a failed round still has it. For a lane review it's what the reviewer's call returns: its lanes already merged.
 5. The `gemini` command-line entry leaves `REVIEWER_ORDER` and `FALLBACK_CHAIN`; `openrouter-gemini` stays. `GSTACK_REVIEWER=gemini` still runs it when forced.
 6. Tests cover: the second reviewer's surface has no file the first wrote; a lane fix round that keeps blocker F2 and resolves F1 validates with F2 under its own ID; a criterion with curly quotes, missing backticks and extra spaces matches, and two rows normalizing to one criterion are refused; raw output is on disk after a round whose combine step raises; the automatic order no longer holds `gemini`.
 7. The plugin's version and the marketplace's top-level version each move a minor step, and the README Version history names XE-075.
@@ -4265,7 +4265,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 - Criterion matching: normalize, then map to the exact text (council line 44d2073327bd, Jev and the majority).
 - A second reviewer that fails at run time: the round takes its outcome, as today (council line 44d2073327bd, Jev's answer; one voice wanted a fallback).
-- An unmeasurable reviewer: the round's weakest coverage stays the measured reviewer's, so #533's F2 closes as decided, not fixed (council line 44d2073327bd, Jev's answer; two voices wanted "unknown").
+- An unmeasurable reviewer: the round's weakest coverage stays the measured reviewer's, so #533's F2 closes as decided, not fixed (council line 44d2073327bd, Jev's answer; two voices wanted "unknown"). This is the round record's `weakest_coverage`, not the packet's coverage report, which release reads as before.
 
 **Not in this item:** a fallback chain for the second reviewer, a health probe for installed reviewers, and any change to the light lane.
 
