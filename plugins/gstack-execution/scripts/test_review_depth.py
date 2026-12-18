@@ -1,5 +1,7 @@
 """XE-074: a risky or trust-boundary packet gets a second reviewer from another family."""
 import json
+import os
+import tempfile
 import sys
 import unittest
 from pathlib import Path
@@ -291,6 +293,88 @@ class Xe075(unittest.TestCase):
         self.assertNotIn("gemini", pr.FALLBACK_CHAIN)
         self.assertIn("openrouter-gemini", pr.REVIEWER_ORDER)
         self.assertIn("gemini", pr.REVIEWERS)
+
+
+class Xe075Round(unittest.TestCase):
+    """XE-075 review 20261218-094733-ccee263-ah3syioo F1 and F2: a real round, in process, with a fake codex
+    on PATH as the first reviewer and openrouter-gemini (its transport mocked) as the second."""
+    CLEAN = json.dumps({"verdict": "no_blocking_findings", "acceptance": [{"criterion": "c", "met": True, "evidence": "e"}],
+                        "findings": [], "blocker_resolutions": []})
+
+    def setUp(self):
+        import subprocess, tempfile
+        import test_dispatch_collect as tdc
+        self.tmp = Path(tempfile.mkdtemp())
+        bin_dir = tdc.fake_codex(self.tmp, self.CLEAN)
+        repo = self.tmp / "repo"; repo.mkdir()
+        for c in (["git", "init", "-q"], ["git", "config", "user.email", "t@t"], ["git", "config", "user.name", "t"]):
+            subprocess.run(c, cwd=repo, check=True, capture_output=True)
+        (repo / "a.txt").write_text("one\n")
+        subprocess.run(["git", "add", "-A"], cwd=repo, check=True, capture_output=True)
+        subprocess.run(["git", "commit", "-qm", "base"], cwd=repo, check=True, capture_output=True)
+        base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True).stdout.strip()
+        (repo / "a.txt").write_text("two\n")
+        subprocess.run(["git", "commit", "-qam", "head"], cwd=repo, check=True, capture_output=True)
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True).stdout.strip()
+        pkt = {"outcome": "o", "acceptance_criteria": ["c"], "changed_behavior": "b", "exclusions": [],
+               "tests": {"commands": [], "results": "r", "environment": "e"}, "release_owner": "dorianatmoxywolf",
+               "coverage": {"status": "checked", "criteria": [{"item": "fixture", "criterion_no": 1, "declared": "fixture", "probability": 1.0}]},
+               "prior_findings": [], "repos": [{"path": str(repo), "base": base, "head": head}],
+               "model_selection": {"booleans": {"risky": True}},
+               "data_use": {"owner": "dorianatmoxywolf", "classification": "internal", "allow_repository": True,
+                            "allow_history": True, "allowed_tools": ["codex", "openrouter-gemini"],
+                            "allowed_commands": [], "output_roots": [str(self.tmp)]}}
+        (self.tmp / "packet.json").write_text(json.dumps(pkt))
+        self.env = mock.patch.dict(os.environ, {"GSTACK_PEER_REVIEW_DIR": str(self.tmp),
+                                                "PATH": f"{bin_dir}:{os.environ['PATH']}"})
+        self.env.start()
+        self.dir = mock.patch.object(pr, "REVIEW_DIR", self.tmp)   # read at import; the round runs in process
+        self.dir.start()
+        for k in ("GSTACK_PEER_REVIEW_SESSION", "GSTACK_REVIEWER"):
+            os.environ.pop(k, None)
+        rc, out = tdc.run(["open", "--builder", "claude", "--packet", str(self.tmp / "packet.json")], dict(os.environ))
+        self.assertEqual(rc, 0, out)
+        self.rid = out["review_id"]
+
+    def tearDown(self):
+        self.dir.stop()
+        self.env.stop()
+
+    def cli(self, argv):
+        import contextlib, io
+        buf = io.StringIO()
+        err = io.StringIO()
+        with mock.patch.object(sys, "argv", ["peer_review.py"] + argv), contextlib.redirect_stdout(buf), \
+                contextlib.redirect_stderr(err):
+            try:
+                pr.main()
+            except SystemExit as e:
+                err.write(f"\nexit: {e.code}")
+        self.last_err = err.getvalue()
+        text = buf.getvalue()
+        return json.loads(text[text.index("{"):]) if "{" in text else {}
+
+    def round(self, **patches):
+        with mock.patch.object(pr, "installed", lambda t: t in ("codex", "openrouter-gemini")), \
+                mock.patch.object(pr, "run_openrouter", lambda *a, **k: (self.CLEAN, "google/gemini-3.1-pro-preview")), \
+                mock.patch.multiple(pr, **patches):
+            return self.cli(["round", self.rid]), self.tmp / self.rid
+
+    def test_raw_output_is_on_disk_after_the_combine_step_raises(self):
+        def boom(outs):
+            raise pr.ReviewError("malformed_output", "forced")
+        out, d = self.round(combine_reviews=boom)
+        self.assertEqual(out.get("outcome"), "malformed_output", (out, self.last_err[-800:]))
+        self.assertEqual(json.loads((d / "round-1-raw-1.txt").read_text()), json.loads(self.CLEAN))
+        self.assertEqual((d / "round-1-raw-2.txt").read_text(), self.CLEAN)
+
+    def test_the_second_copy_is_made_before_the_first_reviewers_read_baseline(self):
+        calls, real_age, real_surface = [], pr._age_atimes, pr.second_surface
+        out, d = self.round(_age_atimes=lambda surf: (calls.append("age"), real_age(surf))[1],
+                            second_surface=lambda s, p: (calls.append("copy"), real_surface(s, p))[1])
+        self.assertEqual(calls[:2], ["copy", "age"], calls)
+        self.assertEqual([r["tool"] for r in out.get("reviewers", [])], ["codex", "openrouter-gemini"], out)
+        self.assertEqual(json.loads((d / "round-1-raw-2.txt").read_text()), json.loads(self.CLEAN))
 
 if __name__ == "__main__":
     unittest.main()
