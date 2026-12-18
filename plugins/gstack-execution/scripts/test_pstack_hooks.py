@@ -318,6 +318,10 @@ class Prompt(unittest.TestCase):
             row = json.loads(Path(t, "corrections-inbox.jsonl").read_text().splitlines()[0])
             self.assertEqual(row["text"], "I told you not to use em dashes")
         with tempfile.TemporaryDirectory() as t:
+            run("prompt", {"prompt": "  /correct the table", "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
+            row = json.loads(Path(t, "corrections-inbox.jsonl").read_text().splitlines()[0])
+            self.assertEqual(row["text"], "  /correct the table")
+        with tempfile.TemporaryDirectory() as t:
             run("prompt", {"prompt": "<system-reminder>why do you keep it</system-reminder>\nadd a footer",
                            "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
             self.assertFalse(Path(t, "corrections-inbox.jsonl").exists())

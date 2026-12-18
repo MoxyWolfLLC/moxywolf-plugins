@@ -50,7 +50,7 @@ CORRECTION = re.compile(
     r"|\bbullshit\b", re.I | re.S)
 # XE-060: an explicit marker is always logged.
 MARKER = re.compile(r"\[correction\]|^\s*/correct(?=\s|$)", re.I)
-REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
+REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>\s*", re.S)   # XE-076: the block and the whitespace after it; nothing else
 RESUME_GOAL = re.compile(
     r"\b(resume|pick up|continue|back to|carry on with)\b.{0,40}\bgoal\b|\bgoal/[A-Za-z0-9._-]+", re.I)
 PROSE_RULE = re.compile(r"\b(always|never|must|do not|don'?t)\b", re.I)
@@ -176,7 +176,7 @@ def inbox_has(path, session, text):
 
 def on_prompt(hook):
     # XE-076: reminder blocks (attached context, pasted files) are not Dorian's words.
-    prompt = REMINDER.sub("", hook.get("prompt") or "").strip()
+    prompt = REMINDER.sub("", hook.get("prompt") or "")
     m = MARKER.search(prompt) or CORRECTION.search(prompt)
     if m:
         path = inbox_path()
