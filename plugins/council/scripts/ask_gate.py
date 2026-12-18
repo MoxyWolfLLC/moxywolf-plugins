@@ -190,7 +190,8 @@ TAG = re.compile(r"[*_)\]\"'\u201d\u2019]*[ \t]*\((reserved|escalated):[ \t]*([^
 MASKS = [re.compile(r"(?ms)^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$"),
          re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)", re.S),
          re.compile(r"(?m)^[ \t]*>.*$"),
-         re.compile(r'"[^"]*"|\u201c[^\u201d]*\u201d|\u2018[^\u2019]*\u2019')]
+         re.compile(r'"[^"]*"|\u201c[^\u201d]*\u201d|\u2018[^\u2019]*\u2019'),
+         re.compile(r"(?<!\w)'[^'\n]*'(?!\w)")]   # straight singles on one line; an apostrophe sits inside a word
 # A sentence starts after an unmasked .!? and a space, or at a paragraph or list-item start.
 BOUNDARY = re.compile(r"[.!?][*_)\]\"'\u201d\u2019]*\s+|\n[ \t]*\n|\n[ \t]*(?:[-*+]|\d+\.)[ \t]+|^[ \t]*(?:[-*+]|\d+\.)?[ \t]*")
 
@@ -229,7 +230,8 @@ def untagged_questions(text):
     masked = list(text)
     for rx in MASKS:   # each pass masks on what the earlier passes left, so a quote inside code stays code
         for m in rx.finditer("".join(masked)):
-            masked[m.start():m.end()] = [c if c == "\n" else " " for c in text[m.start():m.end()]]
+            # \x00, not a space: a masked fragment is still part of its sentence (review round 2, F4)
+            masked[m.start():m.end()] = [c if c == "\n" else "\x00" for c in text[m.start():m.end()]]
     flat = "".join(masked)
     found, start = [], 0
     for m in QMARK.finditer(flat):
