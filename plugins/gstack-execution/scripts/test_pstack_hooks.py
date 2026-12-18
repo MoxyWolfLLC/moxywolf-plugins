@@ -290,6 +290,58 @@ class Prompt(unittest.TestCase):
             rows = [json.loads(l) for l in Path(t, "corrections-inbox.jsonl").read_text().splitlines()[1:]]
             self.assertEqual([r["session"] for r in rows], ["s1", "s2"])
 
+    def test_cloud_correction_reaches_the_project_copy(self):
+        """XE-076 criteria 2 and 4: no GSTACK_HISTORY_DIR in a cloud session; the line goes to the
+        local inbox and, verbatim, into the context the agent copies to the Project (the mock)."""
+        with tempfile.TemporaryDirectory() as t:
+            env = {"CLAUDE_CODE_REMOTE": "true", "CLAUDE_PLUGIN_DATA": t, "GSTACK_HISTORY_DIR": ""}
+            out = run("prompt", {"prompt": "Why do you keep forgetting that?", "session_id": "c1"}, env)
+            line = Path(t, "corrections-inbox.jsonl").read_text().splitlines()[0]
+            ctx = out["hookSpecificOutput"]["additionalContext"]
+            self.assertIn(line, ctx)
+            self.assertIn("claude/corrections-inbox.jsonl", ctx)
+            self.assertIsNone(run("prompt", {"prompt": "Why do you keep forgetting that?", "session_id": "c1"}, env))
+            self.assertEqual(len(Path(t, "corrections-inbox.jsonl").read_text().splitlines()), 1)
+
+    def test_a_local_session_still_prints_nothing(self):
+        with tempfile.TemporaryDirectory() as t:
+            env = {"CLAUDE_CODE_REMOTE": "true", "GSTACK_HISTORY_DIR": t}
+            self.assertIsNone(run("prompt", {"prompt": "why do you keep asking", "session_id": "s"}, env))
+            self.assertTrue(Path(t, "corrections-inbox.jsonl").exists())
+
+    def test_reminders_are_not_dorians_words(self):
+        """XE-076 criterion 1: reminder blocks are dropped before matching and storing."""
+        reminder = "<system-reminder>" + "context " * 100 + "</system-reminder>\n"
+        with tempfile.TemporaryDirectory() as t:
+            env = {"GSTACK_HISTORY_DIR": t}
+            run("prompt", {"prompt": reminder + "I told you not to use em dashes", "session_id": "s"}, env)
+            row = json.loads(Path(t, "corrections-inbox.jsonl").read_text().splitlines()[0])
+            self.assertEqual(row["text"], "I told you not to use em dashes")
+        with tempfile.TemporaryDirectory() as t:
+            run("prompt", {"prompt": "  /correct the table", "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
+            row = json.loads(Path(t, "corrections-inbox.jsonl").read_text().splitlines()[0])
+            self.assertEqual(row["text"], "  /correct the table")
+        with tempfile.TemporaryDirectory() as t:
+            run("prompt", {"prompt": "[correction] keep<system-reminder>context</system-reminder> spacing",
+                           "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
+            row = json.loads(Path(t, "corrections-inbox.jsonl").read_text().splitlines()[0])
+            self.assertEqual(row["text"], "[correction] keep spacing")
+        with tempfile.TemporaryDirectory() as t:
+            run("prompt", {"prompt": "I told you<system-reminder>context</system-reminder>\nnot to use em dashes",
+                           "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
+            row = json.loads(Path(t, "corrections-inbox.jsonl").read_text().splitlines()[0])
+            self.assertEqual(row["text"], "I told you\nnot to use em dashes")
+        with tempfile.TemporaryDirectory() as t:
+            run("prompt", {"prompt": "<system-reminder>why do you keep it</system-reminder>\nadd a footer",
+                           "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
+            self.assertFalse(Path(t, "corrections-inbox.jsonl").exists())
+        with tempfile.TemporaryDirectory() as t:
+            long = "x" * 900 + " Why do you keep forgetting that?"
+            run("prompt", {"prompt": long, "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
+            row = json.loads(Path(t, "corrections-inbox.jsonl").read_text().splitlines()[0])
+            self.assertEqual(len(row["text"]), 232)
+            self.assertTrue(row["text"].endswith("Why do you keep forgetting that?"))
+
     def test_resuming_a_goal_points_at_recall(self):
         with tempfile.TemporaryDirectory() as t:
             out = run("prompt", {"prompt": "pick up the GO-030 goal where we left off"}, {"GSTACK_HISTORY_DIR": t})

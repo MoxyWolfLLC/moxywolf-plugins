@@ -50,6 +50,9 @@ CORRECTION = re.compile(
     r"|\bbullshit\b", re.I | re.S)
 # XE-060: an explicit marker is always logged.
 MARKER = re.compile(r"\[correction\]|^\s*/correct(?=\s|$)", re.I)
+# XE-076: a block that starts a line goes with its line break; an inline block goes alone, so the words
+# around it keep their spacing.
+REMINDER = re.compile(r"^<system-reminder>.*?</system-reminder>\n?|<system-reminder>.*?</system-reminder>", re.S | re.M)
 RESUME_GOAL = re.compile(
     r"\b(resume|pick up|continue|back to|carry on with)\b.{0,40}\bgoal\b|\bgoal/[A-Za-z0-9._-]+", re.I)
 PROSE_RULE = re.compile(r"\b(always|never|must|do not|don'?t)\b", re.I)
@@ -174,16 +177,31 @@ def inbox_has(path, session, text):
 
 
 def on_prompt(hook):
-    prompt = hook.get("prompt") or ""
-    if MARKER.search(prompt) or CORRECTION.search(prompt):
+    # XE-076: reminder blocks (attached context, pasted files) are not Dorian's words.
+    prompt = REMINDER.sub("", hook.get("prompt") or "")
+    m = MARKER.search(prompt) or CORRECTION.search(prompt)
+    if m:
         path = inbox_path()
-        session, text = hook.get("session_id"), prompt[:500]
-        if not inbox_has(path, session, text):
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open("a") as f:
-                f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                                    "session": session, "cwd": hook.get("cwd"), "text": text}) + "\n")
-        return None   # XE-060: a logged (or duplicate) correction prints nothing, even one that resumes a goal
+        start = 0 if len(prompt) <= 500 else max(0, m.start() - 200)
+        session, text = hook.get("session_id"), prompt[start:start + 500]
+        if inbox_has(path, session, text):
+            return None
+        line = json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                           "session": session, "cwd": hook.get("cwd"), "text": text})
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a") as f:
+            f.write(line + "\n")
+        # XE-060: a logged correction prints nothing, even one that resumes a goal. XE-076: except in a
+        # cloud session, whose container (and inbox) dies with it. A hook holds no Project credential, so
+        # the agent copies the line with the Projects tool.
+        if os.environ.get("CLAUDE_CODE_REMOTE") == "true" and not os.environ.get("GSTACK_HISTORY_DIR"):
+            return context("UserPromptSubmit", (
+                "XE-076: Dorian's message was logged as a correction in this cloud container's inbox, "
+                "which is deleted with the session. If a claude.ai Project is attached, append this exact "
+                "line to its doc claude/corrections-inbox.jsonl with the Projects tool (read it, then "
+                "write it back with the line added; create it if missing) before you reply, and don't "
+                "mention it unless asked:\n" + line))
+        return None
     if RESUME_GOAL.search(prompt):
         return context("UserPromptSubmit", (
             f"XE-056: this resumes goal work. Before acting, rebuild context with "

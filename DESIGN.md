@@ -4306,6 +4306,36 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** a fallback chain for the second reviewer, a health probe for installed reviewers, and any change to the light lane.
 
+### XE-076 – A correction typed in a cloud session reaches /correct from a later session
+
+**Status:** done on merge of #538. Approved by Dorian 2026-12-18: "Write that fixed before we close this session. I approve the design. Just let me know when this is merged to production and finished." Brief: Project doc `claude/brief-corrections-inbox-cloud-2026-12-18.md`.
+
+**Spec:** In the 2026-12-18 STIGViewer cloud session Dorian's correction ("Why do you keep forgetting that?") matched the prompt hook's pattern, yet nobody found an inbox line: the agent looked where its own shell pointed and found nothing. A second cloud session the same day shows why. The hook does fire there, but it writes to a plugin data folder whose location the harness gives to hooks only, so neither the agent's shell nor the corrections command looks there. That line also held only the message's leading system reminders, cut off before Dorian's words began. And a cloud container's files go with the container, so the corrections command in a later session can't read any of it. After this item the hook logs Dorian's own words, a cloud session also copies each logged line to the attached claude.ai Project, and the corrections command reads that copy and the plugin data folder.
+
+**Complexity:**
+
+- Future-proofing: none.
+- Direct use: `pstack_hooks.py prompt`, its inbox line (shape unchanged), the Projects tool the session already has, `/correct` step 2.
+- Interfaces: one hook output in cloud sessions, one Project doc, one more inbox location read.
+
+**Links introduced:** the Project doc `claude/corrections-inbox.jsonl`, one inbox line per row, which a reader assumes holds every correction the agent appended in a cloud session with a Project attached. A hook has no Project credential and no Supabase key in the container, so the hook can't write it; in a cloud session (`CLAUDE_CODE_REMOTE=true` and no `GSTACK_HISTORY_DIR`) the hook prints the line as `additionalContext` and the agent appends it with the Projects tool. Three gaps leave a line in the container only: the agent ends the session before it writes, no Project is attached, or the agent missed the append and Dorian then repeats the same words in the same session (a duplicate prints nothing). The plugin data inbox `~/.claude/plugins/data/gstack-execution*/corrections-inbox.jsonl`, the hook's `CLAUDE_PLUGIN_DATA`, same line shape, which `/correct` now reads; it is readable only in the session (cloud container or Mac) whose hook wrote it.
+
+**Acceptance criteria**
+
+1. `pstack_hooks.py prompt` drops every `<system-reminder>...</system-reminder>` block from the prompt before it matches and before it stores. A prompt whose text outside those blocks is at most 500 characters is stored whole; a longer one is stored as the 500 characters starting 200 before the first match, or before the XE-060 marker (`[correction]` or a leading `/correct`) when the prompt carries one (or from the start, if that match is nearer than that). The duplicate check and every dedup key below compare the stored text.
+2. With `CLAUDE_CODE_REMOTE=true` and no `GSTACK_HISTORY_DIR`, a newly logged correction is written to the local inbox as before and the hook prints `additionalContext` that holds the exact JSON line and names `claude/corrections-inbox.jsonl` and the Projects tool. A duplicate (same session and text) prints nothing. Outside a cloud session, or with `GSTACK_HISTORY_DIR` set, a logged correction prints nothing, as before.
+3. `commands/correct.md` step 2 reads `~/.claude/plugins/data/gstack-execution*/corrections-inbox.jsonl` (the hook's `CLAUDE_PLUGIN_DATA`, unset in the agent's shell) besides the three XE-056 paths (`$GSTACK_HISTORY_DIR/corrections-inbox.jsonl`, `$CLAUDE_PLUGIN_DATA/corrections-inbox.jsonl` and `~/.gstack/corrections-inbox.jsonl`), and, when the session has the Projects tool, the Project doc `claude/corrections-inbox.jsonl` (a session without the tool says in its report that it didn't read the Project copy), and counts a line seen in more than one of them once, keyed on session and text.
+4. Tests in `scripts/test_pstack_hooks.py`, seen failing before the code changes: a cloud prompt with no `GSTACK_HISTORY_DIR` puts the line in the local inbox and the same line in the printed context; a duplicate prints nothing; a prompt wrapped in a system-reminder block stores only the words outside it; a reminder-only prompt whose reminder holds a correction phrase logs nothing. gstack-execution moves a minor version at its three sites.
+
+**Clarifications:**
+
+- Is the Project copy transcript-derived data under the publish-gate constraint (spec review A1)? No. The copy is one line of Dorian's own prompt that matched a correction, not something built from a session file, and Dorian chose the attached Project doc as the target when he approved the design (2026-12-18: "I approve the design").
+- Which are the three XE-056 paths (spec review A2)? `$GSTACK_HISTORY_DIR/corrections-inbox.jsonl`, `$CLAUDE_PLUGIN_DATA/corrections-inbox.jsonl` and `~/.gstack/corrections-inbox.jsonl`, now named in criterion 3.
+- Which match anchors the window, and is the dedup key the stored text (second spec review A1, A2)? The first match, the marker's if any; the key is the stored text. Both now in criterion 1.
+- How does a later /correct know a Project is attached (second spec review A3)? By having the Projects tool; without it the report says the Project copy wasn't read. Now in criterion 3.
+
+**Not in this item:** writing to Supabase; a Stop-hook backstop for a line the agent didn't copy; changing the inbox line's shape.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -4992,3 +5022,4 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-15: SEO-006 added after Dorian's report that a dashboard ODRL run doesn't refresh and says "not run" (6:51 and 6:52 AM PT), and his ask for an update-research capability that keeps past runs.
 - 2026-12-15: SEO-007 added after Dorian's "I clicked Update research by ODRL and nothing happened" (7:42 AM PT); the run had started, and its feedback showed at the top of the page.
 - 2026-12-15: SEO-008 added on Dorian's site-panel and report requests (5:30 and 5:33 AM PT) and his "Please build it to production" (7:42 AM PT).
+- 2026-12-18: XE-076 added on Dorian's "Write that fixed before we close this session. I approve the design." (STIGViewer cloud session): a cloud session's corrections reach /correct through the Project.
