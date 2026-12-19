@@ -1,5 +1,6 @@
 """XE-056: pstack_hooks.py, run as a hook subprocess against throwaway git repos. XE-060 (goals correct-captures-corrections to -5): the Prompt tests below."""
 import json
+import re
 import os
 import subprocess
 import sys
@@ -302,6 +303,23 @@ class Prompt(unittest.TestCase):
             self.assertIn("claude/corrections-inbox.jsonl", ctx)
             self.assertIsNone(run("prompt", {"prompt": "Why do you keep forgetting that?", "session_id": "c1"}, env))
             self.assertEqual(len(Path(t, "corrections-inbox.jsonl").read_text().splitlines()), 1)
+
+    def test_cloud_correction_prints_one_insert_for_the_shared_inbox(self):
+        """XE-077 criteria 1 and 4: the context names the table and project and holds one insert whose
+        quoted literal, with doubled quotes undone, is the line; a single quote round-trips."""
+        with tempfile.TemporaryDirectory() as t:
+            env = {"CLAUDE_CODE_REMOTE": "true", "CLAUDE_PLUGIN_DATA": t, "GSTACK_HISTORY_DIR": ""}
+            out = run("prompt", {"prompt": "Why don't you merge? You keep asking.", "session_id": "c2"}, env)
+            line = Path(t, "corrections-inbox.jsonl").read_text().splitlines()[0]
+            ctx = out["hookSpecificOutput"]["additionalContext"]
+            self.assertIn("agent_ops.corrections_inbox", ctx)
+            self.assertIn("easplopgieskgqaifajp", ctx)
+            self.assertIn("claude/corrections-inbox.jsonl", ctx)
+            inserts = re.findall(r"insert into agent_ops\.corrections_inbox.*?on conflict do nothing;", ctx, re.S)
+            self.assertEqual(len(inserts), 1)
+            literal = re.search(r"jsonb_to_record\('((?:[^']|'')*)'::jsonb\)", inserts[0]).group(1)
+            self.assertEqual(literal.replace("''", "'"), line)
+            self.assertEqual(json.loads(literal.replace("''", "'"))["text"], "Why don't you merge? You keep asking.")
 
     def test_a_local_session_still_prints_nothing(self):
         with tempfile.TemporaryDirectory() as t:
