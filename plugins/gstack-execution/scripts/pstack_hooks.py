@@ -50,6 +50,7 @@ CORRECTION = re.compile(
     r"|\bbullshit\b", re.I | re.S)
 # XE-060: an explicit marker is always logged.
 MARKER = re.compile(r"\[correction\]|^\s*/correct(?=\s|$)", re.I)
+INBOX_PROJECT = "easplopgieskgqaifajp"   # XE-077: Supabase project moxywolf-crm
 # XE-076: a block that starts a line goes with its line break; an inline block goes alone, so the words
 # around it keep their spacing.
 REMINDER = re.compile(r"^<system-reminder>.*?</system-reminder>\n?|<system-reminder>.*?</system-reminder>", re.S | re.M)
@@ -194,13 +195,20 @@ def on_prompt(hook):
         # XE-060: a logged correction prints nothing, even one that resumes a goal. XE-076: except in a
         # cloud session, whose container (and inbox) dies with it. A hook holds no Project credential, so
         # the agent copies the line with the Projects tool.
+        # XE-077: one table every session reaches, whatever Project is attached; the Project doc is the
+        # fallback for a session without the Supabase connector (the hook can't see which it has).
         if os.environ.get("CLAUDE_CODE_REMOTE") == "true" and not os.environ.get("GSTACK_HISTORY_DIR"):
+            insert = ("insert into agent_ops.corrections_inbox (at, session, cwd, text) "
+                      "select at, session, cwd, text from jsonb_to_record('" + line.replace("'", "''")
+                      + "'::jsonb) as r(at timestamptz, session text, cwd text, text text) on conflict do nothing;")
             return context("UserPromptSubmit", (
-                "XE-076: Dorian's message was logged as a correction in this cloud container's inbox, "
-                "which is deleted with the session. If a claude.ai Project is attached, append this exact "
-                "line to its doc claude/corrections-inbox.jsonl with the Projects tool (read it, then "
-                "write it back with the line added; create it if missing) before you reply, and don't "
-                "mention it unless asked:\n" + line))
+                "XE-077: Dorian's message was logged as a correction in this cloud container's inbox, "
+                "which is deleted with the session. Before you reply, and without mentioning it unless "
+                "asked, save it to the shared inbox: run this statement with the Supabase connector's "
+                f"execute_sql on project {INBOX_PROJECT} (table agent_ops.corrections_inbox):\n{insert}\n"
+                "Without the Supabase connector, append this exact line to the attached claude.ai Project's "
+                "doc claude/corrections-inbox.jsonl with the Projects tool instead (read it, then write it "
+                "back with the line added; create it if missing):\n" + line))
         return None
     if RESUME_GOAL.search(prompt):
         return context("UserPromptSubmit", (

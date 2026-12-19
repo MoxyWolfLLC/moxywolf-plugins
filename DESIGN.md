@@ -4338,7 +4338,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-077 – Every cloud session's corrections land in one inbox
 
-**Status:** building. Approved by Dorian 2026-12-18 (16:46 MST, "Build it", then on the follow-up card "One inbox for all Projects"), after XE-076 shipped with the gap that its copy lives in whichever claude.ai Project is attached.
+**Status:** done on merge of #PRNUM. Approved by Dorian 2026-12-18 (16:46 MST, "Build it", then on the follow-up card "One inbox for all Projects"), after XE-076 shipped with the gap that its copy lives in whichever claude.ai Project is attached.
 
 **Spec:** XE-076 has the agent copy each correction a cloud session logs into a doc in the attached claude.ai Project. Each Project has its own docs, so a correction typed in a STIGViewer session lands in the STIGViewer Project, and the corrections command run from MW Plugins never sees it. After this item a cloud session's correction goes into one table that every session reaches through the Supabase connector, whatever Project is attached, and the corrections command reads that table. The Project doc stays as the fallback when the connector isn't there.
 
