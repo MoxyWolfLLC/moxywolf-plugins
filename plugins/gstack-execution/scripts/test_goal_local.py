@@ -299,6 +299,28 @@ class PatchesAndPinnedBaseline(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, path.replace(".", r"\.")):
                     gl.manifests(r)
 
+    def test_comments_neither_open_nor_end_the_patch_block(self):   # review F1
+        lock = ("lockfileVersion: '9.0'\n\npatchedDependencies: # patches\n# dependency patches\n  a@1:\n"
+                "    hash: x\n    path: patches/a.patch # the one\n\nimporters:\n  .: {}\n")
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            commit(r, {"package.json": "{}", "pnpm-lock.yaml": lock, "patches/a.patch": "d\n"})
+            self.assertIn("patches/a.patch", gl.manifests(r))
+
+    def test_baseline_names_a_refused_patch(self):   # review F2: through the command's entry point
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            tip = commit(r, {"package.json": "{}", "pnpm-lock.yaml": LOCK.format(path="../outside.patch")})
+            subprocess.run(["git", "update-ref", "refs/remotes/origin/main", tip], cwd=r, check=True)
+            g = Path(t) / "goal"; g.mkdir(); (g / "GOAL.md").write_text(BRIEF)
+            real_git = gl.git
+            gl.git = lambda repo_, *args: "" if args[:1] == ("fetch",) else real_git(repo_, *args)
+            try:
+                out = gl.baseline(r, "g", str(g))
+            finally:
+                gl.git = real_git
+        self.assertTrue(any("../outside.patch" in e for e in out["errors"]), out["errors"])
+
     def test_a_symlinked_patch_is_refused(self):
         with tempfile.TemporaryDirectory() as t:
             r = repo(t)

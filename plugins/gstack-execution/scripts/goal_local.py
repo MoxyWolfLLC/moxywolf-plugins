@@ -72,10 +72,13 @@ def lock_patches(cand):
         return []
     out, inside = [], False
     for line in lock.read_text().splitlines():
-        if line and not line[0].isspace():
-            inside = line.rstrip() == "patchedDependencies:"
-        elif inside and line.strip().startswith("path:"):
-            out.append(line.split(":", 1)[1].strip().strip("'\""))
+        bare = line.split(" #", 1)[0].rstrip()    # review F1: a comment neither opens nor ends the block
+        if not bare.strip() or bare.lstrip().startswith("#"):
+            continue
+        if not bare[0].isspace():
+            inside = bare == "patchedDependencies:"
+        elif inside and bare.strip().startswith("path:"):
+            out.append(bare.split(":", 1)[1].strip().strip("'\""))
     return out
 
 
@@ -293,7 +296,8 @@ def baseline(repo, gid, goal_dir, at=None):
             raise SystemExit(f"refused: --at {at} is not on origin/{name}'s history; pin a commit the base already holds")
         head = at
     out = check(repo, gid, head, base=f"origin/{name}", goal_dir=goal_dir)
-    errors = [] if out["tests"] else ["examined no goal tests" + (": " + out.get("tests_error", "") if out.get("tests_error") else "")]
+    why = out.get("tests_error") or out.get("error")   # review F2: check's refusal reaches the caller
+    errors = [] if out["tests"] else ["examined no goal tests" + (": " + why if why else "")]
     for t, v in out["tests"].items():
         if v["kind"] == "outcome" and v["result"] != "failed":   # review F1: not_run shows nothing either
             errors.append(f"outcome test {t} is {v['result']} on {name}, not failed; it can't show the goal happened")
