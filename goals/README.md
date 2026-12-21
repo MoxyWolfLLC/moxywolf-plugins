@@ -17,6 +17,7 @@ Formats `goal_brief.py check` enforces:
 - Spend cap: `$5` or `5.00`. Provider budgets: `- <provider>: $<amount>`, each positive, summing to no more than the cap. Max items 1 to 10, Max review rounds per item 1 to 3, Max calls a whole number. No other notation.
 - PLAN.md: an optional `# ` title, then `1. <item>` lines at column 0, each followed by at least one indented `- <acceptance criterion>`. Any other line is refused.
 - holdout.sha256: one 64-character lowercase hex SHA-256.
+- Base branch (optional, GO-034): one branch name on one line, the branch a local-mode goal works against. No section means `main`. Onboarded goal mode (`goal_run.py`) refuses any base other than `main`.
 
 The check reads DESIGN.md and CODEOWNERS from `origin/main`, never the working tree, and refuses to run if it can't.
 

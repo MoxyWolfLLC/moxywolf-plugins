@@ -47,6 +47,22 @@ META = re.compile(r"[*?\[]")
 SUBSCRIPTION = {"codex", "claude", "gemini"}   # the CLIs goal_spend records with no cost
 
 
+def base_branch(text):
+    """GO-034: the brief's `## Base branch`, one valid branch name; `main` when it names none.
+    Raises ValueError on a section that's empty, longer than one line, or not a branch name."""
+    secs = sections(text)
+    if "Base branch" not in secs:
+        return "main"
+    lines = [x.strip() for x in secs["Base branch"].splitlines() if x.strip()]
+    if len(lines) != 1:
+        raise ValueError("Base branch must hold one branch name on one line" if lines else "Base branch is empty")
+    name = lines[0]
+    if name.startswith("-") or name == "HEAD" or subprocess.run(
+            ["git", "check-ref-format", "--branch", name], capture_output=True).returncode:
+        raise ValueError(f"Base branch {name!r} isn't a valid branch name")
+    return name
+
+
 def sections(text):
     out, cur = {}, None
     for line in text.splitlines():
@@ -212,6 +228,12 @@ def check(goal_dir, design_text, codeowners_text):
             examined += 1
         else:
             errors.append(f"missing or empty section: {s}")
+    if "Base branch" in brief:                       # GO-034: optional, checked when present
+        examined += 1
+        try:
+            base_branch((goal_dir / "GOAL.md").read_text())
+        except ValueError as e:
+            errors.append(str(e))
 
     if (goal_dir / "holdout.sha256").is_file() and not re.fullmatch(
             r"[0-9a-f]{64}", (goal_dir / "holdout.sha256").read_text().strip()):
