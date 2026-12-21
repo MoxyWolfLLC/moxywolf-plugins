@@ -57,7 +57,7 @@ def base_branch(text):
     if len(lines) != 1:
         raise ValueError("Base branch must hold one branch name on one line" if lines else "Base branch is empty")
     name = lines[0]
-    if name.startswith(("-", "@")) or name == "HEAD" or subprocess.run(
+    if name.startswith("-") or name == "HEAD" or subprocess.run(
             ["git", "check-ref-format", "--branch", name], capture_output=True).returncode:
         raise ValueError(f"Base branch {name!r} isn't a valid branch name")
     return name

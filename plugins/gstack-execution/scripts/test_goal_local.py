@@ -254,6 +254,16 @@ class BaseBranch(unittest.TestCase):
         self.assertEqual(out["tests"], {})
         self.assertIn("--base origin/site-v2", out["error"])
 
+    def test_check_never_runs_a_same_id_goal_from_this_checkout(self):   # review F2
+        gid = sorted(d.name for d in (gl.PLUGINS / "goals").iterdir() if (d / "GOAL.md").is_file())[0]
+        ran = lambda *a, **k: self.fail("no goal test may run when the base has no such goal")
+        with tempfile.TemporaryDirectory() as t:
+            r, head = self.fixture(t)
+            out = gl.check(r, gid, head, run=ran)
+        self.assertFalse(out["passed"])
+        self.assertEqual(out["tests"], {})
+        self.assertIn("is not on origin/main", out["error"])
+
     def test_check_with_no_section_honours_any_base(self):
         ran = lambda *a, **k: subprocess.CompletedProcess(a, 0, '{"t::A.o": {"kind": "outcome", "result": "passed"}}\n', "")
         with tempfile.TemporaryDirectory() as t:

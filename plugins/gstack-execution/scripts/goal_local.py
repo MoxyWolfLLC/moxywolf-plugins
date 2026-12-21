@@ -202,17 +202,22 @@ def _check(repo, gid, head, holdout_file, base, run, goal_dir):
         git(PLUGINS, "worktree", "add", "--detach", str(trusted), "HEAD")
         git(repo, "worktree", "add", "--detach", str(cand), head)
         goal = trusted / "goals" / gid           # the approved folder, from the repository's base
-        goal.mkdir(parents=True, exist_ok=True)
+        shutil.rmtree(goal, ignore_errors=True)  # review F2: never a same-ID goal of this checkout's
+        goal.mkdir(parents=True)
         if goal_dir:
             shutil.copytree(goal_dir, goal, dirs_exist_ok=True)
         else:
             base = base or "origin/main"
-            archive = subprocess.run(["git", "-C", str(repo), "archive", f"{base}:goals/{gid}"],
-                                     capture_output=True).stdout
-            subprocess.run(["tar", "-x", "-C", str(goal)], input=archive)
+            missing = (f"goals/{gid}/GOAL.md is not on {base}: approve and merge the goal PR first, "
+                       f"or pass --base origin/<branch> when the goal's brief names a base other than main")
+            try:
+                archive = subprocess.run(["git", "-C", str(repo), "archive", f"{base}:goals/{gid}"],
+                                         capture_output=True, check=True).stdout
+                subprocess.run(["tar", "-x", "-C", str(goal)], input=archive, check=True)
+            except subprocess.CalledProcessError:
+                raise SystemExit(missing)
         if not (goal / "GOAL.md").is_file():
-            raise SystemExit(f"goals/{gid}/GOAL.md is not on {base}: approve and merge the goal PR first, "
-                             f"or pass --base origin/<branch> if the goal's base isn't main")
+            raise SystemExit(f"goals/{gid}/GOAL.md is not in the goal folder read from {goal_dir or base}")
         text = (goal / "GOAL.md").read_text()
         named = gb.base_branch(text)             # GO-034: the brief names its base once
         base = base or f"origin/{named}"

@@ -43,7 +43,7 @@ Never edit `goals/<id>/`, the state folder or the ledger by hand. A changed goal
 
 In a repository that isn't set up for goal mode, `goal_run.py` can't run (it reads its gates from the repository's own `main`). Run the goal in local mode instead, with the same order and the same stops, and with no setup asked of Dorian.
 
-The goal's base is the branch its brief names under `## Base branch`, or `main` when it names none (GO-034). Below, `<base>` is that branch. `goal_local.py` reads it from the brief; pass `--base origin/<base>` to `check` only when the goal folder isn't on `origin/main`.
+The goal's base is the branch its brief names under `## Base branch`, or `main` when it names none (GO-034). Below, `<base>` is that branch. `goal_local.py` reads it from the brief. Without `--goal-dir`, `check` reads the goal folder from `origin/main` unless told otherwise, so pass `--base origin/<base>` whenever the brief names a base other than `main`.
 
 1. **Branch.** Push `goal/<id>` from `origin/<base>` as the bot.
 2. **Items, in `PLAN.md`'s order.** Build each through `/gstack-build` as a pull request into `goal/<id>`. Before merging it: a clean cross-vendor review at its head, the repository's own checks green there, and `goal_local.py check <target> <id> <item head>` from the moxywolf-plugins checkout with every invariant passing, no outcome test that passed at the last item now failing, and an empty envelope error list. Then merge it as the bot, pinned to the head. A failure on any of those stops the run; report what failed. Three blocking review rounds on one item escalate to Dorian (DR-113).

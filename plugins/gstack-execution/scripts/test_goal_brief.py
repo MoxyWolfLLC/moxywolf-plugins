@@ -568,6 +568,10 @@ class BaseBranch(unittest.TestCase):
     def test_more_than_one_line_is_refused(self):
         self.refused(self.make(brief() + "## Base branch\nsite-v2\nmain\n"), "Base branch")
 
+    def test_a_git_valid_name_starting_with_at_passes(self):   # review F1
+        g = self.make(brief() + "## Base branch\n@topic\n")
+        self.assertEqual(self.errs(g), [])
+
     def test_an_invalid_branch_name_is_refused(self):
         for bad in ("site v2", "a..b", "-x", "HEAD"):
             self.refused(self.make(brief() + f"## Base branch\n{bad}\n"), "Base branch")
