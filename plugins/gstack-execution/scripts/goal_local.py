@@ -28,6 +28,7 @@ Run it from a moxywolf-plugins checkout. Stdlib plus Docker.
 import hashlib
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -59,9 +60,10 @@ def manifests(cand):
             raise SystemExit(f"refused: {n} in the candidate is a symlink; the install takes regular files only")
     tracked = set(names)
     for n in lock_patches(cand):                 # GO-035: a frozen install reads these too
-        if n.startswith("/") or ".." in Path(n).parts or n not in tracked or Path(cand, n).is_symlink():
+        rel = posixpath.normpath(n) if n and not n.startswith("/") and ".." not in n.split("/") else None
+        if rel is None or rel not in tracked or Path(cand, rel).is_symlink():
             raise SystemExit(f"refused: the lockfile's patch {n} must be a tracked regular file inside the repository")
-        keep.append(n)
+        keep.append(rel)                         # review: ./patches/a.patch is patches/a.patch
     return keep
 
 

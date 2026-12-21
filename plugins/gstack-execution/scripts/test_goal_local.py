@@ -361,6 +361,13 @@ class PatchesAndPinnedBaseline(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "isn't a quoted path"):
                     gl.manifests(r)
 
+    def test_a_dot_slash_patch_path_is_the_tracked_file(self):   # sixth review F1
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            commit(r, {"package.json": "{}", "patches/a.patch": "d\n",
+                       "pnpm-lock.yaml": LOCK.format(path="./patches//a.patch")})
+            self.assertIn("patches/a.patch", gl.manifests(r))
+
     def test_baseline_names_a_refused_patch(self):   # review F2: through the command's entry point
         with tempfile.TemporaryDirectory() as t:
             r = repo(t)
