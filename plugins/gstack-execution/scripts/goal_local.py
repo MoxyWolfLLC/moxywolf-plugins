@@ -65,6 +65,19 @@ def manifests(cand):
     return keep
 
 
+def uncomment(line):
+    """A YAML line without its comment: a # at the start or after whitespace, outside quotes (review F7)."""
+    quote = None
+    for i, ch in enumerate(line):
+        if quote:
+            quote = None if ch == quote else quote
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "#" and (i == 0 or line[i - 1].isspace()):
+            return line[:i].rstrip()
+    return line.rstrip()
+
+
 def lock_patches(cand):
     """GO-035: each `path:` under pnpm-lock.yaml's top-level `patchedDependencies:` block."""
     lock = Path(cand, "pnpm-lock.yaml")
@@ -72,7 +85,7 @@ def lock_patches(cand):
         return []
     out, inside = [], False
     for line in lock.read_text().splitlines():
-        bare = line.split(" #", 1)[0].rstrip()    # review F1: a comment neither opens nor ends the block
+        bare = uncomment(line)                     # review F1, F7: a comment neither opens nor ends the block
         if not bare.strip() or bare.lstrip().startswith("#"):
             continue
         if not bare[0].isspace():
