@@ -2886,7 +2886,7 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 ### GO-034 – A local-mode goal names its base branch
 
-**Status:** building. Approved by Dorian 2026-12-21 (9:38 AM PT, “Approve” on the GO-034 card).
+**Status:** done on merge of #540. Approved by Dorian 2026-12-21 (9:38 AM PT, “Approve” on the GO-034 card).
 
 **Spec:** Local mode (GO-010) ran every goal against main. The baseline ran against main, and the check read the goal folder from main unless told otherwise. So a repository whose main mustn't move couldn't run a goal. assured-book-js is one: Vercel builds Production from main, and Dorian froze it on 2026-12-06 while the new site is built on the site-v2 branch. After this item a goal names its base branch once, in its brief, and local mode reads it from there. The goal folder, the baseline, the checks and the goal's final pull request all use that branch. A brief that names no base behaves exactly as today. Onboarded goal mode stays main-only and refuses such a brief.
 
