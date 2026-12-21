@@ -69,9 +69,11 @@ def uncomment(line):
     """A YAML line without its comment: a # at the start or after whitespace, outside quotes (review F7)."""
     quote, escaped = None, False
     for i, ch in enumerate(line):
-        if quote == '"' and escaped:
+        if escaped:                              # the character after a backslash in "..." or the second ' of ''
             escaped = False
         elif quote == '"' and ch == "\\":
+            escaped = True
+        elif quote == "'" and ch == "'" and line[i + 1:i + 2] == "'":
             escaped = True
         elif quote:
             quote = None if ch == quote else quote
