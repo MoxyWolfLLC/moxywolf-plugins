@@ -2922,6 +2922,36 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 **Not in this item:** a base branch for onboarded goal mode, its workflows or rulesets; `goal_ready.py`; the Assured goal folder's own `## Base branch` line, which goes into assured-book-js PR #9 afterwards.
 
+### GO-035 – Local mode installs a pnpm workspace's patches, and a baseline can be pinned before the work
+
+**Status:** done on merge of #541. Approved by Dorian 2026-12-21 (card answer at about 11:00 AM PT: “Baseline before the build (Recommended)”, which named both fixes).
+
+**Spec:** Two gaps stopped the Assured goal from running in local mode. The install container got the workspace's manifests but not the patch files its lockfile names, so a frozen install of a repository that patches a dependency failed before any goal test ran. And the baseline only ran at the tip of the goal's base, so a goal whose work had already landed on that base (the new Assured site was built on site-v2 on 2026-12-10, outside goal mode) could never show its outcome tests failing first. After this item the install container also gets each patch the lockfile names, and the baseline can be pinned to a commit on the base's history from before the work. The goal then proves the work: its outcome tests fail at that commit and pass at the tip.
+
+**Complexity:**
+
+- Future-proofing: none. One more set of files into the install container, one optional baseline argument, one paragraph in a command.
+- Direct use: the Assured goal `new-assured-site` (assured-book-js PR #9), whose lockfile patches `file-type@21.3.4` and whose base `site-v2` already holds the work.
+- Interfaces: pnpm-lock.yaml's top-level `patchedDependencies:` block, read line by line; `goal_local.py baseline`'s command line gains one optional argument.
+
+**Links introduced:** the files named by `path:` under pnpm-lock.yaml's top-level `patchedDependencies:` block, copied into the install container beside the manifests; `goal_local.py baseline ... --at <commit>`, and `at` in its JSON (the commit it ran against, or null). A reader assumes a pinned baseline ran on a commit from the base's own history.
+
+**Acceptance criteria**
+
+1. The install container's files include every `path:` value under pnpm-lock.yaml's top-level `patchedDependencies:` block, copied from the candidate. A named path that's absolute, contains `..`, isn't a tracked file, or is a symlink is refused, naming it. A lockfile with no such block copies what it copied before.
+2. `goal_local.py baseline <repo> <id> --goal-dir <dir> --at <commit>` runs the goal tests against `<commit>` instead of the tip of `origin/<base>`, with the same rule: every invariant passes and every outcome test fails. The candidate is `<commit>`, so the lockfile and patch files come from it. It refuses, with no test run, unless `git merge-base --is-ancestor <commit> origin/<base>` holds; the tip and any commit merged into the base pass. Its JSON carries `at`, the resolved full commit SHA. Without `--at`, `baseline` behaves as before and `at` is null.
+3. The local-mode section of `commands/gstack-goal-new.md` says: when the goal's base already holds the work the goal describes, baseline with `--at` the last commit before that work, and name that commit in the goal pull request.
+4. Tests, seen failing before the code: `test_goal_local.py` covers a patch named in the lockfile reaching the install files, the four refusals in criterion 1, a pinned baseline running at an ancestor, and a non-ancestor refused. gstack-execution moves a minor version at its three sites.
+
+**Clarifications:**
+
+- Why pin the baseline rather than skip it? Dorian chose it on 2026-12-21 over skipping the baseline or closing the goal: the tests must fail before the Dec 10 build and pass after it, which proves that work.
+- Where does the list of patches come from? The lockfile, because a frozen install reads its patches from there; package.json and pnpm-workspace.yaml may also name them, but the lockfile's list is the one the install checks.
+
+- Spec review answers (A1 to A4): all four refusals are tested; the pinned commit is the candidate, so its own lockfile and patches are used; ancestry is `git merge-base --is-ancestor`, so the tip and merged commits pass; `at` is the full SHA. Now in criteria 2 and 4.
+
+**Not in this item:** patches for an npm (`patch-package`) workspace; any change to the goal tests' container.
+
 ## Twelfth objective: the Chief of Staff
 
 Opened 2026-10-06. That morning the marketplace took in eight department agents from headcount (`cbrock84/headcount` at `98d1c17`, MIT): finance, people, it-operations, security, pmo, operations, corporate-strategy and customer-experience. Each one is good inside its own remit. None of them knows the others exist, and nobody owns routing an ask between them, running them on a schedule or keeping track of what they decided. Dorian asked for a Chief of Staff to do that job, built to three outside sources: Anthropic’s Claude Managed Agents article, the Agent SDK cookbook’s Chief of Staff agent, and AI Maker’s “AI Chief of Staff setup” post (all read 2026-10-06).
@@ -5092,3 +5122,4 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-18: XE-076 added on Dorian's "Write that fixed before we close this session. I approve the design." (STIGViewer cloud session): a cloud session's corrections reach /correct through the Project.
 - 2026-12-18: XE-077 added on Dorian's "Build it" (16:46 MST) and his card answer "One inbox for all Projects": a cloud correction goes to one Supabase table, not the attached Project's doc.
 - 2026-12-21: GO-034 added: a local-mode goal names its base branch in GOAL.md, and onboarded mode refuses a non-main base. Dorian approved it at 9:38 AM PT (“Approve” on the GO-034 card), for the Assured goal on assured-book-js `site-v2`. The three design choices were settled by the council, 3 of 3 (line `126ef5826879`).
+- 2026-12-21: GO-035 added: local mode copies the patch files pnpm-lock.yaml names into the install container, and `goal_local.py baseline --at` pins the baseline to a commit on the base's history. Dorian chose it for the Assured goal (“Baseline before the build (Recommended)”), whose base site-v2 already holds the work.
