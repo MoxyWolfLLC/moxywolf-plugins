@@ -191,5 +191,76 @@ class ReviewFixes(unittest.TestCase):
                 gl.deps_for(r)
 
 
+
+class BaseBranch(unittest.TestCase):
+    """GO-034.2, .3: local mode reads the goal's base from its brief."""
+    def goal(self, t, base=None):
+        g = Path(t) / "goal"
+        g.mkdir()
+        (g / "GOAL.md").write_text(BRIEF + (f"\n## Base branch\n{base}\n" if base else ""))
+        return g
+
+    def baseline_calls(self, goal_dir):
+        seen = {"git": [], "check": None}
+        real_check, real_git = gl.check, gl.git
+        def fake_check(repo, gid, head, *a, **k):
+            seen["check"] = (head, k.get("base"))
+            return {"tests": {"t::A.o": {"kind": "outcome", "result": "failed"}}}
+        def fake_git(repo, *args):
+            seen["git"].append(args)
+            return "abc\n" if args[:1] == ("rev-parse",) else ""
+        gl.check, gl.git = fake_check, fake_git
+        try:
+            return gl.baseline(Path("."), "g", str(goal_dir)), seen
+        finally:
+            gl.check, gl.git = real_check, real_git
+
+    def test_baseline_runs_against_the_briefs_base(self):
+        with tempfile.TemporaryDirectory() as t:
+            out, seen = self.baseline_calls(self.goal(t, "site-v2"))
+        self.assertIn(("fetch", "-q", "origin", "site-v2"), seen["git"])
+        self.assertIn(("rev-parse", "origin/site-v2"), seen["git"])
+        self.assertEqual(seen["check"][1], "origin/site-v2")
+        self.assertEqual(out["base"], "origin/site-v2")
+
+    def test_baseline_with_no_section_runs_against_main(self):
+        with tempfile.TemporaryDirectory() as t:
+            out, seen = self.baseline_calls(self.goal(t))
+        self.assertIn(("fetch", "-q", "origin", "main"), seen["git"])
+        self.assertEqual(out["base"], "origin/main")
+
+    def fixture(self, t):
+        r = repo(t)
+        commit(r, {"README.md": "x\n"})
+        subprocess.run(["git", "update-ref", "refs/remotes/origin/site-v2", "HEAD"], cwd=r, check=True)
+        subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=r, check=True)
+        head = commit(r, {"src/a.ts": "1\n"})
+        return r, head
+
+    def test_check_takes_the_base_from_the_goal_dir(self):
+        ran = lambda *a, **k: subprocess.CompletedProcess(a, 0, '{"t::A.o": {"kind": "outcome", "result": "passed"}}\n', "")
+        with tempfile.TemporaryDirectory() as t:
+            r, head = self.fixture(t)
+            out = gl.check(r, "g", head, goal_dir=str(self.goal(t, "site-v2")), run=ran)
+        self.assertEqual(out["base"], "origin/site-v2")
+        self.assertEqual(out["envelope"]["commits"], 1)
+
+    def test_check_refuses_a_base_the_brief_did_not_name(self):
+        ran = lambda *a, **k: self.fail("no goal test may run on a base the brief didn't name")
+        with tempfile.TemporaryDirectory() as t:
+            r, head = self.fixture(t)
+            out = gl.check(r, "g", head, base="origin/main", goal_dir=str(self.goal(t, "site-v2")), run=ran)
+        self.assertFalse(out["passed"])
+        self.assertEqual(out["tests"], {})
+        self.assertIn("--base origin/site-v2", out["error"])
+
+    def test_check_with_no_section_honours_any_base(self):
+        ran = lambda *a, **k: subprocess.CompletedProcess(a, 0, '{"t::A.o": {"kind": "outcome", "result": "passed"}}\n', "")
+        with tempfile.TemporaryDirectory() as t:
+            r, head = self.fixture(t)
+            out = gl.check(r, "g", head, base="origin/site-v2", goal_dir=str(self.goal(t)), run=ran)
+        self.assertNotIn("error", out)
+        self.assertEqual(out["base"], "origin/site-v2")
+
 if __name__ == "__main__":
     unittest.main()

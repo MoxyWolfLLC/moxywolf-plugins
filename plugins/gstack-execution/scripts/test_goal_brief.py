@@ -549,6 +549,29 @@ class SuccessorVerify(unittest.TestCase):
         self.assertTrue(any("requested changes" in x for x in e), e)
 
 
+
+class BaseBranch(unittest.TestCase):
+    """GO-034.1: an optional ## Base branch section, one valid branch name; none means main."""
+    setUp, tearDown, make, errs, refused = Check.setUp, Check.tearDown, Check.make, Check.errs, Check.refused
+
+    def test_no_section_means_main(self):
+        self.assertEqual(gb.base_branch(brief()), "main")
+
+    def test_a_named_base_passes(self):
+        g = self.make(brief() + "## Base branch\nsite-v2\n")
+        self.assertEqual(self.errs(g), [])
+        self.assertEqual(gb.base_branch((g / "GOAL.md").read_text()), "site-v2")
+
+    def test_an_empty_section_is_refused(self):
+        self.refused(self.make(brief() + "## Base branch\n\n"), "Base branch")
+
+    def test_more_than_one_line_is_refused(self):
+        self.refused(self.make(brief() + "## Base branch\nsite-v2\nmain\n"), "Base branch")
+
+    def test_an_invalid_branch_name_is_refused(self):
+        for bad in ("site v2", "a..b", "-x", "HEAD"):
+            self.refused(self.make(brief() + f"## Base branch\n{bad}\n"), "Base branch")
+
 if __name__ == "__main__":
     r = unittest.main(exit=False, verbosity=1).result
     print(f"examined {r.testsRun} cases")

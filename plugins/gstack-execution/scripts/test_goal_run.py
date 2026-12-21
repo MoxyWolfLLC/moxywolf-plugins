@@ -1667,5 +1667,15 @@ class BuildReviewFixes(RunnerFixture):
             self.assertIn('"unavailable"', tail)
 
 
+
+class BaseBranch(RunnerFixture):
+    """GO-034.4: onboarded goal mode runs against main only."""
+    def test_start_refuses_a_goal_with_another_base(self):
+        self.commit("base named", {"goals/g1/GOAL.md": BRIEF + "\n## Base branch\nsite-v2\n"})
+        self.tree = self.git("rev-parse", "main:goals/g1")
+        with self.assertRaisesRegex(gr.Refused, "against main only"):
+            self.start()
+        self.assertEqual(self.branches, [])
+
 if __name__ == "__main__":
     unittest.main()
