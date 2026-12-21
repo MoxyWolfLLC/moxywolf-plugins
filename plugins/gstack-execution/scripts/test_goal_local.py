@@ -272,5 +272,86 @@ class BaseBranch(unittest.TestCase):
         self.assertNotIn("error", out)
         self.assertEqual(out["base"], "origin/site-v2")
 
+
+LOCK = "lockfileVersion: '9.0'\n\npatchedDependencies:\n  file-type@21.3.4:\n    hash: abc\n    path: {path}\n\nimporters:\n  .: {{}}\n"
+
+
+class PatchesAndPinnedBaseline(unittest.TestCase):
+    """GO-035: the lockfile's patches reach the install container; a baseline can be pinned."""
+    def test_lockfile_patches_reach_the_install_files(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            commit(r, {"package.json": "{}", "pnpm-lock.yaml": LOCK.format(path="patches/file-type@21.3.4.patch"),
+                       "patches/file-type@21.3.4.patch": "diff\n", "patches/other.patch": "x\n"})
+            self.assertEqual(sorted(gl.manifests(r)), ["package.json", "patches/file-type@21.3.4.patch", "pnpm-lock.yaml"])
+
+    def test_a_lockfile_without_patches_copies_what_it_did(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            commit(r, {"package.json": "{}", "pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "patches/x.patch": "x\n"})
+            self.assertEqual(sorted(gl.manifests(r)), ["package.json", "pnpm-lock.yaml"])
+
+    def test_a_bad_patch_path_is_refused_and_named(self):
+        for path in ("/etc/passwd", "../outside.patch", "patches/untracked.patch"):
+            with tempfile.TemporaryDirectory() as t:
+                r = repo(t)
+                commit(r, {"package.json": "{}", "pnpm-lock.yaml": LOCK.format(path=path)})
+                with self.assertRaisesRegex(SystemExit, path.replace(".", r"\.")):
+                    gl.manifests(r)
+
+    def test_a_symlinked_patch_is_refused(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            Path(r, "patches").mkdir()
+            os.symlink("/etc/passwd", Path(r, "patches/p.patch"))
+            commit(r, {"package.json": "{}", "pnpm-lock.yaml": LOCK.format(path="patches/p.patch")})
+            with self.assertRaisesRegex(SystemExit, "patches/p.patch"):
+                gl.manifests(r)
+
+    def pinned(self, t, at_ancestor):
+        r = repo(t)
+        before = commit(r, {"README.md": "x\n"})
+        subprocess.run(["git", "switch", "-qc", "side"], cwd=r, check=True)
+        side = commit(r, {"side.txt": "s\n"})
+        subprocess.run(["git", "switch", "-q", "main"], cwd=r, check=True)
+        tip = commit(r, {"src/a.ts": "1\n"})
+        subprocess.run(["git", "update-ref", "refs/remotes/origin/main", tip], cwd=r, check=True)
+        g = Path(t) / "goal"; g.mkdir(); (g / "GOAL.md").write_text(BRIEF)
+        seen = []
+        real_check, real_git = gl.check, gl.git
+        gl.check = lambda repo_, gid, head, *a, **k: seen.append(head) or {"tests": {"t::A.o": {"kind": "outcome", "result": "failed"}}}
+        gl.git = lambda repo_, *args: "" if args[:1] == ("fetch",) else real_git(repo_, *args)
+        try:
+            return gl.baseline(r, "g", str(g), at=before if at_ancestor else side), seen, before
+        finally:
+            gl.check, gl.git = real_check, real_git
+
+    def test_a_pinned_baseline_runs_at_an_ancestor(self):
+        with tempfile.TemporaryDirectory() as t:
+            out, seen, before = self.pinned(t, True)
+        self.assertEqual(seen, [before])
+        self.assertEqual((out["at"], out["head"], out["errors"]), (before, before, []))
+
+    def test_a_pin_off_the_base_is_refused_with_no_test_run(self):
+        with tempfile.TemporaryDirectory() as t:
+            with self.assertRaisesRegex(SystemExit, "not on origin/main"):
+                self.pinned(t, False)
+
+    def test_an_unpinned_baseline_reports_at_null(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            tip = commit(r, {"README.md": "x\n"})
+            subprocess.run(["git", "update-ref", "refs/remotes/origin/main", tip], cwd=r, check=True)
+            g = Path(t) / "goal"; g.mkdir(); (g / "GOAL.md").write_text(BRIEF)
+            real_check, real_git = gl.check, gl.git
+            gl.check = lambda *a, **k: {"tests": {"t::A.o": {"kind": "outcome", "result": "failed"}}}
+            gl.git = lambda repo_, *args: "" if args[:1] == ("fetch",) else real_git(repo_, *args)
+            try:
+                out = gl.baseline(r, "g", str(g))
+            finally:
+                gl.check, gl.git = real_check, real_git
+        self.assertIsNone(out["at"])
+        self.assertEqual(out["head"], tip)
+
 if __name__ == "__main__":
     unittest.main()
