@@ -346,6 +346,21 @@ class PatchesAndPinnedBaseline(unittest.TestCase):
                            "pnpm-lock.yaml": f"patchedDependencies:\n  a@1:\n    path: {name} # note\n"})
                 self.assertIn(name, gl.manifests(r))
 
+    def test_plain_paths_with_quotes_anywhere_and_bad_quoted_values(self):   # fifth review F1
+        for name in ("patches/o-'brien.patch", "patches/x:'y.patch", 'patches/a-"b.patch'):
+            with tempfile.TemporaryDirectory() as t:
+                r = repo(t)
+                commit(r, {"package.json": "{}", name: "d\n",
+                           "pnpm-lock.yaml": f"patchedDependencies:\n  a@1:\n    path: {name} # note\n"})
+                self.assertIn(name, gl.manifests(r))
+        for bad in ("'patches/a.patch", "'patches/a.patch'junk", '"patches/a.patch" x'):
+            with tempfile.TemporaryDirectory() as t:
+                r = repo(t)
+                commit(r, {"package.json": "{}", "patches/a.patch": "d\n",
+                           "pnpm-lock.yaml": f"patchedDependencies:\n  a@1:\n    path: {bad}\n"})
+                with self.assertRaisesRegex(SystemExit, "isn't a quoted path"):
+                    gl.manifests(r)
+
     def test_baseline_names_a_refused_patch(self):   # review F2: through the command's entry point
         with tempfile.TemporaryDirectory() as t:
             r = repo(t)

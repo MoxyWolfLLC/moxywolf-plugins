@@ -65,32 +65,27 @@ def manifests(cand):
     return keep
 
 
-def uncomment(line):
-    """A YAML line without its comment: a # at the start or after whitespace, outside quotes (review F7)."""
-    quote, escaped = None, False
-    for i, ch in enumerate(line):
-        if escaped:                              # the character after a backslash in "..." or the second ' of ''
-            escaped = False
-        elif quote == '"' and ch == "\\":
-            escaped = True
-        elif quote == "'" and ch == "'" and line[i + 1:i + 2] == "'":
-            escaped = True
-        elif quote:
-            quote = None if ch == quote else quote
-        elif ch in "'\"" and line[:i].rstrip()[-1:] in ("", ":", "-"):   # only a value's first character opens a quote
-            quote = ch
-        elif ch == "#" and (i == 0 or line[i - 1].isspace()):
-            return line[:i].rstrip()
-    return line.rstrip()
-
-
-def scalar(value):
-    """A YAML scalar's text: '' inside single quotes is one quote; double quotes take JSON's escapes (review F1)."""
-    if len(value) >= 2 and value[0] == value[-1] == "'":
-        return value[1:-1].replace("''", "'")
-    if len(value) >= 2 and value[0] == value[-1] == '"':
-        return yaml_double(value)
-    return value
+def path_value(v, line):
+    """The YAML scalar at the start of v, with any comment after it dropped. A value that starts with a quote
+    runs to its closing quote ('' and backslash escapes inside); any other value is plain and ends at the
+    first # that follows whitespace. Quotes inside a plain value are ordinary characters (GO-035 reviews)."""
+    if v[:1] in ("'", '"'):
+        q, j, n = v[0], 1, len(v)
+        while j < n:
+            if q == "'" and v[j] == "'" and v[j + 1:j + 2] == "'":
+                j += 2
+            elif q == '"' and v[j] == "\\":
+                j += 2
+            elif v[j] == q:
+                break
+            else:
+                j += 1
+        rest = v[j + 1:]
+        if j >= n or (rest.strip() and not re.match(r"\s+#", rest)):
+            raise SystemExit(f"refused: the lockfile line {line.strip()!r} isn't a quoted path this reader decodes")
+        return v[1:j].replace("''", "'") if q == "'" else yaml_double(v[:j + 1])
+    m = re.search(r"\s#", v)
+    return (v[:m.start()] if m else v).rstrip()
 
 
 YAML_ESCAPES = {"0": "\0", "a": "\a", "b": "\b", "t": "\t", "\t": "\t", "n": "\n", "v": "\v", "f": "\f",
@@ -128,13 +123,13 @@ def lock_patches(cand):
         return []
     out, inside = [], False
     for line in lock.read_text().splitlines():
-        bare = uncomment(line)                     # review F1, F7: a comment neither opens nor ends the block
-        if not bare.strip() or bare.lstrip().startswith("#"):
+        s = line.strip()
+        if not s or s.startswith("#"):          # a comment line neither opens nor ends the block
             continue
-        if not bare[0].isspace():
-            inside = bare == "patchedDependencies:"
-        elif inside and bare.strip().startswith("path:"):
-            out.append(scalar(bare.split(":", 1)[1].strip()))
+        if not line[0].isspace():
+            inside = re.fullmatch(r"patchedDependencies:\s*(#.*)?", line.rstrip()) is not None
+        elif inside and s.startswith("path:"):
+            out.append(path_value(s[len("path:"):].lstrip(), line))
     return out
 
 
