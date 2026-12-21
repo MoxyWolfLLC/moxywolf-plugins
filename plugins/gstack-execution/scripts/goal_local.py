@@ -87,11 +87,36 @@ def scalar(value):
     if len(value) >= 2 and value[0] == value[-1] == "'":
         return value[1:-1].replace("''", "'")
     if len(value) >= 2 and value[0] == value[-1] == '"':
-        try:
-            return json.loads(value)
-        except ValueError:
-            raise SystemExit(f"refused: the lockfile's patch path {value} isn't a quoted string this reader decodes")
+        return yaml_double(value)
     return value
+
+
+YAML_ESCAPES = {"0": "\0", "a": "\a", "b": "\b", "t": "\t", "\t": "\t", "n": "\n", "v": "\v", "f": "\f",
+                "r": "\r", "e": "\x1b", " ": " ", '"': '"', "/": "/", "\\": "\\", "N": "\x85",
+                "_": "\xa0", "L": "\u2028", "P": "\u2029"}
+YAML_HEX = {"x": 2, "u": 4, "U": 8}
+
+
+def yaml_double(value):
+    """YAML 1.2's double-quoted scalar, its complete escape table (second review F1); anything else refuses."""
+    body, out, i = value[1:-1], [], 0
+    while i < len(body):
+        ch = body[i]
+        if ch != "\\":
+            out.append(ch)
+            i += 1
+            continue
+        nxt = body[i + 1:i + 2]
+        if nxt in YAML_ESCAPES:
+            out.append(YAML_ESCAPES[nxt])
+            i += 2
+        elif nxt in YAML_HEX and len(digits := body[i + 2:i + 2 + YAML_HEX[nxt]]) == YAML_HEX[nxt] \
+                and all(c in "0123456789abcdefABCDEF" for c in digits):
+            out.append(chr(int(digits, 16)))
+            i += 2 + YAML_HEX[nxt]
+        else:
+            raise SystemExit(f"refused: the lockfile's patch path {value} has an escape YAML doesn't define")
+    return "".join(out)
 
 
 def lock_patches(cand):

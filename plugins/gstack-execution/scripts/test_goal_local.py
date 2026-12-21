@@ -326,6 +326,18 @@ class PatchesAndPinnedBaseline(unittest.TestCase):
                 commit(r, {"package.json": "{}", "pnpm-lock.yaml": lock, name: "d\n"})
                 self.assertIn(name, gl.manifests(r))
 
+    def test_yaml_double_quoted_escapes_are_decoded(self):   # third review F1
+        self.assertEqual(gl.yaml_double('"patches/\\x61\\u0062\\U00000063\\"\\\\\\/\\ .patch"'), 'patches/abc"\\/ .patch')
+        self.assertEqual(gl.yaml_double('"a\\tb\\nc\\_d"'), "a\tb\nc\xa0d")
+        for bad in ('"a\\qb"', '"a\\x6"', '"a\\"'):
+            with self.assertRaisesRegex(SystemExit, "escape YAML doesn't define"):
+                gl.yaml_double(bad)
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            commit(r, {"package.json": "{}", "patches/a.patch": "d\n",
+                       "pnpm-lock.yaml": 'patchedDependencies:\n  a@1:\n    path: "patches/\\x61.patch"\n'})
+            self.assertIn("patches/a.patch", gl.manifests(r))
+
     def test_baseline_names_a_refused_patch(self):   # review F2: through the command's entry point
         with tempfile.TemporaryDirectory() as t:
             r = repo(t)
