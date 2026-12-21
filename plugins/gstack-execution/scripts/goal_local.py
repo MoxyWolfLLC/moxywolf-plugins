@@ -145,22 +145,23 @@ def pnpm_deps(cand, run=subprocess.run):
         shutil.copyfile(Path(cand, n), Path(deps, n), follow_symlinks=False)
     for d in [deps, *[p for p in deps.rglob("*") if p.is_dir()]]:
         os.chmod(d, 0o777)                 # the container runs as uid 65534
+    try:                                         # GO-036 review F1: decided before the install
+        pin = json.loads(Path(cand, "package.json").read_text()).get("packageManager") or ""
+    except (OSError, ValueError, AttributeError):
+        pin = ""
+    pinned = gc.PNPM_PIN.fullmatch(pin) if isinstance(pin, str) else None
+    home = "/deps/.corepack" if pinned else "/tmp/corepack"   # only a pinned pnpm is kept in the deps folder
     r = run(["docker", "run", "--rm", "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL",
              "--security-opt", "no-new-privileges", "--user", "65534:65534", "--pids-limit", "512",
-             "--memory", MEMORY, "-e", "HOME=/tmp", "-e", "COREPACK_HOME=/deps/.corepack", "-w", "/deps",
+             "--memory", MEMORY, "-e", "HOME=/tmp", "-e", f"COREPACK_HOME={home}", "-w", "/deps",
              "-v", f"{deps.resolve()}:/deps", gc.IMAGE,
              "corepack", "pnpm", "install", "--frozen-lockfile", "--ignore-scripts",
              "--config.node-linker=hoisted", "--store-dir", "/tmp/store"],
             capture_output=True, text=True, timeout=1800)
     if r.returncode != 0:
         raise SystemExit(f"pnpm install failed in the install container: {(r.stderr or r.stdout)[-1500:]}")
-    try:                                         # GO-036: the pinned pnpm reaches the goal tests' container
-        pin = json.loads(Path(cand, "package.json").read_text()).get("packageManager") or ""
-    except (OSError, ValueError, AttributeError):
-        pin = ""
-    m = gc.PNPM_PIN.fullmatch(pin) if isinstance(pin, str) else None
-    if m:
-        (deps / gc.PNPM_MANIFEST).write_text(json.dumps({"pnpm": m.group(1), "folders": []}))
+    if pinned:                                   # GO-036: the pinned pnpm reaches the goal tests' container
+        (deps / gc.PNPM_MANIFEST).write_text(json.dumps({"pnpm": pinned.group(1), "folders": []}))
     nm = (deps / "node_modules").resolve()
     for link in [p for p in nm.rglob("*") if p.is_symlink()]:
         target = (link.parent / os.readlink(link)).resolve()

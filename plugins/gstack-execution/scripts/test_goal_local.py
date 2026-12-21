@@ -448,7 +448,8 @@ class RootPnpm(unittest.TestCase):
             seen.append(cmd)
             deps = Path(cmd[cmd.index("-v") + 1].split(":")[0])
             (deps / "node_modules").mkdir()
-            (deps / ".corepack" / "v1" / "pnpm" / "10.10.0").mkdir(parents=True)
+            if "COREPACK_HOME=/deps/.corepack" in cmd:
+                (deps / ".corepack" / "v1" / "pnpm" / "10.10.0").mkdir(parents=True)
             return subprocess.CompletedProcess(cmd, 0, "", "")
         deps = gl.pnpm_deps(r, run=fake)
         return deps, seen[0]
@@ -465,6 +466,8 @@ class RootPnpm(unittest.TestCase):
             with tempfile.TemporaryDirectory() as t:
                 deps, cmd = self.install(t, pj)
                 self.assertFalse((deps / gl.gc.PNPM_MANIFEST).exists())
+                self.assertIn("COREPACK_HOME=/tmp/corepack", cmd)   # review F1: no cache kept either
+                self.assertFalse((deps / ".corepack").exists())
 
     def test_writable_puts_the_pinned_pnpm_on_path(self):
         with tempfile.TemporaryDirectory() as t:
