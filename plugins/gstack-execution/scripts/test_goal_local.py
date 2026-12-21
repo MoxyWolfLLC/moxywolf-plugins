@@ -317,6 +317,15 @@ class PatchesAndPinnedBaseline(unittest.TestCase):
                 self.assertIn("patches/a #1.patch", gl.manifests(r))
                 self.assertNotIn("patches/a", gl.manifests(r))
 
+    def test_quoted_patch_paths_are_decoded(self):   # second review F1
+        for raw, name in (("'patches/a''b #1.patch'", "patches/a'b #1.patch"),
+                          ('"patches/c\\"d #2.patch"', 'patches/c"d #2.patch')):
+            lock = f"patchedDependencies:\n  a@1:\n    hash: x\n    path: {raw}\n"
+            with tempfile.TemporaryDirectory() as t:
+                r = repo(t)
+                commit(r, {"package.json": "{}", "pnpm-lock.yaml": lock, name: "d\n"})
+                self.assertIn(name, gl.manifests(r))
+
     def test_baseline_names_a_refused_patch(self):   # review F2: through the command's entry point
         with tempfile.TemporaryDirectory() as t:
             r = repo(t)

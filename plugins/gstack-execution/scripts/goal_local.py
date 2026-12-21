@@ -67,15 +67,31 @@ def manifests(cand):
 
 def uncomment(line):
     """A YAML line without its comment: a # at the start or after whitespace, outside quotes (review F7)."""
-    quote = None
+    quote, escaped = None, False
     for i, ch in enumerate(line):
-        if quote:
+        if quote == '"' and escaped:
+            escaped = False
+        elif quote == '"' and ch == "\\":
+            escaped = True
+        elif quote:
             quote = None if ch == quote else quote
         elif ch in "'\"":
             quote = ch
         elif ch == "#" and (i == 0 or line[i - 1].isspace()):
             return line[:i].rstrip()
     return line.rstrip()
+
+
+def scalar(value):
+    """A YAML scalar's text: '' inside single quotes is one quote; double quotes take JSON's escapes (review F1)."""
+    if len(value) >= 2 and value[0] == value[-1] == "'":
+        return value[1:-1].replace("''", "'")
+    if len(value) >= 2 and value[0] == value[-1] == '"':
+        try:
+            return json.loads(value)
+        except ValueError:
+            raise SystemExit(f"refused: the lockfile's patch path {value} isn't a quoted string this reader decodes")
+    return value
 
 
 def lock_patches(cand):
@@ -91,7 +107,7 @@ def lock_patches(cand):
         if not bare[0].isspace():
             inside = bare == "patchedDependencies:"
         elif inside and bare.strip().startswith("path:"):
-            out.append(bare.split(":", 1)[1].strip().strip("'\""))
+            out.append(scalar(bare.split(":", 1)[1].strip()))
     return out
 
 
