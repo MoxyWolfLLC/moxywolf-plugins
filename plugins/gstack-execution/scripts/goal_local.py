@@ -75,7 +75,7 @@ def uncomment(line):
             escaped = True
         elif quote:
             quote = None if ch == quote else quote
-        elif ch in "'\"":
+        elif ch in "'\"" and line[:i].rstrip()[-1:] in ("", ":", "-"):   # only a value's first character opens a quote
             quote = ch
         elif ch == "#" and (i == 0 or line[i - 1].isspace()):
             return line[:i].rstrip()

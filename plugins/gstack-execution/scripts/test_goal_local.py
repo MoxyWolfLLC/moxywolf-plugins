@@ -338,6 +338,14 @@ class PatchesAndPinnedBaseline(unittest.TestCase):
                        "pnpm-lock.yaml": 'patchedDependencies:\n  a@1:\n    path: "patches/\\x61.patch"\n'})
             self.assertIn("patches/a.patch", gl.manifests(r))
 
+    def test_a_plain_path_with_a_quote_still_drops_its_comment(self):   # fourth review F1
+        for name in ("patches/o'brien.patch", 'patches/say"hi.patch'):
+            with tempfile.TemporaryDirectory() as t:
+                r = repo(t)
+                commit(r, {"package.json": "{}", name: "d\n",
+                           "pnpm-lock.yaml": f"patchedDependencies:\n  a@1:\n    path: {name} # note\n"})
+                self.assertIn(name, gl.manifests(r))
+
     def test_baseline_names_a_refused_patch(self):   # review F2: through the command's entry point
         with tempfile.TemporaryDirectory() as t:
             r = repo(t)
