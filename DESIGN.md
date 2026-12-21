@@ -2884,6 +2884,44 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 5. The run record ends with a `## Spend by item` section holding the same object under `spend_by_item`; when the split would refuse (no ledger, a bad line, a falling count) the record still writes, with `spend_by_item` null and the reason under `unavailable`. `merged` only counts the ledger's non-blank lines (0 when there's no ledger) and validates nothing; the split validates.
 6. `test_goal_run.py` covers two items, a null cost, lines after the last item, an old result, blank lines and an empty ledger, the refusals and the command.
 
+### GO-034 – A local-mode goal names its base branch
+
+**Status:** approved, not built. Approved by Dorian 2026-12-21 (9:38 AM PT, “Approve” on the GO-034 card).
+
+**Spec:** Local mode (GO-010) ran every goal against main. The baseline ran against main, and the check read the goal folder from main unless told otherwise. So a repository whose main mustn't move couldn't run a goal. assured-book-js is one: Vercel builds Production from main, and Dorian froze it on 2026-12-06 while the new site is built on the site-v2 branch. After this item a goal names its base branch once, in its brief, and local mode reads it from there. The goal folder, the baseline, the checks and the goal's final pull request all use that branch. A brief that names no base behaves exactly as today. Onboarded goal mode stays main-only and refuses such a brief.
+
+**Complexity:**
+
+- Future-proofing: none. One optional brief section, two reads in `goal_local.py`, one refusal in `goal_run.py`, prose in two commands and `goals/README.md`.
+- Direct use: the Assured goal `new-assured-site` (assured-book-js PR #9, base `site-v2`).
+- Interfaces: GOAL.md's sections as `goal_brief.sections()` parses them; `goal_local.py`'s command line, same shape.
+- Narrower than the backlog item: the backlog asked for every goal script. Onboarded mode's containment is `main`'s ruleset, required checks and CODEOWNERS, so it refuses a non-`main` base instead of learning one.
+- Verification on the user's path: this repository has no `verify-*` skill and this item adds none. The tests run `goal_local.py` against real temporary git repositories with a named base; the live run is the Assured goal's baseline against `site-v2`, after merge.
+
+**Links introduced:** the optional GOAL.md section `## Base branch`, one line holding a branch name. A reader assumes every local-mode step for that goal runs against `origin/<that name>`. `goal_local.py baseline`'s JSON gains `base`, the `origin/<name>` it ran against. `goal_local.py check` reads the base from the brief it loads, and gains one refusal: JSON with `passed: false`, no tests run, and an `error` naming the brief's base and the `--base` to pass. Its arguments don't change.
+
+**Acceptance criteria**
+
+1. GOAL.md may carry `## Base branch` with exactly one non-blank line: a branch name that `git check-ref-format --branch` accepts. `goal_brief.check` refuses the section when it's empty, holds more than one line, or names an invalid branch. No section means `main`. The required `SECTIONS` list doesn't change.
+2. `goal_local.py baseline <repo> <id> --goal-dir <dir>` reads the base from `<dir>/GOAL.md`, fetches it from `origin` and runs against `origin/<base>`. Its JSON carries `base`. With no section it fetches and runs against `origin/main`, as today; `baseline` takes no base flag, before or after this item.
+3. `goal_local.py check` with `--goal-dir` and no `--base` uses `origin/<the brief's base>`. When the brief it reads, from `--goal-dir` or from `<base>:goals/<id>`, names a base whose `origin/<name>` differs from the `--base` in use, `check` runs no tests and prints JSON with `passed: false` and an `error` naming the brief's base and the `--base` to pass. A brief with no section keeps today's behaviour: `--base` defaults to `origin/main` and any `--base` given is honoured, so the refusal applies only to a brief that names a base.
+4. `goal_run.py start` refuses a goal whose brief names a base other than `main`, before it creates a branch or opens a pull request, saying onboarded goal mode runs against `main` only and pointing to local mode.
+5. The local-mode sections of `commands/gstack-goal.md` and `commands/gstack-goal-new.md` say the goal pull request Dorian approves targets the base, `goal/<id>` starts from `origin/<base>`, and the final pull request goes from `goal/<id>` into the base; with no section, `main`. `goals/README.md` documents the section.
+6. Tests, seen failing before the code: `test_goal_local.py` covers the baseline against a named base and with none, `check` taking the brief's base from `--goal-dir`, and `check` refusing a brief whose base differs from the `--base` in use; the brief check's tests cover the three refusals in criterion 1; `test_goal_run.py` covers the start refusal. gstack-execution moves a minor version at its three sites.
+
+**Clarifications:**
+
+- How does a goal name its base? An optional `## Base branch` section in GOAL.md, inside the approved tree, so Dorian's approval binds to it (council line `126ef5826879`, 3 of 3).
+- What does onboarded mode do with a non-`main` base? It refuses and points to local mode (same line, 3 of 3).
+- What does `check` do when the brief's base and `--base` differ? It refuses and names the `--base` to pass (same line, 3 of 3).
+- With no section and a non-`main` `--base`, does `check` refuse (spec review A1)? No: a brief that names no base behaves exactly as today, as the Spec says, so `--base` is honoured. Now in criterion 3.
+- Does `baseline` take a base flag today (spec review A2)? No, only `--goal-dir`; it still takes none. Now in criterion 2.
+- The `check` refusal and the brief-base read are links (spec review C1): now listed under Links introduced.
+- With neither `--goal-dir` nor `--base`, which ref is read first (second spec review A1)? `origin/main`, as today. A goal whose folder is only on its named base gets today's "not on origin/main" error, now also saying to pass `--base origin/<branch>` when the goal's base isn't main; with that `--base` the brief is read from the base and the refusal is reachable.
+- What enforces Dorian's approval when the base isn't main (second spec review A2)? The same thing as in any local-mode goal: GO-010 says GitHub enforces nothing extra there, and Dorian's approvals of the goal pull request and the final pull request are the gate, whatever branch they target. This item changes the target, not the gate.
+
+**Not in this item:** a base branch for onboarded goal mode, its workflows or rulesets; `goal_ready.py`; the Assured goal folder's own `## Base branch` line, which goes into assured-book-js PR #9 afterwards.
+
 ## Twelfth objective: the Chief of Staff
 
 Opened 2026-10-06. That morning the marketplace took in eight department agents from headcount (`cbrock84/headcount` at `98d1c17`, MIT): finance, people, it-operations, security, pmo, operations, corporate-strategy and customer-experience. Each one is good inside its own remit. None of them knows the others exist, and nobody owns routing an ask between them, running them on a schedule or keeping track of what they decided. Dorian asked for a Chief of Staff to do that job, built to three outside sources: Anthropic’s Claude Managed Agents article, the Agent SDK cookbook’s Chief of Staff agent, and AI Maker’s “AI Chief of Staff setup” post (all read 2026-10-06).
@@ -5053,3 +5091,4 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-15: SEO-008 added on Dorian's site-panel and report requests (5:30 and 5:33 AM PT) and his "Please build it to production" (7:42 AM PT).
 - 2026-12-18: XE-076 added on Dorian's "Write that fixed before we close this session. I approve the design." (STIGViewer cloud session): a cloud session's corrections reach /correct through the Project.
 - 2026-12-18: XE-077 added on Dorian's "Build it" (16:46 MST) and his card answer "One inbox for all Projects": a cloud correction goes to one Supabase table, not the attached Project's doc.
+- 2026-12-21: GO-034 added: a local-mode goal names its base branch in GOAL.md, and onboarded mode refuses a non-main base. Dorian approved it at 9:38 AM PT (“Approve” on the GO-034 card), for the Assured goal on assured-book-js `site-v2`. The three design choices were settled by the council, 3 of 3 (line `126ef5826879`).
