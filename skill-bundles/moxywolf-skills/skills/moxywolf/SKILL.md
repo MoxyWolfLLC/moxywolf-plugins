@@ -8,7 +8,7 @@ license: Proprietary - MoxyWolf LLC
 
 ## Why MoxyWolf Exists
 
-After 22 years building Unified Compliance into an industry standard, I found myself unexpectedly retired. The company I'd spent two decades shaping had moved on without me. I had expertise, pattern recognition, and opinions about how systems should work. What I didn't have was a vehicle.
+After 22 years building Unified Compliance into an industry standard, I found myself unexpectedly retired. The organization I'd spent two decades shaping had moved on without me. I had expertise, pattern recognition, and opinions about how systems should work. What I didn't have was a vehicle.
 
 MoxyWolf became that vehicle.
 
@@ -74,6 +74,10 @@ I developed these voice principles from watching what worked in 22 years of writ
 - **ALWAYS use typographer's quotes**: "curly quotes" not "straight quotes"
 - **NEVER use em dashes (—)**: Use spaced en-dashes " – " instead, but sparingly
 - Use en-dash substitutes only when absolutely necessary for flow
+
+**Word Rules** (CRITICAL):
+- **NEVER write "company"**: Always write "organization" instead ("an organization's records," "the organization ontology"). We write for a broad, general audience, and "organization" covers everyone reading.
+- Quoted titles, proper names and other people's exact words stay as they were written
 
 **Citation Format**:
 - Always cite sources: (Author, Date) or (Title, Date) if no author
@@ -545,7 +549,7 @@ Use Unicode characters directly in JavaScript strings:
 
 ### Document Generation Checklist
 
-- [ ] Title page: company name (Charcoal 28pt), title (Fire Orange 22pt), version (Gray 11pt)
+- [ ] Title page: organization name (Charcoal 28pt), title (Fire Orange 22pt), version (Gray 11pt)
 - [ ] Tagline callout box with orange left border
 - [ ] Page breaks between major sections
 - [ ] H1 in Charcoal, H2 in Fire Orange
@@ -631,6 +635,7 @@ Before I deliver any MoxyWolf content, I verify:
 - [ ] Voice is bold, precise, and anchored
 - [ ] Typographer's quotes used throughout
 - [ ] No em dashes, only spaced en-dashes if needed
+- [ ] "Organization," never "company"
 - [ ] Sources properly cited
 - [ ] Recursive structure evident
 - [ ] Balance of depth and clarity achieved

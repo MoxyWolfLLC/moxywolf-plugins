@@ -109,7 +109,7 @@ Twenty-two years in compliance gave me pattern recognition that a fresh MBA woul
 
 **Why specificity matters here**: Generic audience equals generic writing. Specific reader equals specific language, examples, and concerns.
 
-I learned this from Rob Fitzpatrick's work on customer interviews. When you ask "who's this for" and get "anyone interested in AI," you know the piece will be unfocused. When you get "the head of customer success at a B2B SaaS company who just realized their survey response rates dropped below 15%," you know exactly how to write.
+I learned this from Rob Fitzpatrick's work on customer interviews. When you ask "who's this for" and get "anyone interested in AI," you know the piece will be unfocused. When you get "the head of customer success at a B2B SaaS organization who just realized their survey response rates dropped below 15%," you know exactly how to write.
 
 ### Question 6: The Business Connection
 
@@ -156,6 +156,9 @@ After completing the interview, I rewrite the article incorporating everything I
 - ALWAYS use typographer's quotes: "curly quotes" not "straight quotes"
 - NEVER use em dashes (—). Use spaced en-dashes " – " instead, sparingly
 - Use contractions in 80%+ of opportunities ("doesn't" not "does not")
+
+**Word Rules**:
+- NEVER write "company". Always write "organization" instead. We write for a broad, general audience. Quoted titles, proper names and other people's exact words stay as written
 
 **Forbidden Phrases** (I never use these):
 - "It's worth noting that..."
@@ -209,6 +212,7 @@ Before I deliver anything, I verify:
 - [ ] At least one sentence starts with And, But, or Or per page
 - [ ] No em dashes; only spaced en-dashes ( – ) if needed
 - [ ] Typographer's quotes throughout
+- [ ] "Organization," never "company"
 
 ---
 
