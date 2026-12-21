@@ -86,7 +86,7 @@ Goal mode runs in any GitHub repository the moxywolf-agent app can reach, with n
 
 - Run every script from the moxywolf-plugins checkout, never from the target repository, and pass the target's paths: `goal_new.py tests <target>/goals/<id>`, `goal_new.py holdout <target>/goals/<id>`, `goal_new.py read <target>/goals/<id>`.
 - When the target's `main` mustn't move (it deploys Production, say), the brief names the branch the goal works against under `## Base branch`, one branch name on one line (GO-034). With no section the base is `main`. The goal pull request Dorian approves then targets that branch, and so does the goal's final pull request.
-- Step 5 becomes `goal_local.py brief <target> <id>`, then `goal_local.py baseline <target> <id> --goal-dir <target>/goals/<id>`. The baseline runs the goal tests in the goal-tests container against the target's `origin/<base>`, with npm or pnpm dependencies installed in their own container.
+- Step 5 becomes `goal_local.py brief <target> <id>`, then `goal_local.py baseline <target> <id> --goal-dir <target>/goals/<id>`. The baseline runs the goal tests in the goal-tests container against the target's `origin/<base>`, with npm or pnpm dependencies installed in their own container. When the base already holds the work the goal describes, baseline with `--at <commit>`, the last commit before that work, and name that commit in the goal pull request (GO-035).
 - Allowed paths never include `.github/`, `goals/` or `goal-runs/`; local mode treats those as the gate.
 - Push and open the pull request with `agent_token.py exec --repo <owner>/<repo>`. Dorian's approval of that pull request is the approval of the goal.
 

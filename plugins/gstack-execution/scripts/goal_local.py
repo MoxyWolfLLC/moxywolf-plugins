@@ -14,10 +14,11 @@ the final pull request are the gates; GitHub enforces nothing extra in such a re
       with --goal-dir and to origin/main without it (GO-034). A brief that names a base other than
       <base> is refused with no test run. Prints one JSON object and exits 0 only when every goal test,
       the holdout when given, and the envelope passed; 1 otherwise.
-  goal_local.py baseline <repo-dir> <goal-id> --goal-dir <dir>
+  goal_local.py baseline <repo-dir> <goal-id> --goal-dir <dir> [--at <commit>]
       the goal tests against origin/<the brief's Base branch, main when it names none> before any
       work: every invariant must pass and every outcome test must fail, or the tests can't show the
-      goal happened. Exit 0 when that holds.
+      goal happened. Exit 0 when that holds. --at pins it to a commit on that base's history, from
+      before work that already landed there (GO-035).
   goal_local.py brief <repo-dir> <goal-id>
       goal_brief.py check on <repo-dir>/goals/<goal-id>/, with that repository's DESIGN.md and CODEOWNERS.
   Exit 2 on bad arguments.
@@ -27,6 +28,7 @@ Run it from a moxywolf-plugins checkout. Stdlib plus Docker.
 import hashlib
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -56,7 +58,81 @@ def manifests(cand):
     for n in keep:
         if Path(cand, n).is_symlink():
             raise SystemExit(f"refused: {n} in the candidate is a symlink; the install takes regular files only")
+    tracked = set(names)
+    for n in lock_patches(cand):                 # GO-035: a frozen install reads these too
+        rel = posixpath.normpath(n) if n and not n.startswith("/") and ".." not in n.split("/") else None
+        if rel is None or rel not in tracked or Path(cand, rel).is_symlink():
+            raise SystemExit(f"refused: the lockfile's patch {n} must be a tracked regular file inside the repository")
+        keep.append(rel)                         # review: ./patches/a.patch is patches/a.patch
     return keep
+
+
+def path_value(v, line):
+    """The YAML scalar at the start of v, with any comment after it dropped. A value that starts with a quote
+    runs to its closing quote ('' and backslash escapes inside); any other value is plain and ends at the
+    first # that follows whitespace. Quotes inside a plain value are ordinary characters (GO-035 reviews)."""
+    if v[:1] in ("'", '"'):
+        q, j, n = v[0], 1, len(v)
+        while j < n:
+            if q == "'" and v[j] == "'" and v[j + 1:j + 2] == "'":
+                j += 2
+            elif q == '"' and v[j] == "\\":
+                j += 2
+            elif v[j] == q:
+                break
+            else:
+                j += 1
+        rest = v[j + 1:]
+        if j >= n or (rest.strip() and not re.match(r"\s+#", rest)):
+            raise SystemExit(f"refused: the lockfile line {line.strip()!r} isn't a quoted path this reader decodes")
+        return v[1:j].replace("''", "'") if q == "'" else yaml_double(v[:j + 1])
+    m = re.search(r"\s#", v)
+    return (v[:m.start()] if m else v).rstrip()
+
+
+YAML_ESCAPES = {"0": "\0", "a": "\a", "b": "\b", "t": "\t", "\t": "\t", "n": "\n", "v": "\v", "f": "\f",
+                "r": "\r", "e": "\x1b", " ": " ", '"': '"', "/": "/", "\\": "\\", "N": "\x85",
+                "_": "\xa0", "L": "\u2028", "P": "\u2029"}
+YAML_HEX = {"x": 2, "u": 4, "U": 8}
+
+
+def yaml_double(value):
+    """YAML 1.2's double-quoted scalar, its complete escape table (second review F1); anything else refuses."""
+    body, out, i = value[1:-1], [], 0
+    while i < len(body):
+        ch = body[i]
+        if ch != "\\":
+            out.append(ch)
+            i += 1
+            continue
+        nxt = body[i + 1:i + 2]
+        if nxt in YAML_ESCAPES:
+            out.append(YAML_ESCAPES[nxt])
+            i += 2
+        elif nxt in YAML_HEX and len(digits := body[i + 2:i + 2 + YAML_HEX[nxt]]) == YAML_HEX[nxt] \
+                and all(c in "0123456789abcdefABCDEF" for c in digits):
+            out.append(chr(int(digits, 16)))
+            i += 2 + YAML_HEX[nxt]
+        else:
+            raise SystemExit(f"refused: the lockfile's patch path {value} has an escape YAML doesn't define")
+    return "".join(out)
+
+
+def lock_patches(cand):
+    """GO-035: each `path:` under pnpm-lock.yaml's top-level `patchedDependencies:` block."""
+    lock = Path(cand, "pnpm-lock.yaml")
+    if not lock.is_file() or lock.is_symlink():
+        return []
+    out, inside = [], False
+    for line in lock.read_text().splitlines():
+        s = line.strip()
+        if not s or s.startswith("#"):          # a comment line neither opens nor ends the block
+            continue
+        if not line[0].isspace():
+            inside = re.fullmatch(r"patchedDependencies:\s*(#.*)?", line.rstrip()) is not None
+        elif inside and s.startswith("path:"):
+            out.append(path_value(s[len("path:"):].lstrip(), line))
+    return out
 
 
 def pnpm_deps(cand, run=subprocess.run):
@@ -257,7 +333,7 @@ def _check(repo, gid, head, holdout_file, base, run, goal_dir):
     return out
 
 
-def baseline(repo, gid, goal_dir):
+def baseline(repo, gid, goal_dir, at=None):
     brief = Path(goal_dir, "GOAL.md")
     try:
         name = gb.base_branch(brief.read_text()) if brief.is_file() else "main"   # GO-034
@@ -265,14 +341,22 @@ def baseline(repo, gid, goal_dir):
         raise SystemExit(f"refused: {e}")
     git(repo, "fetch", "-q", "origin", name)
     head = git(repo, "rev-parse", f"origin/{name}").strip()
+    if at:                                       # GO-035: pinned before work that already landed on the base
+        try:
+            at = git(repo, "rev-parse", "--verify", f"{at}^{{commit}}").strip()
+            git(repo, "merge-base", "--is-ancestor", at, f"origin/{name}")
+        except subprocess.CalledProcessError:
+            raise SystemExit(f"refused: --at {at} is not on origin/{name}'s history; pin a commit the base already holds")
+        head = at
     out = check(repo, gid, head, base=f"origin/{name}", goal_dir=goal_dir)
-    errors = [] if out["tests"] else ["examined no goal tests" + (": " + out.get("tests_error", "") if out.get("tests_error") else "")]
+    why = out.get("tests_error") or out.get("error")   # review F2: check's refusal reaches the caller
+    errors = [] if out["tests"] else ["examined no goal tests" + (": " + why if why else "")]
     for t, v in out["tests"].items():
         if v["kind"] == "outcome" and v["result"] != "failed":   # review F1: not_run shows nothing either
             errors.append(f"outcome test {t} is {v['result']} on {name}, not failed; it can't show the goal happened")
         if v["kind"] == "invariant" and v["result"] != "passed":
             errors.append(f"invariant test {t} is {v['result']} on {name}; it must hold before and throughout")
-    return {"head": head, "base": f"origin/{name}", "tests": out["tests"], "errors": errors}
+    return {"head": head, "base": f"origin/{name}", "at": at or None, "tests": out["tests"], "errors": errors}
 
 
 def main(argv):
@@ -286,8 +370,8 @@ def main(argv):
         for e in errors + ([] if examined else ["examined nothing"]):
             print("FAIL:", e)
         return 1 if errors or not examined else 0
-    if argv[:1] == ["baseline"] and len(argv) == 5 and set(opts) == {"--goal-dir"}:
-        out = baseline(Path(argv[1]).resolve(), argv[2], opts["--goal-dir"])
+    if argv[:1] == ["baseline"] and len(argv) in (5, 7) and "--goal-dir" in opts and not set(opts) - {"--goal-dir", "--at"}:
+        out = baseline(Path(argv[1]).resolve(), argv[2], opts["--goal-dir"], opts.get("--at"))
         print(json.dumps(out, indent=2))
         return 1 if out["errors"] else 0
     if argv[:1] == ["check"] and len(argv) >= 4 and not set(opts) - {"--holdout", "--base", "--goal-dir"}:

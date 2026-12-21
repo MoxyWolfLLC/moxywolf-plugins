@@ -272,5 +272,169 @@ class BaseBranch(unittest.TestCase):
         self.assertNotIn("error", out)
         self.assertEqual(out["base"], "origin/site-v2")
 
+
+LOCK = "lockfileVersion: '9.0'\n\npatchedDependencies:\n  file-type@21.3.4:\n    hash: abc\n    path: {path}\n\nimporters:\n  .: {{}}\n"
+
+
+class PatchesAndPinnedBaseline(unittest.TestCase):
+    """GO-035: the lockfile's patches reach the install container; a baseline can be pinned."""
+    def test_lockfile_patches_reach_the_install_files(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            commit(r, {"package.json": "{}", "pnpm-lock.yaml": LOCK.format(path="patches/file-type@21.3.4.patch"),
+                       "patches/file-type@21.3.4.patch": "diff\n", "patches/other.patch": "x\n"})
+            self.assertEqual(sorted(gl.manifests(r)), ["package.json", "patches/file-type@21.3.4.patch", "pnpm-lock.yaml"])
+
+    def test_a_lockfile_without_patches_copies_what_it_did(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            commit(r, {"package.json": "{}", "pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "patches/x.patch": "x\n"})
+            self.assertEqual(sorted(gl.manifests(r)), ["package.json", "pnpm-lock.yaml"])
+
+    def test_a_bad_patch_path_is_refused_and_named(self):
+        for path in ("/etc/passwd", "../outside.patch", "patches/untracked.patch"):
+            with tempfile.TemporaryDirectory() as t:
+                r = repo(t)
+                commit(r, {"package.json": "{}", "pnpm-lock.yaml": LOCK.format(path=path)})
+                with self.assertRaisesRegex(SystemExit, path.replace(".", r"\.")):
+                    gl.manifests(r)
+
+    def test_comments_neither_open_nor_end_the_patch_block(self):   # review F1
+        lock = ("lockfileVersion: '9.0'\n\npatchedDependencies: # patches\n# dependency patches\n  a@1:\n"
+                "    hash: x\n    path: patches/a.patch # the one\n\nimporters:\n  .: {}\n")
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            commit(r, {"package.json": "{}", "pnpm-lock.yaml": lock, "patches/a.patch": "d\n"})
+            self.assertIn("patches/a.patch", gl.manifests(r))
+
+    def test_a_quoted_patch_path_keeps_its_hash(self):   # review F7
+        for q in ("'", '"'):
+            lock = ("patchedDependencies:\n  a@1:\n    hash: x\n"
+                    f"    path: {q}patches/a #1.patch{q} # note\n")
+            with tempfile.TemporaryDirectory() as t:
+                r = repo(t)
+                commit(r, {"package.json": "{}", "pnpm-lock.yaml": lock, "patches/a #1.patch": "d\n", "patches/a": "x\n"})
+                self.assertIn("patches/a #1.patch", gl.manifests(r))
+                self.assertNotIn("patches/a", gl.manifests(r))
+
+    def test_quoted_patch_paths_are_decoded(self):   # second review F1
+        for raw, name in (("'patches/a''b #1.patch'", "patches/a'b #1.patch"),
+                          ('"patches/c\\"d #2.patch"', 'patches/c"d #2.patch')):
+            lock = f"patchedDependencies:\n  a@1:\n    hash: x\n    path: {raw}\n"
+            with tempfile.TemporaryDirectory() as t:
+                r = repo(t)
+                commit(r, {"package.json": "{}", "pnpm-lock.yaml": lock, name: "d\n"})
+                self.assertIn(name, gl.manifests(r))
+
+    def test_yaml_double_quoted_escapes_are_decoded(self):   # third review F1
+        self.assertEqual(gl.yaml_double('"patches/\\x61\\u0062\\U00000063\\"\\\\\\/\\ .patch"'), 'patches/abc"\\/ .patch')
+        self.assertEqual(gl.yaml_double('"a\\tb\\nc\\_d"'), "a\tb\nc\xa0d")
+        for bad in ('"a\\qb"', '"a\\x6"', '"a\\"'):
+            with self.assertRaisesRegex(SystemExit, "escape YAML doesn't define"):
+                gl.yaml_double(bad)
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            commit(r, {"package.json": "{}", "patches/a.patch": "d\n",
+                       "pnpm-lock.yaml": 'patchedDependencies:\n  a@1:\n    path: "patches/\\x61.patch"\n'})
+            self.assertIn("patches/a.patch", gl.manifests(r))
+
+    def test_a_plain_path_with_a_quote_still_drops_its_comment(self):   # fourth review F1
+        for name in ("patches/o'brien.patch", 'patches/say"hi.patch'):
+            with tempfile.TemporaryDirectory() as t:
+                r = repo(t)
+                commit(r, {"package.json": "{}", name: "d\n",
+                           "pnpm-lock.yaml": f"patchedDependencies:\n  a@1:\n    path: {name} # note\n"})
+                self.assertIn(name, gl.manifests(r))
+
+    def test_plain_paths_with_quotes_anywhere_and_bad_quoted_values(self):   # fifth review F1
+        for name in ("patches/o-'brien.patch", "patches/x:'y.patch", 'patches/a-"b.patch'):
+            with tempfile.TemporaryDirectory() as t:
+                r = repo(t)
+                commit(r, {"package.json": "{}", name: "d\n",
+                           "pnpm-lock.yaml": f"patchedDependencies:\n  a@1:\n    path: {name} # note\n"})
+                self.assertIn(name, gl.manifests(r))
+        for bad in ("'patches/a.patch", "'patches/a.patch'junk", '"patches/a.patch" x'):
+            with tempfile.TemporaryDirectory() as t:
+                r = repo(t)
+                commit(r, {"package.json": "{}", "patches/a.patch": "d\n",
+                           "pnpm-lock.yaml": f"patchedDependencies:\n  a@1:\n    path: {bad}\n"})
+                with self.assertRaisesRegex(SystemExit, "isn't a quoted path"):
+                    gl.manifests(r)
+
+    def test_a_dot_slash_patch_path_is_the_tracked_file(self):   # sixth review F1
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            commit(r, {"package.json": "{}", "patches/a.patch": "d\n",
+                       "pnpm-lock.yaml": LOCK.format(path="./patches//a.patch")})
+            self.assertIn("patches/a.patch", gl.manifests(r))
+
+    def test_baseline_names_a_refused_patch(self):   # review F2: through the command's entry point
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            tip = commit(r, {"package.json": "{}", "pnpm-lock.yaml": LOCK.format(path="../outside.patch")})
+            subprocess.run(["git", "update-ref", "refs/remotes/origin/main", tip], cwd=r, check=True)
+            g = Path(t) / "goal"; g.mkdir(); (g / "GOAL.md").write_text(BRIEF)
+            real_git = gl.git
+            gl.git = lambda repo_, *args: "" if args[:1] == ("fetch",) else real_git(repo_, *args)
+            try:
+                out = gl.baseline(r, "g", str(g))
+            finally:
+                gl.git = real_git
+        self.assertTrue(any("../outside.patch" in e for e in out["errors"]), out["errors"])
+
+    def test_a_symlinked_patch_is_refused(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            Path(r, "patches").mkdir()
+            os.symlink("/etc/passwd", Path(r, "patches/p.patch"))
+            commit(r, {"package.json": "{}", "pnpm-lock.yaml": LOCK.format(path="patches/p.patch")})
+            with self.assertRaisesRegex(SystemExit, "patches/p.patch"):
+                gl.manifests(r)
+
+    def pinned(self, t, at_ancestor):
+        r = repo(t)
+        before = commit(r, {"README.md": "x\n"})
+        subprocess.run(["git", "switch", "-qc", "side"], cwd=r, check=True)
+        side = commit(r, {"side.txt": "s\n"})
+        subprocess.run(["git", "switch", "-q", "main"], cwd=r, check=True)
+        tip = commit(r, {"src/a.ts": "1\n"})
+        subprocess.run(["git", "update-ref", "refs/remotes/origin/main", tip], cwd=r, check=True)
+        g = Path(t) / "goal"; g.mkdir(); (g / "GOAL.md").write_text(BRIEF)
+        seen = []
+        real_check, real_git = gl.check, gl.git
+        gl.check = lambda repo_, gid, head, *a, **k: seen.append(head) or {"tests": {"t::A.o": {"kind": "outcome", "result": "failed"}}}
+        gl.git = lambda repo_, *args: "" if args[:1] == ("fetch",) else real_git(repo_, *args)
+        try:
+            return gl.baseline(r, "g", str(g), at=before if at_ancestor else side), seen, before
+        finally:
+            gl.check, gl.git = real_check, real_git
+
+    def test_a_pinned_baseline_runs_at_an_ancestor(self):
+        with tempfile.TemporaryDirectory() as t:
+            out, seen, before = self.pinned(t, True)
+        self.assertEqual(seen, [before])
+        self.assertEqual((out["at"], out["head"], out["errors"]), (before, before, []))
+
+    def test_a_pin_off_the_base_is_refused_with_no_test_run(self):
+        with tempfile.TemporaryDirectory() as t:
+            with self.assertRaisesRegex(SystemExit, "not on origin/main"):
+                self.pinned(t, False)
+
+    def test_an_unpinned_baseline_reports_at_null(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            tip = commit(r, {"README.md": "x\n"})
+            subprocess.run(["git", "update-ref", "refs/remotes/origin/main", tip], cwd=r, check=True)
+            g = Path(t) / "goal"; g.mkdir(); (g / "GOAL.md").write_text(BRIEF)
+            real_check, real_git = gl.check, gl.git
+            gl.check = lambda *a, **k: {"tests": {"t::A.o": {"kind": "outcome", "result": "failed"}}}
+            gl.git = lambda repo_, *args: "" if args[:1] == ("fetch",) else real_git(repo_, *args)
+            try:
+                out = gl.baseline(r, "g", str(g))
+            finally:
+                gl.check, gl.git = real_check, real_git
+        self.assertIsNone(out["at"])
+        self.assertEqual(out["head"], tip)
+
 if __name__ == "__main__":
     unittest.main()
