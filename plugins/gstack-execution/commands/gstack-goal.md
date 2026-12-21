@@ -41,12 +41,14 @@ Never edit `goals/<id>/`, the state folder or the ledger by hand. A changed goal
 
 ## Any repository: local mode (GO-010)
 
-In a repository that isn't set up for goal mode, `goal_run.py` can't run (it reads its gates from the repository's own `main`). Run the goal in local mode instead, with the same order and the same stops, and with no setup asked of Dorian:
+In a repository that isn't set up for goal mode, `goal_run.py` can't run (it reads its gates from the repository's own `main`). Run the goal in local mode instead, with the same order and the same stops, and with no setup asked of Dorian.
 
-1. **Branch.** Push `goal/<id>` from `origin/main` as the bot.
+The goal's base is the branch its brief names under `## Base branch`, or `main` when it names none (GO-034). Below, `<base>` is that branch. `goal_local.py` reads it from the brief; pass `--base origin/<base>` to `check` only when the goal folder isn't on `origin/main`.
+
+1. **Branch.** Push `goal/<id>` from `origin/<base>` as the bot.
 2. **Items, in `PLAN.md`'s order.** Build each through `/gstack-build` as a pull request into `goal/<id>`. Before merging it: a clean cross-vendor review at its head, the repository's own checks green there, and `goal_local.py check <target> <id> <item head>` from the moxywolf-plugins checkout with every invariant passing, no outcome test that passed at the last item now failing, and an empty envelope error list. Then merge it as the bot, pinned to the head. A failure on any of those stops the run; report what failed. Three blocking review rounds on one item escalate to Dorian (DR-113).
-3. **Finish.** When every goal test passes at the goal branch's head, run `goal_local.py check <target> <id> <head> --holdout ~/.goal-holdouts/<id>.py`. The script reads the holdout and checks its hash; never open it yourself. It must pass. Then a fresh cross-vendor review of the whole `main...goal/<id>` diff, clean.
-4. **Goal pull request.** Open `goal/<id>` into `main` with the goal tests, the holdout result and the review ID in the body, and say it ran in local mode. Merge it as the bot, pinned to the head step 3 checked (GO-011.2); a closed lane needs Dorian's merge-instruction first, as in finish step 3 (GA-011). Then `/gstack-usability <id>`.
+3. **Finish.** When every goal test passes at the goal branch's head, run `goal_local.py check <target> <id> <head> --holdout ~/.goal-holdouts/<id>.py`. The script reads the holdout and checks its hash; never open it yourself. It must pass. Then a fresh cross-vendor review of the whole `<base>...goal/<id>` diff, clean.
+4. **Goal pull request.** Open `goal/<id>` into `<base>` with the goal tests, the holdout result and the review ID in the body, and say it ran in local mode. Merge it as the bot, pinned to the head step 3 checked (GO-011.2); a closed lane needs Dorian's merge-instruction first, as in finish step 3 (GA-011). Then `/gstack-usability <id>`.
 5. **Record.** Write the run's summary to `GSTACK_GOAL_RUN_DIR/<id>/RESULT.md`: outcome, items, each `goal_local.py check` result, the reviews.
 
 Stop conditions still hold: a HALT file on `main`, spend at 80 percent of the cap, a deploy to an environment the brief names as Dorian's call.

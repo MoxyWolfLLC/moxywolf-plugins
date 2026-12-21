@@ -9,12 +9,15 @@ the final pull request are the gates; GitHub enforces nothing extra in such a re
 
   goal_local.py check <repo-dir> <goal-id> <head> [--holdout <file>] [--base <ref>] [--goal-dir <dir>]
       every goal test, then (with --holdout) the holdout, against <head> of <repo-dir>, plus the
-      envelope over <base>..<head>. The goal folder is read from <base> (default origin/main), where
-      the approved goal PR put it, or from --goal-dir before that PR merges. Prints one JSON object and
-      exits 0 only when every goal test, the holdout when given, and the envelope passed; 1 otherwise.
+      envelope over <base>..<head>. The goal folder is read from <base>, where the approved goal PR put
+      it, or from --goal-dir before that PR merges. <base> defaults to origin/<the brief's Base branch>
+      with --goal-dir and to origin/main without it (GO-034). A brief that names a base other than
+      <base> is refused with no test run. Prints one JSON object and exits 0 only when every goal test,
+      the holdout when given, and the envelope passed; 1 otherwise.
   goal_local.py baseline <repo-dir> <goal-id> --goal-dir <dir>
-      the goal tests against <repo-dir>'s origin/main before any work: every invariant must pass and
-      every outcome test must fail, or the tests can't show the goal happened. Exit 0 when that holds.
+      the goal tests against origin/<the brief's Base branch, main when it names none> before any
+      work: every invariant must pass and every outcome test must fail, or the tests can't show the
+      goal happened. Exit 0 when that holds.
   goal_local.py brief <repo-dir> <goal-id>
       goal_brief.py check on <repo-dir>/goals/<goal-id>/, with that repository's DESIGN.md and CODEOWNERS.
   Exit 2 on bad arguments.
@@ -181,7 +184,7 @@ def envelope(repo, gid, head, base, brief_text):
     return errors, len(commits)
 
 
-def check(repo, gid, head, holdout_file=None, base="origin/main", run=subprocess.run, goal_dir=None):
+def check(repo, gid, head, holdout_file=None, base=None, run=subprocess.run, goal_dir=None):
     """Never raises for an operational failure (review F4): it lands in the JSON as `error`, not passed."""
     try:
         return _check(repo, gid, head, holdout_file, base, run, goal_dir)
@@ -203,11 +206,19 @@ def _check(repo, gid, head, holdout_file, base, run, goal_dir):
         if goal_dir:
             shutil.copytree(goal_dir, goal, dirs_exist_ok=True)
         else:
+            base = base or "origin/main"
             archive = subprocess.run(["git", "-C", str(repo), "archive", f"{base}:goals/{gid}"],
-                                     capture_output=True, check=True).stdout
-            subprocess.run(["tar", "-x", "-C", str(goal)], input=archive, check=True)
+                                     capture_output=True).stdout
+            subprocess.run(["tar", "-x", "-C", str(goal)], input=archive)
         if not (goal / "GOAL.md").is_file():
-            raise SystemExit(f"goals/{gid}/GOAL.md is not on {base}: approve and merge the goal PR first")
+            raise SystemExit(f"goals/{gid}/GOAL.md is not on {base}: approve and merge the goal PR first, "
+                             f"or pass --base origin/<branch> if the goal's base isn't main")
+        text = (goal / "GOAL.md").read_text()
+        named = gb.base_branch(text)             # GO-034: the brief names its base once
+        base = base or f"origin/{named}"
+        out["base"] = base
+        if "Base branch" in gb.sections(text) and base != f"origin/{named}":
+            raise SystemExit(f"the brief's Base branch is {named}, not {base}; pass --base origin/{named}")
         for d in (trusted, cand):
             os.chmod(d, 0o755)
         deps = deps_for(cand)
@@ -216,7 +227,7 @@ def _check(repo, gid, head, holdout_file, base, run, goal_dir):
             out["tests"] = json.loads(r.stdout.strip().splitlines()[-1])
         except (ValueError, IndexError):
             out["tests_error"] = (r.stderr or r.stdout)[-2000:]
-        errors, n = envelope(repo, gid, head, base, (goal / "GOAL.md").read_text())
+        errors, n = envelope(repo, gid, head, base, text)
         out["envelope"] = {"commits": n, "errors": errors}
         if holdout_file:
             source = Path(holdout_file).expanduser().read_text()
@@ -242,16 +253,21 @@ def _check(repo, gid, head, holdout_file, base, run, goal_dir):
 
 
 def baseline(repo, gid, goal_dir):
-    git(repo, "fetch", "-q", "origin", "main")
-    head = git(repo, "rev-parse", "origin/main").strip()
-    out = check(repo, gid, head, goal_dir=goal_dir)
+    brief = Path(goal_dir, "GOAL.md")
+    try:
+        name = gb.base_branch(brief.read_text()) if brief.is_file() else "main"   # GO-034
+    except ValueError as e:
+        raise SystemExit(f"refused: {e}")
+    git(repo, "fetch", "-q", "origin", name)
+    head = git(repo, "rev-parse", f"origin/{name}").strip()
+    out = check(repo, gid, head, base=f"origin/{name}", goal_dir=goal_dir)
     errors = [] if out["tests"] else ["examined no goal tests" + (": " + out.get("tests_error", "") if out.get("tests_error") else "")]
     for t, v in out["tests"].items():
         if v["kind"] == "outcome" and v["result"] != "failed":   # review F1: not_run shows nothing either
-            errors.append(f"outcome test {t} is {v['result']} on main, not failed; it can't show the goal happened")
+            errors.append(f"outcome test {t} is {v['result']} on {name}, not failed; it can't show the goal happened")
         if v["kind"] == "invariant" and v["result"] != "passed":
-            errors.append(f"invariant test {t} is {v['result']} on main; it must hold before and throughout")
-    return {"head": head, "tests": out["tests"], "errors": errors}
+            errors.append(f"invariant test {t} is {v['result']} on {name}; it must hold before and throughout")
+    return {"head": head, "base": f"origin/{name}", "tests": out["tests"], "errors": errors}
 
 
 def main(argv):
@@ -270,7 +286,7 @@ def main(argv):
         print(json.dumps(out, indent=2))
         return 1 if out["errors"] else 0
     if argv[:1] == ["check"] and len(argv) >= 4 and not set(opts) - {"--holdout", "--base", "--goal-dir"}:
-        out = check(Path(argv[1]).resolve(), argv[2], argv[3], opts.get("--holdout"), opts.get("--base", "origin/main"),
+        out = check(Path(argv[1]).resolve(), argv[2], argv[3], opts.get("--holdout"), opts.get("--base"),
                     goal_dir=opts.get("--goal-dir"))
         print(json.dumps(out, indent=2))
         return 0 if out["passed"] else 1

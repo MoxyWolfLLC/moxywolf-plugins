@@ -281,6 +281,13 @@ def start(repo, goal_id, pr, builder, verify, granted, create_branch, base="orig
     archive = subprocess.run(["git", "-C", str(repo), "archive", record["tree"]], capture_output=True, check=True).stdout
     subprocess.run(["tar", "-x", "-C", str(goal)], input=archive, check=True)
     brief = (goal / "GOAL.md").read_text()
+    try:
+        named = gb.base_branch(brief)
+    except ValueError as e:
+        raise Refused(f"the brief's {e}")
+    if named != "main":                                # GO-034: onboarded mode's gates live on main
+        raise Refused(f"the brief names base branch {named}; onboarded goal mode runs against main only. "
+                      f"Run this goal in local mode (goal_local.py, /gstack-goal's local mode section)")
     problems, triggers = gguard.assess(repo, base, brief, environments())    # GO-005.5
     if problems:
         raise Refused("a goal push, pull request or merge would set off more than the checks: " + "; ".join(problems))
