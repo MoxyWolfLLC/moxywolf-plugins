@@ -147,13 +147,20 @@ def pnpm_deps(cand, run=subprocess.run):
         os.chmod(d, 0o777)                 # the container runs as uid 65534
     r = run(["docker", "run", "--rm", "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL",
              "--security-opt", "no-new-privileges", "--user", "65534:65534", "--pids-limit", "512",
-             "--memory", MEMORY, "-e", "HOME=/tmp", "-e", "COREPACK_HOME=/tmp/corepack", "-w", "/deps",
+             "--memory", MEMORY, "-e", "HOME=/tmp", "-e", "COREPACK_HOME=/deps/.corepack", "-w", "/deps",
              "-v", f"{deps.resolve()}:/deps", gc.IMAGE,
              "corepack", "pnpm", "install", "--frozen-lockfile", "--ignore-scripts",
              "--config.node-linker=hoisted", "--store-dir", "/tmp/store"],
             capture_output=True, text=True, timeout=1800)
     if r.returncode != 0:
         raise SystemExit(f"pnpm install failed in the install container: {(r.stderr or r.stdout)[-1500:]}")
+    try:                                         # GO-036: the pinned pnpm reaches the goal tests' container
+        pin = json.loads(Path(cand, "package.json").read_text()).get("packageManager") or ""
+    except (OSError, ValueError, AttributeError):
+        pin = ""
+    m = gc.PNPM_PIN.fullmatch(pin) if isinstance(pin, str) else None
+    if m:
+        (deps / gc.PNPM_MANIFEST).write_text(json.dumps({"pnpm": m.group(1), "folders": []}))
     nm = (deps / "node_modules").resolve()
     for link in [p for p in nm.rglob("*") if p.is_symlink()]:
         target = (link.parent / os.readlink(link)).resolve()
