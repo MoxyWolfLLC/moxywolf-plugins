@@ -2924,7 +2924,7 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 ### GO-035 – Local mode installs a pnpm workspace's patches, and a baseline can be pinned before the work
 
-**Status:** building. Approved by Dorian 2026-12-21 (card answer at about 11:00 AM PT: “Baseline before the build (Recommended)”, which named both fixes).
+**Status:** done on merge of #541. Approved by Dorian 2026-12-21 (card answer at about 11:00 AM PT: “Baseline before the build (Recommended)”, which named both fixes).
 
 **Spec:** Two gaps stopped the Assured goal from running in local mode. The install container got the workspace's manifests but not the patch files its lockfile names, so a frozen install of a repository that patches a dependency failed before any goal test ran. And the baseline only ran at the tip of the goal's base, so a goal whose work had already landed on that base (the new Assured site was built on site-v2 on 2026-12-10, outside goal mode) could never show its outcome tests failing first. After this item the install container also gets each patch the lockfile names, and the baseline can be pinned to a commit on the base's history from before the work. The goal then proves the work: its outcome tests fail at that commit and pass at the tip.
 
