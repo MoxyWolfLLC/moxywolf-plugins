@@ -2954,7 +2954,7 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 ### GO-036 – A root pnpm workspace's goal tests get its pinned pnpm
 
-**Status:** building. Approved by Dorian 2026-12-21 (card answer, 2026-12-21: “Fix pnpm, then report (Recommended)”).
+**Status:** done on merge of #543. Approved by Dorian 2026-12-21 (card answer, 2026-12-21: “Fix pnpm, then report (Recommended)”).
 
 **Spec:** Goal tests that start a pnpm app need pnpm. A pnpm project in a subfolder already got its pinned pnpm in the goal tests' container (GO-002.9). A pnpm workspace at the repository root didn't: local mode installed its dependencies but left pnpm out, so every Assured goal test stopped at "Required executable is unavailable: pnpm". After this item a root workspace that pins pnpm in its package.json gets that pnpm in the container too, offline, the same way a subfolder project does. A root workspace with no pin is unchanged.
 
