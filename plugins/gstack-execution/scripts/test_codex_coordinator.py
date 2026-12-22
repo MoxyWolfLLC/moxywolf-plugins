@@ -47,6 +47,8 @@ if a[0] == "queue":
         s["fail"] -= 1; save(s); sys.stderr.write("temporarily unreachable\n"); sys.exit(1)
     s["queue"].append(a[a.index("--message") + 1])
     if s["held"] and not s.get("busy"): run_queue(s)
+    if s.get("kill_queue"):         # `codex queue` itself dies after Codex took the message
+        s["kill_queue"] = False; save(s); os.kill(os.getpid(), 9)
     if s.get("kill_sender"):        # the sender dies right after Codex took the message
         s["kill_sender"] = False; save(s); os.kill(os.getppid(), 9); sys.exit(0)
     save(s); print("Queued message q for thread t."); sys.exit(0)
@@ -247,6 +249,21 @@ class Coordinator(unittest.TestCase):
         self.assertEqual((there / "r1.request.json").read_text(), (self.records / "r1.request.json").read_text())
         self.assertEqual(json.loads((there / "r1.response.json").read_text())["turn_id"], "turn-0")
         self.assertEqual(self.fget()["queue_calls"], 1)
+
+    def test_a_recorded_answer_is_replayed_never_judged_again(self):
+        self.ready()
+        self.fset(thread_model="gpt-5.5")
+        self.assertEqual(self.send(self.request()).returncode, 3)
+        self.fset(thread_model="gpt-6-astra", unreadable=True, mute="thread/turns/list")     # nothing to ask Codex, and it would pass now
+        there = self.d / "elsewhere"
+        self.assertEqual(self.run_("send", self.request(), "--records", there).returncode, 3)
+        self.assertEqual((there / "r1.response.json").read_text(), (self.records / "r1.response.json").read_text())
+
+    def test_queue_killed_after_taking_the_message_is_not_run_again(self):
+        self.ready()
+        self.fset(kill_queue=True)
+        self.assertEqual(self.send(self.request()).returncode, 0)
+        self.assertEqual((self.fget()["queue_calls"], len(self.fget()["turns"])), (1, 1))
 
     def test_killed_right_after_delivery_is_collected_and_never_sent_twice(self):
         self.ready()

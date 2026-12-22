@@ -329,8 +329,8 @@ def deliver(thread, message):
             time.sleep(float(os.environ.get("CODEX_COORDINATOR_BACKOFF", "2")) * 2 ** (i - 1))
         try:
             r = subprocess.run([codex_bin(), "queue", "--thread", thread, "--message", message], capture_output=True, text=True, timeout=60)
-            if r.returncode == 0:
-                return
+            if r.returncode <= 0:
+                return      # 0, or killed by a signal: it may have been queued, so it isn't sent again
             why = (r.stderr or r.stdout).strip()[-300:]
         except subprocess.TimeoutExpired:
             return      # It may have been queued, so it isn't sent again; the wait finds out.
@@ -414,8 +414,12 @@ def cmd_send(a):
         before = st["delivered"].get(rid)
         if before and before["sha256"] != sha or reqf.exists() and digest(json.loads(reqf.read_text(encoding="utf-8"))) != sha:
             raise Refused(f"request {rid} was already used with different content; use a new request_id")
-        if resf.exists():
-            return report(json.loads(resf.read_text(encoding="utf-8")), resf)
+        rec = before and before.get("response") or resf.exists() and json.loads(resf.read_text(encoding="utf-8"))
+        if rec:     # an answer is judged once; after that it is only repeated
+            for f, obj in ((reqf, req), (resf, rec)):
+                if not f.exists():
+                    write(f, obj)
+            return report(rec, resf)
         thread = st["thread_id"]
         if not before or not before["sent"]:
             goal, cap = req["goal"], req["limits"]["max_requests"]
@@ -459,6 +463,8 @@ def cmd_send(a):
                "thread_id": thread, "turn_id": turn["id"], "sandbox": "read-only", "network": "off", "reviewed_base": req["base_sha"],
                "reviewed_head": req["head_sha"], "independent_review": False, "recorded_at": now(),
                **(answer or {"reason": why})}
+        st["delivered"][rid]["response"] = rec
+        write(home() / "state.json", st)
         write(resf, rec)
         return report(rec, resf)
 
