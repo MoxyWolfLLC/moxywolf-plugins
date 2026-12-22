@@ -250,6 +250,14 @@ class TheShortSentence(unittest.TestCase):    # 7, 8
         self.assertIn("`account-handoff` skill", t[at[1]:at[2]])
         self.assertIn("account_handoff.py accounts", t)
 
+    def test_no_rule_still_limits_handoff_to_to_the_four_names(self):
+        t = (PLUGIN / "skills/session-end/SKILL.md").read_text()
+        rules = [x for x in t.splitlines() if "four" in x and "names" in x and "--handoff-to" in x]
+        print(f"examined {len(rules)} rules")
+        self.assertEqual(len(rules), 2)
+        for x in rules:
+            self.assertIn("account_handoff.py accounts", x)
+
     def test_the_command_and_the_readme_say_so(self):
         self.assertIn("--handoff-to=opencontrols", (PLUGIN / "commands/session-end.md").read_text())
         self.assertIn("hand this to opencontrols", (PLUGIN / "README.md").read_text().lower())
