@@ -43,6 +43,7 @@ import goal_envelope as ge  # noqa: E402
 
 PLUGINS = Path(__file__).resolve().parents[3]
 MEMORY = "4g"   # ponytail: a monorepo typecheck needs more than goal-tests' 1g; raise it here if one OOMs
+PIDS = "1024"   # GO-037: a Next.js dev compile, Chromium and PostgreSQL together pass 256; still bounded
 
 
 def git(repo, *args):
@@ -182,8 +183,11 @@ def deps_for(cand):
 
 
 def with_memory(cmd):
-    i = cmd.index("--memory")
-    return cmd[:i + 1] + [MEMORY] + cmd[i + 2:]
+    """Local mode's container limits: MEMORY, and (GO-037) PIDS processes and threads."""
+    cmd = list(cmd)
+    cmd[cmd.index("--memory") + 1] = MEMORY
+    cmd[cmd.index("--pids-limit") + 1] = PIDS
+    return cmd
 
 
 CODEOWNERS_AT = (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS")   # GitHub's own precedence

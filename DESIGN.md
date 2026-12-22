@@ -2979,6 +2979,32 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 **Not in this item:** the goal tests' per-test time limit; a browser in the container; any change to the subfolder path.
 
+### GO-037 – Local mode raises the goal tests' process limit to 1024
+
+**Status:** done on merge of #545. Approved by Dorian 2026-12-21 (card answer, 2026-12-21: “Raise it in local mode (Recommended)”).
+
+**Spec:** The goal tests' container caps processes and threads at 256, a guard against a runaway fork. A goal test that runs a web app in development mode with a browser and a database needs more. In the Assured goal, a Next.js compile, Chromium and PostgreSQL together reached the cap, Next's compiler couldn't start a thread, and the app crashed mid-test. Local mode already raises the container's memory for this kind of workload. After this item it raises the process limit to 1024 the same way, for the goal tests and the holdout. The limit stays bounded, and onboarded goal mode's CI container is unchanged.
+
+**Complexity:**
+
+- Future-proofing: none. One constant beside the memory constant, applied where the memory is.
+- Direct use: the Assured goal `new-assured-site`; with the limit at 1024 its Production test ran to its end (33 seconds) where at 256 the app crashed.
+- Interfaces: the docker command `goal_checks.sandbox_cmd` and `goal_checks.holdout_cmd` return, as local mode adjusts it today.
+
+**Links introduced:** `goal_local.PIDS`, `"1024"`, the `--pids-limit` local mode's goal-test and holdout containers run with. A reader assumes a local-mode goal test may use up to 1024 processes and threads.
+
+**Acceptance criteria**
+
+1. The goal-test and holdout commands `goal_local.py` runs carry `--pids-limit 1024` and `--memory 4g`, adjusted from `goal_checks`' commands in one place; every other argument is unchanged.
+2. `goal_checks.sandbox_cmd` and `goal_checks.holdout_cmd` themselves are unchanged, so onboarded goal mode's container keeps its own limits.
+3. Tests, seen failing before the code: `test_goal_local.py` checks both adjusted commands for `--pids-limit 1024` and `--memory 4g` and that nothing else changed. gstack-execution moves a minor version at its three sites.
+
+**Clarifications:**
+
+- Why 1024, and why not remove the cap? Dorian chose "Raise it in local mode" on 2026-12-21: a bounded guard stays, four times the CI container's, as local mode's memory is four times its 1g.
+
+**Not in this item:** onboarded mode's limits; the install container's limit (512).
+
 ## Twelfth objective: the Chief of Staff
 
 Opened 2026-10-06. That morning the marketplace took in eight department agents from headcount (`cbrock84/headcount` at `98d1c17`, MIT): finance, people, it-operations, security, pmo, operations, corporate-strategy and customer-experience. Each one is good inside its own remit. None of them knows the others exist, and nobody owns routing an ask between them, running them on a schedule or keeping track of what they decided. Dorian asked for a Chief of Staff to do that job, built to three outside sources: Anthropic’s Claude Managed Agents article, the Agent SDK cookbook’s Chief of Staff agent, and AI Maker’s “AI Chief of Staff setup” post (all read 2026-10-06).
@@ -5151,3 +5177,4 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-21: GO-034 added: a local-mode goal names its base branch in GOAL.md, and onboarded mode refuses a non-main base. Dorian approved it at 9:38 AM PT (“Approve” on the GO-034 card), for the Assured goal on assured-book-js `site-v2`. The three design choices were settled by the council, 3 of 3 (line `126ef5826879`).
 - 2026-12-21: GO-035 added: local mode copies the patch files pnpm-lock.yaml names into the install container, and `goal_local.py baseline --at` pins the baseline to a commit on the base's history. Dorian chose it for the Assured goal (“Baseline before the build (Recommended)”), whose base site-v2 already holds the work.
 - 2026-12-21: GO-036 added: a root pnpm workspace that pins pnpm gets that pnpm in the goal tests' container, as a subfolder project does. Dorian chose it for the Assured goal (“Fix pnpm, then report (Recommended)”), whose tests start the app with pnpm.
+- 2026-12-21: GO-037 added: local mode raises the goal tests' and holdout's process limit to 1024, as it raises their memory. Dorian chose it (“Raise it in local mode (Recommended)”) after the Assured app crashed at 256.

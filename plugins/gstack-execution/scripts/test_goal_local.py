@@ -483,5 +483,24 @@ class RootPnpm(unittest.TestCase):
             self.assertIn("corepack pnpm@10.10.0", (tmp / "bin" / "pnpm").read_text())
             self.assertTrue((Path(out) / "node_modules").is_symlink())
 
+
+class ProcessLimit(unittest.TestCase):
+    """GO-037: local mode runs the goal tests and the holdout with --pids-limit 1024 and --memory 4g."""
+    def check_adjusted(self, base):
+        out = gl.with_memory(list(base))
+        self.assertEqual(out[out.index("--pids-limit") + 1], "1024")
+        self.assertEqual(out[out.index("--memory") + 1], "4g")
+        rest = lambda c: [x for i, x in enumerate(c) if i not in (c.index("--pids-limit") + 1, c.index("--memory") + 1)]
+        self.assertEqual(rest(out), rest(list(base)))
+
+    def test_goal_test_container(self):
+        self.check_adjusted(gl.gc.sandbox_cmd("/m", "/c", "g", "/d"))
+
+    def test_holdout_container(self):
+        self.check_adjusted(gl.gc.holdout_cmd("/m", "/c", "/d"))
+
+    def test_goal_checks_commands_keep_their_own_limits(self):
+        self.assertEqual(gl.gc.sandbox_cmd("/m", "/c", "g")[gl.gc.sandbox_cmd("/m", "/c", "g").index("--pids-limit") + 1], "256")
+
 if __name__ == "__main__":
     unittest.main()
