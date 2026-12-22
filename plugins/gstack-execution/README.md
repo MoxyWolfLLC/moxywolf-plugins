@@ -182,6 +182,7 @@ Optional versioned context now complements the existing executable workflows. No
 
 ## Version history
 
+- **0.155.0**: GO-037. Local mode runs the goal tests and the holdout with `--pids-limit 1024` beside `--memory 4g`, so a web app in development mode, a browser and a database fit; onboarded mode's container keeps 256. Test: `test_goal_local.py` (`ProcessLimit`).
 - **0.154.0**: GO-036. A root pnpm workspace that pins pnpm in package.json gets that pnpm in the goal tests' container: local mode's root install keeps the pinned pnpm's corepack cache in the deps folder and writes `.pnpm-projects.json`, so `goal_checks.writable` puts the offline pnpm shim on PATH. No pin, no change. Test: `test_goal_local.py` (`RootPnpm`).
 - **0.153.0**: GO-035. Local mode copies each patch file pnpm-lock.yaml names into the install container, refusing an absolute, outside, untracked or symlinked path by name, and `goal_local.py baseline --at <commit>` pins the baseline to a commit on the base's history, for a goal whose work already landed on its base. Test: `test_goal_local.py` (`PatchesAndPinnedBaseline`).
 - **0.152.0**: GO-034. A local-mode goal names its base branch once, in an optional `## Base branch` section of GOAL.md; the baseline, the checks, the goal branch and the final pull request use it, and onboarded goal mode refuses a non-main base. Tests: `test_goal_brief.py`, `test_goal_local.py`, `test_goal_run.py` (`BaseBranch`).
