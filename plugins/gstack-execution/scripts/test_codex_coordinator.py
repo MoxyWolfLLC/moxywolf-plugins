@@ -156,7 +156,7 @@ class Coordinator(unittest.TestCase):
             out = self.send(p)
             self.assertEqual(out.returncode, 2, key)
             self.assertIn(key, out.stderr)
-        for kw in ({"head_sha": self.head[:8]}, {"head_sha": "0" * 40}, {"recipient": "dex"}, {"ask": "use " + token},
+        for kw in ({"head_sha": self.head[:8]}, {"head_sha": "0" * 40}, {"recipient": "dex"}, {"kind": "approve"}, {"ask": "use " + token},
                    {"ask": "read ~/.goal-holdouts/x"}, {"request_id": "../x"}, {"limits": {"timeout_seconds": 20}},
                    {"context_refs": [{"repo": str(self.repo), "commit": self.base, "path": "nope.md"}]}):
             p = self.d / "bad.json"
@@ -248,6 +248,16 @@ class Coordinator(unittest.TestCase):
             self.fset(answer=a)
             p = self.request("v%d" % i, kind="verify", prior_findings=prior)
             self.assertEqual(self.send(p).returncode, 3, a)
+
+    def test_an_answer_with_a_likely_secret_leaves_only_a_stub(self):
+        self.ready()
+        token = "ghp_" + "b" * 36
+        self.fset(answer={"notes": token})
+        for _ in range(2):      # the resend returns the stub
+            out = self.send(self.request())
+            self.assertEqual(out.returncode, 3)
+            self.assertNotIn(token, out.stdout + out.stderr + (self.records / "r1.response.json").read_text())
+        self.assertEqual(self.fget()["queue_calls"], 1)
 
     # 6
     def test_writable_sandbox_or_low_model_is_invalid(self):
