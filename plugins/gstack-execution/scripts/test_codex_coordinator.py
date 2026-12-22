@@ -291,6 +291,18 @@ class Coordinator(unittest.TestCase):
         self.fset(mute=None)
         self.assertEqual(self.send(self.request("mute4", limits=lim)).returncode, 0)        # the answer was there all along
 
+    def test_reading_the_session_file_stops_at_the_deadline_too(self):
+        sys.path.insert(0, str(HERE))
+        import codex_coordinator as cc
+        self.rollout.write_text('{"type": "turn_context", "payload": {"turn_id": "x"}}\n')
+
+        class Slow:     # thread/read answers just as time runs out
+            def call(s, method, params, timeout):
+                time.sleep(0.3)
+                return {"thread": {"path": str(self.rollout), "model": "gpt-6-astra"}}
+        with self.assertRaises(cc.Late):
+            cc.turn_context(Slow(), "t", "x", time.monotonic() + 0.2)
+
     # 5
     def test_answers_that_do_not_match_are_invalid(self):
         self.ready()

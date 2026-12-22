@@ -217,6 +217,7 @@ def turn_context(srv, thread, turn_id, end):
     if path and Path(path).exists():
         with open(path, encoding="utf-8") as f:
             for line in f:
+                left(end)       # a long session file is part of the wait too
                 if '"turn_context"' in line:
                     p = json.loads(line).get("payload") or {}
                     if p.get("turn_id") == turn_id:
