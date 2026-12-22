@@ -88,6 +88,17 @@ def push_message(path, message, subject, user, branch):
         git(d, "push", "-q", "origin", f"{commit}:refs/heads/{branch}")
 
 
+def created(branch):
+    """What a failed send left behind, asked of GitHub: a write can land although its answer is lost."""
+    try:
+        if not gh("GET", f"{REPO}/git/matching-refs/heads/{branch}"):
+            return "nothing"
+        prs = gh("GET", f"{REPO}/pulls?state=all&head=MoxyWolfLLC:{branch}")
+    except GitHub:
+        return f"unknown, because GitHub didn't answer; look for the branch {branch} and a pull request from it"
+    return f"the branch {branch}, with the message on it" + (f", and its pull request {prs[0]['html_url']}" if prs else "")
+
+
 def text_at(path, branch):
     return base64.b64decode(gh("GET", f"{REPO}/contents/{quote(path)}?ref={branch}")["content"]).decode("utf-8")
 
@@ -180,16 +191,15 @@ def cmd_send(a):
     if a.dry_run:
         print(f"{title}\n\n{message}\ndry run: nothing was written")
         return 0
-    branch, made = f"claude/handoff-{a.task}-{mid[-6:]}", "nothing"
+    branch = f"claude/handoff-{a.task}-{mid[-6:]}"
     try:
         push_message(f"_agent2agent/log/{mid}.md", message, f"a2a: cowork-{sender} handoff {a.task}", user, branch)
-        made = f"the branch {branch}, with the message on it"
         pr = gh("POST", f"{REPO}/pulls", {
             "title": title, "head": branch, "base": LOG,
             "body": f"A handoff from cowork-{sender} to cowork-{a.to}. It adds one message to the Agent2Agent log. "
                     "The receiving session checks it, merges it and does the work."})
     except GitHub as e:
-        raise GitHub(f"{e}\ncreated before that: {made}")
+        raise GitHub(f"{e}\ncreated: {created(branch)}")
     print(f"sent: {pr['html_url']}\nmessage: {mid}\nIt wakes {a.to} only if that account's handoff task is on; look for its claim in the log.")
     return 0
 

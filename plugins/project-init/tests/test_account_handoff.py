@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,7 +24,7 @@ ok = f"id: {p.stem}\\n" in t and "REJECT" not in t
 print("ok" if ok else "FAIL"); sys.exit(0 if ok else 1)
 """
 FAKE = """#!{py}
-import base64, json, os, sys
+import base64, json, os, subprocess, sys
 s = json.load(open(os.environ["FAKE_GH"]))
 a = sys.argv[1:]
 method, path = a[2], a[3]
@@ -31,6 +32,12 @@ data = json.load(sys.stdin) if "--input" in a else None
 open(os.environ["FAKE_GH"] + ".log", "a").write(json.dumps([method, path, data]) + "\\n")
 if any(method == f[0] and f[1] in path for f in s.get("fail", [])):
     sys.exit("HTTP 403")
+if "/git/matching-refs/heads/" in path:
+    ref = "refs/heads/" + path.split("/git/matching-refs/heads/")[1]
+    out = subprocess.run(["git", "-C", s["origin"], "for-each-ref", "--format=%(refname)", ref], capture_output=True, text=True).stdout
+    print(json.dumps([{{"ref": x}} for x in out.split()])); sys.exit()
+if "&head=MoxyWolfLLC:claude/" in path:
+    print(json.dumps(s.get("made", []))); sys.exit()
 if method == "GET" and path not in s["get"]:
     sys.exit("HTTP 404 " + path)
 print(json.dumps(s["get"][path] if method == "GET" else {{"html_url": "https://github.com/x/pull/9"}}))
@@ -59,6 +66,7 @@ class Send(unittest.TestCase):
             f"repos/o/r/commits/{SHA}": {"sha": SHA},
             "user": {"login": "owner", "id": 7}}}
         self.origin = self.d / "origin.git"
+        self.state["origin"] = str(self.origin)
         (self.d / ".gitconfig").write_text(
             f'[url "file://{self.origin}"]\n\tinsteadOf = https://github.com/MoxyWolfLLC/Projects.git\n'
             "[user]\n\tname = seed\n\temail = seed@example.com\n")
@@ -168,7 +176,7 @@ class Send(unittest.TestCase):
         self.state["fail"] = [["POST", "/pulls"]]
         r = self.run_()
         self.assertEqual((r.returncode, len(self.pushed)), (4, 1))
-        self.assertIn("created before that: the branch claude/handoff-fix-it-", r.stderr)
+        self.assertRegex(r.stderr, r"created: the branch claude/handoff-fix-it-\w{6}, with the message on it\n")
 
     def test_a_refused_push_opens_no_pull_request(self):
         hook = self.origin / "hooks/pre-receive"
@@ -177,7 +185,28 @@ class Send(unittest.TestCase):
         hook.chmod(0o755)
         r = self.run_()
         self.assertEqual((r.returncode, self.writes), (4, []))
-        self.assertIn("created before that: nothing", r.stderr)
+        self.assertIn("created: nothing", r.stderr)
+
+    def test_a_push_that_landed_but_lost_its_answer_names_the_branch(self):
+        real = shutil.which("git")
+        w = self.d / "bin/git"
+        w.write_text(f'#!/bin/sh\n{real} "$@"; rc=$?\ncase "$*" in *" push "*) exit 1;; esac\nexit $rc\n')
+        w.chmod(0o755)
+        r = self.run_()
+        self.assertEqual((r.returncode, len(self.pushed)), (4, 1))
+        self.assertRegex(r.stderr, r"created: the branch claude/handoff-fix-it-\w{6}, with the message on it\n")
+
+    def test_a_pull_request_that_landed_but_lost_its_answer_is_named(self):
+        self.state.update(fail=[["POST", "/pulls"]], made=[{"html_url": "https://github.com/x/pull/9"}])
+        r = self.run_()
+        self.assertEqual(r.returncode, 4)
+        self.assertIn("and its pull request https://github.com/x/pull/9", r.stderr)
+
+    def test_when_the_lookup_fails_too_it_says_unknown(self):
+        self.state["fail"] = [["POST", "/pulls"], ["GET", "/git/matching-refs/"]]
+        r = self.run_()
+        self.assertEqual(r.returncode, 4)
+        self.assertRegex(r.stderr, r"created: unknown, .* the branch claude/handoff-fix-it-\w{6} ")
 
     def test_a_failed_read_writes_nothing(self):
         self.state["fail"] = [["GET", "/cards"]]
