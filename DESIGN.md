@@ -4488,7 +4488,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-078 – Claude and one persistent Codex thread coordinate directly
 
-**Status:** building. Approved by Dorian 2026-12-21 (22:08 PT): “Yes. Rewrite it with Codex as the persistent coordinator and remove Dex from the execution path.”
+**Status:** done on merge of #546. Approved by Dorian 2026-12-21 (22:08 PT): “Yes. Rewrite it with Codex as the persistent coordinator and remove Dex from the execution path.”
 
 **Spec:** Dorian carries review requests and answers between Claude and Codex by hand. After this item Claude sends a request to one persistent Codex thread on his Mac and gets the answer back itself, whether or not that thread is open in the Codex app, and the same thread is used after a restart. The coordinator reads the approved goal and decisions from repository records at a pinned commit. It is not a reviewer: the independent review of a change stays a fresh `peer_review.py` session, and a coordinator answer never counts as one.
 

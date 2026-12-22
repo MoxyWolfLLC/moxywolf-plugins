@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "4cc2eef1d55c49f4a31e102bf6c00f4e",
+  "review_id": "eaf5c139eeca425795fd03a440b4841f",
   "doc": "DESIGN.md",
   "item": "XE-078",
-  "scope_sha256": "74634bbd2b9f0eca4f414d509d660df7c4114136983db2bb1d19543d79ae5946",
-  "reviewed_at": "2026-12-22T06:25:47+00:00",
+  "scope_sha256": "fc72b4a6d480daae32ea53251c48387cabc3033dcc8533decd60c9cc9c9c22c6",
+  "reviewed_at": "2026-12-22T06:29:46+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 3163,
+      "output_tokens": 3110,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 9816,
+      "cache_creation_input_tokens": 10103,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 9816,
+        "ephemeral_5m_input_tokens": 10103,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 9816,
-      "cache_creation_input_tokens": 3203,
+      "cache_read_input_tokens": 10103,
+      "cache_creation_input_tokens": 3150,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 3203,
+        "ephemeral_5m_input_tokens": 3150,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 12042,
-      "output_tokens": 3761,
+      "input_tokens": 12516,
+      "output_tokens": 4021,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,62 +45,65 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1552,
-      "cache_read_input_tokens": 13019,
-      "cache_creation_input_tokens": 665,
+      "output_tokens": 1103,
+      "cache_read_input_tokens": 13253,
+      "cache_creation_input_tokens": 472,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 665,
+        "ephemeral_5m_input_tokens": 472,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 22835,
-    "write": 13684
+    "read": 23356,
+    "write": 13725
   },
-  "contradictions": [],
+  "contradictions": [
+    {
+      "id": "C1",
+      "requirements": [
+        "XE-078.4",
+        "XE-078.5"
+      ],
+      "scope": "item",
+      "scenario": "The coordinator's answer matches ci_log_receipt.LIKELY_SECRET. The Clarifications say such an answer is not recorded. Criterion 5 says anything non-conforming is recorded as invalid_response. Criterion 4 says a resend returns the recorded response and delivers nothing new. With no record, a resend of the same request_id has nothing to return. It would deliver again, or collect the same secret-bearing turn again.",
+      "smallest_change": "Record a secret-matching answer as an invalid_response stub holding the request sha256, the ids and a reason but no answer text. State that a resend returns that stub and that the request counts once against the cap."
+    }
+  ],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "XE-078.7",
-        "XE-078 Links introduced"
+        "XE-078.9",
+        "XE-078.10",
+        "XE-078.11"
       ],
-      "question": "Which limits.max_requests governs a goal's cap when each request carries its own limits and <records> is whatever folder send --records names? A later request can raise the cap, and a different --records folder resets the count."
+      "question": "Criterion 9 requires a live exercise of 'records outrank memory'. Criterion 10's list of live proofs with receipts leaves it out, and criterion 11's tests cover only criteria 1 to 8. Must that exercise be proved with receipts before merge, and where is it recorded?"
     },
     {
       "id": "A2",
       "requirements": [
-        "XE-078.1",
-        "XE-078.9",
-        "XE-078 Spec"
+        "XE-078.2",
+        "XE-078.5"
       ],
-      "question": "How does a read-only, network-off coordinator thread read repository records at the pinned commit? Is a working copy checked out at that SHA, or is the content of context_refs placed in the message? What happens if the thread's working copy is at another commit?"
+      "question": "The permitted values of `kind` are never listed. Only `verify` is implied, as 'a verify request' that needs a resolution for each prior finding. Which kinds are valid, and does send refuse any other kind?"
     },
     {
       "id": "A3",
       "requirements": [
-        "XE-078.4",
-        "XE-078.7"
+        "XE-078.6",
+        "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
       ],
-      "question": "What does send do when the same request_id is sent again after delivery retries were exhausted or the wait timed out, so a request record exists but no response? Does it redeliver, collect by marker, or refuse? Does it count against max_requests?"
+      "question": "The model and sandbox are read from 'Codex's own record of the turn'. Is that record a session file or transcript? If it is, does the data copied into a repository response record fall under the transcript-derived-data publish gate, or is it covered by the Clarification that a recorded answer is not transcript-derived?"
     },
     {
       "id": "A4",
       "requirements": [
-        "XE-078.3",
-        "XE-078.7"
+        "XE-078.1",
+        "XE-078.8"
       ],
-      "question": "When the Codex app holds the thread and limits.timeout_seconds expires before the app runs the message, what is recorded? Is the message still pending and later collectable by its marker, and does a resend deliver again?"
-    },
-    {
-      "id": "A5",
-      "requirements": [
-        "XE-078.5",
-        "Constraint: Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
-      ],
-      "question": "Does the 'checked fields of the answer' (findings text) written into <records> inside the goal's repository count as transcript-derived data that must stay in owner-only staging until the publish gate passes, or is it exempt?"
+      "question": "What does a second `setup` do when the stored thread id exists in state.json but the thread can no longer be read? Does it keep the id, as criterion 1 says, or create a new thread? The Links text assumes the id names the one live thread, and `health` only reports the failure."
     }
   ]
 }
