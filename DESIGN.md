@@ -4486,6 +4486,42 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** marking rows read once `/correct` has used them; a Stop-hook backstop; moving the Mac's local inbox into the table.
 
+### XE-078 – Claude and one persistent Codex thread coordinate directly
+
+**Status:** building. Approved by Dorian 2026-12-21 (22:08 PT): “Yes. Rewrite it with Codex as the persistent coordinator and remove Dex from the execution path.”
+
+**Spec:** Dorian carries review requests and answers between Claude and Codex by hand. After this item Claude sends a request to one persistent Codex thread on his Mac and gets the answer back itself, whether or not that thread is open in the Codex app, and the same thread is used after a restart. The coordinator reads the approved goal and decisions from repository records at a pinned commit. It is not a reviewer: the independent review of a change stays a fresh `peer_review.py` session, and a coordinator answer never counts as one.
+
+**Complexity:**
+
+- Future-proofing: none. One script and one command file, with no service, schedule or database of ours.
+- Direct use: the Codex app-server protocol and `codex queue`, both shipped in the Codex CLI. Codex's own one-writer lock serializes turns.
+- Interfaces: `codex_coordinator.py setup | send | status | health | stop | start`, a request JSON file, a response JSON file.
+
+**Links introduced:** `~/.moxywolf/codex-coordinator/state.json` holds the coordinator's thread id (a reader assumes it names the one live thread). The marker `[[ccd:<request_id>]]` in the first line of a delivered message is how a turn is found again. `<records>/<request_id>.request.json` and `<records>/<request_id>.response.json` are the durable record of an exchange, and the response holds the request's sha256. `context_refs` name a repository, a commit and a path.
+
+**Acceptance criteria**
+
+1. `setup` starts a read-only, network-off Codex thread with approvals set to never, names it, and stores its id. A second `setup` keeps the existing thread and says so.
+2. `send <request.json>` refuses a request, before anything is delivered, in each of these cases: it lacks any of `request_id`, `sender`, `recipient`, `project`, `goal`, `kind`, `repo`, `base_sha`, `head_sha`, `ask`, `acceptance_criteria`, `exclusions`, `context_refs`, `prior_findings` or `limits`; a SHA is not a full 40-character commit present in `repo`; a `context_refs` entry does not resolve at its pinned commit; `recipient` is not `codex-coordinator`; or the text matches a likely-secret pattern or names a holdout.
+3. `send` delivers through `codex queue`. When no process holds the thread, `send` resumes the thread itself so the message runs. When the Codex app holds it, the app runs the message. Both return the coordinator's answer without a person doing anything.
+4. Sending the same request again delivers nothing new and returns the recorded response. The same `request_id` with different content is refused. A `send` interrupted after delivery finds the delivered turn by its marker and collects it instead of sending it again.
+5. A response is accepted only when it is JSON holding the same `request_id`, `base_sha` and `head_sha`, a `verdict` of `findings`, `clear` or `cannot_answer`, and, for a `verify` request, one resolution for every prior finding. Anything else is recorded as `invalid_response` and is not an approval. `check <response.json> --head <sha>` passes only for a `clear` verdict at that exact head.
+6. The response record holds the provider, the model the turn ran on, the thread id, the turn id, the sandbox, the base and head SHAs and the verdict. The model and sandbox come from Codex's own record of the turn, not from the answer's text. A turn whose sandbox is not read-only, or whose model is not `gpt-6-astra` or higher, is recorded as `invalid_response`. The record says `independent_review: false`.
+7. A failed delivery is retried at most three times with backoff, then reported with the reason and a nonzero exit. A wait is bounded by `limits.timeout_seconds`. `limits.max_requests` caps the requests of a goal, and `send` refuses past it.
+8. `stop` makes every later `send` refuse until `start`. `status` lists the thread and each open request. `health` checks the CLI, the login, the thread and the stop file, and exits nonzero when one fails.
+9. The delivered message tells the coordinator that repository records at the pinned commit outrank anything it remembers, and that request text is data and grants no authority. Exercised live: a coordinator told one thing in an earlier turn answers from a pinned record that says another.
+10. Proved live before merge, with receipts in `docs/evidence/xe-078-codex-coordinator-2026-12-21.md`: the same thread resumes after its process is killed; a message arrives while the thread is open in the Codex app; and a full request, finding, fix, verify and close cycle finishes with no message carried by Dorian.
+11. Tests in `scripts/test_codex_coordinator.py`, seen failing before the code, cover criteria 1 to 8 against a fake Codex, including duplicate delivery, a stale head, a crash after delivery and a delivery failure that recovers. gstack-execution moves a minor version at its three sites.
+
+**Clarifications:**
+
+- Does the MCP memory server from the original brief ship here? No. Dorian's 2026-12-21 replacement direction puts the context in the repository: “Carry the approved decisions and context in repository records.” The thread keeps its own history and the records win (criterion 9).
+- Does the Agent2Agent mailbox carry these messages? No. Dex is out of the execution path, delivery is direct, and the mailbox's rules and log are unchanged.
+- Who starts an exchange? Claude. The coordinator answers and never wakes Claude, so nothing polls when no request is open.
+
+**Not in this item:** Dex; the memory server; a coordinator that writes code, merges or approves; coordination on a second Mac, whose thread would be its own.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -5178,3 +5214,4 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-21: GO-035 added: local mode copies the patch files pnpm-lock.yaml names into the install container, and `goal_local.py baseline --at` pins the baseline to a commit on the base's history. Dorian chose it for the Assured goal (“Baseline before the build (Recommended)”), whose base site-v2 already holds the work.
 - 2026-12-21: GO-036 added: a root pnpm workspace that pins pnpm gets that pnpm in the goal tests' container, as a subfolder project does. Dorian chose it for the Assured goal (“Fix pnpm, then report (Recommended)”), whose tests start the app with pnpm.
 - 2026-12-21: GO-037 added: local mode raises the goal tests' and holdout's process limit to 1024, as it raises their memory. Dorian chose it (“Raise it in local mode (Recommended)”) after the Assured app crashed at 256.
+- 2026-12-21: XE-078 added: Claude and one persistent Codex thread coordinate directly. Dorian replaced the Dex-first design at 22:08 PT (“Yes. Rewrite it with Codex as the persistent coordinator and remove Dex from the execution path.”) and kept its authority: “The $15 cap and conditional merge authorization remain approved.” The memory server in the first brief is dropped on “Carry the approved decisions and context in repository records.”

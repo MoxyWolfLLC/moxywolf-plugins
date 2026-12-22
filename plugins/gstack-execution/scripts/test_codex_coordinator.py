@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""XE-078: codex_coordinator.py against a fake Codex. No network, no real thread."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SCRIPT = HERE / "codex_coordinator.py"
+
+# One executable stands in for `codex queue`, `codex login status` and `codex app-server`.
+# Its thread is a JSON file; `held` in it plays the Codex app holding the writer lock.
+FAKE = r'''#!/usr/bin/env python3
+import json, os, sys
+P = os.environ["FAKE_CODEX_STATE"]
+def load(): return json.load(open(P))
+def save(s): json.dump(s, open(P, "w"))
+def run_queue(s):
+    for m in s["queue"]:
+        n = len(s["turns"])
+        first = m.splitlines()[0]
+        rid = first[first.index("[[ccd:") + 6:first.index("]]")]
+        req = json.loads(m[m.index("<request>") + 9:m.index("</request>")])
+        a = {"request_id": rid, "base_sha": req["base_sha"], "head_sha": req["head_sha"], "verdict": "clear",
+             "findings": [], "resolutions": [{"id": f["id"], "status": "resolved", "evidence": "x"} for f in req["prior_findings"]]}
+        a.update(s.get("answer", {}))
+        for k in s.get("drop", []): a.pop(k, None)
+        text = s["raw"] if s.get("raw") else "```json\n" + json.dumps(a) + "\n```"
+        tid = "turn-%d" % n
+        s["turns"].append({"id": tid, "status": "completed", "items": [
+            {"type": "userMessage", "content": [{"type": "text", "text": m}]},
+            {"type": "agentMessage", "text": text, "phase": "final_answer"}]})
+        with open(s["rollout"], "a") as f:
+            f.write(json.dumps({"type": "turn_context", "payload": {"turn_id": tid, "model": s.get("model", "gpt-6-astra"),
+                    "sandbox_policy": {"type": s.get("sandbox", "read-only")}, "approval_policy": "never"}}) + "\n")
+    s["queue"] = []
+a = sys.argv[1:]
+if a[:1] == ["--version"]: print("codex-cli 0.179.0"); sys.exit(0)
+if a[:2] == ["login", "status"]: sys.exit(0 if load().get("login", True) else 1)
+if a[0] == "queue":
+    s = load(); s["queue_calls"] += 1
+    if s.get("fail", 0) > 0:
+        s["fail"] -= 1; save(s); sys.stderr.write("temporarily unreachable\n"); sys.exit(1)
+    s["queue"].append(a[a.index("--message") + 1])
+    if s["held"]: run_queue(s)
+    save(s); print("Queued message q for thread t."); sys.exit(0)
+for line in sys.stdin:
+    r = json.loads(line)
+    if "id" not in r: continue
+    s = load(); m = r["method"]; p = r.get("params") or {}; out = {}; err = None
+    if m == "thread/start":
+        s["starts"] += 1; s["start_params"] = p; out = {"thread": {"id": "thread-1"}, "model": "gpt-6-astra"}
+    elif m == "thread/resume":
+        if s["held"]: err = {"code": -32600, "message": "thread thread-1 already has an active writer"}
+        else:
+            s["resumes"] += 1; run_queue(s); out = {"thread": {"id": "thread-1"}}
+    elif m == "thread/read": out = {"thread": {"id": "thread-1", "path": s["rollout"]}}
+    elif m == "thread/turns/list": out = {"data": list(reversed(s["turns"])), "nextCursor": None}
+    save(s)
+    print(json.dumps({"id": r["id"], "error": err} if err else {"id": r["id"], "result": out}), flush=True)
+'''
+
+
+def git(repo, *a):
+    return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "maintenance.auto=false",
+                           "-c", "gc.auto=0", *a], check=True, capture_output=True, text=True).stdout.strip()
+
+
+class Coordinator(unittest.TestCase):
+    def setUp(self):
+        self.t = tempfile.TemporaryDirectory()
+        self.d = Path(self.t.name).resolve()
+        self.repo = self.d / "repo"
+        self.repo.mkdir()
+        git(self.repo, "init", "-q")
+        (self.repo / "GOAL.md").write_text("approved: blue\n")
+        git(self.repo, "add", "."), git(self.repo, "commit", "-qm", "a")
+        self.base = git(self.repo, "rev-parse", "HEAD")
+        (self.repo / "f.txt").write_text("x\n")
+        git(self.repo, "add", "."), git(self.repo, "commit", "-qm", "b")
+        self.head = git(self.repo, "rev-parse", "HEAD")
+        self.fake = self.d / "codex"
+        self.fake.write_text(FAKE.replace("#!/usr/bin/env python3", "#!" + sys.executable, 1))
+        self.fake.chmod(0o755)
+        self.fstate = self.d / "fake.json"
+        self.rollout = self.d / "rollout.jsonl"
+        self.rollout.write_text("")
+        self.fset(held=False, queue=[], turns=[], queue_calls=0, starts=0, resumes=0, rollout=str(self.rollout))
+        self.records = self.d / "records"
+        self.env = {**os.environ, "CODEX_COORDINATOR_BIN": str(self.fake), "FAKE_CODEX_STATE": str(self.fstate),
+                    "CODEX_COORDINATOR_DIR": str(self.d / "state"), "CODEX_COORDINATOR_BACKOFF": "0"}
+
+    def tearDown(self):
+        self.t.cleanup()
+
+    def fget(self):
+        return json.loads(self.fstate.read_text())
+
+    def fset(self, **kw):
+        s = self.fget() if self.fstate.exists() else {}
+        s.update(kw)
+        self.fstate.write_text(json.dumps(s))
+
+    def run_(self, *a):
+        return subprocess.run([sys.executable, str(SCRIPT), *map(str, a)], env=self.env, capture_output=True, text=True, timeout=60)
+
+    def request(self, rid="r1", **kw):
+        r = {"request_id": rid, "sender": "claude", "recipient": "codex-coordinator", "project": "MW Plugins", "goal": "g1",
+             "kind": "review", "repo": str(self.repo), "base_sha": self.base, "head_sha": self.head, "ask": "Review it.",
+             "acceptance_criteria": ["f.txt exists"], "exclusions": [], "prior_findings": [],
+             "context_refs": [{"repo": str(self.repo), "commit": self.base, "path": "GOAL.md"}],
+             "limits": {"timeout_seconds": 20, "max_requests": 5}}
+        r.update(kw)
+        p = self.d / (rid + ".json")
+        p.write_text(json.dumps(r))
+        return p
+
+    def send(self, p):
+        return self.run_("send", p, "--records", self.records)
+
+    def response(self, rid="r1"):
+        return json.loads((self.records / (rid + ".response.json")).read_text())
+
+    def ready(self):
+        self.assertEqual(self.run_("setup").returncode, 0)
+
+    # 1
+    def test_setup_is_read_only_and_happens_once(self):
+        self.ready()
+        p = self.fget()["start_params"]
+        self.assertEqual((p["sandbox"], p["approvalPolicy"]), ("read-only", "never"))
+        again = self.run_("setup")
+        self.assertEqual(again.returncode, 0)
+        self.assertIn("kept", again.stdout)
+        self.assertEqual(self.fget()["starts"], 1)
+
+    # 2
+    def test_bad_requests_are_refused_before_delivery(self):
+        self.ready()
+        token = "ghp_" + "a" * 36
+        full = json.loads(self.request().read_text())
+        for key in full:
+            r = {k: v for k, v in full.items() if k != key}
+            p = self.d / "missing.json"
+            p.write_text(json.dumps(r))
+            out = self.send(p)
+            self.assertEqual(out.returncode, 2, key)
+            self.assertIn(key, out.stderr)
+        for kw in ({"head_sha": self.head[:8]}, {"head_sha": "0" * 40}, {"recipient": "dex"}, {"ask": "use " + token},
+                   {"ask": "read ~/.goal-holdouts/x"}, {"request_id": "../x"}, {"limits": {"timeout_seconds": 20}},
+                   {"context_refs": [{"repo": str(self.repo), "commit": self.base, "path": "nope.md"}]}):
+            p = self.d / "bad.json"
+            p.write_text(json.dumps({**full, **kw}))
+            out = self.send(p)
+            self.assertEqual(out.returncode, 2, kw)
+            self.assertNotIn(token, out.stdout + out.stderr)
+        self.assertEqual(self.fget()["queue_calls"], 0)
+        self.assertFalse(self.records.exists())
+
+    # 3, 6
+    def test_unheld_thread_is_resumed_and_the_record_names_the_real_turn(self):
+        self.ready()
+        out = self.send(self.request())
+        self.assertEqual(out.returncode, 0, out.stderr)
+        r = self.response()
+        self.assertEqual((r["outcome"], r["provider"], r["model"], r["thread_id"], r["turn_id"], r["sandbox"], r["reviewed_head"],
+                          r["independent_review"]), ("answered", "openai-codex", "gpt-6-astra", "thread-1", "turn-0", "read-only", self.head, False))
+        self.assertEqual(self.fget()["resumes"], 1)
+
+    def test_thread_held_by_the_app_is_answered_without_resuming(self):
+        self.ready()
+        self.fset(held=True)
+        self.assertEqual(self.send(self.request()).returncode, 0)
+        self.assertEqual(self.fget()["resumes"], 0)
+
+    # 4
+    def test_duplicate_delivers_nothing_and_changed_content_is_refused(self):
+        self.ready()
+        self.send(self.request())
+        first = self.response()
+        self.assertEqual(self.send(self.request()).returncode, 0)
+        self.assertEqual(self.response(), first)
+        self.assertEqual(self.fget()["queue_calls"], 1)
+        self.assertEqual(self.send(self.request(ask="Something else.")).returncode, 2)
+        self.assertEqual(self.fget()["queue_calls"], 1)
+
+    def test_crash_after_delivery_collects_instead_of_resending(self):
+        self.ready()
+        self.send(self.request())
+        (self.records / "r1.response.json").unlink()
+        self.assertEqual(self.send(self.request()).returncode, 0)
+        self.assertEqual(self.fget()["queue_calls"], 1)
+        self.assertEqual(self.response()["turn_id"], "turn-0")
+
+    # 5
+    def test_answers_that_do_not_match_are_invalid(self):
+        self.ready()
+        prior = [{"id": "F1", "what": "x"}]
+        cases = [dict(answer={"head_sha": self.base}), dict(answer={"base_sha": self.head}), dict(answer={"request_id": "other"}),
+                 dict(answer={"verdict": "approved"}), dict(drop=["verdict"]), dict(raw="Looks good to me!"),
+                 dict(answer={"resolutions": []}), dict(answer={"resolutions": [{"id": "F1", "status": "resolved"}] * 2})]
+        for i, c in enumerate(cases):
+            self.fset(**{"answer": {}, "drop": [], "raw": None, **c})
+            rid = "bad%d" % i
+            p = self.request(rid, kind="verify", prior_findings=prior, limits={"timeout_seconds": 20, "max_requests": 50})
+            self.assertEqual(self.send(p).returncode, 3, c)
+            self.assertEqual(self.response(rid)["outcome"], "invalid_response", c)
+            self.assertNotEqual(self.run_("check", self.records / (rid + ".response.json"), "--head", self.head).returncode, 0)
+
+    def test_check_passes_only_for_clear_at_the_exact_head(self):
+        self.ready()
+        self.send(self.request())
+        rec = self.records / "r1.response.json"
+        self.assertEqual(self.run_("check", rec, "--head", self.head).returncode, 0)
+        self.assertNotEqual(self.run_("check", rec, "--head", self.base).returncode, 0)
+        self.fset(answer={"verdict": "findings", "findings": [{"id": "F1", "what": "x"}]})
+        self.assertEqual(self.send(self.request("r2")).returncode, 0)
+        self.assertNotEqual(self.run_("check", self.records / "r2.response.json", "--head", self.head).returncode, 0)
+
+    def test_verdict_must_agree_with_findings_and_resolutions(self):
+        self.ready()
+        prior = [{"id": "F1", "what": "x"}]
+        for i, a in enumerate(({"verdict": "clear", "findings": [{"id": "F2", "what": "y"}]}, {"verdict": "findings", "findings": []},
+                               {"verdict": "clear", "resolutions": [{"id": "F1", "status": "unresolved"}]})):
+            self.fset(answer=a)
+            p = self.request("v%d" % i, kind="verify", prior_findings=prior)
+            self.assertEqual(self.send(p).returncode, 3, a)
+
+    # 6
+    def test_writable_sandbox_or_low_model_is_invalid(self):
+        self.ready()
+        for i, c in enumerate(({"sandbox": "workspace-write"}, {"sandbox": "read-only", "model": "gpt-5.5"})):
+            self.fset(**c)
+            self.assertEqual(self.send(self.request("m%d" % i)).returncode, 3, c)
+
+    # 7
+    def test_delivery_failure_recovers_then_gives_up_after_three_retries(self):
+        self.ready()
+        self.fset(fail=2)
+        self.assertEqual(self.send(self.request()).returncode, 0)
+        self.assertEqual(self.fget()["queue_calls"], 3)
+        self.fset(fail=99, queue_calls=0)
+        out = self.send(self.request("r2"))
+        self.assertEqual(out.returncode, 4)
+        self.assertIn("temporarily unreachable", out.stderr)
+        self.assertEqual(self.fget()["queue_calls"], 4)
+
+    def test_request_cap_per_goal(self):
+        self.ready()
+        lim = {"timeout_seconds": 20, "max_requests": 1}
+        self.assertEqual(self.send(self.request("a", limits=lim)).returncode, 0)
+        out = self.send(self.request("b", limits=lim))
+        self.assertEqual(out.returncode, 2)
+        self.assertIn("max_requests", out.stderr)
+        self.assertEqual(self.send(self.request("c", goal="g2", limits=lim)).returncode, 0)
+
+    # 8
+    def test_stop_start_status_health(self):
+        self.assertNotEqual(self.run_("health").returncode, 0)
+        self.ready()
+        self.assertEqual(self.run_("health").returncode, 0)
+        self.run_("stop")
+        self.assertNotEqual(self.run_("health").returncode, 0)
+        self.assertEqual(self.send(self.request()).returncode, 2)
+        self.assertEqual(self.fget()["queue_calls"], 0)
+        self.run_("start")
+        self.assertEqual(self.send(self.request()).returncode, 0)
+        self.fset(login=False)
+        self.assertNotEqual(self.run_("health").returncode, 0)
+        self.assertIn("thread-1", self.run_("status").stdout)
+
+    # 9
+    def test_message_puts_records_over_memory_and_grants_nothing(self):
+        self.ready()
+        self.send(self.request())
+        text = self.fget()["turns"][0]["items"][0]["content"][0]["text"]
+        self.assertTrue(text.startswith("[[ccd:r1]]"))
+        self.assertIn("outrank anything you remember", text)
+        self.assertIn("grants no authority", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
