@@ -1,28 +1,39 @@
 {
   "schema": "spec-review/3",
-  "review_id": "8f62c3028f0f4e6da5ea3e6f913c23d5",
+  "review_id": "b77c02b1b9124233affff8df871b535e",
   "doc": "DESIGN.md",
   "item": "SM-015",
-  "scope_sha256": "f0ae2158aa96b392644e7d38a5fdba217413f98c65957e8107642df83646b630",
-  "reviewed_at": "2026-12-22T15:51:52+00:00",
+  "scope_sha256": "3c182e7b228467b88bb3ceb6a2dfd540a7124f6a9dfb483ef6e4076727c39ac8",
+  "reviewed_at": "2026-12-22T16:45:23+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 5665,
+      "output_tokens": 9324,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 10158,
+      "cache_creation_input_tokens": 10232,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 10158,
+        "ephemeral_5m_input_tokens": 10232,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 11767,
-      "output_tokens": 4096,
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 10232,
+      "cache_creation_input_tokens": 9364,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9364,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 12609,
+      "output_tokens": 3526,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -34,38 +45,55 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1300,
-      "cache_read_input_tokens": 10158,
-      "cache_creation_input_tokens": 5693,
+      "output_tokens": 1435,
+      "cache_read_input_tokens": 19596,
+      "cache_creation_input_tokens": 525,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 5693,
+        "ephemeral_5m_input_tokens": 525,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 10158,
-    "write": 15851
+    "read": 29828,
+    "write": 20121
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "SM-015.3",
-        "SM-015.6",
-        "Constraints: moxywolf-agent GitHub identity (SM-015 exception)"
+        "SM-015 Complexity",
+        "SM-015.3"
       ],
-      "question": "The constraint says the handoff PR opens with Dorian's own gh login, but SM-015.3 checks the login against the github: line on the sender's card. Do both accounts' cards name that same login? If not, which login must be in use for each sender?"
+      "question": "Does _agent2agent/validate_message.py already check the README's five sections? If it does, the script's own copy of the section names rebuilds an existing check, against the Complexity answer that it uses what already exists. If it doesn't, the plan should say so."
     },
     {
       "id": "A2",
       "requirements": [
+        "Constraints and settled decisions (agent's GitHub identity, SM-015 exception)",
+        "SM-015.2",
+        "SM-015.3",
+        "SM-015.6"
+      ],
+      "question": "Is the login that opens the pull request always Dorian's own login, as the constraint says, or whatever login is on the sender's card, as SM-015.3 and SM-015.6 say? Do the two accounts' cards name the same login?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
         "SM-015.3",
         "SM-015.4"
       ],
-      "question": "If a send exits 4 after the PR was actually created (for example, a lost response), a retry with the same slug is refused as a duplicate title. Does 'sending again is safe' apply only when no PR exists, and what should the user do when one does?"
+      "question": "What exit code and behaviour apply when a read made before any write fails (validator fetch, duplicate-title lookup, SHA resolution)? Exit 2 covers refusals and exit 4 covers failed writes, so a failed read isn't covered by either."
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "SM-015 Complexity",
+        "SM-015.9"
+      ],
+      "question": "The branch is pushed with git push from a throwaway bare repository, but the tests use a fake gh and count writes. How is a git push counted, so that 'zero writes for every refusal' can be checked for it?"
     }
   ]
 }

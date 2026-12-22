@@ -1535,7 +1535,7 @@ Taskade is retired (Dorian, 2026-11-24). SM-012 took it out of project-init; thi
 
 ### SM-015 – “Hand this to opencontrols” is all Dorian types
 
-**Status:** building. Approved by Dorian on 2026-12-22 (“Approve (Recommended)”, on a card that named the exception to GA-005 and the live run). He asked for it on 2026-12-22 at 7:37 AM PT (“build it”), then rejected the long sentence the hand-built version needed (“You seriously want me to type all of this?”, 7:38 AM), after the hand-built round trip passed that morning (MoxyWolfLLC/Projects #68 and #69).
+**Status:** done on merge of #550. Approved by Dorian on 2026-12-22 (“Approve (Recommended)”, on a card that named the exception to GA-005 and the live run). He asked for it on 2026-12-22 at 7:37 AM PT (“build it”), then rejected the long sentence the hand-built version needed (“You seriously want me to type all of this?”, 7:38 AM), after the hand-built round trip passed that morning (MoxyWolfLLC/Projects #68 and #69).
 
 **Spec:** Dorian works in two Cowork accounts and used to carry work between them himself. A handoff now travels as a pull request that wakes the other account, but someone has to write the message in the right format and open the pull request correctly. After this item he says one short sentence at any point in a session, the assistant works out the rest, and the other account starts on the work by itself. A mistake that would send the wrong thing, or send the same handoff twice, stops before the handoff is sent.
 
