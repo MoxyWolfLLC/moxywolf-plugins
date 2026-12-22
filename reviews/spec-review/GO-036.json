@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "617cf763d9c34dd6af392951e12f0159",
+  "review_id": "bbdc810a984e4bba81b6000d7d04ee21",
   "doc": "DESIGN.md",
   "item": "GO-036",
-  "scope_sha256": "4ba357a2c5ef48604feb76b832720ce6b0da85a27ad68b79f03c2ea411dd9ce6",
-  "reviewed_at": "2026-12-21T20:38:57+00:00",
+  "scope_sha256": "a583c6d8ce36559fd5b215c47c6af6d2094198475bd29560e771d2c3d6ea7307",
+  "reviewed_at": "2026-12-22T00:50:27+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 1533,
+      "output_tokens": 1546,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 8398,
+      "cache_creation_input_tokens": 8423,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8398,
+        "ephemeral_5m_input_tokens": 8423,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 8398,
-      "cache_creation_input_tokens": 1573,
+      "cache_read_input_tokens": 8423,
+      "cache_creation_input_tokens": 1586,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 1573,
+        "ephemeral_5m_input_tokens": 1586,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 10651,
-      "output_tokens": 1807,
+      "input_tokens": 10673,
+      "output_tokens": 1994,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,20 +45,45 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 410,
-      "cache_read_input_tokens": 9971,
-      "cache_creation_input_tokens": 261,
+      "output_tokens": 746,
+      "cache_read_input_tokens": 10009,
+      "cache_creation_input_tokens": 314,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 261,
+        "ephemeral_5m_input_tokens": 314,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 18369,
-    "write": 10232
+    "read": 18432,
+    "write": 10323
   },
   "contradictions": [],
-  "ambiguities": []
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "GO-036.2",
+        "GO-036.1"
+      ],
+      "question": "`goal_checks.writable` is unchanged. Does it put the pnpm shim on PATH when `.pnpm-projects.json` has `\"folders\": []`? If it only writes shims per listed folder, criterion 2 can't be met without changing `writable`."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "GO-036.4",
+        "GO-036.2"
+      ],
+      "question": "Is the deps folder in the `writable` test produced by the root install or built by hand? With `writable` unchanged, a hand-built folder would pass before the code, so the test couldn't be 'seen failing before the code'."
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "GO-036.1",
+        "GO-036 Not in this item"
+      ],
+      "question": "If a root pin and subfolder pnpm projects share one deps folder, how do the root `{\"folders\": []}` manifest and the subfolder manifest combine? The subfolder path can't change."
+    }
+  ]
 }

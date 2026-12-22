@@ -2969,7 +2969,7 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 **Acceptance criteria**
 
 1. When the candidate's root package.json has a `packageManager` that `goal_checks.PNPM_PIN` accepts, local mode's root install keeps the pinned pnpm's corepack cache in the deps folder's `.corepack/` and writes `.pnpm-projects.json` as `{"pnpm": "<version>", "folders": []}`.
-2. In the goal tests' container, `goal_checks.writable` then puts a `pnpm` on PATH that runs that version offline, through the same shim GO-002.9 writes; the root `node_modules` is linked as before.
+2. In the goal tests' container, `writable` in `plugins/gstack-execution/scripts/goal_checks.py` (unchanged) then puts a `pnpm` on PATH that runs that version offline, through the same shim GO-002.9 writes; the root `node_modules` is linked as before.
 3. A root workspace with no `packageManager`, or one `PNPM_PIN` doesn't accept, installs as before and writes no `.pnpm-projects.json`.
 4. Tests, seen failing before the code: `test_goal_local.py` covers the manifest and cache for a pinned root workspace and their absence without a pin; a test runs `writable` on such a deps folder and finds the `pnpm` shim on PATH naming the pinned version. gstack-execution moves a minor version at its three sites.
 
