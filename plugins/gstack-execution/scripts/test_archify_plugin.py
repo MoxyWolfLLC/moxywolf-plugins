@@ -13,13 +13,13 @@ import vendor_sync  # noqa: E402
 GSTACK = HERE.parent
 ROOT = GSTACK.parents[1]
 ARCHIFY = ROOT / "plugins" / "archify"
-COMMIT = "e49d268e89f10970039b2e14975a2da39720fa73"
+COMMIT = "50e924bcff4a9c89feb831b3ba94539e9cd84f72"
 
 
 class ArchifyPlugin(unittest.TestCase):
     def test_1_plugin_folder_and_pinned_manifest(self):
         plugin = json.loads((ARCHIFY / ".claude-plugin" / "plugin.json").read_text())
-        self.assertEqual((plugin["name"], plugin["version"]), ("archify", "0.1.0"))
+        self.assertEqual((plugin["name"], plugin["version"]), ("archify", "0.2.0"))
         m = json.loads((ARCHIFY / "skills" / "MANIFEST.json").read_text())
         self.assertEqual(m["source"], "https://github.com/tt-a1i/archify")
         self.assertEqual(m["license"], "Apache-2.0")
@@ -60,7 +60,7 @@ class ArchifyPlugin(unittest.TestCase):
 
     def test_5_readme_credit_and_upstream_licences_unchanged(self):
         readme = (ARCHIFY / "README.md").read_text()
-        for needle in ("tt-a1i/archify", "Apache-2.0", COMMIT, "3.3.5", "vendor_sync.py sync archify"):
+        for needle in ("tt-a1i/archify", "Apache-2.0", COMMIT, "3.4.0", "vendor_sync.py sync archify"):
             self.assertIn(needle, readme)
         files = json.loads((ARCHIFY / "skills" / "MANIFEST.json").read_text())["files"]
         for f in ("archify/LICENSE", "archify/LICENSE-MIT", "archify/NOTICE", "archify/THIRD_PARTY_NOTICES.md"):
@@ -69,7 +69,7 @@ class ArchifyPlugin(unittest.TestCase):
     def test_6_versions(self):
         market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
         ver = {p["name"]: p["version"] for p in market["plugins"]}
-        self.assertEqual(ver.get("archify"), "0.1.0")
+        self.assertEqual(ver.get("archify"), "0.2.0")
         self.assertEqual(ver["github-repo-analyzer"], "0.16.0")
         self.assertGreaterEqual(tuple(map(int, ver["gstack-execution"].split("."))), (0, 145, 0))
         self.assertGreaterEqual(tuple(map(int, market["version"].split("."))), (1, 231, 0))  # later items move it on
