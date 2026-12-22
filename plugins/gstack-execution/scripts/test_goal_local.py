@@ -502,5 +502,36 @@ class ProcessLimit(unittest.TestCase):
     def test_goal_checks_commands_keep_their_own_limits(self):
         self.assertEqual(gl.gc.sandbox_cmd("/m", "/c", "g")[gl.gc.sandbox_cmd("/m", "/c", "g").index("--pids-limit") + 1], "256")
 
+class ImageBeforeInstall(unittest.TestCase):
+    """GO-038: the sandbox image is ensured before either install; a symlinked lockfile is refused first."""
+    def calls(self, r):
+        from unittest import mock
+        seen = []
+        with mock.patch.object(gl.gc, "ensure_image", lambda *a, **k: seen.append("image")), \
+             mock.patch.object(gl, "pnpm_deps", lambda cand, *a, **k: seen.append("pnpm")), \
+             mock.patch.object(gl.gc, "install_deps", lambda cand, *a, **k: seen.append("npm")):
+            try:
+                gl.deps_for(r)
+            except SystemExit:
+                seen.append("refused")
+        return seen
+
+    def test_image_before_the_pnpm_install(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            (r / "pnpm-lock.yaml").write_text("lockfileVersion: '9.0'\n")
+            self.assertEqual(self.calls(r), ["image", "pnpm"])
+
+    def test_image_before_the_npm_install(self):
+        with tempfile.TemporaryDirectory() as t:
+            self.assertEqual(self.calls(repo(t)), ["image", "npm"])
+
+    def test_a_symlinked_lockfile_is_refused_before_any_image(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            os.symlink("/nonexistent/lock", r / "pnpm-lock.yaml")
+            self.assertEqual(self.calls(r), ["refused"])
+
+
 if __name__ == "__main__":
     unittest.main()
