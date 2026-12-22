@@ -3005,6 +3005,32 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 **Not in this item:** onboarded mode's limits; the install container's limit (512).
 
+### GO-038 – Local mode builds the sandbox image before a pnpm install
+
+**Status:** done on merge of #549. Approved by Dorian 2026-12-22 (“if it still needs fixing, fix it”).
+
+**Spec:** Local mode installs a candidate's dependencies in a container run from the goal sandbox image. For a repository with an npm lockfile it builds that image first when the host doesn't have it. For a repository with a pnpm lockfile it went straight to the install, so on a host without the image, after the sandbox Dockerfile changed for instance, the install failed with Docker's missing-image error instead of building the image. In the Assured goal the image was built by hand to get past it. After this item local mode builds the image, when it's missing, before either install, the same way.
+
+**Complexity:**
+
+- Future-proofing: none. The existing image check moves above the choice between the two installs.
+- Direct use: the Assured goals, which install with pnpm.
+- Interfaces: `goal_local.deps_for`, which local mode's check and baseline call for a candidate's dependencies.
+
+**Links introduced:** none. The item reuses `goal_checks.ensure_image` and its image name; it adds no identifier, cache, handle or resume point.
+
+**Acceptance criteria**
+
+1. `goal_local.deps_for` calls `goal_checks.ensure_image` before it installs, for a candidate with a pnpm lockfile as well as for one without; the symlinked-lockfile refusal still comes first and builds nothing.
+2. The two install paths are otherwise unchanged.
+3. Tests, seen failing before the code: `test_goal_local.py` checks that the image is ensured before the pnpm install and before the npm install, and that a symlinked lockfile is refused without ensuring the image. gstack-execution moves a patch version at its three sites.
+
+**Clarifications:**
+
+- None open; the approval and the scope came from Dorian's message on 2026-12-22.
+
+**Not in this item:** onboarded goal mode, which already ensures the image before its install; the sandbox Dockerfile itself.
+
 ## Twelfth objective: the Chief of Staff
 
 Opened 2026-10-06. That morning the marketplace took in eight department agents from headcount (`cbrock84/headcount` at `98d1c17`, MIT): finance, people, it-operations, security, pmo, operations, corporate-strategy and customer-experience. Each one is good inside its own remit. None of them knows the others exist, and nobody owns routing an ask between them, running them on a schedule or keeping track of what they decided. Dorian asked for a Chief of Staff to do that job, built to three outside sources: Anthropic’s Claude Managed Agents article, the Agent SDK cookbook’s Chief of Staff agent, and AI Maker’s “AI Chief of Staff setup” post (all read 2026-10-06).
@@ -5222,4 +5248,5 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-21: GO-035 added: local mode copies the patch files pnpm-lock.yaml names into the install container, and `goal_local.py baseline --at` pins the baseline to a commit on the base's history. Dorian chose it for the Assured goal (“Baseline before the build (Recommended)”), whose base site-v2 already holds the work.
 - 2026-12-21: GO-036 added: a root pnpm workspace that pins pnpm gets that pnpm in the goal tests' container, as a subfolder project does. Dorian chose it for the Assured goal (“Fix pnpm, then report (Recommended)”), whose tests start the app with pnpm.
 - 2026-12-21: GO-037 added: local mode raises the goal tests' and holdout's process limit to 1024, as it raises their memory. Dorian chose it (“Raise it in local mode (Recommended)”) after the Assured app crashed at 256.
+- 2026-12-22: GO-038 added: local mode builds the goal sandbox image, when it's missing, before a pnpm install as it does before an npm install. Found in the Assured goal, where the image was built by hand; Dorian: “if it still needs fixing, fix it”.
 - 2026-12-21: XE-078 added: Claude and one persistent Codex thread coordinate directly. Dorian replaced the Dex-first design at 22:08 PT (“Yes. Rewrite it with Codex as the persistent coordinator and remove Dex from the execution path.”) and kept its authority: “The $15 cap and conditional merge authorization remain approved.” The memory server in the first brief is dropped on “Carry the approved decisions and context in repository records.”
