@@ -119,13 +119,14 @@ class lock:
 class Server:
     """A private `codex app-server` on stdio, for as long as one command runs."""
 
-    def __init__(self):
+    def __init__(self, end=None):
         self.p = subprocess.Popen([codex_bin(), "app-server", "--listen", "stdio://"], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         self.q, self.n = queue.Queue(), 0
         threading.Thread(target=self._read, daemon=True).start()
         try:
-            self.call("initialize", {"clientInfo": {"name": "moxywolf-codex-coordinator", "version": "1"}})
+            self.call("initialize", {"clientInfo": {"name": "moxywolf-codex-coordinator", "version": "1"}},
+                      left(end) if end else 60)
             self._w({"method": "initialized"})
         except BaseException:
             self.close()
@@ -204,9 +205,9 @@ def find_turn(srv, thread, marker, end):
             return found
 
 
-def turn_context(srv, thread, turn_id):
+def turn_context(srv, thread, turn_id, end):
     """The model and sandbox Codex itself recorded for the turn."""
-    path = (srv.call("thread/read", {"threadId": thread, "includeTurns": False}).get("thread") or {}).get("path")
+    path = (srv.call("thread/read", {"threadId": thread, "includeTurns": False}, left(end)).get("thread") or {}).get("path")
     ctx = {}
     if path and Path(path).exists():
         with open(path, encoding="utf-8") as f:
@@ -414,6 +415,7 @@ def cmd_send(a):
         if not before:
             goal, cap = req["goal"], req["limits"]["max_requests"]
             cap = st["caps"][goal] = min(cap, st["caps"].get(goal, cap))
+            write(home() / "state.json", st)        # a stated cap holds even when this request is refused
             used = sum(d["goal"] == goal for d in st["delivered"].values())
             if used >= cap:
                 raise Refused(f"goal {goal} has used its limits.max_requests ({used} of {cap})")
@@ -426,10 +428,11 @@ def cmd_send(a):
                 del st["delivered"][rid]
                 write(home() / "state.json", st)
                 raise
+        end = time.monotonic() + secs       # one deadline for everything asked of Codex from here
         try:
-            with Server() as srv:
-                turn = wait(srv, thread, marker, time.monotonic() + secs)
-                model, sandbox, network = turn_context(srv, thread, turn["id"])
+            with Server(end) as srv:
+                turn = wait(srv, thread, marker, end)
+                model, sandbox, network = turn_context(srv, thread, turn["id"], end)
         except Late:
             print(f"no answer to {rid} in {secs}s; send the same request again to look for it", file=sys.stderr)
             return 5

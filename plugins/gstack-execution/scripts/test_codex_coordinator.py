@@ -245,13 +245,16 @@ class Coordinator(unittest.TestCase):
     def test_a_wait_ends_on_time(self):
         self.ready()
         lim = {"timeout_seconds": 2, "max_requests": 50}
-        for rid, kw in (("busy", {"held": True, "busy": True}), ("mute1", {"mute": "thread/turns/list"}), ("mute2", {"mute": "thread/resume"})):
+        for rid, kw in (("busy", {"held": True, "busy": True}), ("mute1", {"mute": "thread/turns/list"}), ("mute2", {"mute": "thread/resume"}),
+                        ("mute3", {"mute": "initialize"}), ("mute4", {"mute": "thread/read"})):
             self.fset(**{"held": False, "busy": False, "mute": None, **kw})
             t = time.monotonic()
             self.assertEqual(self.send(self.request(rid, limits=lim)).returncode, 5, rid)
             self.assertLess(time.monotonic() - t, 8, rid)
             self.assertFalse((self.records / (rid + ".response.json")).exists())
         self.assertIn("open: busy", self.run_("status", "--records", self.records).stdout)
+        self.fset(mute=None)
+        self.assertEqual(self.send(self.request("mute4", limits=lim)).returncode, 0)        # the answer was there all along
 
     # 5
     def test_answers_that_do_not_match_are_invalid(self):
@@ -339,6 +342,13 @@ class Coordinator(unittest.TestCase):
         self.assertEqual(self.send(more).returncode, 2)
         self.assertEqual(self.run_("send", more, "--records", self.d / "elsewhere").returncode, 2)
         self.assertEqual(self.send(self.request("a", limits=lim)).returncode, 0)     # a resend is free
+
+    def test_a_refused_request_still_lowers_the_cap(self):
+        self.ready()
+        five, one = ({"timeout_seconds": 20, "max_requests": n} for n in (5, 1))
+        self.assertEqual(self.send(self.request("a", limits=five)).returncode, 0)
+        self.assertEqual(self.send(self.request("b", limits=one)).returncode, 2)
+        self.assertEqual(self.send(self.request("c", limits=five)).returncode, 2)
 
     def test_a_failed_delivery_does_not_get_round_the_cap(self):
         self.ready()
