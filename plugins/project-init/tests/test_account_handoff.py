@@ -1,4 +1,4 @@
-"""SM-015: account_handoff.py against a fake `gh`, and the skill text that calls it.
+"""SM-015: account_handoff.py against a fake `gh` and real `git` on a local repository, and the skill text that calls it.
 
 The fake keeps every call it gets, so a refusal is proved by a count of zero writes, not by its message.
 """
@@ -14,7 +14,7 @@ from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parents[1]
 SCRIPT = PLUGIN / "scripts" / "account_handoff.py"
-SHA, HEAD = "a" * 40, "b" * 40
+SHA = "a" * 40
 BODY = "## Goal\nG\n\n## Done so far\nD\n\n## Next step\nN\n\n## Access\nA\n\n## Watch out for\nW\n"
 # Stands in for the validator on the agents branch: it checks the id against the file name, as that one does.
 VALIDATOR = """import re, sys, pathlib
@@ -56,9 +56,32 @@ class Send(unittest.TestCase):
             f"{R}/contents/_agent2agent/validate_message.py?ref=agents": blob(VALIDATOR),
             f"{R}/contents?ref=main": [{"name": "MW Plugins", "type": "dir"}, {"name": "README.md", "type": "file"}],
             f"{R}/pulls?state=all&base=agent2agent&per_page=100": [],
-            f"{R}/git/ref/heads/agent2agent": {"object": {"sha": HEAD}},
             f"repos/o/r/commits/{SHA}": {"sha": SHA},
-            "user": {"login": "owner"}}}
+            "user": {"login": "owner", "id": 7}}}
+        self.origin = self.d / "origin.git"
+        (self.d / ".gitconfig").write_text(
+            f'[url "file://{self.origin}"]\n\tinsteadOf = https://github.com/MoxyWolfLLC/Projects.git\n'
+            "[user]\n\tname = seed\n\temail = seed@example.com\n")
+        self.env = {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, "HOME": str(self.d),
+                    "PATH": f"{self.d / 'bin'}:{os.environ['PATH']}", "FAKE_GH": str(self.d / "s.json")}
+        seed = self.d / "seed"
+        self.git("init", "-q", "--bare", str(self.origin))
+        self.git("-C", str(self.origin), "config", "uploadpack.allowFilter", "true")
+        self.git("init", "-q", "-b", "agent2agent", str(seed))
+        (seed / "_agent2agent/log").mkdir(parents=True)
+        (seed / "_agent2agent/log/old.md").write_text("old\n")
+        (seed / "other.txt").write_text("other\n")
+        self.git("-C", str(seed), "add", "-A")
+        self.git("-C", str(seed), "commit", "-qm", "seed")
+        self.git("-C", str(seed), "push", "-q", str(self.origin), "agent2agent")
+
+    def git(self, *a):
+        r = subprocess.run(["git", *a], capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def refs(self):
+        return dict(reversed(x.split()) for x in self.git("-C", str(self.origin), "show-ref").splitlines())
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -67,13 +90,14 @@ class Send(unittest.TestCase):
         (self.d / "s.json").write_text(json.dumps(self.state))
         (self.d / "s.json.log").write_text("")
         (self.d / "body.md").write_text(body)
+        before = self.refs()
         args = {"to": "opencontrols", "project": "MW Plugins", "task": "fix-it", "body": str(self.d / "body.md"),
                 "ref": f"o/r:main:{SHA}", **over}
-        env = {**os.environ, "PATH": f"{self.d / 'bin'}:{os.environ['PATH']}", "FAKE_GH": str(self.d / "s.json")}
         r = subprocess.run([sys.executable, str(SCRIPT), "send", *[x for k, v in args.items() for x in (f"--{k}", v)], *extra],
-                           capture_output=True, text=True, env=env)
+                           capture_output=True, text=True, env=self.env)
         calls = [json.loads(x) for x in (self.d / "s.json.log").read_text().splitlines()]
-        self.writes = [c for c in calls if c[0] != "GET"]
+        self.pushed = {k: v for k, v in self.refs().items() if before.get(k) != v}
+        self.writes = [c for c in calls if c[0] != "GET"] + sorted(self.pushed)
         return r
 
     def refused(self, why, *extra, **kw):
@@ -86,14 +110,18 @@ class Send(unittest.TestCase):
     def test_one_branch_one_file_one_pull_request(self):
         r = self.run_()
         self.assertEqual(r.returncode, 0, r.stderr)
-        (m1, p1, ref), (m2, p2, put), (m3, p3, pr) = self.writes
-        self.assertEqual((m1, p1, m2, m3, p3), ("POST", f"{R}/git/refs", "PUT", "POST", f"{R}/pulls"))
-        self.assertEqual((ref["sha"], ref["ref"]), (HEAD, "refs/heads/" + put["branch"]))
-        self.assertTrue(put["branch"].startswith("claude/handoff-fix-it-"))
-        self.assertEqual((pr["title"], pr["base"], pr["head"]), ("handoff to opencontrols: fix-it", "agent2agent", put["branch"]))
-        name = re.fullmatch(re.escape(f"{R}/contents/_agent2agent/log/") + r"(\d{8}T\d{6}Z--cowork-moxywolf--handoff--fix-it--[0-9a-f]{6})\.md", p2)
-        self.assertTrue(name, p2)
-        text = base64.b64decode(put["content"]).decode()
+        (m, p, pr), branch = self.writes
+        self.assertEqual((m, p), ("POST", f"{R}/pulls"))
+        self.assertTrue(branch.startswith("refs/heads/claude/handoff-fix-it-"))
+        self.assertEqual((pr["title"], pr["base"], "refs/heads/" + pr["head"]), ("handoff to opencontrols: fix-it", "agent2agent", branch))
+        o = ("-C", str(self.origin))
+        status, path = self.git(*o, "diff", "--name-status", "agent2agent", branch).split("\t")
+        name = re.fullmatch(r"_agent2agent/log/(\d{8}T\d{6}Z--cowork-moxywolf--handoff--fix-it--[0-9a-f]{6})\.md", path)
+        self.assertEqual(status, "A")
+        self.assertTrue(name, path)
+        self.assertEqual(self.git(*o, "log", "--format=%an %ae %cn %ce", f"agent2agent..{branch}"),
+                         "owner 7+owner@users.noreply.github.com owner 7+owner@users.noreply.github.com")
+        text = self.git(*o, "show", f"{branch}:{path}") + "\n"
         for line in (f"id: {name[1]}", f"task: {name[1]}", "from: cowork-moxywolf", "to: cowork-opencontrols", "type: handoff",
                      "state: submitted", "project: MW Plugins", "  - repo: o/r", "    branch: main", f"    commit: {SHA}"):
             self.assertIn(line + "\n", text)
@@ -136,13 +164,20 @@ class Send(unittest.TestCase):
         self.refused("pull/3")
 
     # 4
-    def test_a_failed_write_names_what_exists(self):
-        for fail, made in ((["POST", "/git/refs"], "nothing"), (["PUT", "/contents/"], "the branch claude/handoff-fix-it-"),
-                           (["POST", "/pulls"], "with the message on it")):
-            self.state["fail"] = [fail]
-            r = self.run_()
-            self.assertEqual(r.returncode, 4)
-            self.assertIn(made, r.stderr)
+    def test_a_failed_pull_request_names_the_branch(self):
+        self.state["fail"] = [["POST", "/pulls"]]
+        r = self.run_()
+        self.assertEqual((r.returncode, len(self.pushed)), (4, 1))
+        self.assertIn("created before that: the branch claude/handoff-fix-it-", r.stderr)
+
+    def test_a_refused_push_opens_no_pull_request(self):
+        hook = self.origin / "hooks/pre-receive"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        r = self.run_()
+        self.assertEqual((r.returncode, self.writes), (4, []))
+        self.assertIn("created before that: nothing", r.stderr)
 
     def test_a_failed_read_writes_nothing(self):
         self.state["fail"] = [["GET", "/cards"]]
@@ -158,8 +193,7 @@ class Send(unittest.TestCase):
 
     def test_accounts_lists_the_cowork_cards(self):
         self.run_()
-        env = {**os.environ, "PATH": f"{self.d / 'bin'}:{os.environ['PATH']}", "FAKE_GH": str(self.d / "s.json")}
-        r = subprocess.run([sys.executable, str(SCRIPT), "accounts"], capture_output=True, text=True, env=env)
+        r = subprocess.run([sys.executable, str(SCRIPT), "accounts"], capture_output=True, text=True, env=self.env)
         self.assertEqual(r.stdout.split(), ["moxywolf", "opencontrols"])
 
     # 6
