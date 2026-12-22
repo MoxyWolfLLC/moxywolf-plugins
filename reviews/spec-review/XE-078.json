@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "597badd66be3496a988cb43d330303a3",
+  "review_id": "717e25ffa2064b3a937adbca5dbb0eff",
   "doc": "DESIGN.md",
   "item": "XE-078",
-  "scope_sha256": "6a5a1be27a903f0008295baae28201c64f8d5ff91307d7a0f7b641aaf5c35eda",
-  "reviewed_at": "2026-12-22T06:34:50+00:00",
+  "scope_sha256": "8f4cb33fa1e8ffd3454c9e4ad34938de615de902d4a68b21e2c79b450a5228f5",
+  "reviewed_at": "2026-12-22T06:41:44+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 4690,
+      "output_tokens": 5124,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 10357,
+      "cache_creation_input_tokens": 10362,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 10357,
+        "ephemeral_5m_input_tokens": 10362,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,16 +23,16 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 10357,
-      "cache_creation_input_tokens": 4730,
+      "cache_read_input_tokens": 10362,
+      "cache_creation_input_tokens": 5164,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 4730,
+        "ephemeral_5m_input_tokens": 5164,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 12834,
+      "input_tokens": 12649,
       "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
@@ -45,29 +45,29 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 951,
-      "cache_read_input_tokens": 15087,
-      "cache_creation_input_tokens": 123,
+      "output_tokens": 672,
+      "cache_read_input_tokens": 15526,
+      "cache_creation_input_tokens": 153,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 123,
+        "ephemeral_5m_input_tokens": 153,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 25444,
-    "write": 15210
+    "read": 25888,
+    "write": 15679
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "XE-078.3",
-        "XE-078.6"
+        "XE-078.6",
+        "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds."
       ],
-      "question": "When the Codex app runs the message, which sandbox does the turn use? If it is not read-only, is the turn recorded as invalid_response, or is read-only enforced per turn? This matters because XE-078.10 needs a message delivered while the thread is open in the app."
+      "question": "The model and sandbox values are taken from Codex's own turn record, which is a session file. The constraint says anything built from a session file stays in owner-only staging until the publish gate passes. Is the response record, written into the goal's repository, exempt as metadata, or does it need the gate?"
     },
     {
       "id": "A2",
@@ -75,22 +75,15 @@
         "XE-078.2",
         "XE-078 Links introduced"
       ],
-      "question": "May a context_refs entry name a repository other than the request's `repo`? If so, how does the read-only thread resolve it with `git show`, and what does XE-078.2 resolve it against?"
+      "question": "A `context_refs` entry names a repository, a commit and a path. Criterion 2 checks SHAs against `repo` and the Clarifications say `git show` runs in the repo the request names. Can a `context_refs` entry name a repository other than `repo`? If so, where is its commit resolved?"
     },
     {
       "id": "A3",
       "requirements": [
-        "XE-078.4",
-        "XE-078.7"
+        "XE-078.7",
+        "XE-078.3"
       ],
-      "question": "If the same request_id is resent with identical content but a different `--records` folder, what is returned as the recorded response, and where is it read from? state.json is Mac-wide and the response record is per folder."
-    },
-    {
-      "id": "A4",
-      "requirements": [
-        "XE-078.5"
-      ],
-      "question": "Which finding does `check` close: only one the coordinator raised, or any prior finding in a verify request? The text says 'the coordinator's own finding' without saying how that finding is identified."
+      "question": "Does a delivery retry, or a redelivery after the marker is not found, count once or several times toward `limits.max_requests`? Does a request that is delivered and then fails count?"
     }
   ]
 }
