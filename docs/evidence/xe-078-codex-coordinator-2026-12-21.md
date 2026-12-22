@@ -8,7 +8,7 @@ Run on Dorian's Mac on 2026-12-21, 23:20 to 23:22 PT, with `plugins/gstack-execu
 | The defect | `4dfdea6dd67f4fb674c04cb3c2fbb34a56d186a6` |
 | The fix | `d2cf7ba8777d58a27bdab4fceb7a0499034ca907` |
 
-Every turn below ran on `gpt-6-astra` by OpenAI Codex, as Codex's `thread/read` reports it, in a thread Codex reported as read-only with the network off. `send` also checked each turn in Codex's session file; every turn passed, and those values stay on the Mac. `setup` on a fresh state folder, run the same evening, printed `started thread 01a29ca1-e83c-7e12-b3d5-6ea348249d67 (read-only, network off)`: it checks the sandbox Codex reports it applied (`readOnly`, `networkAccess` false) and keeps nothing otherwise.
+Every turn below ran on `gpt-6-astra` by OpenAI Codex, as Codex's `thread/read` reports it. `send` checked each turn in Codex's session file for a read-only sandbox with the network off; every turn passed, and those values stay on the Mac. The two threads here were made earlier that evening with the same settings, before `setup` itself checked what Codex applied. `setup` on a fresh state folder, run the same evening, printed `started thread 01a29ca1-e83c-7e12-b3d5-6ea348249d67 (read-only, network off)`: it checks the sandbox Codex reports it applied (`readOnly`, `networkAccess` false) and keeps nothing otherwise.
 
 ## A full review, fix and verify cycle, with the thread open in the Codex app
 

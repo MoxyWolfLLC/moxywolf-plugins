@@ -239,6 +239,15 @@ class Coordinator(unittest.TestCase):
         self.assertEqual(self.fget()["turns"], [])
         self.assertEqual(self.send(self.request()).returncode, 0)       # unchanged, it goes out
 
+    def test_a_resend_to_another_folder_is_recorded_there(self):
+        self.ready()
+        self.send(self.request())
+        there = self.d / "elsewhere"
+        self.assertEqual(self.run_("send", self.request(), "--records", there).returncode, 0)
+        self.assertEqual((there / "r1.request.json").read_text(), (self.records / "r1.request.json").read_text())
+        self.assertEqual(json.loads((there / "r1.response.json").read_text())["turn_id"], "turn-0")
+        self.assertEqual(self.fget()["queue_calls"], 1)
+
     def test_killed_right_after_delivery_is_collected_and_never_sent_twice(self):
         self.ready()
         self.fset(held=True, busy=True, kill_sender=True)       # the app is on another turn, so no turn exists yet

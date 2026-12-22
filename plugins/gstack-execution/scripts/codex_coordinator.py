@@ -433,6 +433,8 @@ def cmd_send(a):
                 st["delivered"][rid]["sent"] = False        # its id still belongs to this content
                 write(home() / "state.json", st)
                 raise
+        if not reqf.exists():       # a resend into another folder: both sides are recorded there too
+            write(reqf, req)
         end = time.monotonic() + secs       # one deadline for everything asked of Codex from here
         try:
             with Server(end) as srv:
