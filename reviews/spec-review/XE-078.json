@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "1cd242dad54941cfbfef0c2af791ad66",
+  "review_id": "4cc2eef1d55c49f4a31e102bf6c00f4e",
   "doc": "DESIGN.md",
   "item": "XE-078",
-  "scope_sha256": "d03e6fb9d128e8377ff28b830fa81872968e13674fb43357018846c7d2e45d53",
-  "reviewed_at": "2026-12-22T06:13:23+00:00",
+  "scope_sha256": "74634bbd2b9f0eca4f414d509d660df7c4114136983db2bb1d19543d79ae5946",
+  "reviewed_at": "2026-12-22T06:25:47+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 3129,
+      "output_tokens": 3163,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 9362,
+      "cache_creation_input_tokens": 9816,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 9362,
+        "ephemeral_5m_input_tokens": 9816,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 9362,
-      "cache_creation_input_tokens": 3169,
+      "cache_read_input_tokens": 9816,
+      "cache_creation_input_tokens": 3203,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 3169,
+        "ephemeral_5m_input_tokens": 3203,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 12224,
-      "output_tokens": 2130,
+      "input_tokens": 12042,
+      "output_tokens": 3761,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,126 +45,62 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1537,
-      "cache_read_input_tokens": 12531,
-      "cache_creation_input_tokens": 359,
+      "output_tokens": 1552,
+      "cache_read_input_tokens": 13019,
+      "cache_creation_input_tokens": 665,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 359,
+        "ephemeral_5m_input_tokens": 665,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 21893,
-    "write": 12890
+    "read": 22835,
+    "write": 13684
   },
-  "contradictions": [
-    {
-      "id": "C1",
-      "requirements": [
-        "XE-078 Complexity (Interfaces)",
-        "XE-078.5"
-      ],
-      "scope": "item",
-      "scenario": "Criterion 5 adds a `check <response.json> --head <sha>` command. The Complexity answer lists only setup|send|status|health|stop|start as interfaces, so the item introduces an interface with no declared shape.",
-      "smallest_change": "Add `check` to the declared Interfaces list, or fold the check into an existing command."
-    },
-    {
-      "id": "C2",
-      "requirements": [
-        "XE-078 Complexity (Links introduced)",
-        "XE-078.8"
-      ],
-      "scope": "item",
-      "scenario": "Criterion 8 relies on a stop file that `stop` writes and `send` and `health` read. Links introduced doesn't declare it or its shape.",
-      "smallest_change": "Declare the stop file's path and contents under Links introduced."
-    }
-  ],
+  "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "XE-078.10",
-        "Constraint: Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
+        "XE-078.7",
+        "XE-078 Links introduced"
       ],
-      "question": "The live-proof receipts committed to docs/evidence come from a Codex thread. Do they count as transcript-derived data that must pass the publish gate first, or are they limited to non-transcript facts such as ids, SHAs and exit codes?"
+      "question": "Which limits.max_requests governs a goal's cap when each request carries its own limits and <records> is whatever folder send --records names? A later request can raise the cap, and a different --records folder resets the count."
     },
     {
       "id": "A2",
       "requirements": [
-        "XE-078 Links introduced (<records>)",
-        "XE-078.4"
+        "XE-078.1",
+        "XE-078.9",
+        "XE-078 Spec"
       ],
-      "question": "Where is `<records>`? Can the response records be read outside the executing principal, and is that location the source for the recorded response that a duplicate send returns?"
+      "question": "How does a read-only, network-off coordinator thread read repository records at the pinned commit? Is a working copy checked out at that SHA, or is the content of context_refs placed in the message? What happens if the thread's working copy is at another commit?"
     },
     {
       "id": "A3",
       "requirements": [
         "XE-078.4",
-        "XE-078.8"
+        "XE-078.7"
       ],
-      "question": "After `stop`, does a repeat `send` of an already-answered request return the recorded response or refuse?"
+      "question": "What does send do when the same request_id is sent again after delivery retries were exhausted or the wait timed out, so a request record exists but no response? Does it redeliver, collect by marker, or refuse? Does it count against max_requests?"
     },
     {
       "id": "A4",
       "requirements": [
-        "XE-078.4",
+        "XE-078.3",
         "XE-078.7"
       ],
-      "question": "Does a duplicate `send` that returns a recorded response count against `limits.max_requests`?"
+      "question": "When the Codex app holds the thread and limits.timeout_seconds expires before the app runs the message, what is recorded? Is the message still pending and later collectable by its marker, and does a resend deliver again?"
     },
     {
       "id": "A5",
       "requirements": [
-        "XE-078.4",
-        "XE-078.5"
-      ],
-      "question": "Once a response is recorded as `invalid_response`, how is the request retried? A same-id resend returns the recorded response, and a changed request is refused."
-    },
-    {
-      "id": "A6",
-      "requirements": [
-        "XE-078.4",
-        "XE-078.6"
-      ],
-      "question": "If a collected turn's model or sandbox turns out invalid, does a resend return that recorded `invalid_response`, or may it re-deliver?"
-    },
-    {
-      "id": "A7",
-      "requirements": [
-        "XE-078.7"
-      ],
-      "question": "Is `limits.max_requests` counted per goal across processes, and where is the count kept? A `send` has no state beyond state.json and the records."
-    },
-    {
-      "id": "A8",
-      "requirements": [
-        "XE-078.8"
-      ],
-      "question": "Does `health` check the stop file as a failure, so that a deliberately stopped coordinator exits nonzero? And what does 'the login' check cover?"
-    },
-    {
-      "id": "A9",
-      "requirements": [
-        "XE-078.6"
-      ],
-      "question": "How is 'gpt-6-astra or higher' ordered and checked mechanically?"
-    },
-    {
-      "id": "A10",
-      "requirements": [
-        "XE-078.2"
-      ],
-      "question": "How does `send` decide that text 'names a holdout'?"
-    },
-    {
-      "id": "A11",
-      "requirements": [
         "XE-078.5",
-        "XE-078 Spec"
+        "Constraint: Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
       ],
-      "question": "`check` passes a `clear` verdict at an exact head, but the coordinator's answer 'never counts as' an independent review. What may a passing `check` be used for, and may release or `record-release` consume it?"
+      "question": "Does the 'checked fields of the answer' (findings text) written into <records> inside the goal's repository count as transcript-derived data that must stay in owner-only staging until the publish gate passes, or is it exempt?"
     }
   ]
 }

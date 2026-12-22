@@ -385,9 +385,9 @@ def cmd_send(a):
             return report(json.loads(resf.read_text(encoding="utf-8")), resf)
         known = reqf.exists() or bool(before)
         if not known:
-            used = sum(json.loads(p.read_text(encoding="utf-8")).get("goal") == req["goal"] for p in records.glob("*.request.json"))
-            if used >= req["limits"]["max_requests"]:
-                raise Refused(f"goal {req['goal']} has used its limits.max_requests ({used})")
+            caps = [d["max_requests"] for d in st["delivered"].values() if d["goal"] == req["goal"]]
+            if len(caps) >= min(caps + [req["limits"]["max_requests"]]):
+                raise Refused(f"goal {req['goal']} has used its limits.max_requests ({len(caps)})")
             write(reqf, req)
         thread, secs = st["thread_id"], req["limits"]["timeout_seconds"]
         with Server() as srv:
@@ -396,7 +396,7 @@ def cmd_send(a):
             if not seen:
                 deliver(thread, f"{marker}\n{RULES}\n<request>{json.dumps(req, ensure_ascii=False)}</request>")
             if not before:
-                st["delivered"][rid] = {"sha256": sha, "at": now()}
+                st["delivered"][rid] = {"sha256": sha, "at": now(), "goal": req["goal"], "max_requests": req["limits"]["max_requests"]}
                 write(home() / "state.json", st)
             turn = wait(srv, thread, marker, secs)
             if not turn:

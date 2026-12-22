@@ -276,6 +276,11 @@ class Coordinator(unittest.TestCase):
         self.assertEqual(out.returncode, 2)
         self.assertIn("max_requests", out.stderr)
         self.assertEqual(self.send(self.request("c", goal="g2", limits=lim)).returncode, 0)
+        # Neither a bigger cap on a later request nor another records folder buys more.
+        more = self.request("d", limits={"timeout_seconds": 20, "max_requests": 50})
+        self.assertEqual(self.send(more).returncode, 2)
+        self.assertEqual(self.run_("send", more, "--records", self.d / "elsewhere").returncode, 2)
+        self.assertEqual(self.send(self.request("a", limits=lim)).returncode, 0)     # a resend is free
 
     # 8
     def test_stop_start_status_health(self):
