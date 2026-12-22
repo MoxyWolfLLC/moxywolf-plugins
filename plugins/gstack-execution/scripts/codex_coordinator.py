@@ -230,6 +230,12 @@ def git_has(repo, spec):
     return subprocess.run(["git", "-C", str(repo), "cat-file", "-e", spec], capture_output=True).returncode == 0
 
 
+def is_commit(repo, sha):
+    """The id is a commit's own. `<id>^{commit}` would also take an annotated tag's id."""
+    r = subprocess.run(["git", "-C", str(repo), "cat-file", "-t", sha], capture_output=True, text=True)
+    return r.returncode == 0 and r.stdout.strip() == "commit"
+
+
 def check_request(r):
     if not isinstance(r, dict):
         raise Refused("the request is not a JSON object")
@@ -266,12 +272,12 @@ def check_request(r):
         if type(lim.get(k)) is not int or lim[k] < 1:
             raise Refused(f"limits.{k} must be a whole number above 0")
     for k in ("base_sha", "head_sha"):
-        if not isinstance(r[k], str) or not SHA.fullmatch(r[k]) or not git_has(r["repo"], r[k] + "^{commit}"):
+        if not isinstance(r[k], str) or not SHA.fullmatch(r[k]) or not is_commit(r["repo"], r[k]):
             raise Refused(f"{k} must be a full commit SHA present in {r['repo']}")
     for c in r["context_refs"]:
         c = c if isinstance(c, dict) else {}
         if not all(isinstance(c.get(k), str) and c[k] for k in ("repo", "commit", "path")) or not SHA.fullmatch(c["commit"]) \
-                or not git_has(c["repo"], f"{c['commit']}:{c['path']}"):
+                or not is_commit(c["repo"], c["commit"]) or not git_has(c["repo"], f"{c['commit']}:{c['path']}"):
             raise Refused(f"context_refs: {c.get('path')} does not resolve at its pinned commit")
 
 

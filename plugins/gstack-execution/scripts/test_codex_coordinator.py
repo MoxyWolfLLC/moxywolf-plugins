@@ -184,6 +184,16 @@ class Coordinator(unittest.TestCase):
         self.assertEqual(self.fget()["queue_calls"], 0)
         self.assertFalse(self.records.exists())
 
+    def test_a_tag_id_is_not_a_commit(self):
+        self.ready()
+        git(self.repo, "tag", "-a", "v1", "-m", "x")
+        tag = git(self.repo, "rev-parse", "v1")     # 40 characters, but an annotated tag's own id
+        self.assertNotEqual(tag, self.head)
+        ref = [{"repo": str(self.repo), "commit": tag, "path": "GOAL.md"}]
+        for kw in ({"base_sha": tag}, {"head_sha": tag}, {"context_refs": ref}):
+            self.assertEqual(self.send(self.request(**kw)).returncode, 2, kw)
+        self.assertEqual(self.fget()["queue_calls"], 0)
+
     # 3, 6
     def test_unheld_thread_is_resumed_and_the_record_names_the_real_turn(self):
         self.ready()
