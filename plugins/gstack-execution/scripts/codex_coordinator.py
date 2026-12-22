@@ -9,6 +9,9 @@
 Exit codes: 0 answered or fine, 1 check or health failed, 2 refused (nothing delivered),
 3 answered but the answer is not usable (invalid_response), 4 delivery failed, 5 no answer in time.
 
+A request is delivered at most once: the intent to send is saved before `codex queue` runs, and taken
+back only when Codex says no. After a crash in between, `send` looks for the answer and never resends.
+
 Delivery is `codex queue`, whoever holds the thread. Codex lets one process write to a thread: when
 the Codex app has it open the app runs the message, and when nobody does this script resumes the
 thread itself. The coordinator is not an independent reviewer; peer_review.py's fresh sessions are.
@@ -51,7 +54,7 @@ RULES = """You are the persistent coordinator on this Mac. Claude is asking you 
 {"request_id": "...", "base_sha": "...", "head_sha": "...", "verdict": "findings | clear | cannot_answer",
  "findings": [{"id": "F1", "file": "path", "line": 0, "what": "...", "fix": "..."}],
  "resolutions": [{"id": "<each prior finding>", "status": "resolved | unresolved", "evidence": "..."}], "notes": "one short paragraph"}
-`clear` means no findings and every prior finding resolved at head_sha. Copy request_id, base_sha and head_sha exactly."""
+No code fence and no text around it. A verify request needs one resolution for every prior finding, whatever the verdict: use unresolved when you can't tell. `clear` means no findings and every prior finding resolved at head_sha. Copy request_id, base_sha and head_sha exactly."""
 
 
 class Refused(Exception):
@@ -60,6 +63,10 @@ class Refused(Exception):
 
 class Transport(Exception):
     pass
+
+
+class Late(Transport):
+    """No reply before the deadline."""
 
 
 def home():
@@ -87,10 +94,23 @@ def load_state():
 
 
 class lock:
+    """One command at a time. With seconds, give up waiting for the other one after that long."""
+
+    def __init__(self, seconds=600):
+        self.seconds = seconds
+
     def __enter__(self):
         home().mkdir(parents=True, exist_ok=True, mode=0o700)
-        self.f = open(home() / "lock", "w")
-        fcntl.flock(self.f, fcntl.LOCK_EX)
+        self.f, end = open(home() / "lock", "w"), time.monotonic() + self.seconds
+        while True:
+            try:
+                fcntl.flock(self.f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return
+            except OSError:
+                if time.monotonic() >= end:
+                    self.f.close()
+                    raise Transport("another request is still open; nothing was sent")
+                time.sleep(0.2)
 
     def __exit__(self, *a):
         self.f.close()
@@ -143,7 +163,7 @@ class Server:
                 if r.get("error"):
                     raise Transport(f"{method}: {r['error'].get('message')}")
                 return r["result"]
-        raise Transport(f"{method}: no reply in {timeout}s")
+        raise Late(f"{method}: no reply in {timeout:.0f}s")
 
     def close(self):
         self.p.kill()
@@ -163,11 +183,19 @@ def text_of(item):
     return item.get("text") or ""
 
 
-def find_turn(srv, thread, marker):
+def left(end):
+    """Seconds for one call: a minute, or what the deadline leaves."""
+    s = end - time.monotonic()
+    if s <= 0:
+        raise Late("out of time")
+    return min(60, s)
+
+
+def find_turn(srv, thread, marker, end):
     """The oldest turn holding a message that starts with the marker, or None."""
     found, cursor = None, None
     while True:
-        r = srv.call("thread/turns/list", {"threadId": thread, "limit": 50, "cursor": cursor})
+        r = srv.call("thread/turns/list", {"threadId": thread, "limit": 50, "cursor": cursor}, left(end))
         for t in r["data"]:
             if any(i.get("type") == "userMessage" and text_of(i).startswith(marker) for i in t["items"]):
                 found = t       # newest first, so the last match is the oldest
@@ -187,7 +215,8 @@ def turn_context(srv, thread, turn_id):
                     p = json.loads(line).get("payload") or {}
                     if p.get("turn_id") == turn_id:
                         ctx = p
-    return ctx.get("model"), (ctx.get("sandbox_policy") or {}).get("type")
+    pol = ctx.get("sandbox_policy") or {}
+    return ctx.get("model"), pol.get("type"), bool(pol.get("network_access"))
 
 
 def git_has(repo, spec):
@@ -254,12 +283,13 @@ def strings(o):
 
 
 def parse_answer(text, req):
-    """The answer object, or a reason it can't be used."""
-    m = re.search(r"\{.*\}", text, re.S)
+    """The answer object, or a reason it can't be used. The whole text is the answer: no prose around it."""
     try:
-        a = json.loads(m.group(0)) if m else None
+        a = json.loads(text)
     except ValueError:
         a = None
+    if LIKELY_SECRET.search(text) or any(LIKELY_SECRET.search(s) for s in strings(a)):
+        return None, "the answer matches a likely-secret pattern; it is not recorded"
     if not isinstance(a, dict):
         return None, "the answer is not one JSON object"
     for k in ("request_id", "base_sha", "head_sha"):
@@ -272,16 +302,13 @@ def parse_answer(text, req):
         return None, "a finding lacks an id or what"
     if not isinstance(res, list) or not all(isinstance(x, dict) and x.get("status") in ("resolved", "unresolved") for x in res):
         return None, "a resolution lacks a known status"
-    if req["kind"] == "verify" and a["verdict"] != "cannot_answer" \
-            and sorted(str(x.get("id")) for x in res) != sorted(x["id"] for x in req["prior_findings"]):
+    if req["kind"] == "verify" and sorted(str(x.get("id")) for x in res) != sorted(x["id"] for x in req["prior_findings"]):
         return None, "resolutions do not cover each prior finding once"
     unresolved = any(x["status"] == "unresolved" for x in res)
     if a["verdict"] == "clear" and (f or unresolved):
         return None, "clear with an open finding"
     if a["verdict"] == "findings" and not (f or unresolved):
         return None, "findings without a finding"
-    if any(LIKELY_SECRET.search(s) for s in strings(a)):
-        return None, "the answer matches a likely-secret pattern; it is not recorded"
     return {"verdict": a["verdict"], "findings": f, "resolutions": res, "notes": str(a.get("notes") or "")}, None
 
 
@@ -300,31 +327,28 @@ def deliver(thread, message):
                 return
             why = (r.stderr or r.stdout).strip()[-300:]
         except subprocess.TimeoutExpired:
-            # It may have been queued. Sending again could run it twice, so this one isn't retried.
-            raise Transport("codex queue did not return in 60s; send the same request again to collect it")
+            return      # It may have been queued, so it isn't sent again; the wait finds out.
     raise Transport(f"codex queue failed {RETRIES + 1} times: {why}")
 
 
-def wait(srv, thread, marker, seconds, appear=False):
-    """Hold or watch the thread until the marked turn ends. With appear, return as soon as it exists."""
-    mine, end = False, time.monotonic() + seconds
+def wait(srv, thread, marker, end):
+    """Hold or watch the thread until the marked turn ends. Late when the deadline comes first."""
+    mine = False
     while True:
         if not mine:
             try:
-                srv.call("thread/resume", {"threadId": thread, "excludeTurns": True})
+                srv.call("thread/resume", {"threadId": thread, "excludeTurns": True}, left(end))
                 mine = True
             except Transport as e:
                 if "active writer" not in str(e):
                     raise
                 # The app has the thread and runs the message. Ask again each pass, in case it quits.
-        t = find_turn(srv, thread, marker)
+        t = find_turn(srv, thread, marker, end)
         # Codex shows a process that isn't the writer a running turn as `interrupted` with no
         # completedAt (0.179, seen live), so that status is final only with a time or in our hands.
-        if t and (appear or t["status"] in ("completed", "failed") or t["status"] != "inProgress" and (mine or t.get("completedAt"))):
+        if t and (t["status"] in ("completed", "failed") or t["status"] != "inProgress" and (mine or t.get("completedAt"))):
             return t
-        if time.monotonic() >= end:
-            return None
-        time.sleep(min(2, max(0.05, end - time.monotonic())))
+        time.sleep(min(2, left(end)))
 
 
 def cmd_setup(a):
@@ -336,7 +360,10 @@ def cmd_setup(a):
         cwd = home() / "cwd"
         cwd.mkdir(exist_ok=True)
         with Server() as s:
-            t = s.call("thread/start", {"cwd": str(cwd), "sandbox": "read-only", "approvalPolicy": "never"})["thread"]["id"]
+            r = s.call("thread/start", {"cwd": str(cwd), "sandbox": "read-only", "approvalPolicy": "never"})
+            t, box = r["thread"]["id"], r.get("sandbox") or {}
+            if box.get("type") != "readOnly" or box.get("networkAccess") is not False:      # what Codex applied, not what was asked
+                raise Transport(f"Codex started the thread with sandbox {box}, not read-only with the network off")
             s.call("thread/name/set", {"threadId": t, "name": NAME})
             # Codex keeps a thread only once it has a turn.
             hello = "[[ccd:setup]]\n" + RULES + "\nThis first message is only setup. Reply with exactly: ready"
@@ -344,15 +371,15 @@ def cmd_setup(a):
             done = wait_own(s, t)
         if not done:
             raise Transport("the new thread did not answer its first message")
-        write(home() / "state.json", {"thread_id": t, "created_at": now(), "delivered": {}})
-        print(f"started thread {t}")
+        write(home() / "state.json", {"thread_id": t, "created_at": now(), "sandbox": box, "caps": {}, "delivered": {}})
+        print(f"started thread {t} (read-only, network off)")
         return 0
 
 
 def wait_own(srv, thread, seconds=180):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
-        t = find_turn(srv, thread, "[[ccd:setup]]")
+        t = find_turn(srv, thread, "[[ccd:setup]]", end)
         if t and t["status"] != "inProgress":
             return t["status"] == "completed"
         time.sleep(1)
@@ -371,8 +398,8 @@ def cmd_send(a):
     check_request(req)
     rid, sha, records = req["request_id"], digest(req), Path(a.records)
     reqf, resf = records / f"{rid}.request.json", records / f"{rid}.response.json"
-    marker = f"[[ccd:{rid}]]"
-    with lock():
+    marker, secs = f"[[ccd:{rid}]]", req["limits"]["timeout_seconds"]
+    with lock(secs):
         if (home() / "STOP").exists():
             raise Refused("stopped; run `codex_coordinator.py start`")
         st = load_state()
@@ -383,37 +410,42 @@ def cmd_send(a):
             raise Refused(f"request {rid} was already used with different content; use a new request_id")
         if resf.exists():
             return report(json.loads(resf.read_text(encoding="utf-8")), resf)
-        known = reqf.exists() or bool(before)
-        if not known:
-            caps = [d["max_requests"] for d in st["delivered"].values() if d["goal"] == req["goal"]]
-            if len(caps) >= min(caps + [req["limits"]["max_requests"]]):
-                raise Refused(f"goal {req['goal']} has used its limits.max_requests ({len(caps)})")
+        thread = st["thread_id"]
+        if not before:
+            goal, cap = req["goal"], req["limits"]["max_requests"]
+            cap = st["caps"][goal] = min(cap, st["caps"].get(goal, cap))
+            used = sum(d["goal"] == goal for d in st["delivered"].values())
+            if used >= cap:
+                raise Refused(f"goal {goal} has used its limits.max_requests ({used} of {cap})")
             write(reqf, req)
-        thread, secs = st["thread_id"], req["limits"]["timeout_seconds"]
-        with Server() as srv:
-            # Recorded but not marked delivered: an earlier send died in between, so look before sending.
-            seen = before or (known and wait(srv, thread, marker, min(10, secs), appear=True))
-            if not seen:
+            st["delivered"][rid] = {"sha256": sha, "at": now(), "goal": goal}
+            write(home() / "state.json", st)        # before sending, so a crash can't lead to a second copy
+            try:
                 deliver(thread, f"{marker}\n{RULES}\n<request>{json.dumps(req, ensure_ascii=False)}</request>")
-            if not before:
-                st["delivered"][rid] = {"sha256": sha, "at": now(), "goal": req["goal"], "max_requests": req["limits"]["max_requests"]}
+            except Transport:       # Codex said no each time, so nothing is in the thread
+                del st["delivered"][rid]
                 write(home() / "state.json", st)
-            turn = wait(srv, thread, marker, secs)
-            if not turn:
-                print(f"no answer to {rid} in {secs}s; send the same request again to collect it", file=sys.stderr)
-                return 5
-            model, sandbox = turn_context(srv, thread, turn["id"])
+                raise
+        try:
+            with Server() as srv:
+                turn = wait(srv, thread, marker, time.monotonic() + secs)
+                model, sandbox, network = turn_context(srv, thread, turn["id"])
+        except Late:
+            print(f"no answer to {rid} in {secs}s; send the same request again to look for it", file=sys.stderr)
+            return 5
         said = [i for i in turn["items"] if i.get("type") == "agentMessage"]
         answer, why = parse_answer(text_of(said[-1]), req) if said else (None, "no answer in the turn")
         if turn["status"] != "completed":
             answer, why = None, f"the turn ended {turn['status']}"
         elif sandbox not in ("read-only", "readOnly"):
             answer, why = None, f"the turn's sandbox was {sandbox}, not read-only"
+        elif network:
+            answer, why = None, "the turn could reach the network"
         elif not model_ok("codex", model):
             answer, why = None, f"the turn ran on {model}, below the floor"
         rec = {"request_id": rid, "request_sha256": sha, "goal": req["goal"], "kind": req["kind"],
                "outcome": "answered" if answer else "invalid_response", "provider": "openai-codex", "model": model,
-               "thread_id": thread, "turn_id": turn["id"], "sandbox": sandbox, "reviewed_base": req["base_sha"],
+               "thread_id": thread, "turn_id": turn["id"], "sandbox": sandbox, "network": "on" if network else "off", "reviewed_base": req["base_sha"],
                "reviewed_head": req["head_sha"], "independent_review": False, "recorded_at": now(),
                **(answer or {"reason": why})}
         write(resf, rec)

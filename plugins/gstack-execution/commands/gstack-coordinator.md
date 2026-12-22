@@ -34,6 +34,6 @@ flowchart LR
 
 **What it is not.** The coordinator never writes, merges or approves, and its answer is not an independent review. `/gstack-peer-review` still opens a fresh session for that, and `release` never reads a coordinator response. Its thread is read-only, but like any reviewer on this Mac it can read files outside the repository, so never point it at credentials or a holdout.
 
-**When it doesn't answer.** Exit 2 is a refusal and nothing was sent. Exit 3 is an answer that can't be used: read the reason, then try again under a new `request_id`. Exit 4 is a delivery failure after three retries, and exit 5 is no answer in time: send the same request again, which collects the answer if it arrived and never delivers it twice. If the Codex app is quit while it is running a request, that request comes back as exit 3.
+**When it doesn't answer.** Exit 2 is a refusal and nothing was sent. Exit 3 is an answer that can't be used: read the reason, then try again under a new `request_id`. Exit 4 is a delivery failure after three retries: nothing was sent, so send it again. Exit 5 is no answer in time: send the same request again, which looks for the answer and never delivers it twice. If it never turns up, or the turn was cut off (exit 3), use a new `request_id`.
 
 It costs Codex usage on Dorian's ChatGPT plan and nothing metered, and it runs only while a request is open. Each Mac has its own thread.

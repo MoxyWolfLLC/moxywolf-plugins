@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -28,7 +29,7 @@ def run_queue(s):
              "findings": [], "resolutions": [{"id": f["id"], "status": "resolved", "evidence": "x"} for f in req["prior_findings"]]}
         a.update(s.get("answer", {}))
         for k in s.get("drop", []): a.pop(k, None)
-        text = s["raw"] if s.get("raw") else "```json\n" + json.dumps(a) + "\n```"
+        text = s["raw"] if s.get("raw") else s.get("before", "") + json.dumps(a) + s.get("after", "")
         tid = "turn-%d" % n
         s["turns"].append({"id": tid, "status": s.get("status", "completed"), "completedAt": s.get("completed_at", 1), "items": [
             {"type": "userMessage", "content": [{"type": "text", "text": m}]},
@@ -45,14 +46,18 @@ if a[0] == "queue":
     if s.get("fail", 0) > 0:
         s["fail"] -= 1; save(s); sys.stderr.write("temporarily unreachable\n"); sys.exit(1)
     s["queue"].append(a[a.index("--message") + 1])
-    if s["held"]: run_queue(s)
+    if s["held"] and not s.get("busy"): run_queue(s)
+    if s.get("kill_sender"):        # the sender dies right after Codex took the message
+        s["kill_sender"] = False; save(s); os.kill(os.getppid(), 9); sys.exit(0)
     save(s); print("Queued message q for thread t."); sys.exit(0)
 for line in sys.stdin:
     r = json.loads(line)
     if "id" not in r: continue
     s = load(); m = r["method"]; p = r.get("params") or {}; out = {}; err = None
+    if m == s.get("mute"): continue
     if m == "thread/start":
-        s["starts"] += 1; s["start_params"] = p; out = {"thread": {"id": "thread-1"}, "model": "gpt-6-astra"}
+        s["starts"] += 1; s["start_params"] = p; out = {"thread": {"id": "thread-1"}, "model": "gpt-6-astra",
+            "sandbox": {"type": "readOnly", "networkAccess": s.get("network", False)}}
     elif m == "turn/start":
         s["setup_turn"] = {"id": "setup", "status": "completed", "items": [
             {"type": "userMessage", "content": [{"type": "text", "text": p["input"][0]["text"]}]}]}
@@ -60,6 +65,7 @@ for line in sys.stdin:
         if s["held"]: err = {"code": -32600, "message": "thread thread-1 already has an active writer"}
         else:
             s["resumes"] += 1; run_queue(s); out = {"thread": {"id": "thread-1"}}
+    elif m == "thread/read" and s.get("unreadable"): err = {"code": -32600, "message": "no rollout found"}
     elif m == "thread/read": out = {"thread": {"id": "thread-1", "path": s["rollout"]}}
     elif m == "thread/turns/list" and s["held"] and s.get("running", 0) > 0 and s["turns"]:
         # What Codex 0.179 shows a process that isn't the thread's writer while a turn runs.
@@ -143,6 +149,15 @@ class Coordinator(unittest.TestCase):
         self.assertEqual(again.returncode, 0)
         self.assertIn("kept", again.stdout)
         self.assertEqual(self.fget()["starts"], 1)
+        self.fset(unreadable=True)
+        self.assertIn("kept", self.run_("setup").stdout)
+        self.assertEqual(self.run_("health").returncode, 1)
+        self.assertEqual(self.fget()["starts"], 1)
+
+    def test_setup_refuses_a_thread_with_network(self):
+        self.fset(network=True)
+        self.assertEqual(self.run_("setup").returncode, 4)
+        self.assertEqual(self.send(self.request()).returncode, 2)       # nothing was kept
 
     # 2
     def test_bad_requests_are_refused_before_delivery(self):
@@ -173,6 +188,7 @@ class Coordinator(unittest.TestCase):
         out = self.send(self.request())
         self.assertEqual(out.returncode, 0, out.stderr)
         r = self.response()
+        self.assertEqual(r["network"], "off")
         self.assertEqual((r["outcome"], r["provider"], r["model"], r["thread_id"], r["turn_id"], r["sandbox"], r["reviewed_head"],
                           r["independent_review"]), ("answered", "openai-codex", "gpt-6-astra", "thread-1", "turn-0", "read-only", self.head, False))
         self.assertEqual(self.fget()["resumes"], 1)
@@ -214,15 +230,39 @@ class Coordinator(unittest.TestCase):
         self.assertEqual(self.fget()["queue_calls"], 1)
         self.assertEqual(self.response()["turn_id"], "turn-0")
 
+    def test_killed_right_after_delivery_is_collected_and_never_sent_twice(self):
+        self.ready()
+        self.fset(held=True, busy=True, kill_sender=True)       # the app is on another turn, so no turn exists yet
+        self.request = lambda f=self.request: f(limits={"timeout_seconds": 3, "max_requests": 5})
+        self.assertEqual(self.send(self.request()).returncode, -9)
+        self.assertFalse((self.records / "r1.response.json").exists())
+        self.assertEqual(self.send(self.request()).returncode, 5)       # still waiting its turn: looked for, not resent
+        self.assertEqual(self.fget()["queue_calls"], 1)
+        self.fset(held=False, busy=False)       # the app lets go; whoever resumes runs what is queued
+        self.assertEqual(self.send(self.request()).returncode, 0)
+        self.assertEqual((self.fget()["queue_calls"], len(self.fget()["turns"])), (1, 1))
+
+    def test_a_wait_ends_on_time(self):
+        self.ready()
+        lim = {"timeout_seconds": 2, "max_requests": 50}
+        for rid, kw in (("busy", {"held": True, "busy": True}), ("mute1", {"mute": "thread/turns/list"}), ("mute2", {"mute": "thread/resume"})):
+            self.fset(**{"held": False, "busy": False, "mute": None, **kw})
+            t = time.monotonic()
+            self.assertEqual(self.send(self.request(rid, limits=lim)).returncode, 5, rid)
+            self.assertLess(time.monotonic() - t, 8, rid)
+            self.assertFalse((self.records / (rid + ".response.json")).exists())
+        self.assertIn("open: busy", self.run_("status", "--records", self.records).stdout)
+
     # 5
     def test_answers_that_do_not_match_are_invalid(self):
         self.ready()
         prior = [{"id": "F1", "what": "x"}]
         cases = [dict(answer={"head_sha": self.base}), dict(answer={"base_sha": self.head}), dict(answer={"request_id": "other"}),
                  dict(answer={"verdict": "approved"}), dict(drop=["verdict"]), dict(raw="Looks good to me!"),
-                 dict(answer={"resolutions": []}), dict(answer={"resolutions": [{"id": "F1", "status": "resolved"}] * 2})]
+                 dict(answer={"resolutions": []}), dict(answer={"verdict": "cannot_answer", "resolutions": []}),
+                 dict(before="Here you go: "), dict(after=" Hope that helps."), dict(before="```json\n", after="\n```"), dict(answer={"resolutions": [{"id": "F1", "status": "resolved"}] * 2})]
         for i, c in enumerate(cases):
-            self.fset(**{"answer": {}, "drop": [], "raw": None, **c})
+            self.fset(**{"answer": {}, "drop": [], "raw": None, "before": "", "after": "", **c})
             rid = "bad%d" % i
             p = self.request(rid, kind="verify", prior_findings=prior, limits={"timeout_seconds": 20, "max_requests": 50})
             self.assertEqual(self.send(p).returncode, 3, c)
@@ -252,12 +292,20 @@ class Coordinator(unittest.TestCase):
     def test_an_answer_with_a_likely_secret_leaves_only_a_stub(self):
         self.ready()
         token = "ghp_" + "b" * 36
-        self.fset(answer={"notes": token})
-        for _ in range(2):      # the resend returns the stub
-            out = self.send(self.request())
-            self.assertEqual(out.returncode, 3)
-            self.assertNotIn(token, out.stdout + out.stderr + (self.records / "r1.response.json").read_text())
-        self.assertEqual(self.fget()["queue_calls"], 1)
+        for i, c in enumerate((dict(answer={"notes": token}), dict(before=token + " "), dict(raw=token))):
+            self.fset(**{"answer": {}, "before": "", "raw": None, **c})
+            for _ in range(2):      # the resend returns the stub
+                out = self.send(self.request("s%d" % i))
+                self.assertEqual(out.returncode, 3)
+                rec = (self.records / ("s%d.response.json" % i)).read_text()
+                self.assertNotIn(token, out.stdout + out.stderr + rec)
+                self.assertIn("likely-secret", rec)
+        self.assertEqual(self.fget()["queue_calls"], 3)
+
+    def test_release_code_never_reads_a_coordinator_record(self):
+        text = (HERE / "peer_review.py").read_text(encoding="utf-8")
+        for word in ("codex_coordinator", "codex-coordinator", ".response.json"):
+            self.assertNotIn(word, text)
 
     # 6
     def test_writable_sandbox_or_low_model_is_invalid(self):
@@ -291,6 +339,16 @@ class Coordinator(unittest.TestCase):
         self.assertEqual(self.send(more).returncode, 2)
         self.assertEqual(self.run_("send", more, "--records", self.d / "elsewhere").returncode, 2)
         self.assertEqual(self.send(self.request("a", limits=lim)).returncode, 0)     # a resend is free
+
+    def test_a_failed_delivery_does_not_get_round_the_cap(self):
+        self.ready()
+        lim = {"timeout_seconds": 20, "max_requests": 1}
+        self.fset(fail=4)
+        self.assertEqual(self.send(self.request("a", limits=lim)).returncode, 4)
+        big = {"timeout_seconds": 20, "max_requests": 9}        # the failed one's smaller cap still holds
+        self.assertEqual(self.send(self.request("b", limits=big)).returncode, 0)
+        self.assertEqual(self.send(self.request("a", limits=lim)).returncode, 2)
+        self.assertEqual(len(self.fget()["turns"]), 1)
 
     # 8
     def test_stop_start_status_health(self):
