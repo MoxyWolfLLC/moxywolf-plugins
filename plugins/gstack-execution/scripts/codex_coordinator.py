@@ -412,20 +412,20 @@ def cmd_send(a):
         if resf.exists():
             return report(json.loads(resf.read_text(encoding="utf-8")), resf)
         thread = st["thread_id"]
-        if not before:
+        if not before or not before["sent"]:
             goal, cap = req["goal"], req["limits"]["max_requests"]
             cap = st["caps"][goal] = min(cap, st["caps"].get(goal, cap))
             write(home() / "state.json", st)        # a stated cap holds even when this request is refused
-            used = sum(d["goal"] == goal for d in st["delivered"].values())
+            used = sum(d["goal"] == goal and d["sent"] for d in st["delivered"].values())
             if used >= cap:
                 raise Refused(f"goal {goal} has used its limits.max_requests ({used} of {cap})")
             write(reqf, req)
-            st["delivered"][rid] = {"sha256": sha, "at": now(), "goal": goal}
+            st["delivered"][rid] = {"sha256": sha, "at": now(), "goal": goal, "sent": True}
             write(home() / "state.json", st)        # before sending, so a crash can't lead to a second copy
             try:
                 deliver(thread, f"{marker}\n{RULES}\n<request>{json.dumps(req, ensure_ascii=False)}</request>")
             except Transport:       # Codex said no each time, so nothing is in the thread
-                del st["delivered"][rid]
+                st["delivered"][rid]["sent"] = False        # its id still belongs to this content
                 write(home() / "state.json", st)
                 raise
         end = time.monotonic() + secs       # one deadline for everything asked of Codex from here
@@ -479,7 +479,7 @@ def cmd_check(a):
 def cmd_status(a):
     st = load_state()
     print(f"thread: {st.get('thread_id') or 'none'}\nstopped: {'yes' if (home() / 'STOP').exists() else 'no'}")
-    print(f"requests delivered: {len(st.get('delivered', {}))}")
+    print(f"requests delivered: {sum(d['sent'] for d in st.get('delivered', {}).values())}")
     if a.records:
         for p in sorted(Path(a.records).glob("*.request.json")):
             if not p.with_name(p.name.replace(".request.", ".response.")).exists():
