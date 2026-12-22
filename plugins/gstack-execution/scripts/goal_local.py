@@ -176,9 +176,9 @@ def deps_for(cand):
     lock = Path(cand, "pnpm-lock.yaml")
     if lock.is_symlink():             # review F5: a link, dangling or not, never picks the installer
         raise SystemExit("refused: pnpm-lock.yaml in the candidate is a symlink; the install takes regular files only")
+    gc.ensure_image()                 # GO-038: both installs run in the sandbox image, so build it first
     if lock.is_file():
         return pnpm_deps(cand)
-    gc.ensure_image()
     return gc.install_deps(cand)
 
 
