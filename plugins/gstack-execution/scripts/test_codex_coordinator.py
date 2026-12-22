@@ -66,7 +66,7 @@ for line in sys.stdin:
         else:
             s["resumes"] += 1; run_queue(s); out = {"thread": {"id": "thread-1"}}
     elif m == "thread/read" and s.get("unreadable"): err = {"code": -32600, "message": "no rollout found"}
-    elif m == "thread/read": out = {"thread": {"id": "thread-1", "path": s["rollout"]}}
+    elif m == "thread/read": out = {"thread": {"id": "thread-1", "path": s["rollout"], "model": s.get("thread_model", s.get("model", "gpt-6-astra"))}}
     elif m == "thread/turns/list" and s["held"] and s.get("running", 0) > 0 and s["turns"]:
         # What Codex 0.179 shows a process that isn't the thread's writer while a turn runs.
         s["running"] -= 1
@@ -320,11 +320,19 @@ class Coordinator(unittest.TestCase):
             self.assertNotIn(word, text)
 
     # 6
-    def test_writable_sandbox_or_low_model_is_invalid(self):
+    def test_writable_sandbox_or_low_model_is_invalid_and_details_stay_out_of_the_record(self):
         self.ready()
-        for i, c in enumerate(({"sandbox": "workspace-write"}, {"sandbox": "read-only", "model": "gpt-5.5"})):
+        for i, c in enumerate(({"sandbox": "workspace-write"}, {"sandbox": "read-only", "model": "gpt-5.5", "thread_model": "gpt-6-astra"},
+                               {"model": "gpt-6-astra", "thread_model": "gpt-5.5"})):
             self.fset(**c)
             self.assertEqual(self.send(self.request("m%d" % i)).returncode, 3, c)
+        # What came from Codex's session file is only in the owner's state folder.
+        rec = (self.records / "m0.response.json").read_text() + (self.records / "m1.response.json").read_text()
+        self.assertNotIn("workspace-write", rec)
+        self.assertNotIn("gpt-5.5", rec)
+        kept = json.loads((self.d / "state" / "state.json").read_text())["delivered"]
+        self.assertEqual((kept["m0"]["turn"]["sandbox"], kept["m1"]["turn"]["model"]), ("workspace-write", "gpt-5.5"))
+        self.assertEqual((self.d / "state").stat().st_mode & 0o077, 0)
 
     # 7
     def test_delivery_failure_recovers_then_gives_up_after_three_retries(self):

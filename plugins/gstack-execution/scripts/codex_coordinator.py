@@ -101,6 +101,7 @@ class lock:
 
     def __enter__(self):
         home().mkdir(parents=True, exist_ok=True, mode=0o700)
+        home().chmod(0o700)
         self.f, end = open(home() / "lock", "w"), time.monotonic() + self.seconds
         while True:
             try:
@@ -206,8 +207,12 @@ def find_turn(srv, thread, marker, end):
 
 
 def turn_context(srv, thread, turn_id, end):
-    """The model and sandbox Codex itself recorded for the turn."""
-    path = (srv.call("thread/read", {"threadId": thread, "includeTurns": False}, left(end)).get("thread") or {}).get("path")
+    """The thread's model as Codex reports it, and what its session file says of this turn.
+
+    The second part is checked here and kept in the owner's state folder. It never goes into a
+    record: nothing built from a session file is published (SM-004)."""
+    t = srv.call("thread/read", {"threadId": thread, "includeTurns": False}, left(end)).get("thread") or {}
+    path = t.get("path")
     ctx = {}
     if path and Path(path).exists():
         with open(path, encoding="utf-8") as f:
@@ -217,7 +222,7 @@ def turn_context(srv, thread, turn_id, end):
                     if p.get("turn_id") == turn_id:
                         ctx = p
     pol = ctx.get("sandbox_policy") or {}
-    return ctx.get("model"), pol.get("type"), bool(pol.get("network_access"))
+    return t.get("model"), {"model": ctx.get("model"), "sandbox": pol.get("type"), "network": bool(pol.get("network_access"))}
 
 
 def git_has(repo, spec):
@@ -432,23 +437,24 @@ def cmd_send(a):
         try:
             with Server(end) as srv:
                 turn = wait(srv, thread, marker, end)
-                model, sandbox, network = turn_context(srv, thread, turn["id"], end)
+                model, seen = turn_context(srv, thread, turn["id"], end)
         except Late:
             print(f"no answer to {rid} in {secs}s; send the same request again to look for it", file=sys.stderr)
             return 5
+        st["delivered"][rid]["turn"] = seen
+        write(home() / "state.json", st)
         said = [i for i in turn["items"] if i.get("type") == "agentMessage"]
         answer, why = parse_answer(text_of(said[-1]), req) if said else (None, "no answer in the turn")
         if turn["status"] != "completed":
             answer, why = None, f"the turn ended {turn['status']}"
-        elif sandbox not in ("read-only", "readOnly"):
-            answer, why = None, f"the turn's sandbox was {sandbox}, not read-only"
-        elif network:
-            answer, why = None, "the turn could reach the network"
-        elif not model_ok("codex", model):
-            answer, why = None, f"the turn ran on {model}, below the floor"
+        elif seen["sandbox"] not in ("read-only", "readOnly") or seen["network"]:
+            answer, why = None, "the turn wasn't read-only with the network off; state.json has what it was"
+        elif not model_ok("codex", model) or not model_ok("codex", seen["model"]):
+            answer, why = None, "the turn ran on a model below the floor; state.json has which"
         rec = {"request_id": rid, "request_sha256": sha, "goal": req["goal"], "kind": req["kind"],
+               # sandbox and network: setup keeps no thread that Codex reported otherwise.
                "outcome": "answered" if answer else "invalid_response", "provider": "openai-codex", "model": model,
-               "thread_id": thread, "turn_id": turn["id"], "sandbox": sandbox, "network": "on" if network else "off", "reviewed_base": req["base_sha"],
+               "thread_id": thread, "turn_id": turn["id"], "sandbox": "read-only", "network": "off", "reviewed_base": req["base_sha"],
                "reviewed_head": req["head_sha"], "independent_review": False, "recorded_at": now(),
                **(answer or {"reason": why})}
         write(resf, rec)

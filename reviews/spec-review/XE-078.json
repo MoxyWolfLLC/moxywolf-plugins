@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "50d6e72151d446b19e26e5ee214c95a4",
+  "review_id": "382ba7463e524bb686860fdaec8bbaf6",
   "doc": "DESIGN.md",
   "item": "XE-078",
-  "scope_sha256": "fcb38b43b002387eb6e423eeaecb1adf88eecd54821376408e48364d1c439d94",
-  "reviewed_at": "2026-12-22T07:14:17+00:00",
+  "scope_sha256": "7d017546232e25f930432f1c10b178f014ebf2fa639b5fd66f2b5e83210ee26e",
+  "reviewed_at": "2026-12-22T07:24:49+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 5217,
+      "output_tokens": 5541,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 10714,
+      "cache_creation_input_tokens": 10929,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 10714,
+        "ephemeral_5m_input_tokens": 10929,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 10714,
-      "cache_creation_input_tokens": 5257,
+      "cache_read_input_tokens": 10929,
+      "cache_creation_input_tokens": 5581,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 5257,
+        "ephemeral_5m_input_tokens": 5581,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 13310,
-      "output_tokens": 2666,
+      "input_tokens": 13135,
+      "output_tokens": 3231,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,32 +45,21 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1988,
-      "cache_read_input_tokens": 15971,
-      "cache_creation_input_tokens": 506,
+      "output_tokens": 1864,
+      "cache_read_input_tokens": 16510,
+      "cache_creation_input_tokens": 634,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 506,
+        "ephemeral_5m_input_tokens": 634,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 26685,
-    "write": 16477
+    "read": 27439,
+    "write": 17144
   },
-  "contradictions": [
-    {
-      "id": "C1",
-      "requirements": [
-        "XE-078.6",
-        "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
-      ],
-      "scope": "item",
-      "scenario": "XE-078.6 takes the model and sandbox 'from Codex's own record of the turn', which is the session file. It writes them, with thread and turn ids, into `<records>/<request_id>.response.json` inside the goal's repository. The constraint keeps anything built from a session file in owner-only staging until gitleaks and the owner's confirmation. The item says these are 'two metadata values, not transcript', but the constraint covers anything built from a session file, not only transcript text.",
-      "smallest_change": "Either read the model and sandbox from the app-server's turn response instead of the session file, or add them to the constraint's listed exceptions with Dorian's approval."
-    }
-  ],
+  "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
@@ -78,49 +67,29 @@
         "XE-078.4",
         "XE-078.7"
       ],
-      "question": "After a failed delivery, is a send of the same request_id a resend that is exempt from the cap (XE-078.7), or a new delivery that counts and can be refused (Clarifications: 'sent, if the cap still allows it')?"
+      "question": "A delivery call fails by transport error or timeout, and Codex reports no failure. Is that a failure that XE-078.7 retries, up to 3 times? Or is the request possibly delivered, so XE-078.4 forbids sending it again? XE-078.4 takes the saved intent back 'only when Codex reports a failure'."
     },
     {
       "id": "A2",
       "requirements": [
-        "XE-078.4",
-        "XE-078 Links introduced (state.json)"
+        "XE-078.6"
       ],
-      "question": "When the intent is 'taken back' after a failed delivery, does the request_id's sha256 stay in state.json? Refusing different content after a failed delivery needs it to, but Links says state holds only requests 'sent or being sent'."
+      "question": "The recorded model comes from `thread/read`, and the session-file check also tests the model against `peer_review.model_ok`. Which source decides when they differ? When the session-file check fails, the `invalid_response` reason names the failed property (not read-only, network reachable, or model below the floor). Does that reason count as writing the session-file values to a record, which the same criterion forbids?"
     },
     {
       "id": "A3",
       "requirements": [
-        "XE-078.4",
-        "XE-078 Links introduced (<records>)"
+        "XE-078.5"
       ],
-      "question": "A resend may name a different `--records` folder from the original. Where is the recorded response then found and returned from? XE-078.4 checks the request_id across every folder, but the response record lives in the original folder."
+      "question": "What is 'the coordinator's own finding' that `check` closes? Where is it recorded, and how does it relate to the `verdict` and resolutions fields of the response record?"
     },
     {
       "id": "A4",
       "requirements": [
-        "XE-078.3",
-        "XE-078.6",
-        "XE-078.10"
+        "XE-078.2",
+        "XE-078 Links introduced"
       ],
-      "question": "When the Codex app runs a delivered turn, which sandbox and network settings apply? If they differ from setup's read-only, network-off settings, every app-run turn is recorded as invalid_response and XE-078.10's app-open case cannot pass."
-    },
-    {
-      "id": "A5",
-      "requirements": [
-        "XE-078.1",
-        "XE-078.3",
-        "XE-078 Links introduced (state.json)"
-      ],
-      "question": "A second `setup` keeps a stored thread even when it cannot be read. What does `send` do when the stored thread is unreadable or gone? Links assumes the stored id names 'the one live thread', but nothing says whether `send` refuses or resumes it."
-    },
-    {
-      "id": "A6",
-      "requirements": [
-        "XE-078.5",
-        "XE-078.10"
-      ],
-      "question": "What does `check ... closes the coordinator's own finding` mean? The plan doesn't say which finding is closed, where the closure is recorded, or whether closing a finding is different from a clear verify response. The shapes of findings and resolutions are also not declared, and neither is what a `verify` request with a `cannot_answer` verdict must resolve."
+      "question": "`context_refs` entries name a repository, a commit and a path, but XE-078.2 requires each to resolve 'at its pinned commit' and checks SHAs only 'in `repo`'. May a ref name a repository other than `repo`? If so, where does it resolve?"
     }
   ]
 }
