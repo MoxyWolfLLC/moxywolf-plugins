@@ -436,5 +436,52 @@ class PatchesAndPinnedBaseline(unittest.TestCase):
         self.assertIsNone(out["at"])
         self.assertEqual(out["head"], tip)
 
+
+class RootPnpm(unittest.TestCase):
+    """GO-036: a root pnpm workspace that pins pnpm gets it in the goal tests' container."""
+    def install(self, t, package_json):
+        import json as js
+        r = repo(t)
+        commit(r, {"package.json": package_json, "pnpm-lock.yaml": "lockfileVersion: '9.0'\n"})
+        seen = []
+        def fake(cmd, **k):
+            seen.append(cmd)
+            deps = Path(cmd[cmd.index("-v") + 1].split(":")[0])
+            (deps / "node_modules").mkdir()
+            if "COREPACK_HOME=/deps/.corepack" in cmd:
+                (deps / ".corepack" / "v1" / "pnpm" / "10.10.0").mkdir(parents=True)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        deps = gl.pnpm_deps(r, run=fake)
+        return deps, seen[0]
+
+    def test_a_pinned_root_workspace_keeps_its_pnpm(self):
+        with tempfile.TemporaryDirectory() as t:
+            deps, cmd = self.install(t, '{"packageManager": "pnpm@10.10.0+sha512.abc123"}')
+            self.assertIn("COREPACK_HOME=/deps/.corepack", cmd)
+            import json as js
+            self.assertEqual(js.loads((deps / gl.gc.PNPM_MANIFEST).read_text()), {"pnpm": "10.10.0", "folders": []})
+
+    def test_no_pin_writes_no_manifest(self):
+        for pj in ("{}", '{"packageManager": "yarn@4.0.0"}'):
+            with tempfile.TemporaryDirectory() as t:
+                deps, cmd = self.install(t, pj)
+                self.assertFalse((deps / gl.gc.PNPM_MANIFEST).exists())
+                self.assertIn("COREPACK_HOME=/tmp/corepack", cmd)   # review F1: no cache kept either
+                self.assertFalse((deps / ".corepack").exists())
+
+    def test_writable_puts_the_pinned_pnpm_on_path(self):
+        with tempfile.TemporaryDirectory() as t:
+            deps, _ = self.install(t, '{"packageManager": "pnpm@10.10.0"}')
+            cand = Path(t, "cand"); cand.mkdir(); (cand / "package.json").write_text("{}")
+            tmp = Path(t, "sbx"); tmp.mkdir()
+            old = os.environ.get("PATH", "")
+            try:
+                out = gl.gc.writable(str(cand), deps=str(deps), tmp=str(tmp))
+                self.assertTrue(os.environ["PATH"].startswith(str(tmp / "bin")))
+            finally:
+                os.environ["PATH"] = old
+            self.assertIn("corepack pnpm@10.10.0", (tmp / "bin" / "pnpm").read_text())
+            self.assertTrue((Path(out) / "node_modules").is_symlink())
+
 if __name__ == "__main__":
     unittest.main()

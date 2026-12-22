@@ -2952,6 +2952,33 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 **Not in this item:** patches for an npm (`patch-package`) workspace; any change to the goal tests' container.
 
+### GO-036 – A root pnpm workspace's goal tests get its pinned pnpm
+
+**Status:** done on merge of #543. Approved by Dorian 2026-12-21 (card answer, 2026-12-21: “Fix pnpm, then report (Recommended)”).
+
+**Spec:** Goal tests that start a pnpm app need pnpm. A pnpm project in a subfolder already got its pinned pnpm in the goal tests' container (GO-002.9). A pnpm workspace at the repository root didn't: local mode installed its dependencies but left pnpm out, so every Assured goal test stopped at "Required executable is unavailable: pnpm". After this item a root workspace that pins pnpm in its package.json gets that pnpm in the container too, offline, the same way a subfolder project does. A root workspace with no pin is unchanged.
+
+**Complexity:**
+
+- Future-proofing: none. The root install keeps its corepack cache and writes the manifest the container already reads.
+- Direct use: the Assured goal `new-assured-site`, whose root package.json pins `pnpm@10.10.0`.
+- Interfaces: the deps folder's `.pnpm-projects.json` and `.corepack/`, as `goal_checks.writable` reads them today; package.json's `packageManager`.
+
+**Links introduced:** for a root workspace with a pinned pnpm, `.pnpm-projects.json` in the deps folder with `{"pnpm": "<version>", "folders": []}` and the pinned pnpm's corepack cache in `.corepack/`. A reader assumes a `pnpm` on the container's PATH is that pinned version, running offline.
+
+**Acceptance criteria**
+
+1. When the candidate's root package.json has a `packageManager` that `goal_checks.PNPM_PIN` accepts, local mode's root install keeps the pinned pnpm's corepack cache in the deps folder's `.corepack/` and writes `.pnpm-projects.json` as `{"pnpm": "<version>", "folders": []}`.
+2. In the goal tests' container, `writable` in `plugins/gstack-execution/scripts/goal_checks.py` (unchanged) then puts a `pnpm` on PATH that runs that version offline, through the same shim GO-002.9 writes; the root `node_modules` is linked as before.
+3. A root workspace with no `packageManager`, or one `PNPM_PIN` doesn't accept, installs as before and writes no `.pnpm-projects.json`.
+4. Tests, seen failing before the code: `test_goal_local.py` covers the manifest and cache for a pinned root workspace and their absence without a pin; a test runs `writable` on such a deps folder and finds the `pnpm` shim on PATH naming the pinned version. gstack-execution moves a minor version at its three sites.
+
+**Clarifications:**
+
+- Why not every gap at once? Dorian chose "Fix pnpm, then report" on 2026-12-21: this item only, and a report if the Assured tests hit another gap.
+
+**Not in this item:** the goal tests' per-test time limit; a browser in the container; any change to the subfolder path.
+
 ## Twelfth objective: the Chief of Staff
 
 Opened 2026-10-06. That morning the marketplace took in eight department agents from headcount (`cbrock84/headcount` at `98d1c17`, MIT): finance, people, it-operations, security, pmo, operations, corporate-strategy and customer-experience. Each one is good inside its own remit. None of them knows the others exist, and nobody owns routing an ask between them, running them on a schedule or keeping track of what they decided. Dorian asked for a Chief of Staff to do that job, built to three outside sources: Anthropic’s Claude Managed Agents article, the Agent SDK cookbook’s Chief of Staff agent, and AI Maker’s “AI Chief of Staff setup” post (all read 2026-10-06).
@@ -5123,3 +5150,4 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-18: XE-077 added on Dorian's "Build it" (16:46 MST) and his card answer "One inbox for all Projects": a cloud correction goes to one Supabase table, not the attached Project's doc.
 - 2026-12-21: GO-034 added: a local-mode goal names its base branch in GOAL.md, and onboarded mode refuses a non-main base. Dorian approved it at 9:38 AM PT (“Approve” on the GO-034 card), for the Assured goal on assured-book-js `site-v2`. The three design choices were settled by the council, 3 of 3 (line `126ef5826879`).
 - 2026-12-21: GO-035 added: local mode copies the patch files pnpm-lock.yaml names into the install container, and `goal_local.py baseline --at` pins the baseline to a commit on the base's history. Dorian chose it for the Assured goal (“Baseline before the build (Recommended)”), whose base site-v2 already holds the work.
+- 2026-12-21: GO-036 added: a root pnpm workspace that pins pnpm gets that pnpm in the goal tests' container, as a subfolder project does. Dorian chose it for the Assured goal (“Fix pnpm, then report (Recommended)”), whose tests start the app with pnpm.
