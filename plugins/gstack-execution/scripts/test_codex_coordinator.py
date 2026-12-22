@@ -30,7 +30,7 @@ def run_queue(s):
         for k in s.get("drop", []): a.pop(k, None)
         text = s["raw"] if s.get("raw") else "```json\n" + json.dumps(a) + "\n```"
         tid = "turn-%d" % n
-        s["turns"].append({"id": tid, "status": "completed", "items": [
+        s["turns"].append({"id": tid, "status": s.get("status", "completed"), "completedAt": s.get("completed_at", 1), "items": [
             {"type": "userMessage", "content": [{"type": "text", "text": m}]},
             {"type": "agentMessage", "text": text, "phase": "final_answer"}]})
         with open(s["rollout"], "a") as f:
@@ -53,12 +53,19 @@ for line in sys.stdin:
     s = load(); m = r["method"]; p = r.get("params") or {}; out = {}; err = None
     if m == "thread/start":
         s["starts"] += 1; s["start_params"] = p; out = {"thread": {"id": "thread-1"}, "model": "gpt-6-astra"}
+    elif m == "turn/start":
+        s["setup_turn"] = {"id": "setup", "status": "completed", "items": [
+            {"type": "userMessage", "content": [{"type": "text", "text": p["input"][0]["text"]}]}]}
     elif m == "thread/resume":
         if s["held"]: err = {"code": -32600, "message": "thread thread-1 already has an active writer"}
         else:
             s["resumes"] += 1; run_queue(s); out = {"thread": {"id": "thread-1"}}
     elif m == "thread/read": out = {"thread": {"id": "thread-1", "path": s["rollout"]}}
-    elif m == "thread/turns/list": out = {"data": list(reversed(s["turns"])), "nextCursor": None}
+    elif m == "thread/turns/list" and s["held"] and s.get("running", 0) > 0 and s["turns"]:
+        # What Codex 0.179 shows a process that isn't the thread's writer while a turn runs.
+        s["running"] -= 1
+        out = {"data": [{**s["turns"][-1], "status": "interrupted", "completedAt": None, "items": s["turns"][-1]["items"][:1]}], "nextCursor": None}
+    elif m == "thread/turns/list": out = {"data": list(reversed(s["turns"])) + ([s["setup_turn"]] if s.get("setup_turn") else []), "nextCursor": None}
     save(s)
     print(json.dumps({"id": r["id"], "error": err} if err else {"id": r["id"], "result": out}), flush=True)
 '''
@@ -176,6 +183,18 @@ class Coordinator(unittest.TestCase):
         self.assertEqual(self.send(self.request()).returncode, 0)
         self.assertEqual(self.fget()["resumes"], 0)
 
+    def test_a_running_turn_in_the_app_reads_interrupted_and_is_waited_for(self):
+        self.ready()
+        self.fset(held=True, running=2)
+        self.assertEqual(self.send(self.request()).returncode, 0)
+        self.assertEqual(self.response()["verdict"], "clear")
+
+    def test_a_turn_really_cut_off_is_invalid(self):
+        self.ready()
+        self.fset(status="interrupted", completed_at=None)      # we hold the thread, so it has ended
+        self.assertEqual(self.send(self.request()).returncode, 3)
+        self.assertIn("interrupted", self.response()["reason"])
+
     # 4
     def test_duplicate_delivers_nothing_and_changed_content_is_refused(self):
         self.ready()
@@ -214,6 +233,7 @@ class Coordinator(unittest.TestCase):
         self.ready()
         self.send(self.request())
         rec = self.records / "r1.response.json"
+        self.assertEqual(self.run_("check", self.records / "none.json", "--head", self.head).returncode, 2)
         self.assertEqual(self.run_("check", rec, "--head", self.head).returncode, 0)
         self.assertNotEqual(self.run_("check", rec, "--head", self.base).returncode, 0)
         self.fset(answer={"verdict": "findings", "findings": [{"id": "F1", "what": "x"}]})
@@ -263,7 +283,9 @@ class Coordinator(unittest.TestCase):
         self.ready()
         self.assertEqual(self.run_("health").returncode, 0)
         self.run_("stop")
-        self.assertNotEqual(self.run_("health").returncode, 0)
+        stopped = self.run_("health")       # council 6c8bfed43861: a deliberate stop is a note
+        self.assertEqual(stopped.returncode, 0)
+        self.assertIn("stopped", stopped.stdout)
         self.assertEqual(self.send(self.request()).returncode, 2)
         self.assertEqual(self.fget()["queue_calls"], 0)
         self.run_("start")
