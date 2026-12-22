@@ -3007,7 +3007,7 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 ### GO-038 – Local mode builds the sandbox image before a pnpm install
 
-**Status:** building. Approved by Dorian 2026-12-22 (“if it still needs fixing, fix it”).
+**Status:** done on merge of #549. Approved by Dorian 2026-12-22 (“if it still needs fixing, fix it”).
 
 **Spec:** Local mode installs a candidate's dependencies in a container run from the goal sandbox image. For a repository with an npm lockfile it builds that image first when the host doesn't have it. For a repository with a pnpm lockfile it went straight to the install, so on a host without the image, after the sandbox Dockerfile changed for instance, the install failed with Docker's missing-image error instead of building the image. In the Assured goal the image was built by hand to get past it. After this item local mode builds the image, when it's missing, before either install, the same way.
 
