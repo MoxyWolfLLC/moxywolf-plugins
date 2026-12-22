@@ -1,0 +1,71 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "8f62c3028f0f4e6da5ea3e6f913c23d5",
+  "doc": "DESIGN.md",
+  "item": "SM-015",
+  "scope_sha256": "f0ae2158aa96b392644e7d38a5fdba217413f98c65957e8107642df83646b630",
+  "reviewed_at": "2026-12-22T15:51:52+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 5665,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 10158,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 10158,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11767,
+      "output_tokens": 4096,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1300,
+      "cache_read_input_tokens": 10158,
+      "cache_creation_input_tokens": 5693,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 5693,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 10158,
+    "write": 15851
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "SM-015.3",
+        "SM-015.6",
+        "Constraints: moxywolf-agent GitHub identity (SM-015 exception)"
+      ],
+      "question": "The constraint says the handoff PR opens with Dorian's own gh login, but SM-015.3 checks the login against the github: line on the sender's card. Do both accounts' cards name that same login? If not, which login must be in use for each sender?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "SM-015.3",
+        "SM-015.4"
+      ],
+      "question": "If a send exits 4 after the PR was actually created (for example, a lost response), a retry with the same slug is refused as a duplicate title. Does 'sending again is safe' apply only when no PR exists, and what should the user do when one does?"
+    }
+  ]
+}
