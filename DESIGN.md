@@ -2981,7 +2981,7 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 ### GO-037 – Local mode raises the goal tests' process limit to 1024
 
-**Status:** building. Approved by Dorian 2026-12-21 (card answer, 2026-12-21: “Raise it in local mode (Recommended)”).
+**Status:** done on merge of #545. Approved by Dorian 2026-12-21 (card answer, 2026-12-21: “Raise it in local mode (Recommended)”).
 
 **Spec:** The goal tests' container caps processes and threads at 256, a guard against a runaway fork. A goal test that runs a web app in development mode with a browser and a database needs more. In the Assured goal, a Next.js compile, Chromium and PostgreSQL together reached the cap, Next's compiler couldn't start a thread, and the app crashed mid-test. Local mode already raises the container's memory for this kind of workload. After this item it raises the process limit to 1024 the same way, for the goal tests and the holdout. The limit stays bounded, and onboarded goal mode's CI container is unchanged.
 
