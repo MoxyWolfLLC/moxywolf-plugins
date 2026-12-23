@@ -695,7 +695,13 @@ def lane_table(repo):
     check_lane_table(default, "default release-lanes.json")
     try:
         text = git(repo["path"], "show", f"{repo['head']}:{LANE_TABLE_REPO}")
-    except Exception:
+    except Exception as e:                               # only a table that isn't there means the default (GA-014)
+        try:
+            there = git(repo["path"], "ls-tree", "--name-only", repo["head"], "--", LANE_TABLE_REPO)
+        except Exception:
+            there = "unknown"
+        if there:
+            raise ReviewError("malformed_packet", f"{repo['path']}: {LANE_TABLE_REPO} at {repo['head'][:7]} can't be read: {e}")
         return default, "default"
     try:
         t = json.loads(text)

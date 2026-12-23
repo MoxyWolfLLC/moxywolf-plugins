@@ -368,7 +368,11 @@ def _goal_authority(out, repo, name, pr, get, owner, heads):
             bad(f"GitHub records a deployment of main to {live}, so a migration may reach production, which is the "
                 "Release Owner's call")
         for f in migrations:
-            found = erases(ge.at(repo["path"], tip, f) or "")
+            text = ge.at(repo["path"], tip, f)
+            if text is None:                             # nothing left to read, and a database may already hold it
+                bad(f"it removes the migration {f}, which is the Release Owner's call")
+                continue
+            found = erases(text)
             if found:
                 bad(f"{f} erases stored data ({found}), which is the Release Owner's call")
 

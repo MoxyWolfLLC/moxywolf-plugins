@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -301,6 +302,24 @@ class Covers(Fixture):
         self.setUp(); self.approve_goal(); self.stage(3, {"lib/owner-only.ts": "1\n"}, merge=True)
         self.stage(4, {"lib/owner-only.ts": "2\n"}, merge=True, branch="fix/other")
         self.refused(self.stage(10, delete=["lib/owner-only.ts"]), "it deletes lib/owner-only.ts")
+
+    def test_a_deleted_migration_stays_dorians_even_when_the_plan_names_it(self):
+        self.approve_goal(BRIEF, PLAN + f"   - Deletes: `{MIGRATIONS[0]}`\n")
+        self.stage(3, {MIGRATIONS[0]: "create table t (id int);\n"}, merge=True)
+        self.refused(self.stage(10, delete=[MIGRATIONS[0]]), "removes the migration")
+
+    def test_a_lane_table_that_is_there_and_cannot_be_read_is_not_the_default(self):
+        import peer_review
+        p = self.second_stage()
+        repo = {"path": str(self.repo), "base": p["base"]["sha"], "head": p["head"]["sha"]}
+        self.assertEqual(peer_review.lane_table(repo)[1], "default")
+        real = peer_review.git
+        def broken(path, *a):
+            if a[0] == "show":
+                raise RuntimeError("fatal: unable to read the object")
+            return ".gstack/release-lanes.json" if a[0] == "ls-tree" else real(path, *a)
+        with unittest.mock.patch.object(peer_review, "git", broken), self.assertRaisesRegex(peer_review.ReviewError, "can't be read"):
+            peer_review.lane_table(repo)
 
     def test_github_that_cannot_be_read_is_never_a_pass(self):
         p = self.second_stage()
