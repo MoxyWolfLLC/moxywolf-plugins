@@ -36,6 +36,15 @@ class QuestionsGoToCodex(unittest.TestCase):
         step0 = between(read("skills/session-start/SKILL.md"), "## Steps\n", "### Step 1: Resolve which project")
         self.assertIn(RULE, step0)
 
+    def test_session_start_says_what_governs_when_the_rule_did_not_load(self):
+        step0 = between(read("skills/session-start/SKILL.md"), "## Steps\n", "### Step 1: Resolve which project")
+        self.assertIn("carry on under the team rule and the project's own instructions", step0)
+
+    def test_refresh_adds_it_only_where_the_heading_is_missing(self):
+        text = read("commands/refresh-project-instructions.md")
+        self.assertIn(f"if the file has no `{HEADING}` heading", text)
+        self.assertIn("If the heading is there with different text, leave it and report the difference.", text)
+
     def test_the_briefing_reports_loaded_or_not_loaded(self):
         briefing = between(read("skills/session-start/SKILL.md"), "### Step 5: Display the briefing", "### Step 6:")
         self.assertIn("- Questions go to Codex: [loaded | not loaded", briefing)
