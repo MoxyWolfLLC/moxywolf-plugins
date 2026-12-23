@@ -122,6 +122,53 @@ class Onboarded(Fixture):
                          "the record on the tag is the one that counts")
         self.assertEqual(self.remote("goal/g1^1^1"), bad)
 
+    def fails_at(self, step):
+        """A patch under which a restart fails at one step: a git command before it runs, the push after origin
+        took it, the kept state's write, or the swarm folder's rename."""
+        real, write, rename = gv.git, Path.write_text, Path.rename
+
+        def git(repo, *a, **kw):
+            if a[0] == step:
+                raise gr.Refused("broken")
+            out = real(repo, *a, **kw)
+            if step == "push answer lost" and a[0] == "push":
+                raise gr.Refused("broken")
+            return out
+
+        def broken_write(path, *a, **kw):
+            if path.name == "attempt-1.state.json":
+                write(path, "{")                                       # half a file, as a full disk leaves it
+                raise OSError("broken")
+            return write(path, *a, **kw)
+
+        def broken_rename(path, target):
+            if path.name == "swarm":
+                raise OSError("broken")
+            return rename(path, target)
+        if step == "archive":
+            return mock.patch.object(Path, "write_text", broken_write)
+        if step == "swarm":
+            return mock.patch.object(Path, "rename", broken_rename)
+        return mock.patch.object(gv, "git", git)
+
+    def test_a_failure_at_any_step_loses_nothing_and_the_next_try_finishes(self):
+        for step, pushed in (("commit-tree", False), ("mktag", False), ("push", False), ("push answer lost", True), ("archive", True), ("swarm", True)):
+            with self.subTest(step):
+                self.setUp(); self.onboarded(); bad = self.build(); gr.merged(self.repo, "g1", bad, 1)
+                d, was = gr.run_dir("g1"), gr.load("g1")
+                (d / "swarm").mkdir(); (d / "swarm" / "log").write_text("kept")
+                with self.fails_at(step), self.assertRaisesRegex((gr.Refused, OSError), "broken"):
+                    self.restart()
+                self.assertEqual(gr.load("g1"), was, "the run's state is as it was")
+                self.assertEqual(len(gv.versions(self.repo)), int(pushed))
+                self.assertEqual(self.remote("goal/g1") != bad, pushed, "both or neither")
+                self.restart()
+                now = gr.load("g1")
+                self.assertEqual((now["outcome"], now["done"], len(now["attempts"])), (None, [], 1))
+                self.assertEqual(json.loads((d / "attempt-1.state.json").read_text()), was)
+                self.assertEqual((d / "swarm-attempt-1" / "log").read_text(), "kept")
+                self.assertEqual((self.remote("attempt/g1/1^{commit}"), self.remote("goal/g1^1"), len(gv.versions(self.repo))), (bad, bad, 1))
+
     def test_a_hold_and_another_repositorys_record_refuse_and_a_failed_build_does_not(self):
         self.onboarded(); self.build(); good = gr.load("g1")
         st = gr.load("g1"); gr.escalate(st, "spend", "ask", waits=True); gr.save(st)

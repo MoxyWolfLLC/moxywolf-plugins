@@ -242,11 +242,16 @@ def base_of(repo, goal_id, branch):
     return base
 
 
+def monthly(resources):
+    """The recorded cost of some resources in dollars a month, and the names of those whose cost isn't known."""
+    return {"monthly_usd": str(sum((Decimal(r["monthly_usd"]) for r in resources if r["monthly_usd"] != "unknown"), Decimal(0))),
+            "cost_unknown": sorted(r["name"] for r in resources if r["monthly_usd"] == "unknown")}
+
+
 def listing(repo):
-    rows = versions(repo)
-    costs = {f"{v['tag']}: {r['name']}": r["monthly_usd"] for v in rows for r in v["resources"]}
-    return {"versions": rows, "recorded_monthly_usd": str(sum((Decimal(c) for c in costs.values() if c != "unknown"), Decimal(0))),
-            "cost_unknown": sorted(n for n, c in costs.items() if c == "unknown"),
+    rows = [{**v, **monthly(v["resources"])} for v in versions(repo)]
+    total = monthly([{**r, "name": f"{v['tag']}: {r['name']}"} for v in rows for r in v["resources"]])
+    return {"versions": rows, "recorded_monthly_usd": total["monthly_usd"], "cost_unknown": total["cost_unknown"],
             "to_delete": "Ask the Release Owner once for the whole batch. Then delete each resource with its provider, and "
                          "each tag with: git push origin --delete <tag>. A dropped attempt's commits stay in its goal branch's history."}
 
