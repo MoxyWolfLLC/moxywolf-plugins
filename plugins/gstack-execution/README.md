@@ -182,6 +182,7 @@ Optional versioned context now complements the existing executable workflows. No
 
 ## Version history
 
+- **0.158.0**: XE-079. `peer_review.py open` refuses a Claude-built packet that couldn't fall back to OpenRouter, because the grant leaves a reviewer out or no key is set, unless `data_use.no_fallback` says why. A second reviewer that can't run gives way to the next, a review split into lanes falls back too, and `release` says when a risky change had only one reviewer.
 - **0.157.1**: GO-038. Local mode builds the goal sandbox image, when the host doesn't have it, before a pnpm install as it already did before an npm install, so a pnpm repository no longer fails on Docker's missing-image error.
 - **0.157.0**: XE-078. Claude and one persistent, read-only Codex thread on the Mac coordinate directly, so nobody carries messages between them. `codex_coordinator.py` delivers a request with `codex queue`, whether or not the Codex app has the thread open, waits for the answer and records both; an answer fits one exact commit, and a request is delivered at most once. `/gstack-coordinator` is the guide. It isn't an independent review: `/gstack-peer-review` still opens a fresh session. Tests: `test_codex_coordinator.py`; live receipts: `docs/evidence/xe-078-codex-coordinator-2026-12-21.md`.
 - **0.156.0**: `test_archify_plugin.py` pins Archify 3.4.0 at `50e924bcff4a9c89feb831b3ba94539e9cd84f72` and the archify plugin at 0.2.0.

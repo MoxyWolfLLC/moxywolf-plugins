@@ -161,7 +161,7 @@ class CriterionFilesTests(unittest.TestCase):
         pk = {"outcome": "o", "acceptance_criteria": criteria, "repos": self.repos, "changed_behavior": "b",
               "exclusions": [], "tests": {}, "release_owner": "dorianatmoxywolf", "coverage": {"status": "checked", "criteria": [{"item": "fixture", "criterion_no": 1, "declared": "fixture", "probability": 1.0}]},
               "data_use": {"owner": "dorianatmoxywolf", "classification": "internal", "allow_repository": True,
-                       "allow_history": True, "allowed_tools": ["codex", "claude", "openrouter-gpt"]}}
+                       "allow_history": True, "allowed_tools": ["codex", "claude", "openrouter-gpt"], "no_fallback": "fixture"}}
         f = self.tmp / "packet.json"; f.write_text(json.dumps(pk))
         root = Path(tempfile.mkdtemp(prefix="reviews-", dir=self.tmp))
         env = {k: v for k, v in os.environ.items() if k != "GSTACK_REVIEWER"} | ({"GSTACK_REVIEWER": reviewer} if reviewer else {})

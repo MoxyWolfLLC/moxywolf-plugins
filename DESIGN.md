@@ -1575,6 +1575,29 @@ gstack's own writes are narrow: its gates produce them from repository artifacts
 
 Scope is the write path, not the model. These items don't claim to make a prompt injection-proof.
 
+### SM-016 — Project init and session start send questions to Codex, not Dorian
+
+**Status:** done on merge of #551. Dorian, 2026-12-22 (5:27 PM PT): "You've got to stop asking me these questions. You should be asking these directly to Codex." Then "Add it", and (5:30 PM PT) "It needs to go into project init as well and session start as well." How it is wired follows Codex's answer to coordinator request `pi-codex-first-001`, decided at `879e799`, except where noted below.
+
+**Spec:** Claude kept bringing Dorian technical and design questions that Codex could answer, even after Dorian said to stop. After this item, every new project carries the rule in its own instructions, an existing one gets it when it's refreshed unless it already has its own version, and every session reads the rule before it asks its first question. Dorian then hears about approvals Dorian has reserved, spending past a limit and changes to Dorian's own decisions, and about a question that Codex and the council both failed to settle.
+
+**Complexity:**
+
+- Future-proofing: none. No runtime script, hook or setting is added. The rule is text that sessions follow, plus one test file that checks the text is there.
+- Direct use: the existing coordinator command asks Codex, and the existing team rule and council hooks still decide what happens when Codex can't answer.
+- Interfaces: one new reference file, which three existing commands read or copy from, and one new line in the session briefing.
+
+**Links introduced:** `/init-project`, `/session-start` and `/refresh-project-instructions` read `plugins/project-init/references/questions-go-to-codex.md`, the source of the rule's text. `/init-project` and `/refresh-project-instructions` copy that text into a project's saved instructions and loader stub. A copy can go out of date. `/session-start` reads the plugin's file each time, so the plugin's text governs a session whatever an old copy says. The file names the `/gstack-coordinator` command as the way to ask Codex, and the team rule `GitHub/Projects/_shared-memory/feedback_questions_go_to_council.md` for the reserved list and for what happens when Codex can't answer. If either is renamed, that step points at nothing. `/session-start`'s focus question keeps its existing link to DC-004's ask gate.
+
+**Acceptance criteria**
+
+1. `references/questions-go-to-codex.md` holds the rule. The first stop for a question is Codex, through `/gstack-coordinator`. Reserved approvals, spending past an approved limit and changes to Dorian's own decisions skip Codex and go to Dorian. When Codex can't be reached, or returns no answer it stands behind, the team rule applies as it stands: the council is asked next, and a question the council can't settle can still reach Dorian. The council's hooks still check every question card, a reserved one included, exactly as before.
+2. `/session-start` tells the session to read that file before it asks anything, for every project, and to print `Questions go to Codex: loaded` or `not loaded` with the reason in the briefing. When it is `not loaded`, the session carries on under the team rule and the project's own instructions. The focus question still goes through DC-004.
+3. `/init-project` tells the session to put the file's text, word for word, into the saved instructions and the loader stub. `/refresh-project-instructions` adds it to an existing project that lacks the heading. Where the heading is there with different text, it leaves the text alone and reports the difference.
+4. `tests/test_questions_go_to_codex.py` checks that the command and skill files carry the instructions in 1 to 3, in the right step. It reads text only, so it doesn't show that a live session follows them or prints the line. project-init moves to 0.54.0 (0.53.0 is SM-015's) and the marketplace versions move (CI-002).
+
+**Not in this item:** the team rule and the council's hooks (`ask_gate.py`) don't change, so the council stays the stop after Codex and a question it can't settle can still reach Dorian. Codex advised removing that last step (Q1, Q4 and Q5 of the same request); that changes a rule Dorian approved on 2026-11-30, so it needs Dorian's own word and is left out.
+
 ### TB-001 — Every record says where it came from
 
 **Status:** building. Criteria 1 to 5 are built in this change; criterion 6 follows when the weekly report scores P5 from the origin field.
@@ -4588,6 +4611,36 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** Dex; the memory server; a coordinator that writes code, merges or approves; coordination on a second Mac, whose thread would be its own.
 
+### XE-079 – A review whose first reviewer can't run goes to OpenRouter, or never opens
+
+**Status:** done on merge of #553. Approved by the Release Owner 2026-12-23: find why the XE-049.19 rule was ignored and correct it.
+
+**Spec:** On 2026-12-22 Codex ran out of credits in the last review of an overnight build, and the build waited for Codex's weekly reset instead of using OpenRouter. The packet allowed only Claude and Codex, copied from the plugin's own worked example, so the fallback had no reviewer it was allowed to use; the error named only Codex; and the shell had no OpenRouter key. The same packets had let 20 of that night's 30 rounds go on without the second reviewer a risky change calls for. After this item a review that couldn't fall back is refused before it opens unless its packet says why or a person forced one reviewer, a second reviewer that can't run gives way as the first does, and a review split into lanes falls back too.
+
+**Complexity:**
+
+- Future-proofing: none.
+- Direct use: the existing fallback chain, grant check and key lookup.
+- Interfaces: `peer_review.py open`, `round` and `release`.
+
+**Links introduced:** `data_use.no_fallback`, the packet's own words for why its code may not go to OpenRouter, which `open` reads and a reader finds in the review's `packet.json`; `shortfall.unavailable` and `second_fallbacks` in a round record, each second reviewer that couldn't run and why; a review lane's `ReviewError`, which crosses from the lane's process to the round through the existing process pool as its two fields, `outcome` and `detail`.
+
+**Acceptance criteria**
+
+1. `open` refuses a Claude-built packet, with exit 2 and before any review exists, when its grant leaves out `openrouter-gpt` or `openrouter-gemini`, naming what is missing, or when no OpenRouter key can be read. Two exceptions override the refusal on purpose: a `data_use.no_fallback` holding any nonblank text, which is recorded and not judged, and a reviewer forced through `GSTACK_REVIEWER`. Both waive only this refusal: which reviewers may see the code is still decided by `allowed_tools` alone, a forced reviewer of the builder's own family is still refused (XE-005), and a risky change under a forced reviewer still calls for a second one and records a shortfall without it.
+2. When a reviewer can't run and the grant left out what comes after it, the round's error names each reviewer skipped and why, and says not to wait. The message is advice to the agent reading it; nothing enforces it.
+3. A second reviewer that ends in `review_unavailable` or `unusable` gives way to the next permitted family, and one already found unavailable in the round isn't asked again; the round records each one and why in `second_fallbacks`. With none left, the first review stands and the round records `shortfall`, with the same list in `shortfall.unavailable`. Any other failure of a second reviewer still fails the round.
+4. `release` prints `SECOND REVIEWER MISSING` when the adjudicated round has a shortfall.
+5. A `ReviewError` raised in a review lane's process reaches the round with its outcome, so a lane review falls back.
+6. The Claude-built example packets in `/gstack-peer-review` and the peer-review contract grant `codex`, `openrouter-gpt` and `openrouter-gemini`, and a test holds them to it.
+7. `test_reviewer_fallback.py` replays 2026-12-22 through the real `open` and `round` commands, with a Codex that answers "Your workspace is out of credits" and a local server for OpenRouter. It fails on the code before this item. gstack-execution moves a minor version at its three sites, and the marketplace version moves.
+
+**Clarifications:**
+
+- None open.
+
+**Not in this item:** refusing a release for a shortfall, which XE-074 allows; granting DeepSeek by default; stopping an agent that chooses to wait anyway, whether after criterion 2's message or after every permitted reviewer has failed.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -5284,3 +5337,5 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-21: XE-078 added: Claude and one persistent Codex thread coordinate directly. Dorian replaced the Dex-first design at 22:08 PT (“Yes. Rewrite it with Codex as the persistent coordinator and remove Dex from the execution path.”) and kept its authority: “The $15 cap and conditional merge authorization remain approved.” The memory server in the first brief is dropped on “Carry the approved decisions and context in repository records.”
 - 2026-12-22: SM-015 added: “hand this to opencontrols” moves work to Dorian's other Cowork account. He asked for it (“build it”) and rejected a longer sentence (“You seriously want me to type all of this?”). Its one script opens the pull request with his own `gh` login, an exception to GA-005, because the Agent2Agent log requires the owner's commits and the receiving tasks wake only for that login.
 - 2026-12-22: SM-015's Complexity names `git push`. The first live run showed a cloud session can't create a branch over GitHub's API. No criterion changed.
+- 2026-12-22: SM-016 added: project init and session start send questions to Codex, not Dorian. Dorian: “It needs to go into project init as well and session start as well.” The wiring follows Codex's answer (`pi-codex-first-001`), except its advice to change the team rule.
+- 2026-12-23: XE-079 added: a review that could not fall back to OpenRouter is refused at open, and a second reviewer and a lane review fall back too.

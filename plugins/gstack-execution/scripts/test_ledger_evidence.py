@@ -190,7 +190,7 @@ def _fix_fixture():
     rid = st["review_id"]; rd = root / rid
     pk = json.loads((rd / "packet.json").read_text())     # the round's data-use gate needs the policy
     pk["data_use"] = {"owner": "dorianatmoxywolf", "classification": "internal", "allow_repository": True,
-                      "allow_history": True, "allowed_tools": ["claude", "codex"]}
+                      "allow_history": True, "allowed_tools": ["claude", "codex"], "no_fallback": "fixture"}
     (rd / "packet.json").write_text(json.dumps(pk))
     assert _round(d, root, rid, _reply(True)) == "blocking_findings"
     pr.cmd_disposition(types.SimpleNamespace(review_id=rid, items=["F1=fixed"]))
@@ -319,7 +319,7 @@ def test_a_first_round_checks_its_named_run_against_the_head_it_sends():
     rid = st["review_id"]; rd = root / rid
     pk = json.loads((rd / "packet.json").read_text())
     pk["data_use"] = {"owner": "dorianatmoxywolf", "classification": "internal", "allow_repository": True,
-                      "allow_history": True, "allowed_tools": ["claude", "codex"]}
+                      "allow_history": True, "allowed_tools": ["claude", "codex"], "no_fallback": "fixture"}
     (rd / "packet.json").write_text(json.dumps(pk))
     (d / "README.md").write_text("later\n"); subprocess.run(["git", "-C", str(d), "commit", "-qam", "later"], check=True)
     later = subprocess.run(["git", "-C", str(d), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
