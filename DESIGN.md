@@ -4581,7 +4581,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-079 – A review whose first reviewer can't run goes to OpenRouter, or never opens
 
-**Status:** done on merge of its pull request. Approved by the Release Owner 2026-12-23: find why the XE-049.19 rule was ignored and correct it.
+**Status:** done on merge of #553. Approved by the Release Owner 2026-12-23: find why the XE-049.19 rule was ignored and correct it.
 
 **Spec:** On 2026-12-22 Codex ran out of credits in the last review of an overnight build, and the build waited for Codex's weekly reset instead of using OpenRouter. The packet allowed only Claude and Codex, copied from the plugin's own worked example, so the fallback had no reviewer it was allowed to use; the error named only Codex; and the shell had no OpenRouter key. The same packets had let 20 of that night's 30 rounds go on without the second reviewer a risky change calls for. After this item a review that couldn't fall back is refused before it opens unless its packet says why or a person forced one reviewer, a second reviewer that can't run gives way as the first does, and a review split into lanes falls back too.
 
