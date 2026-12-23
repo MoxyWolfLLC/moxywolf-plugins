@@ -30,7 +30,7 @@
   goal_run.py blocked <id> --item N --reason <text>
         GO-017, a parallel run only: item N can't go on; Dorian is told at once (a review cap escalates as
         review_cap) and independent items continue. failed ends the run once nothing else can proceed
-  goal_run.py failed <id> --item N --reason <text>
+  goal_run.py failed <id> --item N --reason <text> [--cause build|other]
         item N's build ended without a merge (rounds_exhausted, review_unavailable, ...): the run
         stops with that reason
   goal_run.py call <id> --question <text> --options <json list> --proposed-by <fam/model>
@@ -405,12 +405,13 @@ def digest(state, item=None, unsure=None):
     return notify(state, "digest", head + "\n" + "\n".join(lines), item=item)
 
 
-def end(state, outcome, reason):
+def end(state, outcome, reason, may_restart=False):
+    """`may_restart`: the build itself went wrong, so goal_versions.py restart may start it over (GO-039)."""
     d = run_dir(state["goal"])
     stop, reasons, _ = gs.status(d / "spend.jsonl", (d / "goal" / "GOAL.md").read_text())
     if stop and not any(m["trigger"] == "spend" for m in state.get("messages", [])):
         escalate(state, "spend", "Spend reached its stop: " + "; ".join(reasons))   # whichever path ends the run
-    state["outcome"], state["reason"] = outcome, reason
+    state["outcome"], state["reason"], state["may_restart"] = outcome, reason, may_restart
     last = next((r for r in reversed(state["results"]) if r.get("unsure")), {})
     digest(state, unsure=last.get("unsure"))            # GO-006.1: one at the end, whatever the outcome
     save(state)
@@ -489,7 +490,7 @@ def next_step(repo, goal_id, base="origin/main"):
         return True, {"step": "finish", "branch": state["branch"], "spend": totals}
     if not remaining or capped:
         failing = sorted(set(ids) - set(state["passing"]))
-        return False, end(state, "exhausted", f"the plan ran out with goal tests still failing: {failing}")
+        return False, end(state, "exhausted", f"the plan ran out with goal tests still failing: {failing}", may_restart=not remaining)
     gate = brief_gate(state, remaining if state.get("parallel") else remaining[:1])
     if gate:
         return gate
@@ -795,13 +796,15 @@ def current_item(state, item, merging=True):
     return remaining
 
 
-def failed(goal_id, item, reason):
-    """An item build that ended without a merge ends the run."""
+def failed(goal_id, item, reason, build=False):
+    """An item build that ended without a merge ends the run. `build`: the code itself couldn't be made to
+    work, so the run may start over (GO-039); a review out of rounds or anything else is reported."""
     state = load(goal_id)
     current_item(state, item, merging=False)
     if "rounds_exhausted" in reason:
         escalate(state, "review_cap", f"Item {item} reached the review cap: {reason}")
-    return end(state, "stopped", f"item {item} ended without a merge: {reason}")
+    return end(state, "stopped", f"item {item} ended without a merge: {reason}",
+               may_restart=build and "rounds_exhausted" not in reason)
 
 
 def blocked(goal_id, item, reason):
@@ -864,7 +867,7 @@ def merged(repo, goal_id, head, item, unsure="", review_files=()):
     if bad:
         digest(state, item=remaining[0]["n"], unsure=unsure)
         escalate(state, "regression", f"Goal tests regressed at {head[:12]} after item {remaining[0]['n']}: " + "; ".join(bad))
-        return end(state, "stopped", "regression at " + head[:12] + ": " + "; ".join(bad))
+        return end(state, "stopped", "regression at " + head[:12] + ": " + "; ".join(bad), may_restart=True)
     digest(state, item=remaining[0]["n"], unsure=unsure)
     # ponytail: a finding's file stands in for its category, which findings don't carry
     if len(state["results"]) >= 2:
@@ -912,6 +915,8 @@ def spend_by_item(goal_id):
     def bucket(seg):
         return {"cost": str(sum((c for c in seg if c is not None), Decimal(0))), "calls": len(seg)}
     items, unattributed, prev, seen = {}, set(), 0, {}
+    for k, a in enumerate(state.get("attempts") or [], 1):   # GO-039: a dropped attempt's spend stays counted
+        seen[f"attempt {k}"], prev = costs[prev:a["spend_lines"]], a["spend_lines"]
     for r in state.get("results") or []:
         s = r.get("spend_lines")
         if s is None:
@@ -1276,6 +1281,7 @@ def record(goal_id):
              f"- Goal tests drafted by {', '.join(state['drafted_by'])}, read by {state['read_by']}",
              f"- Builder: {state['builder']}", f"- Goal branch: {state['branch']} from {state['main_at_start'][:12]}",
              f"- Spend: ${totals.get('total', '?')} across {json.dumps(totals.get('spent', {}))}; {totals.get('calls', '?')} counted calls",
+             *(f"- Started over once: {a['why']} Kept as {a['tag']}. Next: {a['next']}" for a in state.get("attempts") or ()),
              "", "## Items", ""]
     for i in state["items"]:
         lines.append(f"{i['n']}. {i['title']} - {'merged' if i['n'] in state['done'] else 'not built'}")
@@ -1786,8 +1792,10 @@ def _main(argv, repo=gb.ROOT):
             out = merged(repo, goal_id, opts["--head"], int(opts["--item"]), opts["--unsure"], files)
             print(json.dumps(out))
             return 1 if out.get("outcome") else 0
-        if cmd == "failed" and goal_id and set(opts) == {"--item", "--reason"}:
-            print(json.dumps(failed(goal_id, int(opts["--item"]), opts["--reason"])))
+        if cmd == "failed" and goal_id and set(opts) in ({"--item", "--reason"}, {"--item", "--reason", "--cause"}):
+            if opts.get("--cause", "other") not in ("build", "other"):
+                raise Refused("--cause is build (the code couldn't be made to work) or other")
+            print(json.dumps(failed(goal_id, int(opts["--item"]), opts["--reason"], opts.get("--cause") == "build")))
             return 1
         if cmd == "sync" and goal_id and not opts:
             token = os.environ.get("GITHUB_TOKEN")

@@ -3115,6 +3115,32 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 **Not in this item:** onboarded goal mode, which already ensures the image before its install; the sandbox Dockerfile itself.
 
+### GO-039 – A failed build is kept as a version and started over
+
+**Status:** review. Dorian, 2026-12-23: "How about versioning a project and starting over instead of deleting it, allowing for deletion of all previous versions at a later date?" The limits follow a GPT-6.3 answer the same day.
+
+**Spec:** When a goal's build goes wrong today the run stops and waits for Dorian, and the way out has been to delete or reset what was built. After this item the loop keeps the failed attempt as a version, with a note of why it was dropped and what to do differently, and starts over once on the same approved goal. The next attempt gets its own empty database. Old versions stay until Dorian approves deleting them, and a list shows what each still costs.
+
+**Complexity:**
+
+- Future-proofing: none. One attempt number, one script with two commands, no delete command.
+- Direct use: git's annotated tags hold the record in both goal modes, and `goal_run.py`'s state, spend ledger and run cap are reused.
+- Interfaces: the tag `attempt/<goal>/1`, whose message is a JSON record (goal, attempt, why, next, base, start, spent_usd, spend_lines, resources); `may_restart` and `attempts` in a run's `state.json`; `goal_run.py failed --cause build|other`; the key `attempt 1` in the spend split, which holds the ledger's first `spend_lines` lines.
+
+**Links introduced:** the tag `attempt/<goal>/1` points at the dropped attempt's last commit on origin (the goal branch's tip, or the failed item's commit that `--head` names), and `list` reads its message. A tag carrying no such record is refused by name. `state.json`'s `attempts` names the tag.
+
+**Acceptance criteria**
+
+1. `goal_versions.py restart` pushes two things together, both or neither: the tag at origin's `goal/<id>` (or, with `--head`, at a commit on origin that holds all of `goal/<id>` and the item that never reached it), and one commit whose parents are that tip and origin's base branch and whose files are the base's. The push is refused unless the branch is still at the commit it read. No history is rewritten, reset or deleted, and stages already merged stay. It touches no local branch or tag, and prints the fast-forward that brings a checkout up to the new start.
+2. The goal, its tests, items, messages, limits and spending stay as they are. In a run by `goal_run.py` the done items, results and brief checks start empty, and the earlier state is kept as `attempt-1.state.json`. In local mode, which keeps no state, `--spent-usd` is required and recorded.
+3. It starts over only before finalize, and only for a run still in progress or one that ended because a goal test regressed, an item couldn't be built (`failed --cause build`; any other cause ends it), or every plan item was built with tests still failing. It reads HALT and the goal's folder on the base again first, and in a repository set up for goal mode a missing run record is refused, never read as local mode. XE-049.6 stands: a failed holdout, a spend stop, and a review out of rounds end the goal. So do HALT, a changed goal and Dorian's stop. GO-031's cap applies.
+4. Once per goal, read from the tag or from the restart's own commit in the branch, so deleting old versions gives no second try. A second restart is refused, and so is one with local commits origin doesn't have. A push that failed used nothing up. A restart whose push worked but whose run state wasn't written finishes from the tag's own record when it's run again.
+5. Each resource is named with its monthly cost, or `unknown`, and whether it holds test or retained content; `--no-resources` says there are none. Retained content refuses the restart. The script calls no provider.
+6. `goal_versions.py list` prints every version with its record, the monthly total as recorded when each was dropped, and the resources whose cost isn't known. It deletes nothing and says how, once Dorian approves the batch. Deleting a tag leaves the dropped commits in the goal branch's history.
+7. `test_goal_versions.py` covers 1 to 6 against a real local origin, a failure after each step included.
+
+**Not covered in code:** local mode has no record of whether the holdout ran, so there the command's text is what stops a restart after it. That the next attempt gets a fresh database, inside the approved monthly cost, is also an instruction.
+
 ## Twelfth objective: the Chief of Staff
 
 Opened 2026-10-06. That morning the marketplace took in eight department agents from headcount (`cbrock84/headcount` at `98d1c17`, MIT): finance, people, it-operations, security, pmo, operations, corporate-strategy and customer-experience. Each one is good inside its own remit. None of them knows the others exist, and nobody owns routing an ask between them, running them on a schedule or keeping track of what they decided. Dorian asked for a Chief of Staff to do that job, built to three outside sources: Anthropic’s Claude Managed Agents article, the Agent SDK cookbook’s Chief of Staff agent, and AI Maker’s “AI Chief of Staff setup” post (all read 2026-10-06).
@@ -5518,3 +5544,4 @@ Opened 2026-12-23 on Dorian's words (11:57 AM PT): "We are going with LeadFeeder
 - 2026-12-23: SM-017 added: Claude and Codex read one shared rules file in each repository and project folder. Dorian: “yes”, to the offer quoted in the item.
 - 2026-12-23: XE-079 added: a review that could not fall back to OpenRouter is refused at open, and a second reviewer and a lane review fall back too.
 - 2026-12-23: GA-014 added: the Release Owner's approval of a goal is the instruction to merge its reviewed pull requests into `main`, migrations and the goal's own deletions included, and drafting refuses a plan line that waits on him without naming which of his own calls it is. It amends GA-010 criterion 1, GA-011 criterion 4 and GO-011 criterion 2. Dorian, 2026-12-23: “why would I have to do that if the rule is that I set the goal and then test production afterward?” and “Again, how is that rule going to be fixed permanently for all future goals and all future projects in the plugin?” The design was checked by gpt-6.3-astra, which asked for the brief's own word on production and for the test of who made a deleted file. Merging this pull request with his approving review is his approval of the two protections it loosens.
+- 2026-12-23: GO-039 added: a goal build that goes wrong is kept as a version and started over once, on Dorian's words that day ("How about versioning a project and starting over instead of deleting it"). XE-049.6 is unchanged: a failed holdout, a spend stop and a review out of rounds still end the goal.
