@@ -123,21 +123,20 @@ def load(goal_dir):
 # GA-014: approving the goal is Dorian's one step before the test at the end. A plan line that waits on
 # him is refused unless it names, on the same line, which of his own calls it is (`behavior`: the line says
 # what the product does when he uses it, not what the build waits for).
-STOP_REASONS = ("production", "erase", "spend", "protected", "goal-change", "acceptance", "behavior")
+STOP_REASONS, STOP_TAG = gguard.STOP_REASONS, gguard.STOP_TAG   # one home: the merge gate reads them too
 HIM = r"(?:Dorian|the Release Owner)"
 WAITS_ON_HIM = re.compile(
     rf"\bwait(?:s|ing)?\b[^.;]*\b{HIM}\b"
     rf"|\b(?:until|unless|before|after|once|when|if|without)\s+{HIM}(?:'s)?\s+(?:\w+\s+)?(?:say|approv|instruct|confirm|agree|decid|merg|accept|allow|permi|sign|ok|go-ahead|word|yes|review)\w*"
     rf"|\b(?:need|require|ask|await|get|have|has)(?:s|ing)?\s+{HIM}\b"
     rf"|\b{HIM}(?:'s)?\s+(?:own\s+)?(?:must\s+|has to\s+|needs to\s+)?(?:approve|instruct|confirm|merge|decide|permission|instruction|approval|go-ahead|sign-off)\w*", re.I)
-STOP_TAG = re.compile(r"\bStop:\s*(?:(" + "|".join(STOP_REASONS) + r")\b|his words\s+[\"\u201c][^\"\u201d]+[\"\u201d])\s*\.?\s*$", re.I)
 NO_WAIT = re.compile(rf"\b(?:not|never|without|nobody|don't|doesn't)\s+(?:\w+\s+)?(?:wait|ask|need)\w*[^.;]*?{HIM}", re.I)
 
 
 def plan_stops(plan):
     """(kept, refused): PLAN.md's lines that end in a `Stop:` reason, and those that wait on Dorian without one.
-    ponytail: text matching, so a wait worded another way passes here; the merge gate itself doesn't
-    read the plan (goal_guard.goal_authority), so such a line can't close a merge."""
+    ponytail: text matching, so a wait worded another way passes here; the merge gate holds only for a
+    `Stop:` line (goal_guard.plan_holds), so such a line can't close a merge."""
     lines = [ln.strip() for ln in plan.splitlines()]
     return [x for x in lines if STOP_TAG.search(x)], [x for x in lines if WAITS_ON_HIM.search(NO_WAIT.sub(" ", x)) and not STOP_TAG.search(x)]
 

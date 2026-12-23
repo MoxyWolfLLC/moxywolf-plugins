@@ -222,6 +222,26 @@ SQL_COMMENT = re.compile(r"--[^\n]*|/\*.*?\*/", re.S)
 DELETES_LINE = re.compile(r"^\s*[-*]\s+Deletes:\s*(`[^`]+`(?:\s*,\s*`[^`]+`)*)\.?\s*$", re.M)
 
 
+# GA-014: how a PLAN.md line says it waits on Dorian for one of Dorian's own calls. goal_new.py refuses any other wait.
+STOP_REASONS = ("production", "erase", "spend", "protected", "goal-change", "acceptance", "behavior")
+STOP_TAG = re.compile(r"\bStop:\s*(?:(" + "|".join(STOP_REASONS) + r")\b|his words\s+[\"\u201c][^\"\u201d]+[\"\u201d])\s*\.?\s*$", re.I)
+MERGES = re.compile(r"\b(?:merg|migrat|delet|stage|main\b)", re.I)
+
+
+def plan_holds(plan):
+    """The approved plan's `Stop:` lines that keep a goal's closed merges for Dorian: Dorian's quoted words, one
+    that isn't well formed, and a reason on a line about merging. `acceptance` and `behavior` say what Dorian
+    does with the finished goal. A line can't say which pull request it means, so it holds each closed one."""
+    out = []
+    for line in (ln.strip() for ln in plan.splitlines()):
+        if re.search(r"\bStop:", line, re.I):
+            m = STOP_TAG.search(line)
+            reason = (m.group(1) or "").lower() if m else ""
+            if not reason or (reason not in ("acceptance", "behavior") and MERGES.search(line[:m.start()])):
+                out.append(line)
+    return out
+
+
 def deletes_named(plan):
     """The paths or globs an approved PLAN.md says it deletes: a `- Deletes: `path`, `path`` criterion
     that holds nothing else. goal_new.py refuses a plan with a malformed one."""
@@ -316,6 +336,8 @@ def _goal_authority(out, repo, name, pr, get, owner, heads):
         bad(f"a later version of this goal is approved: {', '.join(later)}")
     if gb.base_branch(brief) != "main":
         bad(f"the goal's base branch is {gb.base_branch(brief)}, not main")
+    for line in plan_holds(plan):
+        bad(f"the approved plan keeps this merge for the Release Owner: {line[:200]!r}")
     reviews, page = [], 1
     while True:
         got = need(f"repos/{name}/pulls/{pr['number']}/reviews?per_page=100&page={page}")
