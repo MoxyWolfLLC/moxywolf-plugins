@@ -31,7 +31,7 @@ Never rewrite untouched sections. Never regenerate the file from the template. I
 
 ## STEP 4 — Stamp + emit the loader stub
 
-Take the skeleton from the vault spec (section 2 for vault-only, section 2b for org-shared), substitute `<PROJECT_NAME>`, add `references/questions-go-to-codex.md` word for word after its opening paragraph unless the skeleton already has that heading (SM-016), and output the result **verbatim in a fenced code block**. Above it, tell the user:
+Take the skeleton from the vault spec (section 2 for vault-only, section 2b for org-shared), substitute `<PROJECT_NAME>`, add `references/questions-go-to-codex.md` word for word after its opening paragraph (SM-016; if the skeleton already has the heading `## Questions go to Codex, not Dorian — MANDATORY`, replace that whole section with the file's text), and output the result **verbatim in a fenced code block**. Above it, tell the user:
 
 > Copy this into Cowork → Settings → Project Instructions for **<PROJECT_NAME>**, replacing the full text currently there. The full instructions stay on disk; this stub just points at them, so you paste it once and never re-paste when rules change.
 
