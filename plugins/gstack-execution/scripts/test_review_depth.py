@@ -322,7 +322,7 @@ class Xe075Round(unittest.TestCase):
                "prior_findings": [], "repos": [{"path": str(repo), "base": base, "head": head}],
                "model_selection": {"booleans": {"risky": True}},
                "data_use": {"owner": "dorianatmoxywolf", "classification": "internal", "allow_repository": True,
-                            "allow_history": True, "allowed_tools": ["codex", "openrouter-gemini"],
+                            "allow_history": True, "allowed_tools": ["codex", "openrouter-gemini"], "no_fallback": "fixture",
                             "allowed_commands": [], "output_roots": [str(self.tmp)]}}
         (self.tmp / "packet.json").write_text(json.dumps(pkt))
         self.env = mock.patch.dict(os.environ, {"GSTACK_PEER_REVIEW_DIR": str(self.tmp),

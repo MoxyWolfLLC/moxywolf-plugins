@@ -1318,7 +1318,7 @@ class EndToEndDemonstration(RunnerFixture):
                   "release_owner": "dorianatmoxywolf", "model_selection": {"status": "checked", "mode": "shadow"},
                   "coverage": {"status": "checked", "criteria": [{"item": i, "criterion_no": 1, "declared": criterion, "probability": 0.95} for i in items]},
                   "data_use": {"owner": "dorianatmoxywolf", "classification": "test", "allow_repository": True,
-                               "allow_history": True, "allowed_tools": ["claude", "codex"]}}
+                               "allow_history": True, "allowed_tools": ["claude", "codex"], "no_fallback": "fixture"}}
         if lanes is not None:
             packet["review_lanes"] = lanes                   # XE-049.13: the whole-goal packet carries it; an item packet doesn't
         f = Path(self.tmp.name, f"packet-{head[:7]}.json"); f.write_text(json.dumps(packet))
