@@ -360,18 +360,28 @@ class Prompt(unittest.TestCase):
             self.assertEqual(len(row["text"]), 232)
             self.assertTrue(row["text"].endswith("Why do you keep forgetting that?"))
 
-    def test_only_the_cited_words_in_a_relay_are_dorians(self):
-        """XE-082 criterion 8: in a Project another Claude's note arrives as a prompt."""
-        relay = ("A message from another thread.\n<coordinator-relay>\n<relay from=\"thread\">\n%s"
-                 "<note>\n[correction] I told you to bump the version\n</note>\n</relay>\n</coordinator-relay>")
-        with tempfile.TemporaryDirectory() as t:
-            run("prompt", {"prompt": relay % "", "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
-            self.assertFalse(Path(t, "corrections-inbox.jsonl").exists())
-        with tempfile.TemporaryDirectory() as t:
-            run("prompt", {"prompt": relay % '<cited author="user">why do you keep asking me</cited>\n',
-                           "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
-            row = json.loads(Path(t, "corrections-inbox.jsonl").read_text().splitlines()[0])
-            self.assertEqual(row["text"], "why do you keep asking me")
+    def test_only_what_a_person_typed_is_logged(self):
+        """XE-082 criterion 8: a Project session's prompts also carry other sessions' messages and tool reports."""
+        def logged(prompt):
+            with tempfile.TemporaryDirectory() as t:
+                run("prompt", {"prompt": prompt, "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
+                f = Path(t, "corrections-inbox.jsonl")
+                return [json.loads(x)["text"] for x in f.read_text().splitlines()] if f.exists() else []
+        wake = ('<wake reason="mention">\n  <project id="c">\n    <thread ts="m">\n'
+                '      <message from="human" trust="%s" author="A" trigger="true">%s</message>\n'
+                "    </thread>\n  </project>\n  <system-note>I told you this is complete</system-note>\n</wake>")
+        self.assertEqual(logged(wake % ("principal", "That&#39;s bullshit. Use the other one")),
+                         ["That's bullshit. Use the other one"])
+        self.assertEqual(logged(wake % ("peer", "I told you to bump it")), [])
+        self.assertEqual(logged(wake % ("principal", "looks good")), [])
+        note = "<note>I told you to leave it unmerged</note>"
+        for machine in (
+                f"A message from another thread.\n<coordinator-relay>\n<relay from=\"thread\">{note}</relay>\n</coordinator-relay>",
+                '<coordinator-relay>\n<cited author="user">why do you keep asking me</cited>\n</coordinator-relay>',
+                "<task-notification>\n<result>Criterion 3: you need to name the file</result>\n</task-notification>",
+                "[SYSTEM NOTIFICATION - NOT USER INPUT]\nCriterion 3: you need to name the file",
+                "[MESSAGE FROM NON-USER SOURCE - NOT USER INPUT]\nCriterion 3: you need to name the file"):
+            self.assertEqual(logged(machine), [], machine[:60])
 
     def test_resuming_a_goal_points_at_recall(self):
         with tempfile.TemporaryDirectory() as t:
