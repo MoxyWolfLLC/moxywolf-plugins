@@ -70,6 +70,17 @@ class Absorb(unittest.TestCase):
             R.absorb(text + '| Knock first | "Knock" (2026-12-23) | home.md |  | prose-only |\n', t)
             self.assertIn("knock-first: outcome", "\n".join(R.check(R.load(t))))
 
+    def test_a_new_title_never_takes_another_rule_s_file(self):
+        long = next(r["title"] for r in R.load().values() if len(re.sub(r"[^a-z0-9]+", "-", r["title"].lower())) > 71)
+        row = '| {} | "x" (2026-12-23) | home.md |  | prose-only |\n'
+        with tempfile.TemporaryDirectory() as t:
+            shutil.copytree(R.BUNDLE, t, dirs_exist_ok=True)
+            before = {p.name: p.read_bytes() for p in Path(t).iterdir()}
+            for new in ([long + " and then some"], ["Index"], ["Knock " * 15 + "once", "Knock " * 15 + "twice"]):
+                with self.subTest(new=new), self.assertRaisesRegex(R.co.Refused, "same file name"):
+                    R.absorb(R.table(R.load(t), t) + "".join(row.format(x) for x in new), t)
+                self.assertEqual({p.name: p.read_bytes() for p in Path(t).iterdir()}, before)
+
 
 class Correct(unittest.TestCase):
     """/correct reads and writes the rule files; the table only ever comes out."""
