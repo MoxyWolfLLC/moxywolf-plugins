@@ -4587,7 +4587,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Complexity:**
 
-- Future-proofing: none. One subcommand and one test class.
+- Future-proofing: none. One new subcommand, one changed status rule in `apply`, and one test class.
 - Direct use: `corrections.py`, `test_corrections.py`, `docs/corrections.md`, `/correct`, the README, the version sites.
 - Interfaces: the replay is text in the existing `check` cell; the table's columns and statuses don't change.
 
@@ -4595,14 +4595,14 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Acceptance criteria**
 
-1. `corrections.py replays --table <t> --repo <r>` exits 2 when a rule whose source holds `again <date>` is `enforced` and names no replay.
-2. It runs each named replay on the checkout, where it must pass, and on the named commit with today's test file, where it must fail by assertion. A crash, a skip, a missing test, a commit outside the branch's history or an unreadable replay is refused.
+1. `corrections.py replays --table <t> --repo <r>` exits 2 when a rule whose source holds at least one `again <date>` (the original correction and one repeat: corrected twice) is `enforced` and names no replay. The same rule with any other status is open, not refused.
+2. It runs each named replay on the checkout, where it must pass, and on the named commit with today's test file, where it must fail by assertion. A crash, a skip, a missing test, a commit outside the branch's history or an unreadable replay is refused, exit 2.
 3. It prints `open: <rule>` for each repeated rule not enforced, then the counts, and exits 0: an open rule is reported, not refused.
 4. `test_corrections.py` runs it on this repository's own table, so the required tests check, which fetches full history, holds the rule.
 5. When `apply` adds a new sighting to an `enforced` row, it sets the row to `planned`, whether or not the row names a replay: the check has just missed one. The row is `enforced` again when a build adds a replay of the new miss.
 6. The goal-mode lessons row, repeated with no replay, moves to `planned`; the questions row names DC-010's test.
 
-**Known limits, stated:** a replay stops the same miss from coming back. It doesn't show that the rule holds everywhere, or that an open rule will get built.
+**Known limits, stated:** a replay stops the same miss from coming back. It doesn't show that the rule holds everywhere, or that an open rule will get built. Code can't tell whether a named replay covers the newest miss or an older one; the review of the change that sets a row back to `enforced` judges that.
 
 ## Boundary tests
 
