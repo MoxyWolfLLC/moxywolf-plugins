@@ -40,7 +40,7 @@ Product Orchestrator is the board of directors. This plugin is the factory floor
 | `/gstack-investigate` | Root cause debugging with hypothesis testing | Full — git + grep + read |
 | `/gstack-cso` | Security audit (OWASP + STRIDE + supply chain) | Full — grep + code analysis |
 | `/gstack-ship` | Test + review + PR creation pipeline | Partial — needs `gh` CLI for PR |
-| `/gstack-design` | Design system consultation and generation | Full — analysis + code gen |
+| `/gstack-design` | Interface design from a contract, one component kit and screenshots (XE-081) | Full — analysis + code gen |
 | `/gstack-qa` | Browser QA testing with bug fixing | Full — via Claude in Chrome |
 | `/gstack-browse` | Browser-based page verification and dogfooding | Full — via Claude in Chrome |
 
