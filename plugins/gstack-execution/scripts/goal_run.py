@@ -620,6 +620,21 @@ def pr_comments(get, name, number):
             return out
 
 
+def goal_approval(get, name, path, review, p):
+    """GA-014: goal_guard.goal_authority for the goal pull request `p` into main, read only when the
+    whole-goal review closed the lane, and only on what closed it in this repository. release_relation
+    and checks_green judge the head, so the pull request's own is accepted here."""
+    lane = (review or {}).get("release_lane") or {}
+    if lane.get("lane") != "closed":
+        return None
+    others = sorted({m.get("repo") for m in lane.get("matched") or ()} - {Path(path).resolve().name})
+    if others:
+        return {"ok": False, "goal": None, "problems": [f"the review's lane is also closed by {', '.join(map(str, others))}"]}
+    head = p["head"]["sha"]
+    return gguard.goal_authority({"path": str(path), "base": p["base"]["sha"], "head": head}, name, p, get,
+                                 review.get("release_owner"), {head})
+
+
 def may_usage(opts):
     """GO-013: what's wrong with a `may` call's shape, or None. Checked before anything is read or
     written, so a wrong class (`push` for `vcs.push`) or a wrong resource form exits 2 with the form
@@ -649,7 +664,7 @@ def may_usage(opts):
 
 
 def act(repo, goal_id, klass, resource, environments, base="origin/main", head=None, review=None, checks=None, pr=None,
-        sync=False, comments=None):
+        sync=False, comments=None, authority=None):
     """GO-005.4 and .5 before an action the runner or a builder takes: a push, pull request or merge
     first rechecks what it would set off and stops the run if that changed since the start; then the
     ledger (or, for an item merge, DR-113's conditions) must allow it, or it's Dorian's."""
@@ -684,7 +699,8 @@ def act(repo, goal_id, klass, resource, environments, base="origin/main", head=N
     if klass == "merge" and resource == "main" and state.get("final_pr"):
         if head is None or review is None or checks is None or pr is None:
             raise Refused("a merge into main names its pull request, its head, its review and the checks at that head")
-        gguard.final_merge_allowed(release_relation(repo, goal_id, state, review, head, pr), review, checks, pr, comments)
+        gguard.final_merge_allowed(release_relation(repo, goal_id, state, review, head, pr), review, checks, pr, comments,
+                                    authority)
         bind_final(state, review_id=review.get("review_id"))     # GO-012.2: the review that allowed the merge
         return {"allowed": klass, "resource": resource, "by": "GO-011.2"}
     if klass == "merge":
@@ -1501,9 +1517,11 @@ def _execute(goal_id, state, action, observed, get, put, repo_name):
         checks = gguard.latest_checks(runs.get("check_runs") or [])
         prd = {"number": pr["number"], "head": pr["head"]["sha"], "base_ref": pr["base"]["ref"], "base": pr["base"]["sha"]}
         comments = pr_comments(get, name, prd["number"]) if ch["target"] == "main" else None   # GA-011
+        approval = goal_approval(get, name, ch.get("path") or ".", review, pr) if ch["target"] == "main" else None   # GA-014
         save(state)
         act(Path(ch.get("path") or "."), goal_id, "merge", ch["target"], environments_of(get, name),
-            base=prd["base"], head=ch["head"], review=review, checks=checks, pr=prd, comments=comments)
+            base=prd["base"], head=ch["head"], review=review, checks=checks, pr=prd, comments=comments,
+            authority=approval)
         state = load(goal_id); delivery = state["delivery"]; ch = delivery["changes"][cid]
         ch["merge_requested"] = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "head": ch["head"], "pr": ch["pr"]}
         save(state)
@@ -1820,9 +1838,10 @@ def _main(argv, repo=gb.ROOT):
                 ge.git(repo, "fetch", "--no-tags", "origin", f"+refs/pull/{pr['number']}/head:refs/remotes/origin/pr/{pr['number']}")
             comments = (pr_comments(get, name, pr["number"])   # GA-011: a closed goal lane's instruction
                         if pr and opts["--resource"] == "main" else None)
+            approval = goal_approval(get, name, repo, review, p) if pr and opts["--resource"] == "main" else None   # GA-014
             print(json.dumps(act(repo, goal_id, opts["--action"], opts["--resource"], environments_of(get, name),
                                  head=opts.get("--head"), review=review, checks=checks, pr=pr, sync="--sync" in opts,
-                                 comments=comments)))
+                                 comments=comments, authority=approval)))
             return 0
         if cmd == "resync" and goal_id and set(opts) == {"--head"}:
             print(json.dumps(resync(repo, goal_id, opts["--head"])))

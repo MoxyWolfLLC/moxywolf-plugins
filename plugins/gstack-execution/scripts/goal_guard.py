@@ -213,15 +213,179 @@ def release_relationship(state, head, pr, pinned, scope_problems=()):
     return {"ok": not problems, "finalized_head": finalized, "tested_head": tested, "pr": final_pr, "problems": problems}
 
 
-def closed_lane_instructed(review, pr, comments):
+# --- GA-014: the approval of a goal is the instruction to merge it ------------------------------
+
+PRODUCTION_LINE = re.compile(r"^production:\s*no production deployment\b.*\bdatabase\b", re.I)
+ERASES = re.compile(r"\b(?:drop\s+(?:table|schema|column|database|materialized\s+view)|truncate)\b", re.I)
+SQL_COMMENT = re.compile(r"--[^\n]*|/\*.*?\*/", re.S)
+DELETES_LINE = re.compile(r"^\s*[-*]\s+Deletes:\s*(.+)$", re.M)
+
+
+def deletes_named(plan):
+    """The paths an approved PLAN.md says it deletes: a `- Deletes: `path`, `path`` criterion."""
+    return [g for line in DELETES_LINE.findall(plan) for g in re.findall(r"`([^`]+)`", line)]
+
+
+def production_untouched(brief):
+    """Whether the approved brief says, among its Non-goals, `production: no production deployment,
+    database, ...`. Silence isn't a yes: what a host does with a merge isn't on GitHub to read."""
+    return any(PRODUCTION_LINE.match(x) for x in gb.bullet_lines("Non-goals", gb.sections(brief).get("Non-goals", ""), []))
+
+
+def goal_authority(repo, name, pr, get, owner, heads=None):
+    """GA-014: does the Release Owner's approval of a goal cover this goal pull request into main, whose
+    lane is closed only by what a goal's approval opens (the lane table's `goal_opens`)? `repo` is
+    {path, base, head}: the checkout and the range the review read. `pr` is the pull request as GitHub
+    has it, `get` reads the API (None on a 404), `heads` are the heads the caller accepts for the pull
+    request (the reviewed one, unless it knows better). Returns {ok, goal, problems, ...} with the
+    approving review it stands on. Anything that can't be read is a problem, never a pass, and sets
+    `unreadable`. It judges the authority alone: the review, its gates and the required checks are the
+    callers' own, as in every other lane."""
+    out = {"ok": False, "goal": None, "problems": []}
+    try:
+        _goal_authority(out, repo, name, pr, get, owner, heads or {repo["head"]})
+    except (Exception, SystemExit) as e:
+        out["unreadable"] = True
+        out["problems"].append(f"the goal's approval couldn't be read: {type(e).__name__}: {e}")
+    out["ok"] = not out["problems"]
+    return out
+
+
+def _goal_authority(out, repo, name, pr, get, owner, heads):
+    from urllib.parse import quote
+    import peer_review
+    bad = out["problems"].append
+    head, base = pr.get("head") or {}, pr.get("base") or {}
+    ref = str(head.get("ref") or "")
+    goal_id = ref[len("goal/"):] if ref.startswith("goal/") else ""
+    if not ge.GOAL_ID.match(goal_id) or base.get("ref") != "main":
+        return bad(f"{ref or 'the pull request'} into {base.get('ref')} isn't a goal branch into main")
+    out["goal"] = goal_id
+    if (head.get("repo") or {}).get("full_name") != name:
+        return bad(f"the branch {ref} isn't in {name}")
+    if head.get("sha") not in heads:
+        bad(f"PR #{pr.get('number')} is at {str(head.get('sha'))[:12]}, not the reviewed head")
+    if str(owner or "").casefold() != gb.OWNER:
+        bad(f"the review's Release Owner is {owner}, not {gb.OWNER}")
+
+    fork = ge.git(repo["path"], "merge-base", repo["base"], repo["head"]).strip()
+    lane = peer_review.release_lane([{**repo, "base": fork}])
+    shut = sorted({m.get("effect") or m["path"] for m in lane["matched"] if not m.get("goal_opens")}) if lane["lane"] == "closed" else []
+    if shut:
+        bad(f"a goal's approval doesn't open {', '.join(shut)}")
+
+    adding = gb._adding_pr(goal_id, name, get)
+    if adding is None:
+        return bad(f"no merged pull request into main adds goals/{goal_id}/, so there is no approval")
+    record, errors = gb.verify(goal_id, adding, name, get)
+    for e in errors:
+        bad(e)
+    out.update(approval_pr=record.get("approval_pr") or adding, approval_review=record.get("review_id"),
+               approval_head=record.get("approval_head") or record.get("head"))
+
+    def on_main(f):
+        return gb._decode(get(f"repos/{name}/contents/goals/{goal_id}/{f}?ref=main") or {})
+    brief, plan = on_main("GOAL.md"), on_main("PLAN.md")
+    names = {e["name"] for e in get(f"repos/{name}/contents/goals?ref=main") or []}
+    if get(f"repos/{name}/contents/goals/{goal_id}/HALT?ref=main") is not None:
+        bad(f"goals/{goal_id}/HALT is on main")
+    m = re.match(r"^(.+)-([1-9][0-9]*)$", goal_id)
+    stem, n = (m.group(1), int(m.group(2))) if m and int(m.group(2)) > 1 else (goal_id, 1)
+    later = sorted(x for x in names if re.fullmatch(re.escape(stem) + r"-[1-9][0-9]*", x) and int(x.rsplit("-", 1)[1]) > n)
+    if later:
+        bad(f"a later version of this goal is approved: {', '.join(later)}")
+    if gb.base_branch(brief) != "main":
+        bad(f"the goal's base branch is {gb.base_branch(brief)}, not main")
+    reviews, page = [], 1
+    while True:
+        got = get(f"repos/{name}/pulls/{pr['number']}/reviews?per_page=100&page={page}") or []
+        reviews += got
+        if len(got) < 100:
+            break
+        page += 1
+    his = [r["state"] for r in reviews if (r.get("user") or {}).get("login") == gb.OWNER
+           and r["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")]
+    if his and his[-1] == "CHANGES_REQUESTED":
+        bad(f"{gb.OWNER} requested changes on PR #{pr['number']}")
+
+    entries = peer_review.diff_entries(ge.git(repo["path"], "diff", "--raw", "-z", f"{fork}..{repo['head']}"))
+    allowed = [g.strip("`") for g in gb.bullet_lines("Allowed paths", gb.sections(brief).get("Allowed paths", ""), [])]
+    allowed.append(f"goal-runs/{goal_id}/**")            # the run record finalize adds (GO-003.7)
+    outside = sorted({f for f, _, _ in entries if not any(ge.path_in(g, f) for g in allowed)})
+    if outside:
+        bad(f"outside the goal's Allowed paths: {', '.join(outside[:5])}" + (f" and {len(outside) - 5} more" if len(outside) > 5 else ""))
+
+    opens = json.loads(peer_review.LANE_TABLE_DEFAULT.read_text(encoding="utf-8"))["lanes"]["closed"]["goal_opens"]
+    migrations = sorted({f for f, _, _ in entries if peer_review._lane_matches(f, opens["paths"])})
+    if migrations:
+        if not production_untouched(brief):
+            bad("the brief's Non-goals don't say `production: no production deployment, database, ...`, so a migration "
+                "may reach production, which is the Release Owner's call")
+        live = production_on_main(name, get)
+        if live:
+            bad(f"GitHub records a deployment of main to {live}, so a migration may reach production, which is the "
+                "Release Owner's call")
+        for f in migrations:
+            text = ge.at(repo["path"], repo["head"], f)
+            found = ERASES.search(SQL_COMMENT.sub(" ", text or ""))
+            if found:
+                bad(f"{f} erases stored data ({' '.join(found.group(0).split())}), which is the Release Owner's call")
+
+    deleted = sorted({f for f, effects, _ in entries if "deletes_tracked_file" in effects})
+    if deleted:
+        named = deletes_named(plan)
+        merged = (get(f"repos/{name}/pulls/{adding}") or {}).get("merge_commit_sha")
+        made = {}
+        for f in deleted:
+            if not any(ge.path_in(g, f) for g in named) and not _goals_own(repo["path"], name, goal_id, f, merged, fork, get, made):
+                bad(f"it deletes {f}, which this goal didn't create and its PLAN.md doesn't name on a `Deletes:` line")
+
+
+def _goals_own(path, name, goal_id, f, approved_at, fork, get, made):
+    """Whether this goal put `f` on main: it wasn't there when the goal was approved, and every commit
+    of main that touched it since is the merge of a pull request from goal/<id>. `made` caches the
+    answer for each commit."""
+    ge.git(path, "merge-base", "--is-ancestor", approved_at, fork)       # raises when main's history isn't here
+    if ge.at(path, approved_at, f) is not None:
+        return False
+    commits = ge.git(path, "log", "--first-parent", "--format=%H", f"{approved_at}..{fork}", "--", f).split()
+    for c in commits:
+        if c not in made:
+            made[c] = any(p.get("merge_commit_sha") == c and (p.get("base") or {}).get("ref") == "main"
+                          and (p.get("head") or {}).get("ref") == f"goal/{goal_id}"
+                          and ((p.get("head") or {}).get("repo") or {}).get("full_name") == name
+                          for p in get(f"repos/{name}/commits/{c}/pulls") or [])
+    return bool(commits) and all(made[c] for c in commits)
+
+
+def production_on_main(name, get):
+    """The environment, when GitHub records a deployment to a Production environment of a commit main
+    holds; else None. It only contradicts a brief: an empty list proves nothing, because a host can
+    deploy without telling GitHub, so production_untouched is needed as well.
+    ponytail: the newest 100 deployments."""
+    deps = get(f"repos/{name}/deployments?per_page=100")
+    if not isinstance(deps, list):
+        raise Refused(f"{name}'s deployments can't be read")
+    seen = {}
+    for d in deps:
+        if str(d.get("environment") or "").lower().startswith("production"):
+            seen.setdefault(d["sha"], d["environment"])
+    for sha, env in seen.items():
+        if (get(f"repos/{name}/compare/{sha}...main") or {}).get("status") in ("ahead", "identical"):
+            return env
+    return None
+
+
+def closed_lane_instructed(review, pr, comments, authority=None):
     """GA-011: the whole-goal review decided its lane over main..goal head, so a goal that carries a
     migration (or any closed path or effect) is closed here, where its items' closed lanes were
     deferred. It merges as the bot only on a merge-instruction the agent posted on this pull request,
     quoting the review's Release Owner and covering this pull request. `comments` is the pull
     request's issue comments as GitHub has them; None means they couldn't be read. Returns the
-    problem, or None when the lane isn't closed or an instruction covers it."""
+    problem, or None when the lane isn't closed or an instruction covers it. GA-014: the goal's own
+    approval is that instruction when `authority` (goal_authority's answer) is ok."""
     lane = (review.get("release_lane") or {}).get("lane")
-    if lane != "closed":
+    if lane != "closed" or (authority or {}).get("ok"):
         return None
     matched = "; ".join(m.get("effect") or m.get("path") or "?" for m in (review.get("release_lane") or {}).get("matched") or ())
     if comments is None:
@@ -234,18 +398,20 @@ def closed_lane_instructed(review, pr, comments):
                 and (c.get("user") or {}).get("login") == peer_review.AGENT_LOGIN):
             return None
     return (f"the goal's lane is closed ({matched}): it merges into main only on {review.get('release_owner')}'s "
-            f"merge-instruction on PR #{pr.get('number')} (GA-011)")
+            f"merge-instruction on PR #{pr.get('number')} (GA-011)"
+            + (f"; the goal's approval doesn't cover it: {'; '.join(authority['problems'])} (GA-014)" if authority else ""))
 
 
-def final_merge_allowed(relation, review, checks, pr, comments=None):
+def final_merge_allowed(relation, review, checks, pr, comments=None, authority=None):
     """GO-011.2: the goal pull request into main merges as the bot when release_relationship holds
     (recorded goal pull request, finalized head, whole-goal review pinned to the tested head without
     its holdout), the review is clean with coverage covered, and tests, goal-envelope, goal-tests and
     goal-holdout are green at that head for this pull request into main. GA-011: a closed lane also
-    needs the Release Owner's merge-instruction on the pull request."""
+    needs the goal's approval to cover it (GA-014), or the Release Owner's merge-instruction on the
+    pull request."""
     head = relation.get("finalized_head") or ""
     problems = list(relation.get("problems") or ())
-    closed = closed_lane_instructed(review, pr, comments)
+    closed = closed_lane_instructed(review, pr, comments, authority)
     if closed:
         problems.append(closed)
     problems += [m for ok, m in [

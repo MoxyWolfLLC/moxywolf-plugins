@@ -30,7 +30,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / ".github"))
-from test_codeowners import rules  # noqa: E402  one CODEOWNERS parser, not two
 
 OWNER = "dorianatmoxywolf"   # the Release Owner; not a flag, so no caller can name someone else
 SECTIONS = ["Serves", "Outcome", "Non-goals", "Scenarios", "Goal tests", "Allowed paths",
@@ -270,6 +269,7 @@ def check(goal_dir, design_text, codeowners_text):
         elif len(fams) > 1:
             errors.append(f"goal tests are drafted by one model family, found {sorted(fams)}")
 
+    from test_codeowners import rules   # one CODEOWNERS parser, not two; read here because an installed plugin has no .github (GA-014)
     owned = [to_glob(p) for p, o in rules(codeowners_text) if o]
     if not owned:
         errors.append("CODEOWNERS on main has no rules; refusing to judge Allowed paths without them")
