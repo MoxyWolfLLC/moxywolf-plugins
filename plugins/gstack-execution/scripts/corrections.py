@@ -327,13 +327,19 @@ AGAIN = re.compile(r"\bagain \d{4}-\d{2}-\d{2}")
 REPLAY = re.compile(r"replay: `(?P<file>[^`:]+\.py)::(?P<test>[\w.]+)` fails at `(?P<sha>[0-9a-f]{7,40})`")
 
 
+TIMEOUT = 300
+
+
 def git(repo, *args):
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
 
 
 def run_one(root, file, test):
     """'pass', 'fail' (by assertion) or 'other': a crash, a skip or a test that isn't there proves nothing."""
-    r = subprocess.run([sys.executable, str(Path(root, file)), test], cwd=root, capture_output=True, text=True, timeout=300)
+    try:
+        r = subprocess.run([sys.executable, str(Path(root, file)), test], cwd=root, capture_output=True, text=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return "other"
     last = (r.stderr.strip().splitlines() or [""])[-1]
     if "\nRan 1 test in " not in "\n" + r.stderr:
         return "other"
@@ -342,8 +348,16 @@ def run_one(root, file, test):
     return "fail" if re.fullmatch(r"FAILED \(failures=\d+\)", last) else "other"
 
 
+def linked(root, file):
+    """True when the path leaves root or passes through a link, so writing it could change some other file."""
+    return Path(root, file).resolve() != Path(root).resolve() / file
+
+
 def replay_problem(repo, m):
+    repo = Path(repo).resolve()  # a replay runs with its own cwd
     file, test, sha = m.group("file", "test", "sha")
+    if linked(repo, file):
+        return f"{file} is a link or outside the repository"
     if git(repo, "merge-base", "--is-ancestor", sha, "HEAD").returncode:
         return f"{sha} is not in this branch's history"
     if not Path(repo, file).is_file() or run_one(repo, file, test) != "pass":
@@ -354,6 +368,8 @@ def replay_problem(repo, m):
         r = git(repo, "worktree", "add", "--detach", str(old), sha)
         if r.returncode:
             return f"cannot check out {sha}: {r.stderr.strip()[-200:]}"
+        if linked(old, file):
+            return f"{file} is a link or outside the repository at {sha}"
         Path(old, file).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(Path(repo, file), Path(old, file))
         got = run_one(old, file, test)
