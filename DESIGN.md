@@ -5029,7 +5029,7 @@ Opened 2026-12-23 on Dorian's words (11:57 AM PT): "We are going with LeadFeeder
 
 ### LF-001 – Leadfeeder's plugin ships in the marketplace, unchanged, with its MCP server and a tier table of ours
 
-**Status:** building.
+**Status:** done on merge of #558.
 
 **Spec:** Leadfeeder publishes an official Claude plugin: six skills (getting started, daily visitor brief, visitor company brief, outreach companion, find my buyer, add to pipeline) over its hosted MCP server, where each person signs in with their own Leadfeeder account. Today a teammate gets it only by adding Leadfeeder's own marketplace by hand. After this item the MoxyWolf marketplace carries it as a plugin of its own: an exact copy of the six skills at one pinned commit, kept exact by the vendored-folder check that guards Archify, with the MCP server and the account setting declared as upstream declares them, and a governance table of ours that gives each skill its risk tier. Nothing of Leadfeeder's is edited, trimmed or rewritten.
 
