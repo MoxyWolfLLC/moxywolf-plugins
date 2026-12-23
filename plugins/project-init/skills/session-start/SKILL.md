@@ -72,6 +72,14 @@ Net: nothing here requires `request_cowork_directory`; it's used when present an
 
 ## Steps
 
+### Step 0: Load the question-routing rule (SM-016)
+
+Do this first, before this skill asks anything. Read `references/questions-go-to-codex.md` in this plugin's installed folder, for every project, whether or not that project's instructions carry the rule. That file is the rule's one home; don't restate its text elsewhere.
+
+- Apply it to this skill's own questions and to everything after the briefing. A folder-access prompt is a permission, not a question, so it still reaches the user. Step 6's focus question still goes through the ask gate (DC-004) exactly as before; never add a `reserved:` or `escalated:` tag just to get it through.
+- Record `loaded` for the briefing only after the file was actually read in this session. Otherwise record `not loaded` and why. It never stops the session.
+- If the project's instructions don't carry the section, add one line to the briefing: *"This project's instructions don't have the Codex rule yet. Run `/refresh-project-instructions` to add it."*
+
 ### Step 1: Resolve which project
 
 This skill **never shows a project picker.** It resolves the project on its own and announces the choice in the briefing. The only question the skill asks the user is Step 6's "what to focus on first", scoped to the resolved project.
@@ -334,6 +342,7 @@ Output a structured briefing in chat. The session handoff (if found) is the most
 - Verification discipline: [✓ active | ⚠ NOT LOADED — gstack-execution [version] — [remedy]]   ·   Ponytail: [✓ active | ⚠ not loaded]
 - Model economy: [✓ sonnet main + [advisor] advisor | ⚠ NOT SET (main=[x], advisor=[y]), remedy on the next line][, advisor off: [env var] is set]
 - Gathering: [Haiku (session-gatherer) | inline ([reason])]
+- Questions go to Codex: [loaded | not loaded: [reason]]
 ```
 
 Keep each line tight. This is a briefing, not a report.

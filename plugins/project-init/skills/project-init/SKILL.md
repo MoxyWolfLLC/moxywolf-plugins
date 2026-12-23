@@ -202,6 +202,8 @@ Also write `[WORKSPACE]/00 – Project Hub/project-surfaces.json` (vault-only: `
 
 **Org-shared projects are committed and pushed.** The workspace only reaches the organization once it's on `MoxyWolfLLC/Projects`. After both files are written, commit the new `GitHub/Projects/[PROJECT_NAME]/` folder (scaffold, instructions and surfaces file) as one commit, push it with the same mechanics the template's *Commit & push workflow* uses (the `moxywolf-agent` GitHub App, `agent_token.py exec`, GA-005), verify the push landed (`git ls-remote`), then pull back so the local clone matches the remote. Run git on the Mac itself, through Desktop Commander's `start_process` (session-start Step 3b): `device_bash` is a Linux VM with no GitHub login. Stage only that project's folder, never `git add -A` at the repo root: other projects share this repo.
 
+**Add the question-routing rule (SM-016).** Put this plugin's `references/questions-go-to-codex.md` into the saved file word for word, directly after the `# [PROJECT_NAME] Project Instructions` title, unless the template already brought in a section with the same heading. Read the file back and confirm the heading `## Questions go to Codex, not Dorian — MANDATORY` is there exactly once. Do this before the org-shared commit, so the pushed file has it.
+
 ### Step 3.5: Compose the loader stub (what goes into Cowork settings)
 
 **Do NOT paste the full instructions into Cowork's settings.** The full file on disk (Step 3) is the single source of truth; the Cowork → Settings → Project Instructions field gets a thin **loader stub** that points at it. This kills the paste-drift failure mode where the embedded copy and the on-disk file fall out of sync (the on-disk file gets edited, the embedded paste never does). The stub carries only what must be in-context *before the first tool call* and can't wait for a file read: the mounts, the file-write-path override, and the imperative to read the full file + team-shared memory first.
@@ -210,7 +212,7 @@ Also write `[WORKSPACE]/00 – Project Hub/project-surfaces.json` (vault-only: `
 
 `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/project-instructions-loader-stub.md`
 
-Use section 2 (vault-only projects) or section 2b (org-shared projects in `GitHub/Projects`). Substitute `<PROJECT_NAME>` with this project's value, and write the roots by tail; everything else is constant. Sourcing the skeleton from the vault means a change to the stub format (or a new team-wide rule) is a vault edit + a `/refresh-project-instructions` run per project — never a plugin update. If the spec file is missing, stop and tell the user rather than inventing a skeleton; that file is authoritative.
+Use section 2 (vault-only projects) or section 2b (org-shared projects in `GitHub/Projects`). Substitute `<PROJECT_NAME>` with this project's value, and write the roots by tail; everything else is constant. Sourcing the skeleton from the vault means a change to the stub format (or a new team-wide rule) is a vault edit + a `/refresh-project-instructions` run per project — never a plugin update. If the spec file is missing, stop and tell the user rather than inventing a skeleton; that file is authoritative. Then add the question-routing rule (SM-016): `references/questions-go-to-codex.md`, word for word, directly after the stub's opening paragraph, unless the skeleton already has that heading. The settings field is what a session sees before its first file read, so the rule has to be there too.
 
 ### Step 4: Display the loader stub for copy-paste
 

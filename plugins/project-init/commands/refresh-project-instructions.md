@@ -25,11 +25,13 @@ Open the project's `00 – Project Hub/cowork-project-instructions.md` in its wo
 
 Then, whatever the vault spec says, bring *Mounted Roots* (and any other place the file names a root) to SM-012's form: each root by its tail, `Shared drives/MoxyWolf Shared Files/MoxyWolf Vault` and `Shared drives/GitHub`, with a note that `/session-start` resolves the absolute path on each Mac with `scripts/drive_roots.py`. Replace an absolute root path (anything under `~/Library/CloudStorage/GoogleDrive-*/`, written out with a username) with its tail, and drop any root line other than those two. Do the same in `project-surfaces.json`. Report each line changed.
 
+Then add the question-routing rule (SM-016) if the file has no `## Questions go to Codex, not Dorian — MANDATORY` heading: this plugin's `references/questions-go-to-codex.md`, word for word, directly after the title. If the heading is there with different text, leave it and report the difference.
+
 Never rewrite untouched sections. Never regenerate the file from the template. If a directive's stale shape is ambiguous in this file, surface it to the user instead of editing blindly.
 
 ## STEP 4 — Stamp + emit the loader stub
 
-Take the skeleton from the vault spec (section 2 for vault-only, section 2b for org-shared), substitute `<PROJECT_NAME>`, and output the result **verbatim in a fenced code block**. Above it, tell the user:
+Take the skeleton from the vault spec (section 2 for vault-only, section 2b for org-shared), substitute `<PROJECT_NAME>`, add `references/questions-go-to-codex.md` word for word after its opening paragraph unless the skeleton already has that heading (SM-016), and output the result **verbatim in a fenced code block**. Above it, tell the user:
 
 > Copy this into Cowork → Settings → Project Instructions for **<PROJECT_NAME>**, replacing the full text currently there. The full instructions stay on disk; this stub just points at them, so you paste it once and never re-paste when rules change.
 
