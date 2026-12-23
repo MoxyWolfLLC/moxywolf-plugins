@@ -1,0 +1,73 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "a6cefa74422243079eeece0ae72ee3e7",
+  "doc": "DESIGN.md",
+  "item": "XE-083",
+  "scope_sha256": "be002f8dd29eef81a0b5cd3293703e84f1a8db4fb6453ad4c6723073a58b95b0",
+  "reviewed_at": "2026-12-23T21:46:44+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 2154,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8067,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8067,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8067,
+      "cache_creation_input_tokens": 2194,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2194,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 10512,
+      "output_tokens": 2227,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 533,
+      "cache_read_input_tokens": 10261,
+      "cache_creation_input_tokens": 721,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 721,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 18328,
+    "write": 10982
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-083.3",
+        "XE-083.2"
+      ],
+      "question": "When a repeat puts a retired rule back in force, what outcome does it take? 'Planned, a check to build' names a status and a check, and XE-083.2 requires `prose-only` status for `retired`. Is the outcome 'planned', or something else in XE-082's fixed set?"
+    }
+  ]
+}
