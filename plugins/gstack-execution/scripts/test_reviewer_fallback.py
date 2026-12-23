@@ -154,6 +154,18 @@ class Fallback(unittest.TestCase):
         self.assertIn("fallback not tried: openrouter-gpt", r["error"])
         self.assertIn("Don't wait", r["error"])
 
+    def test_a_blank_no_fallback_is_no_reason_and_a_real_one_is_kept(self):
+        self.refused_at_open(self.open(LAST_NIGHT, no_fallback="  "), "openrouter-gpt")
+        r = self.open(LAST_NIGHT, no_fallback="client code, Codex only")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        kept = json.loads(next((self.tmp / "reviews").glob("*/packet.json")).read_text())
+        self.assertEqual(kept["data_use"]["no_fallback"], "client code, Codex only")
+
+    def test_a_forced_reviewer_the_grant_leaves_out_is_refused(self):
+        self.env["GSTACK_REVIEWER"] = "openrouter-gpt"
+        self.refused_at_open(self.open(["codex"]), "tool destination denied: openrouter-gpt")
+        self.assertEqual(self.asked, [])
+
     def test_a_forced_reviewer_waives_only_the_refusal(self):
         self.env["GSTACK_REVIEWER"] = "openrouter-gpt"
         r = self.round(["openrouter-gpt"], risky=True)
