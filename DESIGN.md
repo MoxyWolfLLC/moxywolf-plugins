@@ -1568,7 +1568,7 @@ Scope is the write path, not the model. These items don't claim to make a prompt
 
 ### SM-017 — Claude and Codex read one shared rules file in each repository and project folder
 
-**Status:** done on merge of #PRNUM. Dorian, 2026-12-23 (6:30 AM PT): "And do we have a claude.md file that works with both claude and codex?" The answer offered this change (an `AGENTS.md` and a one-line `CLAUDE.md` in the repositories that have neither, and project setup creating both), and Dorian answered "yes" (6:32 AM PT).
+**Status:** done on merge of #555. Dorian, 2026-12-23 (6:30 AM PT): "And do we have a claude.md file that works with both claude and codex?" The answer offered this change (an `AGENTS.md` and a one-line `CLAUDE.md` in the repositories that have neither, and project setup creating both), and Dorian answered "yes" (6:32 AM PT).
 
 **Spec:** Codex and Claude each look for a rules file under a different name. A repository with neither gives both tools no rules, and one with two separate texts lets them drift apart. After this item, both tools read one text in this repository, and every new project starts that way.
 
