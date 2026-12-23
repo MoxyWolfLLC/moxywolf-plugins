@@ -18,6 +18,8 @@ The skill's existing hook-liveness probe and fallback remain in force. An old
 activation block is not proof the updated rule was loaded: read the current file.
 In the briefing, name the source actually read or state that it was unavailable.
 
+**Load the question-routing rule next (SM-016), before asking anything.** Read this plugin's `references/questions-go-to-codex.md` for every project, whether or not its own instructions carry the rule, and apply it to this command's own questions and for the rest of the session: questions go to Codex, not Dorian, except the few the file names. The briefing prints `Questions go to Codex: loaded` or `Questions go to Codex: not loaded` with the reason. Skill Step 0 has the details.
+
 The skill assumes the project was already set up via `/init-project` and has a saved `cowork-project-instructions.md` in its `00 – Project Hub/` folder. If the previous session ended with `/session-end`, it will also have a `cowork-session-handoff.md` in the same folder — that's the freshest source of state, and the briefing surfaces its open-work and suggested-opening-line at the top.
 
 Steps 4-7 below are reads and run in the `project-init:session-gatherer` agent on Haiku (ME-002, skill Step 3c), which returns raw lists; this session runs the rest, including the clone update in 2b, and writes the briefing from those lists. If the agent can't run, the steps run inline.
