@@ -42,10 +42,15 @@ class SharedRulesFiles(unittest.TestCase):
     def test_the_setup_step_covers_each_case_before_the_stub(self):
         skill = (PLUGIN / "skills/project-init/SKILL.md").read_text(encoding="utf-8")
         step = skill[skill.index("### Step 3.4:"):skill.index("### Step 3.5:")]
-        for part in ["references/workspace-agents.md", "references/repo-agents.md", "`@AGENTS.md`",
-                     "**Neither file:** write both.", "**Only `AGENTS.md`:**",
-                     "**Only `CLAUDE.md`, or both without the import:** change nothing.",
-                     "Never overwrite either file.", "into a pull request", "write it before that commit"]:
+        for part in ["references/workspace-agents.md`, word for word", "references/repo-agents.md`, every `[bracketed]` part filled in",
+                     "`CLAUDE.md` is the single line `@AGENTS.md`",
+                     "- **Neither file:** write both.",
+                     "- **Only `AGENTS.md`:** leave it as it is and write the one-line `CLAUDE.md`.",
+                     "- **Only `CLAUDE.md`, or both without the import:** change nothing. Name the folder in the output and say the two tools don't share one file there yet.",
+                     "- **Both, and `CLAUDE.md` imports `AGENTS.md`:** nothing to do.",
+                     "Never overwrite either file.",
+                     "The workspace pair goes in the same commit as the scaffold, so write it before that commit.",
+                     "A repo's pair goes on a branch from the repo's up-to-date default branch and into a pull request"]:
             with self.subTest(part=part):
                 self.assertIn(part, step)
         self.assertIn("Step 3.4's workspace pair are written, commit", skill)
