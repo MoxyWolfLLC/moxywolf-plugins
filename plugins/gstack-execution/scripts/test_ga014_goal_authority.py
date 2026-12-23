@@ -62,12 +62,12 @@ def serve(cfg, path):
         return cfg["prs"].get(m[1])
     if m := re.fullmatch(r"pulls/(\d+)/reviews\?per_page=100&page=1", path):
         return cfg["reviews"].get(m[1], [])
-    if m := re.fullmatch(r"contents/([^?]+)\?ref=(\S+)", path):
+    if m := re.fullmatch(r"contents/?([^?]*)\?ref=(\S+)", path):
         spec = f"{m[2]}:{unquote(m[1])}"
         kind = git("cat-file", "-t", spec).stdout.strip()
         if kind == "tree":
             rows = [ln.split(None, 3) for ln in git("ls-tree", spec).stdout.splitlines()]
-            return [{"name": n, "path": f"{unquote(m[1])}/{n}", "sha": s, "type": "dir" if t == "tree" else "file"} for _, t, s, n in rows]
+            return [{"name": n, "path": f"{unquote(m[1])}/{n}".lstrip("/"), "sha": s, "type": "dir" if t == "tree" else "file"} for _, t, s, n in rows]
         return {"content": base64.b64encode(git("show", spec).stdout.encode()).decode()} if kind == "blob" else None
     if m := re.fullmatch(r"deployments\?per_page=100&page=(\d+)", path):
         n = int(m[1])
@@ -183,6 +183,7 @@ class Replay(Fixture):
         self.assertNotIn("does not merge", rec["instruction"])
         self.assertIn("approval of goal app (pull request #2) is the instruction to merge it", rec["instruction"])
         self.assertEqual(sorted(self.asked), sorted(["value is after"] + [f"{f} can't change or erase data already stored" for f in MIGRATIONS]))
+        self.assertEqual(json.loads((self.root / "reviews" / self.rid / "round-1.json").read_text())["shortfall"]["reasons"], ["migration"])
         done = self.record(p)
         self.assertEqual((done["outcome"], done["goal_authority"]["approval_review"]), ("agent_merge_autonomous", 7))
         self.assertIn("GA-014", done["authority"])
@@ -245,7 +246,7 @@ class Covers(Fixture):
         self.refused(p, f"the review wasn't asked whether {MIGRATIONS[0]} can erase stored data", criteria=[])
 
     def test_a_migrations_folder_in_another_case_is_still_closed(self):
-        f = "supabase/Migrations/1.sql"
+        f = "lib/Migrations/1.sql"                           # no folder of the same name in another case: a Mac disk would merge them
         self.refused(self.second_stage(extra={f: "drop table t;\n"}), f"{f} isn't a regular .sql file in supabase/migrations/")
 
     def refused(self, p, why, **kw):
@@ -403,6 +404,36 @@ class Covers(Fixture):
         gone = lambda path: None if "pulls/10/reviews" in path else serve(self.cfg, path)     # a 404 there isn't "no reviews"
         self.assertFalse(goal_guard.goal_authority(self.rng(p), NAME, p, gone, OWNER)["ok"])
 
+    def test_a_404_on_anything_the_answer_rests_on_is_unread(self):
+        """Each GET of a covered merge answered 404 in turn: none may leave a yes, or a no with a made-up reason."""
+        import goal_guard
+        self.second_stage(); self.merge(10)
+        p = self.stage(12, {MIGRATIONS[0].replace("0000_", "0600_"): "create table u (id int);\n"}, delete=["lib/owner-only.ts"])
+        asked = [f"{MIGRATIONS[0].replace('0000_', '0600_')} can't change or erase data already stored"]
+        def ask(gone=None, seen=None):
+            def get(path):
+                got = None if path == gone else serve(self.cfg, path)
+                if seen is not None and got is not None and path not in seen:
+                    seen.append(path)
+                return got
+            return goal_guard.goal_authority(self.rng(p), NAME, p, get, OWNER, None, asked)
+        seen = []
+        self.assertEqual(ask(seen=seen)["problems"], [])
+        self.assertGreater(len(seen), 12)
+        for path in seen:
+            with self.subTest(path):
+                a = ask(gone=path)
+                self.assertEqual((a["ok"], a.get("unreadable")), (False, True), a["problems"])
+
+    def test_a_missing_second_page_of_reviews_hides_no_dismissal(self):
+        import goal_guard
+        p = self.second_stage()
+        note = {"id": 1, "state": "COMMENTED", "commit_id": "0" * 40, "user": {"login": "someone"}}
+        self.cfg["reviews"]["2"] += [note] * 99
+        a = goal_guard.goal_authority(self.rng(p), NAME, p, lambda path: None if path.endswith("pulls/2/reviews?per_page=100&page=2")
+                                      else serve(self.cfg, path), OWNER, None, ASKED)
+        self.assertEqual((a["ok"], a.get("unreadable")), (False, True))
+
     def test_a_file_github_sends_without_its_text_is_unread(self):
         p = self.second_stage()
         import goal_guard
@@ -492,7 +523,7 @@ ERASES = ("drop table t", "alter table t drop column c", "alter table t drop c",
           "alter table t add check (vector(id) > 0)", "alter table t add check (now(id) > 0)", "alter table t add c int default public.now()", "create index on t ((t.f)) include (id)", "create index on t (lower(id))", "create index on t (id) where include(id)",
           "/*!50000 drop table t */", "/*M! drop table t */", "comment on table t is '\\''; drop table t; -- '", "alter table t add check (t.f > 0)",
           "alter table t add check ((t).f > 0)", 'alter table t drop "constraint" restrict', "set standard_conforming_strings = off",
-          'create table "x"as select f()', 'drop view "v"cascade', "create index on t (a) where t.f", "create index on t (a) where a > 0 and t . f",
+          'create table "a\\b" (id int)', 'create table "x"as select f()', 'drop view "v"cascade', "create index on t (a) where t.f", "create index on t (a) where a > 0 and t . f",
           "create index on t (f\u00b7(id))", "alter table t add check (chec\u212a(id))", "alter table t add c\u00a0int", "create table caf\u00e9 (id int)",
           "\\i other.sql", "op.drop_table('t')", "nonsense")
 
