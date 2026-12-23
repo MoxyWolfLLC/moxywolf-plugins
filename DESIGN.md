@@ -3906,7 +3906,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### DC-010 – The ask gate runs on a claude.ai Project's decision card
 
-**Status:** review
+**Status:** done on merge of #552.
 
 **Spec:** DC-004's hook matches `AskUserQuestion`. In a claude.ai Project the question card is another tool, `mcp__hearthbot__request_decision`, so the gate never ran there, while `docs/corrections.md` listed its rule as enforced. Run by hand on such a card, `ask_gate.py` refused it: only the matcher was wrong. After this item the hook runs on both cards.
 
@@ -4581,7 +4581,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-080 – A repeated correction is enforced only with a replay that failed before the fix
 
-**Status:** review
+**Status:** done on merge of #552.
 
 **Spec:** `docs/corrections.md` says which check enforces each rule, but `enforced` is a claim: nothing shows that the check would have caught the miss that prompted it. The ask gate's row said `enforced` while the gate did not run in Projects. After this item, a rule corrected twice is `enforced` only when it names a replay: a test that fails on the version before the fix and passes on this one. Until then it is open. The idea of a validity gate, where a test counts only if a wrong answer fails it, is borrowed from Ornith-1.5's published method; no code or model is used.
 
