@@ -711,13 +711,6 @@
       "skos:definition": "on the release handoff and the release record: the lane release and record-release hold the merge to, from release_lane and the target; equal to release_lane.lane except a closed lane into a goal/<id> target, which is in force as wide and deferred to the goal pull request into main, where goal_guard.final_merge_allowed needs the goal's approval to cover it (GA-014) or the Release Owner's merge-instruction (GA-011); a goal's pull request into main that its approval covers is in force as wide too"
     },
     {
-      "id": "goal_authority",
-      "skos:inScheme": "gstack-contract-vocabulary",
-      "group": "state_field",
-      "skos:prefLabel": "goal_authority",
-      "skos:definition": "on the release handoff and the release record: whether the Release Owner's approval of a goal covers its pull request into main, with the approving review it stands on and every reason it doesn't; read from GitHub by goal_guard.goal_authority, null when the pull request isn't a goal's (GA-014)"
-    },
-    {
       "id": "light",
       "skos:inScheme": "gstack-contract-vocabulary",
       "group": "term",
