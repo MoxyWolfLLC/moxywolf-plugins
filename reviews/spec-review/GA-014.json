@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "1bfddb1f25dc41d8a051b1b7aad52f9e",
+  "review_id": "d11aa70bc22946999b68f84a0921f40e",
   "doc": "DESIGN.md",
   "item": "GA-014",
-  "scope_sha256": "1983caa2e3e572afa8dea44dcbab8aa81b764aa1d16a4e89ac9c2e458e0825dc",
-  "reviewed_at": "2026-12-23T14:48:13+00:00",
+  "scope_sha256": "fc787182dad02b6ccb393c91466e4d7ed53cc579e06a5c99f96c8e277f1fb240",
+  "reviewed_at": "2026-12-23T15:38:48+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 6149,
+      "output_tokens": 10445,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 11369,
+      "cache_creation_input_tokens": 11833,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 11369,
+        "ephemeral_5m_input_tokens": 11833,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 11369,
-      "cache_creation_input_tokens": 6189,
+      "cache_read_input_tokens": 11833,
+      "cache_creation_input_tokens": 10485,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 6189,
+        "ephemeral_5m_input_tokens": 10485,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 13725,
-      "output_tokens": 4096,
+      "input_tokens": 14055,
+      "output_tokens": 3632,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,45 +45,37 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 744,
-      "cache_read_input_tokens": 17558,
-      "cache_creation_input_tokens": 54,
+      "output_tokens": 1687,
+      "cache_read_input_tokens": 22318,
+      "cache_creation_input_tokens": 447,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 54,
+        "ephemeral_5m_input_tokens": 447,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 28927,
-    "write": 17612
+    "read": 34151,
+    "write": 22765
   },
   "contradictions": [],
   "ambiguities": [
     {
-      "id": "A1",
-      "requirements": [
-        "GA-014.7",
-        "GA-014.2"
-      ],
-      "question": "What does an intake `merge` entry that 'asks for a migration or a deletion' mean? If it means any entry that mentions one, criterion 7 forces a `Stop:` ending on it. Criterion 2 then holds the merge for Dorian whenever that reason is production, erase, spend, protected or goal-change, or a quote, which defeats GA-014's autonomy. If it means an entry that asks Dorian to merge, say so. Also say which reasons an autonomous migration or deletion entry may carry."
-    },
-    {
       "id": "A2",
       "requirements": [
-        "GA-014.5",
-        "GA-014.6"
+        "GA-014.2",
+        "GA-014.7"
       ],
-      "question": "When GitHub can't be read, does the command refuse and record nothing (criterion 5), or keep the lane closed and name what's missing (criterion 6)? State which applies at `release`, at `goal_run.py may`, and at `record-release`."
+      "question": "Drafting accepts `Stop: acceptance` and `Stop: behavior`, but at merge time those reasons never keep the merge. A `Stop: his words \"...\"` line keeps every closed merge whatever its subject. Should an acceptance or behavior wait that is worded as a quote hold the merge? If it should, should the plan say so?"
     },
     {
       "id": "A3",
       "requirements": [
-        "GA-014.9",
-        "GA-014.2"
+        "GA-014.3",
+        "GA-014 Spec"
       ],
-      "question": "Is a missing repository lane table, which falls back to the plugin default, different from an unreadable file, which is 'never a yes'? Define how each case is told apart."
+      "question": "GA-014.3 lists dropping a 'view' without cascade as an opening statement. Does 'view' include a materialized view? Dropping one erases stored rows, which the spec says stays Dorian's call. The plan must say whether `drop materialized view` is on or off the short list."
     }
   ]
 }
