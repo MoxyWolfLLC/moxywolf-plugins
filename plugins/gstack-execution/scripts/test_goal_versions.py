@@ -270,6 +270,18 @@ class Local(Fixture):
                 self.git("push", "-q", "origin", "goal/g1"); self.git("switch", "-q", "main")
                 self.refused("migration", spent="1", resources=())
 
+    def test_a_migration_only_in_a_merge_commit_needs_its_database_and_one_from_main_does_not(self):
+        self.local(); self.build()
+        self.commit("main's own table", {"supabase/migrations/1_main.sql": "create table m ();\n"}); self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "goal/g1"); self.git("branch", "synced")
+        self.git("merge", "-q", "--no-ff", "--no-commit", "main")
+        self.commit("sync, and a table", {"supabase/migrations/9_a.sql": "create table a ();\n"}); self.git("push", "-q", "origin", "goal/g1")
+        self.git("switch", "-q", "main")
+        self.refused("9_a.sql", spent="1", resources=())
+        self.git("switch", "-q", "goal/g1"); self.git("reset", "-q", "--hard", "synced")
+        self.git("merge", "-q", "--no-ff", "--no-edit", "main"); self.git("push", "-q", "--force", "origin", "goal/g1"); self.git("switch", "-q", "main")
+        self.restart(spent="1", resources=())
+
     def test_a_shallow_clone_and_a_bare_one_refuse_before_anything_is_pushed(self):
         self.local(); self.build(); whole = self.repo
         for how, words in (("--depth=1", "shallow"), ("--bare", "work tree")):
