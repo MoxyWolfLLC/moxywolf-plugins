@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "d11aa70bc22946999b68f84a0921f40e",
+  "review_id": "b8e2643c102841769d2b28fa145daeb5",
   "doc": "DESIGN.md",
   "item": "GA-014",
-  "scope_sha256": "fc787182dad02b6ccb393c91466e4d7ed53cc579e06a5c99f96c8e277f1fb240",
-  "reviewed_at": "2026-12-23T15:38:48+00:00",
+  "scope_sha256": "1e95e311ad96ee0b5e235873e7ce47e9113171ba6d369267b13db18624ba21de",
+  "reviewed_at": "2026-12-23T16:48:03+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 10445,
+      "output_tokens": 8475,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 11833,
+      "cache_creation_input_tokens": 12368,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 11833,
+        "ephemeral_5m_input_tokens": 12368,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 11833,
-      "cache_creation_input_tokens": 10485,
+      "cache_read_input_tokens": 12368,
+      "cache_creation_input_tokens": 8515,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 10485,
+        "ephemeral_5m_input_tokens": 8515,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 14055,
-      "output_tokens": 3632,
+      "input_tokens": 14616,
+      "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,37 +45,37 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1687,
-      "cache_read_input_tokens": 22318,
-      "cache_creation_input_tokens": 447,
+      "output_tokens": 712,
+      "cache_read_input_tokens": 20883,
+      "cache_creation_input_tokens": 54,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 447,
+        "ephemeral_5m_input_tokens": 54,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 34151,
-    "write": 22765
+    "read": 33251,
+    "write": 20937
   },
   "contradictions": [],
   "ambiguities": [
     {
+      "id": "A1",
+      "requirements": [
+        "GA-014.1",
+        "GA-014.3"
+      ],
+      "question": "Criterion 1 matches a path that closes or widens a lane in any letter case, so `supabase/Migrations/` counts as a migrations folder. Criterion 3 opens a migration only in a `supabase/migrations/` folder, 'which Postgres runs'. Does a migration under `supabase/Migrations/` (or any other casing) open under criterion 3, or does it stay closed?"
+    },
+    {
       "id": "A2",
       "requirements": [
         "GA-014.2",
-        "GA-014.7"
-      ],
-      "question": "Drafting accepts `Stop: acceptance` and `Stop: behavior`, but at merge time those reasons never keep the merge. A `Stop: his words \"...\"` line keeps every closed merge whatever its subject. Should an acceptance or behavior wait that is worded as a quote hold the merge? If it should, should the plan say so?"
-    },
-    {
-      "id": "A3",
-      "requirements": [
-        "GA-014.3",
         "GA-014 Spec"
       ],
-      "question": "GA-014.3 lists dropping a 'view' without cascade as an opening statement. Does 'view' include a materialized view? Dropping one erases stored rows, which the spec says stays Dorian's call. The plan must say whether `drop materialized view` is on or off the short list."
+      "question": "The Spec says Dorian still decides spending past the limit and anything that could reach production. Criterion 2 keeps the merge for a `Stop: spend` or `Stop: production` line only when the line also holds merg, migrat, delet, stage or the word main. Is a `Stop: spend` or `Stop: production` line without those words meant to leave the merge open, with the cap and the deployment check carrying the protection? Or must it hold the merge?"
     }
   ]
 }
