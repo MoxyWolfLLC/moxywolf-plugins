@@ -224,6 +224,14 @@ class Local(Fixture):
         self.git("push", "-q", "origin", "--delete", "attempt/g1/1")
         self.refused("already started over once", spent="1")          # deleting old versions gives no second try
 
+    def test_deleting_the_tag_loses_no_commit_of_an_item_that_never_reached_the_goal_branch(self):
+        self.local(); sha = self.item("done = False\nsafe = False\n")
+        self.git("branch", "item/1", sha); self.git("branch", "-f", "goal/g1", "main"); self.git("push", "-q", "origin", "item/1")
+        self.restart(spent="1", dropped=sha)
+        self.git("push", "-q", "origin", "--delete", "attempt/g1/1", "item/1")
+        kept = subprocess.run(["git", "-C", str(self.bare), "rev-list", "--all"], capture_output=True, text=True, check=True).stdout.split()
+        self.assertIn(sha, kept)
+
     def test_a_changed_goal_a_bad_tag_and_two_things_of_one_name_are_refused(self):
         self.local(); self.build()
         self.refused("same name", spent="1", resources=[DB, ("supabase-practice", "unknown", "test")])
