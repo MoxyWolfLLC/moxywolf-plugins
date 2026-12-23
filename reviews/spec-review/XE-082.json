@@ -1,0 +1,113 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "ea63b9c38c2c41ebafffbd91ab651eba",
+  "doc": "DESIGN.md",
+  "item": "XE-082",
+  "scope_sha256": "97dbef63b8f6ea4053baaf394988625e5ee0d7af42d5bb81b870d4ea20b069b1",
+  "reviewed_at": "2026-12-23T20:20:35+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 4531,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9400,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9400,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9400,
+      "cache_creation_input_tokens": 4571,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 4571,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 12075,
+      "output_tokens": 4096,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1096,
+      "cache_read_input_tokens": 13971,
+      "cache_creation_input_tokens": 54,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 54,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 23371,
+    "write": 14025
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-082.4",
+        "XE-082 Complexity: Direct use"
+      ],
+      "question": "Can one hook entry in hooks.json fire on every tool a rule pattern covers, or does that need more than the one hook entry the Complexity paragraph allows?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-082.4",
+        "Constraints: Classify individual actions within commands"
+      ],
+      "question": "Does a whole-tool-call pattern match on compound commands satisfy the rule to classify individual actions within commands?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-082.5",
+        "XE-082 Complexity: Direct use"
+      ],
+      "question": "XE-060's apply writes the table and is said to run unchanged. How is the real table still written last from the rule files, and does apply run on the real paths or only on copies?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-082.6",
+        "Constraints: A goal delegates item selection, not authority"
+      ],
+      "question": "Does running /correct count as being asked for the next item outside a goal, so that starting a build from it doesn't break 'next item only when asked'?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "XE-082 Complexity: Vocabulary",
+        "Constraints: Test the boundaries before adding item IDs"
+      ],
+      "question": "Are `rules.py counts` and the typed rule relationships (exceptions, conflicts, merged-into) new metrics or graph work that needs a waiver?"
+    },
+    {
+      "id": "A6",
+      "requirements": [
+        "XE-082.7",
+        "XE-082 Links introduced"
+      ],
+      "question": "Does an inbox key that is a SHA-256 prefix over session and text meet the rule that a key carries neither the line's text nor its session id?"
+    }
+  ]
+}
