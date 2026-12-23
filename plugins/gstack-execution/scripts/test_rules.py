@@ -59,6 +59,33 @@ class Bundle(unittest.TestCase):
                 self.assertIn(why, "\n".join(R.check({**good, "a": {**ok, **change}})))
 
 
+class Retired(unittest.TestCase):
+    """XE-083: a rule the owner retired keeps its file and their words, and no lookup lists it."""
+    OLD = {"type": "Rule", "title": "Old", R.X + "applies-to": ["merge"], R.X + "outcome": "retired",
+           R.X + "status": "prose-only", R.X + "check": 'retired: "Retire it" (2026-12-23)'}
+
+    def test_a_lookup_leaves_it_out_and_the_table_keeps_it_with_the_words(self):
+        rules = {"old": self.OLD, "new": {**self.OLD, "title": "New", R.X + "outcome": "judgment", R.X + "check": ""}}
+        self.assertEqual(R.check(rules), [])
+        self.assertEqual(R.lookup(rules, "merge"), ["New [judgment] (new.md)"])
+        self.assertIn('| retired: "Retire it" (2026-12-23) |', R.table(rules))
+
+    def test_check_refuses_a_retirement_without_the_owner_s_words(self):
+        for change in ({R.X + "check": ""}, {R.X + "check": "retired: no longer true"}, {R.X + "status": "planned"},
+                       {R.X + "outcome": "judgment"}):
+            with self.subTest(change=change):
+                self.assertIn("retired", "\n".join(R.check({"old": {**self.OLD, **change}})))
+
+    def test_correcting_it_again_puts_it_back_in_force(self):
+        with tempfile.TemporaryDirectory() as t:
+            shutil.copy2(R.BUNDLE / "index.md", t)
+            (Path(t) / "old.md").write_text(R.render(self.OLD), encoding="utf-8")
+            R.absorb(R.table(R.load(t), t).replace("| prose-only |", "| planned |"), t)
+            rules = R.load(t)
+            self.assertEqual((rules["old"][R.X + "outcome"], rules["old"][R.X + "check"]), ("check-to-build", ""))
+            self.assertEqual((R.check(rules), len(R.lookup(rules, "merge"))), ([], 1))
+
+
 class Absorb(unittest.TestCase):
     def test_an_edited_table_goes_back_and_a_new_row_waits_for_an_outcome(self):
         with tempfile.TemporaryDirectory() as t:
@@ -124,6 +151,14 @@ class Correct(unittest.TestCase):
         self.assertEqual((rules[n][R.X + "status"], rules[n][R.X + "missed-at"]), ("planned", self.NEW["missed-at"]))
         self.assertEqual(rules[n][R.X + "outcome"], "check-to-build")
         self.assertIn("again 2026-12-23", rules[n][R.X + "source"])
+
+    def test_a_repeat_of_a_retired_rule_puts_it_back_in_force(self):
+        n, r = next((n, r) for n, r in R.load().items() if r[R.X + "outcome"] == "retired")
+        item = {k: v for k, v in self.NEW.items() if k != "outcome"}
+        lines, rules = self.go({**item, "rule": r["title"], "applies-to": r[R.X + "applies-to"]})
+        self.assertTrue(lines[0].startswith("build | "))
+        self.assertEqual([rules[n][R.X + k] for k in ("status", "outcome", "check")], ["planned", "check-to-build", ""])
+        self.assertIn(f"({n}.md)", "\n".join(R.lookup(rules, r[R.X + "applies-to"][0])))
 
     def test_a_rule_that_fails_its_check_leaves_nothing_written(self):
         for bad in ({"outcome": "someday"}, {"exception-to": ["no-such-rule"]}, {"applies-to": ["fly"]}):
