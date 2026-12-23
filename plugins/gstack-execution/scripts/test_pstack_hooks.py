@@ -360,6 +360,19 @@ class Prompt(unittest.TestCase):
             self.assertEqual(len(row["text"]), 232)
             self.assertTrue(row["text"].endswith("Why do you keep forgetting that?"))
 
+    def test_only_the_cited_words_in_a_relay_are_dorians(self):
+        """XE-082 criterion 8: in a Project another Claude's note arrives as a prompt."""
+        relay = ("A message from another thread.\n<coordinator-relay>\n<relay from=\"thread\">\n%s"
+                 "<note>\n[correction] I told you to bump the version\n</note>\n</relay>\n</coordinator-relay>")
+        with tempfile.TemporaryDirectory() as t:
+            run("prompt", {"prompt": relay % "", "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
+            self.assertFalse(Path(t, "corrections-inbox.jsonl").exists())
+        with tempfile.TemporaryDirectory() as t:
+            run("prompt", {"prompt": relay % '<cited author="user">why do you keep asking me</cited>\n',
+                           "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
+            row = json.loads(Path(t, "corrections-inbox.jsonl").read_text().splitlines()[0])
+            self.assertEqual(row["text"], "why do you keep asking me")
+
     def test_resuming_a_goal_points_at_recall(self):
         with tempfile.TemporaryDirectory() as t:
             out = run("prompt", {"prompt": "pick up the GO-030 goal where we left off"}, {"GSTACK_HISTORY_DIR": t})
