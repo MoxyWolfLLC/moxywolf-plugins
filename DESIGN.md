@@ -3117,7 +3117,7 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 ### GO-039 – A failed build is kept as a version and started over
 
-**Status:** review. Dorian, 2026-12-23: "How about versioning a project and starting over instead of deleting it, allowing for deletion of all previous versions at a later date?" The limits follow a GPT-6.3 answer the same day.
+**Status:** done on merge of #559. Dorian, 2026-12-23: "How about versioning a project and starting over instead of deleting it, allowing for deletion of all previous versions at a later date?" The limits follow a GPT-6.3 answer the same day.
 
 **Spec:** When a goal's build goes wrong today the run stops and waits for Dorian, and the way out has been to delete or reset what was built. After this item the loop keeps the failed attempt as a version, with a note of why it was dropped and what to do differently, and starts over once on the same approved goal. The next attempt gets its own empty database. Old versions stay until Dorian approves deleting them, and a list shows what each still costs.
 
