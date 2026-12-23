@@ -33,6 +33,12 @@ class Fixture(tgr.RunnerFixture):
         sha = self.item(text); self.git("push", "-q", "origin", "goal/g1")
         return sha
 
+    def build_next(self, text):
+        """As the command's own `next` line says: a fast-forward, never a reset."""
+        self.git("fetch", "-q", "origin"); self.git("switch", "-q", "goal/g1"); self.git("merge", "-q", "--ff-only", "origin/goal/g1")
+        self.git("switch", "-q", "main")
+        return self.build(text)
+
     def remote(self, ref):
         return subprocess.run(["git", "-C", str(self.bare), "rev-parse", ref], capture_output=True, text=True).stdout.strip()
 
@@ -66,12 +72,6 @@ class Onboarded(Fixture):
         self.assertIn("Started over once: the model was wrong", gr.record("g1") if isinstance(gr.record("g1"), str) else (d / "RESULT.md").read_text())
         good = self.build_next("done = True\nsafe = True\n")
         self.assertNotEqual((gr.merged(self.repo, "g1", good, 1) or {}).get("outcome"), "stopped")
-
-    def build_next(self, text):
-        """As the command's own `next` line says: a fast-forward, never a reset."""
-        self.git("fetch", "-q", "origin"); self.git("switch", "-q", "goal/g1"); self.git("merge", "-q", "--ff-only", "origin/goal/g1")
-        self.git("switch", "-q", "main")
-        return self.build(text)
 
     def test_only_once(self):
         self.onboarded(); gr.merged(self.repo, "g1", self.build(), 1); self.restart()
@@ -141,6 +141,30 @@ class Onboarded(Fixture):
                 self.git("switch", "-q", "main"); self.commit("x", {path: "changed\n"}); self.git("push", "-q", "origin", "main")
                 self.refused(name)
 
+    def test_a_blocked_item_out_of_rounds_ends_the_goal_while_the_run_is_still_open(self):
+        self.onboarded(); self.build(); good = gr.load("g1")
+        gr.save({**good, "parallel": {"1": {"id": "a", "integrate_after": []}}}); gr.blocked("g1", 1, "rounds_exhausted")
+        self.assertIsNone(gr.load("g1")["outcome"])
+        self.refused("review rounds ran out")
+        for words in ("review rounds exhausted", "Rounds_Exhausted", "it hit the review cap", "out of review rounds"):
+            with self.subTest(words):
+                gr.save(good); gr.failed("g1", 1, words, build=True); self.refused("doesn't start over")
+
+    def test_the_item_limit_and_the_clock_are_read_before_next_would_read_them(self):
+        self.onboarded(); self.build(); good = gr.load("g1")
+        gr.save({**good, "done": [1], "max_items": 1, "items": [{"n": 1, "title": "a"}, {"n": 2, "title": "b"}]})
+        self.refused("Max items")
+        gr.save(good)
+        (gr.run_dir("g1") / "clock.json").write_text(json.dumps({"started": "2026-01-01T00:00:00Z", "until": "2026-01-01T01:00:00Z"}))
+        self.refused("time budget")
+
+    def test_finishing_a_stopped_try_says_what_was_built_since(self):
+        self.onboarded(); self.build()
+        with mock.patch.object(gr, "save", side_effect=gr.Refused("disk")), self.assertRaisesRegex(gr.Refused, "disk"):
+            self.restart()
+        later = self.build_next("done = True\nsafe = True\n")
+        self.assertIn(later[:12], " ".join(self.restart().get("notes", [])))
+
     def test_a_missing_run_record_is_never_read_as_local_mode(self):
         self.commit("workflows", {".github/workflows/" + next(iter(gr.gguard.GOAL_WORKFLOWS)): "on: push\n"})
         self.local(); self.build()
@@ -194,6 +218,61 @@ class Local(Fixture):
         self.git("push", "-q", "origin", "--delete", "attempt/g1/1")
         self.git("switch", "-q", "main"); self.commit("x", {"goals/g1/tests/test_g.py": "pass\n"}); self.git("push", "-q", "origin", "main")
         self.refused("a changed goal is a new goal", spent="1")
+
+    def test_spending_at_its_stop_or_not_known_refuses(self):
+        self.local(); self.build()                                     # the brief's cap is $5, and a goal stops at 80%
+        for spent in ("9999", "4"):
+            with self.subTest(spent):
+                self.refused("spend reached its stop", spent=spent)
+        self.refused("isn't an amount", spent="unknown")
+        self.restart(spent="3.99")
+
+    def test_a_merged_stage_and_a_deleted_tag_give_no_second_try(self):
+        self.local(); self.build(); self.restart(spent="1")
+        self.build_next("done = True\nsafe = True\n")
+        self.git("merge", "-q", "--no-ff", "-m", "stage 1", "goal/g1"); self.git("push", "-q", "origin", "main")
+        self.build("done = False\nsafe = True\n")
+        self.git("push", "-q", "origin", "--delete", "attempt/g1/1")
+        self.refused("already started over once", spent="1")
+
+    def test_a_finished_goal_never_starts_over_however_it_was_merged(self):
+        for how in ("--squash", "--no-ff"):
+            with self.subTest(how):
+                self.setUp(); self.local(); self.build("done = True\nsafe = True\n")
+                self.git("merge", "-q", how, "goal/g1")
+                if how == "--squash":
+                    self.git("commit", "-q", "-m", "the goal, squashed")
+                self.commit("later work on the same file", {"src.py": "done = True\nsafe = True\nmore = 1\n"})
+                self.git("push", "-q", "origin", "main")
+                self.refused("nothing main doesn't", spent="1")
+
+    def test_a_migration_needs_its_database_named(self):
+        self.local(); self.git("switch", "-q", "goal/g1")
+        self.commit("a table", {"supabase/migrations/1_a.sql": "create table a ();\n"})
+        self.git("push", "-q", "origin", "goal/g1"); self.git("switch", "-q", "main")
+        self.refused("migration", spent="1", resources=())
+        self.restart(spent="1")
+
+    def test_a_branch_deleted_on_origin_keeps_its_last_reference_here(self):
+        self.local(); self.git("branch", "other", self.item("done = False\nsafe = False\n")); self.git("push", "-q", "origin", "goal/g1", "other")
+        self.git("fetch", "-q", "origin")
+        subprocess.run(["git", "-C", str(self.bare), "branch", "-D", "other"], capture_output=True, check=True)
+        self.restart(spent="1")
+        self.assertIn("refs/remotes/origin/other", self.git("for-each-ref", "--format=%(refname)").split())
+
+    def test_a_halt_that_cant_be_read_refuses_and_uncommitted_files_are_named(self):
+        self.local(); self.build(); real = gv.git
+
+        def broken(repo, *a, ok=False, **kw):                          # every read that names HALT fails
+            if any("HALT" in str(x) for x in a):
+                if ok:
+                    return None
+                raise gr.Refused("git failed: bad object")
+            return real(repo, *a, ok=ok, **kw)
+        with mock.patch.object(gv, "git", broken):
+            self.refused("bad object", spent="1")
+        (Path(self.repo) / "draft.txt").write_text("not committed\n")
+        self.assertIn("draft.txt", " ".join(self.restart(spent="1").get("notes", [])))
 
     def test_the_command_needs_the_resources_said(self):
         self.local(); self.build()
