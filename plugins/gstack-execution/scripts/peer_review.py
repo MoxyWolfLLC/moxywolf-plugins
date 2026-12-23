@@ -256,6 +256,11 @@ class ReviewError(Exception):
         super().__init__(f"{outcome}: {detail}")
         self.outcome, self.detail = outcome, detail
 
+    def __reduce__(self):
+        # XE-079.5: a review lane raises this in a child process. Without both arguments it couldn't be
+        # rebuilt in the parent, the pool broke, and a lane review never reached the fallback.
+        return type(self), (self.outcome, self.detail)
+
 
 # ---------- git ----------
 
@@ -2299,7 +2304,7 @@ def run_with_fallback(builder, packet, reviewer, is_fallback, call):
     """(reviewer, is_fallback, result, tried). Runs call(reviewer); on review_unavailable or unusable,
     moves down FALLBACK_CHAIN to the next permitted reviewer of another family. A reviewer forced
     with GSTACK_REVIEWER is never swapped: that's a choice, not an availability."""
-    tried = []
+    tried, denied = [], []   # denied: every reviewer the grant left out, kept across attempts
     while True:
         try:
             return reviewer, is_fallback, call(reviewer), tried
@@ -2313,11 +2318,15 @@ def run_with_fallback(builder, packet, reviewer, is_fallback, call):
                 if t in REVIEWERS and family(t) != family(builder):
                     try:
                         data_permission(packet, tool=t)
-                    except ValueError:
+                    except ValueError as why:
+                        denied.append(f"{t} ({why})")
                         continue
                     nxt = t
                     break
             if nxt is None:
+                if denied:   # XE-079.2: a skipped fallback says so, or it reads as nothing left but to wait
+                    e.detail += (f"\nfallback not tried: {', '.join(denied)}. Don't wait for {reviewer}: open a new "
+                                 "review whose data_use.allowed_tools lists them, within the approved spend.")
                 raise
             tried.append({"from": reviewer, "to": nxt, "outcome": e.outcome, "why": e.detail[-300:]})
             reviewer, is_fallback = nxt, True
@@ -2641,14 +2650,15 @@ def second_review_reasons(packet):
     return [k for k in SECOND_REVIEWER_WHEN if b.get(k) is True]
 
 
-def choose_second_reviewer(builder, first, packet):
+def choose_second_reviewer(builder, first, packet, down=()):
     """(tool, families tried). The first installed entry in REVIEWER_ORDER of a family that is neither
     the builder's nor the first reviewer's, whose configured model meets its floor and whose use the
-    packet's data_use grants. (None, families) is a shortfall: the round goes on with one reviewer."""
+    packet's data_use grants. (None, families) is a shortfall: the round goes on with one reviewer.
+    down: the reviewers this round already found unable to run (XE-079.3); installed isn't available."""
     skip = {family(builder), family(first)}
     cands = [t for t in REVIEWER_ORDER if t in REVIEWERS and family(t) not in skip]
     for t in cands:
-        if not installed(t) or not model_ok(t, REVIEWERS[t]["model"]):
+        if t in down or not installed(t) or not model_ok(t, REVIEWERS[t]["model"]):
             continue
         try:
             data_permission(packet, tool=t)
@@ -2765,20 +2775,33 @@ def second_surface(surf, packet):
 def add_second_reviewer(record, packet, builder, first, call, raw, prior, dispositions,
                         examine=lambda tool, run: (run(), None), save=lambda k, raw: None):
     """XE-074: records who reviewed and why, runs the second reviewer when the packet's answers call for
-    one, and returns the raw output the round validates. A second reviewer that fails raises, so the
-    round takes its outcome, as a lone reviewer's failure does. ponytail: runs after the first, not
+    one, and returns the raw output the round validates. One that can't run or can't be sent the surface
+    gives way to the next (XE-079.3); with none left the first review stands and the shortfall is
+    recorded. Any other failure raises, so the round takes its outcome, as a lone reviewer's does. ponytail: runs after the first, not
     beside it; run them at once if two-reviewer rounds get slow."""
     reasons = second_review_reasons(packet)
     record["reviewers"] = [{"tool": first, "family": family(first), "reasons": ["base"]}] + record.get("reviewers", [])[1:]
     if not reasons:
         return raw
-    second, tried = choose_second_reviewer(builder, first, packet)
-    if second is None:
-        record["shortfall"] = {"reasons": reasons, "families_tried": tried}
-        return raw
-    entry = {"tool": second, "family": family(second), "reasons": reasons, "model": None}
-    record["reviewers"].append(entry)   # review F2: on the roster before it runs, so a failure keeps it
-    res, examined = examine(second, lambda: call(second))
+    passed = []   # this round's second reviewers that couldn't run
+    down = {t["from"] for t in record.get("fallbacks") or []}
+    while True:
+        second, tried = choose_second_reviewer(builder, first, packet, down)
+        if second is None:
+            record["shortfall"] = {"reasons": reasons, "families_tried": tried, **({"unavailable": passed} if passed else {})}
+            return raw
+        entry = {"tool": second, "family": family(second), "reasons": reasons, "model": None}
+        record["reviewers"].append(entry)   # review F2: on the roster before it runs, so a failure keeps it
+        try:
+            res, examined = examine(second, lambda: call(second))
+            break
+        except ReviewError as e:
+            if e.outcome not in {"review_unavailable", "unusable"}:
+                raise
+            record["reviewers"].remove(entry)   # it reviewed nothing
+            passed.append({"tool": second, "outcome": e.outcome, "why": e.detail[-300:]})
+            record["second_fallbacks"] = passed
+            down.add(second)
     save(2, res[0])   # XE-075.4: on disk before anything can raise
     entry["model"] = res[1]
     if examined is not None:   # review F3: the second reviewer is held to the read check the first is
@@ -3744,6 +3767,29 @@ def refuse_without_data_use(packet, reviewer):
         refuse(f"data_use: denied: {e}")
 
 
+def refuse_without_fallback(packet, builder, reviewer):
+    """XE-079.1. A grant that stops at the first reviewer turns XE-049.19's fallback and XE-074's second
+    reviewer off, and nothing showed it until Codex ran out of credits mid-review. Refused at open, as is
+    a missing OpenRouter key, unless data_use.no_fallback says why the code may not go there. A forced
+    reviewer has no fallback to grant."""
+    if reviewer not in FALLBACK_CHAIN or os.environ.get("GSTACK_REVIEWER"):
+        return
+    policy = packet["data_use"]
+    reason = policy.get("no_fallback")
+    if isinstance(reason, str) and reason.strip():
+        return
+    later = [t for t in FALLBACK_CHAIN[FALLBACK_CHAIN.index(reviewer) + 1:] if family(t) != family(builder)]
+    missing = [t for t in later if t not in (policy.get("allowed_tools") or ())]
+    if missing:
+        refuse(f"data_use: no fallback if {reviewer} is unavailable: add {', '.join(missing)} to allowed_tools, "
+               "or say in data_use.no_fallback why the code may not go there")
+    if later:
+        try:
+            openrouter_key()
+        except ReviewError as e:
+            refuse(f"data_use: the fallback reviewers can't run: {e.detail}")
+
+
 def refuse_ledger_behind(repos, entries):
     """Goal review-packet-ready-3 item 2. A ledger run is evidence for the commit it ran at; one at an older commit
     than the head being sent cost a round on 2026-10-30. Full 40-character SHAs only, so an abbreviated or older one
@@ -3788,7 +3834,9 @@ def gate_packet(raw, builder, accept_narrow):
     """Goal review-packet-ready-3 items 1-2: open's checks before any check it made before this goal, in a fixed
     order, data_use, coverage, tests.ledger_runs, and before any review id, folder or reviewer call. Runs on the
     packet as written; load_packet's validation comes after."""
-    refuse_without_data_use(raw, choose_reviewer(builder, os.environ.get("GSTACK_REVIEWER"), require_installed=False)[0])
+    reviewer = choose_reviewer(builder, os.environ.get("GSTACK_REVIEWER"), require_installed=False)[0]
+    refuse_without_data_use(raw, reviewer)
+    refuse_without_fallback(raw, builder, reviewer)
     if not raw.get("coverage") and not accept_narrow:
         refuse("coverage: not attached")
     tests = raw.get("tests") if isinstance(raw.get("tests"), dict) else {}
@@ -4684,6 +4732,10 @@ def cmd_release(a):
     adj = state.get("adjudicated_round") or state.get("rounds_used")   # ME-003 review F2: the adjudicated round's advisor
     adv = (load(d, f"round-{adj}.json") or {}).get("reviewer_advisor") if adj else None
     record["reviewer_advisor"], record["advisor_note"] = adv, advisor_note(adv)
+    short = (load(d, f"round-{adj}.json") or {}).get("shortfall") if adj else None   # XE-079.4
+    if short:
+        print(f"SECOND REVIEWER MISSING: this change is {', '.join(short['reasons'])} and only one company's model "
+              "reviewed it; say so in the report", file=sys.stderr)
     previous = load(d, "release.json")
     if previous and all(previous.get(k) == record[k] for k in ("review_id", "action", "release_owner", "repos", "target", "coverage", "synced_heads")) \
             and previous.get("goal_authority") == authority \
@@ -5068,7 +5120,7 @@ def selftest():
     (repo / "a.py").write_text("def f(x):\n    return x + 1\n"); sh("commit", "-qam", "head"); head = sh("rev-parse", "HEAD")
     pk = {"outcome": "f adds one", "acceptance_criteria": ["f(1) == 2"], "repos": [{"path": str(repo), "base": base, "head": head}],
           "changed_behavior": "f returns x+1", "exclusions": [], "tests": {"commands": [], "results": "", "environment": "selftest"}, "release_owner": "fixture-human"}
-    pk["data_use"] = {"owner": "fixture-human", "classification": "test", "allow_repository": True, "allow_history": True, "allowed_tools": ["codex", "claude"]}
+    pk["data_use"] = {"owner": "fixture-human", "classification": "test", "allow_repository": True, "allow_history": True, "allowed_tools": ["codex", "claude"], "no_fallback": "fixture"}
     pk["coverage"] = {"status": "checked", "criteria": [{"item": "fixture", "criterion_no": 1, "declared": "fixture", "probability": 1.0}]}   # review-packet-ready-3 item 2
     pfile = tmp / "packet.json"; pfile.write_text(json.dumps(pk))
     ns = lambda **k: argparse.Namespace(**k)

@@ -51,7 +51,7 @@ class GovernedReview(unittest.TestCase):
                        "release_owner": "dorianatmoxywolf"}
         # XE-014: release refuses an unchecked review, so a fixture meant to release carries a scored report
         self.packet["coverage"] = {"status": "checked", "criteria": [{"item": "FX-001", "criterion_no": 1, "declared": "fixture", "probability": 0.9}]}
-        self.packet["data_use"] = {"owner":"dorianatmoxywolf", "classification":"test", "allow_repository":True, "allow_history":True, "allowed_tools":["claude","codex"]}
+        self.packet["data_use"] = {"owner":"dorianatmoxywolf", "classification":"test", "allow_repository":True, "allow_history":True, "allowed_tools":["claude","codex"], "no_fallback": "fixture"}
         self.packet_file = self.root / "input.json"
         self.env = dict(os.environ, GSTACK_PEER_REVIEW_DIR=str(self.root / "reviews"), PYTHONDONTWRITEBYTECODE="1")
         self.env.pop("GSTACK_PEER_REVIEW_SESSION", None)
