@@ -1,0 +1,109 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "9a2e9ae4edb74ac7b2c13d6e49136f4b",
+  "doc": "DESIGN.md",
+  "item": "XE-079",
+  "scope_sha256": "ff493662a3e4b15465521d1ec6b25b72631302e62f60196e2e999ee84320b429",
+  "reviewed_at": "2026-12-23T13:24:37+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 3486,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8745,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8745,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8745,
+      "cache_creation_input_tokens": 3526,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3526,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 10944,
+      "output_tokens": 4096,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1620,
+      "cache_read_input_tokens": 12271,
+      "cache_creation_input_tokens": 697,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 697,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 21016,
+    "write": 12968
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-079.2"
+      ],
+      "question": "What outcomes count as 'a reviewer can't run' for a first reviewer? Criterion 3 names review_unavailable and unusable only for a second reviewer, so criterion 2's trigger is undefined."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-079.1",
+        "XE-079.7"
+      ],
+      "question": "Criterion 1 makes `open` refuse the 2026-12-22 packet (Claude and Codex only, no key) before any round exists. How can a replay through the real `open` and `round` commands reach `round`, and fail on the pre-item code, if its packet grants OpenRouter and has a key (so the old fallback already works)? Which packet and environment does the replay use, and what exactly fails before the item?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-079.1",
+        "XE-079.3"
+      ],
+      "question": "Under a forced GSTACK_REVIEWER on a risky change, does the second reviewer still fall back through permitted families? What does shortfall.unavailable hold when no second reviewer was tried?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-079.1"
+      ],
+      "question": "The refusal applies to a 'Claude-built packet'. What applies to a Codex-built packet whose grant leaves no fallback?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "XE-079.1"
+      ],
+      "question": "When a packet has `data_use.no_fallback` text and also grants openrouter-gpt or openrouter-gemini, may the fallback use OpenRouter? The plan says allowed_tools alone decides who may see the code, but no_fallback says the code may not go to OpenRouter."
+    },
+    {
+      "id": "A6",
+      "requirements": [
+        "XE-079.7"
+      ],
+      "question": "The test uses a local server for OpenRouter. Does an endpoint override for that already exist, or does the item introduce one? If it is new, it is a link without a declared shape (XE-050.3)."
+    }
+  ]
+}
