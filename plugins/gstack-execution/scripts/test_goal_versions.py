@@ -45,6 +45,12 @@ class Fixture(tgr.RunnerFixture):
     def restart(self, resources=(DB,), **kw):
         return gv.restart(self.repo, "g1", "the model was wrong", "use one table", list(resources), **kw)
 
+    def notes(self, **kw):
+        try:
+            return " ".join(self.restart(**kw)["notes"])
+        except gr.Refused as e:
+            self.fail(f"refused: {e}")
+
     def refused(self, words, **kw):
         before = self.remote("goal/g1"), self.remote("attempt/g1/1^{commit}")
         with self.assertRaisesRegex(gr.Refused, words):
@@ -274,12 +280,38 @@ class Local(Fixture):
             if first:
                 self.git("push", "-q", "origin", "item/1"); self.commit("item, second half", {"half.txt": "2"})
             return sha
-        for name, first, out in (("checked out", False, "item/1"), ("partly pushed", True, "item/1"), ("partly pushed, main checked out", True, "main")):
+        for name, first in (("not pushed", False), ("partly pushed", True)):
             with self.subTest(name):
-                self.setUp(); self.local(); self.build(); sha = unpushed(first); self.git("switch", "-q", out)
+                self.setUp(); self.local(); self.build(); sha = unpushed(first)
                 self.refused("push them first", spent="1", dropped=sha if first else None)
-        self.git("push", "-q", "origin", "item/1")
-        self.restart(spent="1", dropped=self.git("rev-parse", "item/1"))
+        self.git("switch", "-q", "main")
+        self.assertIn("refs/heads/item/1", self.notes(spent="1", dropped=sha), "not checked out: named")
+
+    def test_items_squashed_into_the_goal_branch_dont_block_it(self):
+        self.local(); self.git("switch", "-q", "-c", "item/1", "goal/g1"); self.commit("part", {"one.txt": "1"}); self.commit("part 2", {"one.txt": "2"})
+        self.git("switch", "-q", "goal/g1"); self.git("merge", "-q", "--squash", "item/1"); self.git("commit", "-q", "-m", "item 1")
+        self.git("branch", "item/2"); self.git("push", "-q", "origin", "goal/g1"); self.git("switch", "-q", "item/2"); self.commit("amended since", {"two.txt": "2"})
+        self.git("switch", "-q", "main")
+        self.assertIn("refs/heads/item/1", self.notes(spent="1"))
+
+    def test_whatever_else_only_this_clone_holds_is_named(self):
+        self.local(); self.build()
+        def lone(name):
+            self.git("switch", "-q", "--detach", "main"); return self.commit(name, {name + ".txt": name})
+        self.git("tag", "keep", lone("tagged")); self.git("update-ref", "refs/remotes/other/x", lone("remote"))
+        self.git("switch", "-q", "main"); (Path(self.repo) / "src2.txt").write_text("x"); self.git("add", "src2.txt"); self.git("stash", "-q")
+        wt = Path(self.tmp.name, "worker"); self.git("worktree", "add", "-q", "--detach", str(wt), "main")
+        subprocess.run(["git", "-C", str(wt), "commit", "-q", "--allow-empty", "-m", "worker"], check=True)
+        sha = subprocess.run(["git", "-C", str(wt), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        (wt / "half-done.txt").write_text("x")
+        notes = " ".join(self.restart(spent="1")["notes"])
+        for want in ("refs/tags/keep", "refs/remotes/other/x", "refs/stash", sha[:12], "half-done.txt"):
+            with self.subTest(want):
+                self.assertIn(want, notes)
+        self.assertNotIn("goal/g1", notes)
+
+    def test_a_clean_clone_has_no_notes(self):
+        self.local(); self.build(); self.assertEqual(self.restart(spent="1")["notes"], [])
 
     def test_branches_left_out_of_the_kept_version_are_named(self):
         self.local(); self.build(); self.git("branch", "item/2", "goal/g1"); self.git("switch", "-q", "item/2")
