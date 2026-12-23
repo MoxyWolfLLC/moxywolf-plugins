@@ -162,7 +162,9 @@ class Replay(Fixture):
         self.save()
         self.git("checkout", "-q", p["head"]["ref"])
         self.packet["repos"] = [self.rng(p)]
-        self.open(); self.response(); self.round()
+        self.open()
+        self.asked = json.loads((self.root / "reviews" / self.rid / "packet.json").read_text())["acceptance_criteria"]
+        self.response(acceptance=[{"criterion": c, "met": True, "evidence": "read"} for c in self.asked]); self.round()
         r = self.call("release", self.rid)
         f = self.root / "reviews" / self.rid / "release.json"
         self.assertTrue(f.is_file(), r.stdout + r.stderr)
@@ -180,6 +182,7 @@ class Replay(Fixture):
         self.assertEqual((rec["release_lane"]["lane"], rec["lane_in_force"]), ("closed", "wide"), rec["instruction"])
         self.assertNotIn("does not merge", rec["instruction"])
         self.assertIn("approval of goal app (pull request #2) is the instruction to merge it", rec["instruction"])
+        self.assertEqual(sorted(self.asked), sorted(["value is after"] + [f"{f} can't change or erase data already stored" for f in MIGRATIONS]))
         done = self.record(p)
         self.assertEqual((done["outcome"], done["goal_authority"]["approval_review"]), ("agent_merge_autonomous", 7))
         self.assertIn("GA-014", done["authority"])
@@ -202,6 +205,23 @@ class Replay(Fixture):
         self.assertEqual(rec["lane_in_force"], "closed")
         self.assertIn("a migration may reach production", rec["instruction"])
 
+    def test_a_migration_the_check_refuses_is_the_owners_and_not_the_reviewers_question(self):
+        rec = self.release(self.second_stage(extra={MIGRATIONS[1]: "drop table t;\n"}))
+        self.assertEqual(rec["lane_in_force"], "closed")
+        self.assertNotIn(MIGRATIONS[1], " ".join(self.asked))
+        self.assertIn(MIGRATIONS[0], " ".join(self.asked))
+
+    def test_a_reviewer_who_says_a_migration_can_erase_data_blocks_the_release(self):
+        p = self.second_stage()
+        self.git("checkout", "-q", "goal/app")
+        self.packet["repos"] = [self.rng(p)]
+        self.open()
+        rows = [{"criterion": c, "met": MIGRATIONS[3] not in c, "evidence": "read"} for c in ["value is after"]
+                + [f"{f} can't change or erase data already stored" for f in MIGRATIONS]]
+        self.response(acceptance=rows, verdict="blocking_findings"); self.round()
+        r = self.call("release", self.rid)
+        self.assertIn("review has not passed", r.stdout + r.stderr)
+
     def test_a_goal_run_in_a_set_up_repository_still_needs_the_runners_record(self):
         self.write({".github/workflows/goal-pr.yml": "on: pull_request\n"}); self.commit("goal workflows")
         p = self.second_stage()
@@ -210,10 +230,23 @@ class Replay(Fixture):
         self.assertIn("release relationship doesn't hold", r.stdout + r.stderr)
 
 
+ASKED = [f"{f} can't change or erase data already stored" for f in MIGRATIONS]
+
+
 class Covers(Fixture):
     def ask(self, p, **kw):
         import goal_guard
-        return goal_guard.goal_authority(self.rng(p), NAME, p, lambda path: serve(self.cfg, path), kw.get("owner", OWNER), kw.get("heads"))
+        return goal_guard.goal_authority(self.rng(p), NAME, p, lambda path: serve(self.cfg, path), kw.get("owner", OWNER), kw.get("heads"),
+                                         kw.get("criteria", ASKED))
+
+    def test_a_migration_the_review_was_not_asked_about_stays_closed(self):
+        p = self.second_stage()
+        self.refused(p, f"the review wasn't asked whether {MIGRATIONS[5]} can erase stored data", criteria=ASKED[:5])
+        self.refused(p, f"the review wasn't asked whether {MIGRATIONS[0]} can erase stored data", criteria=[])
+
+    def test_a_migrations_folder_in_another_case_is_still_closed(self):
+        f = "supabase/Migrations/1.sql"
+        self.refused(self.second_stage(extra={f: "drop table t;\n"}), f"{f} isn't a regular .sql file in supabase/migrations/")
 
     def refused(self, p, why, **kw):
         a = self.ask(p, **kw)
@@ -459,6 +492,8 @@ ERASES = ("drop table t", "alter table t drop column c", "alter table t drop c",
           "alter table t add check (vector(id) > 0)", "alter table t add check (now(id) > 0)", "alter table t add c int default public.now()", "create index on t ((t.f)) include (id)", "create index on t (lower(id))", "create index on t (id) where include(id)",
           "/*!50000 drop table t */", "/*M! drop table t */", "comment on table t is '\\''; drop table t; -- '", "alter table t add check (t.f > 0)",
           "alter table t add check ((t).f > 0)", 'alter table t drop "constraint" restrict', "set standard_conforming_strings = off",
+          'create table "x"as select f()', 'drop view "v"cascade', "create index on t (a) where t.f", "create index on t (a) where a > 0 and t . f",
+          "create index on t (f\u00b7(id))", "alter table t add check (chec\u212a(id))", "alter table t add c\u00a0int", "create table caf\u00e9 (id int)",
           "\\i other.sql", "op.drop_table('t')", "nonsense")
 
 
