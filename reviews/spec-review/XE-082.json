@@ -1,17 +1,17 @@
 {
   "schema": "spec-review/3",
-  "review_id": "6a7781daa9784e62b83664777b8c6022",
+  "review_id": "3405f723006747b38a00fab002a2f695",
   "doc": "DESIGN.md",
   "item": "XE-082",
-  "scope_sha256": "56731a5b7ccf78715a26e4ff791d2f2b4a270dd5c7e0fc9e52981ccf2a25a948",
-  "reviewed_at": "2026-12-23T20:24:27+00:00",
+  "scope_sha256": "73f82ca3631d0156be2d596eed3c4d96f9882b83b181d56113f4e2413a4093e4",
+  "reviewed_at": "2026-12-23T20:38:25+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 4086,
+      "output_tokens": 4516,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 9400,
       "cache_creation": {
@@ -24,16 +24,16 @@
       "input_tokens": 4,
       "output_tokens": 26,
       "cache_read_input_tokens": 9400,
-      "cache_creation_input_tokens": 4126,
+      "cache_creation_input_tokens": 4556,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 4126,
+        "ephemeral_5m_input_tokens": 4556,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 11763,
-      "output_tokens": 3548,
+      "input_tokens": 11729,
+      "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,19 +45,19 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1049,
-      "cache_read_input_tokens": 13526,
-      "cache_creation_input_tokens": 604,
+      "output_tokens": 2339,
+      "cache_read_input_tokens": 13956,
+      "cache_creation_input_tokens": 417,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 604,
+        "ephemeral_5m_input_tokens": 417,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 22926,
-    "write": 14130
+    "read": 23356,
+    "write": 14373
   },
   "contradictions": [],
   "ambiguities": [
@@ -65,41 +65,46 @@
       "id": "A1",
       "requirements": [
         "XE-082.7",
+        "XE-082 Links introduced",
         "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
       ],
-      "question": "Rule files committed to the repo carry the inbox key and the agent-written `missed-at`, both derived from session content, as well as XE-060's `source` quote. Does the publish gate (gitleaks plus owner confirmation of files and audience) apply to them, or does XE-060's earlier approval cover them?"
+      "question": "Rule files carry the owner's quote and date copied from a session. They also carry an inbox key, a 12-character SHA-256 over session and text, in `x-moxywolf-from`. Does approval of XE-060's source cell through a reviewed pull request satisfy the publish gate for these new files? Or must the new rule files, and the keys derived from session and text, pass gitleaks and the owner's confirmation of exact files and audience?"
     },
     {
       "id": "A2",
       "requirements": [
-        "XE-082.6",
-        "XE-082 Links introduced"
+        "XE-082.3",
+        "XE-082.4"
       ],
-      "question": "The build start passes the rule's feedback file as the brief. What shape does that file have, and does it hold session text?"
+      "question": "Does the hook refuse the pattern of a rule whose outcome is `merged`? `lookup` excludes those rules, but the hook refuses the recorded mistake of every rule that has a pattern."
     },
     {
       "id": "A3",
       "requirements": [
-        "XE-082.6",
-        "XE-082 Links introduced"
+        "XE-082 Links introduced",
+        "XE-082 Complexity",
+        "XE-082.6"
       ],
-      "question": "If two rules are reopened as repeats in one `/correct` run, which one gets the single build, and what happens to the other?"
+      "question": "The build start is triggered by an `open, repeated` line of `rules.py counts`. No criterion specifies `counts` or the shape of that line. Complexity says every other subcommand prints lines for a person to read, yet step 6 parses one as a trigger. Where is the line's format declared, and does `counts` count as built without a criterion?"
     },
     {
       "id": "A4",
       "requirements": [
-        "XE-082.6",
-        "XE-082 Spec"
+        "XE-082 Links introduced",
+        "XE-082.7",
+        "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
       ],
-      "question": "The Spec says a build starts when a rule is broken again. Criterion 6 starts one only when a check had missed it. What happens on a repeat of a rule that has no check?"
+      "question": "The build uses the rule's `missed-at` and feedback file as its brief. What does the feedback file contain? If any of it comes from a session, XE-082.7's 'copies nothing else out of a session' and the owner-only staging rule are in question, because the brief reaches the build and its cross-vendor review."
     },
     {
       "id": "A5",
       "requirements": [
-        "XE-082 Complexity: Interfaces",
-        "XE-082 Links introduced"
+        "XE-082.5",
+        "XE-082.6",
+        "XE-082 Links introduced",
+        "XE-082.1"
       ],
-      "question": "Interfaces says every subcommand other than `hook` and `table` prints free-form lines for a reader, but the build trigger depends on an `open, repeated` line of `rules.py counts`. Does `counts` have a fixed, parseable line format?"
+      "question": "Is `open, repeated` in `counts` the same state as the rule's status `planned`, or is it a separate field? Does `check` in XE-082.5 cover all rules or only those changed? If an unrelated broken rule makes `apply` refuse, the repeat is not applied and no build starts. Is that the intended behaviour?"
     }
   ]
 }

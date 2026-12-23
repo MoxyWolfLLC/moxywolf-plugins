@@ -4706,7 +4706,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 **Acceptance criteria**
 
 1. `rules.py check` exits 1 on an unknown action, a missing or unknown outcome, a link to no rule, a conflict named on one side only, an unknown status, and a rule called enforced that names no check. `test_rules.py` runs it on the shipped rules.
-2. `docs/corrections.md` equals `rules.py table`; the test fails on any difference.
+2. The generated corrections table equals what `rules.py table` prints; the test fails on any difference.
 3. `rules.py lookup <action>` prints every rule for that action except those whose outcome is `merged` (folded into the rule that `merged-into` names) with its exceptions and conflicts, and with `--repo` the instruction files that use the rule's terms.
 4. The shared hook refuses the recorded mistake of every rule that has a pattern and allows its near call, fired through `hooks.json` on every tool the pattern covers. The pattern is matched against the whole tool call, compound commands included; the hook only refuses, so it grants nothing that classifying each action would withhold. A broken event is allowed.
 5. `rules.py apply` writes nothing, in the rule files, the shared memory or the table, when any resulting rule fails `check`. It runs everything, XE-060's `apply` included, on temporary copies, checks the result, and only then writes; the real table is written last, from the rule files.
