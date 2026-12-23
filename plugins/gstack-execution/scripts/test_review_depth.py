@@ -42,6 +42,7 @@ class Reasons(unittest.TestCase):
         self.assertEqual(pr.second_review_reasons({}), [])
         self.assertEqual(pr.second_review_reasons(packet(risky=False, trust=False)), [])
         self.assertEqual(pr.second_review_reasons(packet(risky=True)), ["risky"])
+        self.assertEqual(pr.second_review_reasons({"acceptance_criteria": ["a.sql can't change or erase data already stored"]}), ["migration"])   # GA-014
         self.assertEqual(pr.second_review_reasons(packet(trust=True)), ["trust_boundary"])
         self.assertEqual(pr.second_review_reasons(packet(risky=True, trust=True)), ["risky", "trust_boundary"])
 

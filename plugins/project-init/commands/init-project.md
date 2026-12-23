@@ -36,7 +36,8 @@ It then:
 5. Reads the canonical template from `MoxyWolf Vault/_Templates/Cowork Project Instructions Template.md`
 6. Substitutes placeholders (`[PROJECT_NAME]`, `[REPO_SUBFOLDER]`, `[KANBAN_SLUG]`) with the user's answers
 7. Saves the filled-in Project Instructions to the project's `00 – Project Hub/` folder
-8. Displays the result for the user to paste into Cowork's Project Instructions field
-9. Reminds the user to mount any root this project needs that isn't already mounted
+8. Adds `AGENTS.md` and a one-line `CLAUDE.md` that imports it to the org-shared workspace and, by pull request, to each repo that has neither, so Codex and Claude read the same rules (SM-017). It never overwrites either file
+9. Displays the result for the user to paste into Cowork's Project Instructions field
+10. Reminds the user to mount any root this project needs that isn't already mounted
 
 If the user passed arguments after `/init-project`, treat them as a project name hint but still confirm interactively. Otherwise invoke the project-init skill which collects all required information through AskUserQuestion.

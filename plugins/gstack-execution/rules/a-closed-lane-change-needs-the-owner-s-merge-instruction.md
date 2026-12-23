@@ -8,6 +8,6 @@ x-moxywolf-unneeded-when: "migrations, payments and credentials can be undone as
 x-moxywolf-terms: ["closed lane"]
 x-moxywolf-source: "Peer review contract, release lanes"
 x-moxywolf-prose-home: "`plugins/gstack-execution/skills/gstack-execution/references/peer-review-contract.md` (DR-113)"
-x-moxywolf-check: "`plugins/gstack-execution/scripts/peer_review.py release` (a closed lane is refused without a recorded merge instruction)"
+x-moxywolf-check: "`plugins/gstack-execution/scripts/peer_review.py release` (a closed lane is refused without a recorded merge instruction; an approved goal is one for its own merges, GA-014)"
 x-moxywolf-status: "enforced"
 ---

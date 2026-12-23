@@ -45,6 +45,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import goal_brief as gb  # noqa: E402
 import goal_checks  # noqa: E402
+import goal_guard as gguard  # noqa: E402
 import peer_review as pr  # noqa: E402
 
 DRAFTER = ("gpt", pr.REVIEWERS["codex"]["model"])
@@ -117,6 +118,46 @@ def load(goal_dir):
     if errors or not tests:
         raise Refused("; ".join(errors) or "the brief names no goal tests")
     return g, g.parent.parent, text, (g / "PLAN.md").read_text(), tests
+
+
+# GA-014: approving the goal is Dorian's one step before the test at the end. A plan line that waits on
+# him is refused unless it names, on the same line, which of his own calls it is (`behavior`: the line says
+# what the product does when he uses it, not what the build waits for).
+STOP_REASONS, STOP_TAG = gguard.STOP_REASONS, gguard.STOP_TAG   # one home: the merge gate reads them too
+HIM = r"(?:Dorian|the Release Owner)"
+WAITS_ON_HIM = re.compile(
+    rf"\bwait(?:s|ing)?\b[^.;]*\b{HIM}\b"
+    rf"|\b(?:until|unless|before|after|once|when|if|without)\s+{HIM}(?:'s)?\s+(?:\w+\s+)?(?:say|approv|instruct|confirm|agree|decid|merg|accept|allow|permi|sign|ok|go-ahead|word|yes|review)\w*"
+    rf"|\b(?:need|require|ask|await|get|have|has)(?:s|ing)?\s+{HIM}\b"
+    rf"|\b{HIM}(?:'s)?\s+(?:own\s+)?(?:must\s+|has to\s+|needs to\s+)?(?:approve|instruct|confirm|merge|decide|permission|instruction|approval|go-ahead|sign-off)\w*", re.I)
+NO_WAIT = re.compile(rf"\b(?:not|never|without|nobody|don't|doesn't)\s+(?:\w+\s+)?(?:wait|ask|need)\w*[^.;]*?{HIM}", re.I)
+
+
+def plan_stops(plan):
+    """(kept, refused): PLAN.md's lines that end in a `Stop:` reason, and those that wait on Dorian without one.
+    ponytail: text matching, so a wait worded another way passes here; the merge gate holds only for a
+    `Stop:` line (goal_guard.plan_holds), so such a line can't close a merge."""
+    lines = [ln.strip() for ln in plan.splitlines()]
+    return [x for x in lines if STOP_TAG.search(x)], [x for x in lines if WAITS_ON_HIM.search(NO_WAIT.sub(" ", x)) and not STOP_TAG.search(x)]
+
+
+def refuse_extra_stops(brief, plan):
+    """Refuse a plan that makes Dorian wait for something his approval already covers, and one with
+    migrations whose brief doesn't say whether production changes."""
+    kept, refused = plan_stops(plan)
+    if refused:
+        raise Refused("PLAN.md waits on Dorian where his approval of the goal is the instruction (GA-014): "
+                      + " | ".join(r[:200] for r in refused) + ". Drop the wait, or end the line with "
+                      f"`Stop: <{'|'.join(STOP_REASONS)}>` or `Stop: his words \"<quote>\"` when it's his own call")
+    vague = [ln.strip() for ln in plan.splitlines() if re.match(r"\s*[-*]\s+Deletes:", ln) and not gguard.DELETES_LINE.match(ln)]
+    if vague:
+        raise Refused(f"PLAN.md: {vague[0][:200]!r} isn't `- Deletes: `path`, `path`` and nothing else (GA-014)")
+    non_goals = gb.bullet_lines("Non-goals", gb.sections(brief).get("Non-goals", ""), [])
+    if re.search(r"\bmigrations?\b", plan, re.I) and not any(x.lower().startswith("production:") for x in non_goals):
+        raise Refused("PLAN.md has migrations and GOAL.md's Non-goals have no `production:` line. Write `production: no "
+                      "production deployment, database, address or data` when merging into main changes nothing in production; "
+                      "otherwise say what it changes there, and those merges are Dorian's (GA-014)")
+    return kept
 
 
 def unfence(s):
@@ -245,6 +286,7 @@ The plan:
 
 def cmd_read(goal_dir, post=openrouter):
     g, root, brief, plan, tests = load(goal_dir)
+    refuse_extra_stops(brief, plan)
     fams = gb.drafter(g)
     if not fams or None in fams or READER[0] in fams:
         raise Refused(f"the tests' drafting families are {sorted(map(str, fams))}; the reader must be another family")
@@ -498,7 +540,7 @@ def cmd_intake(goal_dir):
     if gone:
         raise Refused(f"Swimlane has no subgraph for {', '.join(gone)}")
 
-    entries, status, kinds, secrets, waiting = {}, {}, set(), "", []
+    entries, status, kinds, secrets, waiting, stops = {}, {}, set(), "", [], []
     for ln in filter(str.strip, secs["Dorian's entries"].splitlines()):
         m = ENTRY.match(ln.strip())
         if not m:
@@ -516,7 +558,14 @@ def cmd_intake(goal_dir):
         if c.group(3) == "pre-approved" and kind != "merge":
             raise Refused(f"Dorian's entries: {eid} is a {kind} entry marked pre-approved; only a merge entry may be, "
                           "the rest are done or clear before approval")
+        if kind == "merge" and c.group(3) in ("pre-approved", "waiting") and re.search(r"\bmigrat|\bdelet", rest, re.I) \
+                and not STOP_TAG.search(rest.split(" Checked:", 1)[0]):
+            raise Refused(f"Dorian's entries: {eid} asks for a merge his approval of the goal already covers (GA-014); drop it, "
+                          f"or end what it asks with his own call, `Stop: <{'|'.join(STOP_REASONS)}>`")
         entries[eid] = kind
+        asks = rest.split(" Checked:", 1)[0].strip()
+        if kind == "merge" and STOP_TAG.search(asks):
+            stops.append(f"{eid} ({kind}): {asks}")
         if c.group(3) == "waiting":
             waiting.append(eid)
         kinds.add(kind)
@@ -529,7 +578,10 @@ def cmd_intake(goal_dir):
     holdout = goal_checks.secret_name(Path(goal_dir).resolve().name)
     if not re.search(rf"\b{re.escape(holdout)}\b", secrets):
         raise Refused(f"Dorian's entries: no secret entry names {holdout}, the goal's holdout secret")
-    print(json.dumps({"grill": grill, "entries": len(entries), "status": dict(sorted(status.items())), "waiting": waiting}))
+    stops += (refuse_extra_stops((g / "GOAL.md").read_text(), (g / "PLAN.md").read_text())
+              if (g / "PLAN.md").is_file() and (g / "GOAL.md").is_file() else [])
+    print(json.dumps({"grill": grill, "entries": len(entries), "status": dict(sorted(status.items())), "waiting": waiting,
+                      **({"stops": stops} if stops else {})}))
     return 3 if waiting else 0
 
 

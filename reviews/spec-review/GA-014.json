@@ -1,0 +1,106 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "b95888f2725f4a7683f361232a7183e4",
+  "doc": "DESIGN.md",
+  "item": "GA-014",
+  "scope_sha256": "245157d0dc1280c4cd5c4863acf02147af939cd74cde1c4ec9d91172773c043c",
+  "reviewed_at": "2026-12-23T18:20:10+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 8140,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 12932,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 12932,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 12932,
+      "cache_creation_input_tokens": 8180,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8180,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 15595,
+      "output_tokens": 4096,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1087,
+      "cache_read_input_tokens": 21112,
+      "cache_creation_input_tokens": 54,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 54,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 34044,
+    "write": 21166
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "GA-014.2",
+        "GA-014.7"
+      ],
+      "question": "Reasons `acceptance` and `behavior` are valid stops at drafting but never hold a closed merge, and `production`, `erase`, `spend`, `protected` and `goal-change` hold only when the line contains merg/migrat/delet/stage/main. Is a Stop line without those words meant to keep nothing?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "GA-014 Spec",
+        "GA-014.2"
+      ],
+      "question": "The Spec says Dorian still decides spending past the limit, but criterion 2 holds the merge for a `Stop: spend` line only if it contains one of the trigger words. Is spend enforced solely by goal_spend.py, or must the merge gate also hold?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "GA-014.1",
+        "GA-014.9"
+      ],
+      "question": "Does a repository lane table that lacks `goal_opens` count as a table that changes the list (refused by check_lane_table), or does it inherit the default list?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "GA-014.2",
+        "GA-014.4"
+      ],
+      "question": "Is the point for 'touched since only through goal/<id> pull requests' the approval commit or the merge that added the goal, and are they the same?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "GA-014 Complexity",
+        "GA-014.3",
+        "Test the boundaries before adding item IDs"
+      ],
+      "question": "Is the new `migration` shortfall reason an entry in vocabulary.json (barred vocabulary work), or only a value inside an existing record?"
+    }
+  ]
+}

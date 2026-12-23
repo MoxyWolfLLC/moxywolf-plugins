@@ -640,7 +640,7 @@ WIDE_CALLERS = 5
 
 
 TABLE_KEYS = {"version", "note", "lanes", "wide_callers", "owned"}
-LANE_KEYS = {"paths", "effects", "purpose", "mode", "note", "existing_paths", "version_only", "status_only"}
+LANE_KEYS = {"paths", "effects", "purpose", "mode", "note", "existing_paths", "version_only", "status_only", "goal_opens"}
 OWNED_KEYS = {"paths", "owners", "purpose"}   # GA-013.1: an owned rule has no mode; it is always enforced
 
 
@@ -682,6 +682,8 @@ def check_lane_table(t, where, default=None):
             missing = [x for x in want.get(key) or () if x not in (closed.get(key) or ())]
             if missing:
                 bad(f"drops the default closed {key} {missing}")
+        if closed.get("goal_opens") not in (None, want.get("goal_opens")):   # GA-014
+            bad("changes the closed lane's goal_opens, which only the plugin's default sets")
 
 
 def lane_table(repo):
@@ -693,7 +695,13 @@ def lane_table(repo):
     check_lane_table(default, "default release-lanes.json")
     try:
         text = git(repo["path"], "show", f"{repo['head']}:{LANE_TABLE_REPO}")
-    except Exception:
+    except Exception as e:                               # only a table that isn't there means the default (GA-014)
+        try:
+            there = git(repo["path"], "ls-tree", "--name-only", repo["head"], "--", LANE_TABLE_REPO)
+        except Exception:
+            there = "unknown"
+        if there:
+            raise ReviewError("malformed_packet", f"{repo['path']}: {LANE_TABLE_REPO} at {repo['head'][:7]} can't be read: {e}")
         return default, "default"
     try:
         t = json.loads(text)
@@ -706,6 +714,21 @@ def lane_table(repo):
 
 def _lane_matches(path, globs):
     return any(fnmatch.fnmatch(path, g) or fnmatch.fnmatch("/" + path, g) for g in globs)
+
+
+def _closes(path, globs):
+    """_lane_matches for a rule that closes or widens: `Migrations/` is a migrations folder too (GA-014)."""
+    return _lane_matches(path.lower(), [g.lower() for g in globs])
+
+
+def _goal_opens(path, effect, closed, opens):
+    """GA-014: whether an approved goal's authority opens this closed match. By path, only when every
+    closed glob the path matches is one the default table opens, so a migration in a payments folder
+    stays closed."""
+    if effect:
+        return effect in (opens.get("effects") or ())
+    hit = [g for g in closed.get("paths") or () if _closes(path, [g])]
+    return bool(hit) and all(g in (opens.get("paths") or ()) for g in hit)
 
 
 def codeowners_match(pattern, path):
@@ -811,6 +834,7 @@ def release_lane(repos, table=None):
     cannot be read is refused, never defaulted to `contained`."""
     matched, sources, light, all_light, would_all_light = [], [], [], True, True
     would_only, any_observe = [], False   # review F12: the hypothetical lane's own matches
+    opens = json.loads(LANE_TABLE_DEFAULT.read_text(encoding="utf-8"))["lanes"]["closed"].get("goal_opens") or {}   # GA-014
     for r in repos:
         if table is None:
             t, source = lane_table(r)
@@ -869,21 +893,24 @@ def release_lane(repos, table=None):
                 spec = lanes.get(lane) or {}
                 observe = spec.get("mode") == "observe"   # GA-013.5
                 base = {"lane": lane, "path": path, "repo": Path(repo["path"]).name}
-                if _lane_matches(path, spec.get("paths") or ()):
-                    (would_only if observe else matched).append({**base, "decided_by": "path"})
+                if _closes(path, spec.get("paths") or ()):
+                    rec = {**base, "decided_by": "path",
+                           **({"goal_opens": True} if lane == "closed" and _goal_opens(path, None, spec, opens) else {})}
+                    (would_only if observe else matched).append(rec)
                     if not observe:
-                        would_only.append({**base, "decided_by": "path"})
+                        would_only.append(dict(rec))
                 for eff in set(enforced_effects) | set(would_effects):
                     if eff not in (spec.get("effects") or ()):
                         continue
-                    rec = {**base, "decided_by": "effect", "effect": eff}
+                    rec = {**base, "decided_by": "effect", "effect": eff,
+                           **({"goal_opens": True} if lane == "closed" and _goal_opens(path, eff, spec, opens) else {})}
                     if eff in enforced_effects and not observe:
                         matched.append(rec)
                     if eff in would_effects:
                         would_only.append(rec)
                     if observe:
                         any_observe = True
-                if observe and _lane_matches(path, spec.get("paths") or ()):
+                if observe and _closes(path, spec.get("paths") or ()):
                     any_observe = True
 
     def decide(ms, lt, every_light):
@@ -994,24 +1021,66 @@ def post_lane_status(repos, lane_record, heads=None, run=_agent_token):
     return done
 
 
-def lane_in_force(lane_record, target, coverage_exception=None):   # also XE-049.2's rounds exception
+def lane_in_force(lane_record, target, coverage_exception=None, authority=None):   # also XE-049.2's rounds exception
     """GA-011: the lane a release into `target` is held to. The lane itself never moves. A closed lane
     into a goal branch (`goal/<id>`) is held to the wide gates and deferred: the goal pull request into
     main is reviewed over the whole goal's diff, so it decides closed again, and
     goal_guard.final_merge_allowed holds it there until the Release Owner instructs.
     GA-012: a release on the Release Owner's coverage exception is closed in every lane, because
-    *Coverage is mandatory* has the owner make that merge."""
+    *Coverage is mandatory* has the owner make that merge.
+    GA-014: a closed lane the goal's own approval covers (`authority`, goal_guard.goal_authority's
+    answer) is held to the wide gates, like the deferred one."""
     if str(coverage_exception or "").strip():
         return "closed"
     lane = (lane_record or {}).get("lane") or "contained"
-    return "wide" if lane == "closed" and str(target or "").startswith("goal/") else lane
+    return "wide" if lane == "closed" and (str(target or "").startswith("goal/") or (authority or {}).get("ok")) else lane
 
 
-def lane_instruction(lane_record, target="main"):
+def closed_by_goal(repos, owner, given_pr=None, synced=None, relation=None, criteria=()):
+    """GA-014: the goal's authority for a release into main whose lane is closed. None when a closed
+    repository's pull request isn't a goal's, so the closed lane reads as it always has; otherwise
+    goal_guard.goal_authority's answer, ok only when it's ok for every repository the lane closed on."""
+    shut = [r for r in repos if release_lane([r])["lane"] == "closed"]
+    answers = []
+    for r in shut:
+        head = (synced or {}).get(r["path"]) or r["head"]
+        try:
+            name = github_name(r["path"])
+            pr = github_get(name, f"pulls/{release_pr_number(r['path'], head, given_pr if len(shut) == 1 else None)}")
+        except (Exception, SystemExit) as e:      # said, so an unread pull request is mended, not taken to the owner
+            return {"ok": False, "goal": None, "unreadable": True, "problems": [f"the pull request couldn't be read: {e}"]}
+        if not str((pr.get("head") or {}).get("ref") or "").startswith("goal/"):
+            return None
+        answers.append(goal_authority_live(r, name, pr, owner, {r["head"], head}, relation, criteria))
+    if not answers:
+        return None
+    return {**answers[0], "ok": all(a["ok"] for a in answers), "problems": [p for a in answers for p in a["problems"]]}
+
+
+def goal_authority_live(repo, name, pr, owner, heads, relation=None, criteria=()):
+    """goal_guard.goal_authority over GitHub as it is now. In a repository set up for goal mode the
+    pull request is at the finalized head the runner recorded, which `relation` vouches for."""
+    import goal_guard
+
+    def get(path):
+        return github_get(name, path[len(f"repos/{name}/"):], missing_ok=True)
+    if relation and relation(repo["path"], pr):
+        heads = heads | {(pr.get("head") or {}).get("sha")}
+    return goal_guard.goal_authority(repo, name, pr, get, owner, heads, criteria)
+
+
+def lane_instruction(lane_record, target="main", authority=None):
     """F6 (review 20261013-202943): the closed instruction names what closed the lane."""
     lane = (lane_record or {}).get("lane") or "contained"
+    by_goal = lane == "closed" and target == "main" and (authority or {}).get("ok")
     deferred = lane == "closed" and lane_in_force(lane_record, target) != "closed"
-    text = LANE_INSTRUCTION["closed_deferred" if deferred else lane]
+    text = LANE_INSTRUCTION["closed_goal" if by_goal else "closed_deferred" if deferred else lane]
+    if by_goal:
+        text = text.replace("{goal}", authority["goal"]).replace("{pr}", str(authority["approval_pr"]))
+    elif lane == "closed" and not deferred and authority:   # GA-014: what to mend before anyone is asked
+        text += ((f" The approval of goal {authority['goal']} doesn't cover this merge: " if authority["goal"] else
+                  " Whether a goal's approval covers this merge isn't known: ") + '; '.join(authority['problems']) + ". "
+                 "Mend what the agent can and run release again; ask the Release Owner only for what's left.")
     if lane == "closed":
         what = "; ".join(f"{m['repo']}: {m.get('effect') or m['path']}" + (f" ({m['path']})" if m.get("effect") else "")
                          for m in lane_record.get("matched") or ()) or "nothing recorded"
@@ -1146,10 +1215,11 @@ LANE_INSTRUCTION = {
     "contained": "Merge the exact reviewed head through the pull request, then run record-release. Under DR-113 the agent merges on its own; a change to a CODEOWNERS path also needs the Release Owner's approving review, which GitHub enforces. This command never merges or accepts an approval flag.",
     "wide": "Merge the exact reviewed head through the pull request, then run record-release. The lane is wide: the agent merges under DR-113 only with the ledger clear, coverage checked, links verified and no open unknown needing the repository, which this handoff has checked. This command never merges or accepts an approval flag.",
     "closed": "The lane is closed: DR-113 does not apply, and the agent does not merge. The Release Owner merges under their own login, or instructs the agent on the pull request (merge-instruction). This command never merges or accepts an approval flag.",
+    "closed_goal": "The lane is closed: the Release Owner's approval of goal {goal} (pull request #{pr}) is the instruction to merge it (GA-014). Don't ask for another: the approved plan has no `Stop:` line that holds this merge, and any other line about waiting for one doesn't. The agent merges with the wide gates, which this handoff has checked, once the pull request's required checks are green: merge the exact reviewed head through the pull request (in a repository set up for goal mode, the head goal_run.py finalized, once its `may` allows it), then run record-release. This command never merges or accepts an approval flag.",
     "closed_exception": "Coverage was not checked, and the Release Owner's exception is recorded: \"{words}\". DR-113 does not apply, and the agent does not merge, even on an instruction. The Release Owner merges the exact reviewed head under their own login, then the agent runs record-release. This command never merges or accepts an approval flag.",
     "light": "The lane is light (XE-049.7): docs, existing tests, version fields and status lines only. No cross-vendor review is needed; with tests green and the check ledger clear, which this handoff has checked, the agent merges the exact head under DR-113, then runs record-release. This command never merges or accepts an approval flag.",
     "closed_rounds_exception": "Review rounds ran out with a blocker open, and the Release Owner's word to merge as it stands is recorded: \"{words}\" (XE-049.2). DR-113 does not apply, and the agent does not merge. The Release Owner merges the exact reviewed head under their own login, then the agent runs record-release. This command never merges or accepts an approval flag.",
-    "closed_deferred": "The lane is closed: into a goal branch the closed lane is deferred to the goal pull request into main, which needs the Release Owner's merge-instruction (GA-011). Here the agent merges under DR-113 with the wide gates, which this handoff has checked: merge the exact reviewed head through the pull request, then run record-release. This command never merges or accepts an approval flag.",
+    "closed_deferred": "The lane is closed: into a goal branch the closed lane is deferred to the goal pull request into main, where the goal's approval (GA-014) or the Release Owner's merge-instruction decides (GA-011). Here the agent merges under DR-113 with the wide gates, which this handoff has checked: merge the exact reviewed head through the pull request, then run record-release. This command never merges or accepts an approval flag.",
 }
 
 # ---- XE-018: the files a change names, and CI results the dispatcher fetched itself ----
@@ -2584,11 +2654,13 @@ def merge_lanes(outs):
 # XE-074: the answers in a packet's model_selection.booleans that add a second reviewer. Risk never
 # removes one: a change skips review only through the light lane, which reads paths, not answers.
 SECOND_REVIEWER_WHEN = ("risky", "trust_boundary")
+KEEPS_DATA = "can't change or erase data already stored"   # GA-014: the end of goal_guard.keeps_data's question
 
 
 def second_review_reasons(packet):
     b = (packet.get("model_selection") or {}).get("booleans") or {}
-    return [k for k in SECOND_REVIEWER_WHEN if b.get(k) is True]
+    asked = any(str(c).endswith(KEEPS_DATA) for c in packet.get("acceptance_criteria") or ())
+    return [k for k in SECOND_REVIEWER_WHEN if b.get(k) is True] + ["migration"] * asked
 
 
 def choose_second_reviewer(builder, first, packet, down=()):
@@ -4003,6 +4075,8 @@ def cmd_open(a):
         refuse(why)
 
     lane = release_lane(packet["repos"])        # GA-010.2: by code, from the diff, before any model reads it
+    import goal_guard                           # GA-014: the reviewer answers for each migration, whoever wrote the packet
+    packet["acceptance_criteria"] += [q for q in goal_guard.data_questions(packet["repos"], lane) if q not in packet["acceptance_criteria"]]
 
     unevidenced, evidenced = off_repo_verdict(packet)
     if unevidenced and not getattr(a, "accept_off_repo_criterion", False):
@@ -4644,14 +4718,18 @@ def cmd_release(a):
         status, open_failures = ledger_status_now(packet["repos"])
         if status not in {"clear", "none"}:
             raise ReviewError("release_blocked", f"the lane is light and the failure ledger has {len(open_failures)} open failure(s)")
-    if lane_in_force(state.get("release_lane"), a.target) == "wide" and not rounds_words:   # GA-011
+    authority = None
+    if (state.get("release_lane") or {}).get("lane") == "closed" and a.target == "main" and not (words or rounds_words):   # GA-014
+        authority = closed_by_goal(packet["repos"], state["release_owner"], getattr(a, "pr", None), synced,
+                                   lambda path, pr: finalized_relation(path, state, packet, pr), packet["acceptance_criteria"])
+    if lane_in_force(state.get("release_lane"), a.target, authority=authority) == "wide" and not rounds_words:   # GA-011
         failed = wide_gates(state, links, open_unknowns_now, packet["repos"], d)
         if words:   # GA-012.2: the exception answers the coverage gate and nothing else
             failed = [f for f in failed if f != "coverage was not checked"]
         if failed:
             raise ReviewError("release_blocked", "the lane is wide and its gates do not hold: " + "; ".join(failed))
     release_done_lines(packet, synced, getattr(a, "pr", None))   # XE-068: before the merge, not only after it
-    in_force = lane_in_force(state.get("release_lane"), a.target, words or rounds_words)   # GA-012, XE-049.2
+    in_force = lane_in_force(state.get("release_lane"), a.target, words or rounds_words, authority)   # GA-012, XE-049.2, GA-014
     rounds_exc = {"words": rounds_words, "recorded_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")} if rounds_words else None
     record = {"coverage": coverage, "review_id": a.review_id, "rounds_exception": rounds_exc, "synced_heads": synced, "action": "merge", "release_owner": state["release_owner"],
               "unknowns_open": open_unknowns_now,
@@ -4662,9 +4740,10 @@ def cmd_release(a):
               "observations_note": "These record which commands were run and what they returned. They are not evidence that a person read the result.",
               "release_lane": state.get("release_lane"),   # GA-010.4
               "lane_in_force": in_force,                    # GA-011
+              "goal_authority": authority,                  # GA-014
               "instruction": (LANE_INSTRUCTION["closed_exception"].replace("{words}", words) if words
                               else LANE_INSTRUCTION["closed_rounds_exception"].replace("{words}", rounds_words) if rounds_words
-                              else lane_instruction(state.get("release_lane"), a.target))}
+                              else lane_instruction(state.get("release_lane"), a.target, authority))}
     adj = state.get("adjudicated_round") or state.get("rounds_used")   # ME-003 review F2: the adjudicated round's advisor
     adv = (load(d, f"round-{adj}.json") or {}).get("reviewer_advisor") if adj else None
     record["reviewer_advisor"], record["advisor_note"] = adv, advisor_note(adv)
@@ -4674,6 +4753,7 @@ def cmd_release(a):
               "reviewed it; say so in the report", file=sys.stderr)
     previous = load(d, "release.json")
     if previous and all(previous.get(k) == record[k] for k in ("review_id", "action", "release_owner", "repos", "target", "coverage", "synced_heads")) \
+            and previous.get("goal_authority") == authority \
             and (previous.get("rounds_exception") or {}).get("words") == (rounds_exc or {}).get("words"):
         record["observations"] = previous.get("observations", record["observations"])
         record = previous
@@ -4777,9 +4857,10 @@ def cmd_merge_instruction(a):
           "| agent_token.py api POST repos/<owner>/<repo>/issues/<n>/comments --data -", file=sys.stderr)
 
 
-def github_get(name, path):
+def github_get(name, path, missing_ok=False):
     """Read GitHub. With GITHUB_TOKEN set (agent_token.py exec supplies the app's), over REST;
-    otherwise through gh. The device shell has no gh, so the REST path is the one GA-005 uses."""
+    otherwise through gh. The device shell has no gh, so the REST path is the one GA-005 uses.
+    `missing_ok` answers None to a 404, where GitHub says there's nothing there."""
     token = os.environ.get("GITHUB_TOKEN")
     try:
         if token:
@@ -4791,16 +4872,21 @@ def github_get(name, path):
                 return json.loads(resp.read())
         result = subprocess.run(["gh", "api", f"repos/{name}/{path}"], capture_output=True, text=True, timeout=60)
         if result.returncode:
+            if missing_ok and "HTTP 404" in result.stderr:
+                return None
             raise ReviewError("release_unavailable", "GitHub merge record could not be read")
         return json.loads(result.stdout)
     except ReviewError:
         raise
     except Exception as e:  # network, HTTP status, gh absent, bad JSON: all mean the record was not read
+        if missing_ok and getattr(e, "code", None) == 404:
+            return None
         raise ReviewError("release_unavailable", f"GitHub merge record could not be read: {e}")
 
 
 # GA-009: the decision that lets the agent merge on a clean review without a per-PR instruction.
 AUTONOMOUS_MERGE_AUTHORITY = "DR-113: Dorian's standing authorization of 2026-09-30"
+GOAL_MERGE_AUTHORITY = "GA-014: the Release Owner's approval of goal {goal} in pull request #{pr}"
 AGENT_LOGIN = "moxywolf-agent[bot]"  # the only bot DR-113 authorizes; any other bot still needs an instruction
 
 
@@ -4828,6 +4914,22 @@ def finalized_relation(path, review_state, packet, pr):
                         "review is pinned to the tested head without its holdout (goal_guard.release_relationship)"}
 
 
+def set_up_for_goals(repo, goal_id):
+    """Whether goal_run.py records this goal's finalized head: it already has, or the repository carries
+    any of the goal workflows at the reviewed base. A goal run in local mode (GO-010) has neither: its
+    pull request is judged like any other, on the exact reviewed head (GA-014)."""
+    import goal_guard                                    # not goal_run, which an installed plugin can't load
+    record = Path(os.environ.get("GSTACK_GOAL_RUN_DIR") or "") / goal_id / "state.json"
+    if os.environ.get("GSTACK_GOAL_RUN_DIR") and record.is_file():
+        try:
+            if json.loads(record.read_text()).get("finalized_head"):
+                return True
+        except (ValueError, AttributeError):
+            return True   # a record nobody can read is not a goal without one
+    names = git(repo["path"], "ls-tree", "--name-only", repo["base"], ".github/workflows/").splitlines()
+    return any(Path(n).name in goal_guard.GOAL_WORKFLOWS for n in names)
+
+
 def cmd_record_release(a):
     """Read GitHub's merge record, never create an approval or perform a merge."""
     d = rdir(a.review_id)
@@ -4851,8 +4953,12 @@ def cmd_record_release(a):
     # a whole-goal review pinned to the tested head. That holds whether or not the merged head happens to
     # equal the reviewed head (review 20261027-232648 F1: an item-only review at the finalized head is not
     # a whole-goal review). Every other merge needs the exact reviewed head.
-    is_goal_pr = isinstance(pr, dict) and str((pr.get("head") or {}).get("ref") or "").startswith("goal/") \
-        and (pr.get("base") or {}).get("ref") == "main"
+    ref = str((pr.get("head") or {}).get("ref") or "") if isinstance(pr, dict) else ""
+    others = [i for i in packet.get("items") or () if "/" in str(i) and str(i).split("/")[0] != ref[len("goal/"):]]
+    if ref.startswith("goal/") and others:   # GA-014: in local mode too, another goal's review records nothing here
+        raise ReviewError("release_blocked", f"the review doesn't have the release relationship to {ref}: it covers {others}")
+    is_goal_pr = ref.startswith("goal/") and (pr.get("base") or {}).get("ref") == "main" \
+        and set_up_for_goals(repo, ref[len("goal/"):])   # GA-014: not in local mode
     finalized = finalized_relation(path, state, packet, pr) if is_goal_pr else None
     if is_goal_pr and not finalized:
         raise ReviewError("release_blocked", "the goal pull request's release relationship doesn't hold: the merged head isn't "
@@ -4881,7 +4987,15 @@ def cmd_record_release(a):
                 "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "merged_at": pr["merged_at"], "source": pr["html_url"], "outcome": "human_merge_recorded"}
     words = ((prepared.get("coverage") or {}).get("exception") or {}).get("words") or rounds_words
-    in_force = lane_in_force(state.get("release_lane"), prepared["target"], words)
+    authority = None
+    if (agent and not words and prepared["target"] == "main" and (state.get("release_lane") or {}).get("lane") == "closed"
+            and (prepared.get("goal_authority") or {}).get("ok")):   # GA-014: read again, never taken from the handoff
+        # a repository of the packet that the lane didn't close on merges on what the handoff found for the rest
+        authority = (goal_authority_live(repo, name, pr, state["release_owner"], {pr["head"]["sha"]}, criteria=packet["acceptance_criteria"])
+                     if release_lane([repo])["lane"] == "closed" else prepared["goal_authority"])
+        if authority.get("unreadable"):
+            raise ReviewError("release_unavailable", "; ".join(authority["problems"]))
+    in_force = lane_in_force(state.get("release_lane"), prepared["target"], words, authority)
     if agent and words:
         # GA-012.4: a merge on a coverage exception is the Release Owner's to make. An agent merge of
         # one, instructed or not, is a fact to keep and is recorded out of lane, with no authority.
@@ -4916,9 +5030,12 @@ def cmd_record_release(a):
             # standing authorization (DR-113). Everything above still held: a passing review at this exact
             # head, and a handoff written before the merge.
             decision.update({"merged_by": merger.get("login"), "authorized_by": state["release_owner"],
-                             "authority": AUTONOMOUS_MERGE_AUTHORITY, "outcome": "agent_merge_autonomous"})
+                             "authority": (GOAL_MERGE_AUTHORITY.format(goal=authority["goal"], pr=authority["approval_pr"])
+                                           if authority else AUTONOMOUS_MERGE_AUTHORITY),
+                             "outcome": "agent_merge_autonomous"})
     decision["release_lane"] = state.get("release_lane")   # GA-010.5: every release record carries the lane
     decision["lane_in_force"] = in_force   # GA-011, GA-012
+    decision["goal_authority"] = authority or prepared.get("goal_authority")   # GA-014: as read now, else as the handoff had it
     decision["coverage"] = prepared.get("coverage")   # GA-012.4: as release wrote it
     if rounds_words:
         decision["rounds_exception"] = prepared["rounds_exception"]   # XE-049.2

@@ -116,7 +116,8 @@ def action_type(repo, goal_id, head, base="origin/main"):
     brief = ge.at(repo, base, f"goals/{goal_id}/GOAL.md") or ""
     codeowners = ge.at(repo, base, ".github/CODEOWNERS") or ""
     allowed = [g.strip("`") for g in gb.bullet_lines("Allowed paths", gb.sections(brief).get("Allowed paths", ""), [])]
-    rs = ge.rules(codeowners)
+    from test_codeowners import owners, rules   # goal_envelope put .github on the path
+    rs = rules(codeowners)
     files = sorted({f for _, fs in ge.goal_commits(repo, base, head) for f in fs})
     if not files:
         return "unclassified", ["the change touches no files"]
@@ -140,7 +141,7 @@ def action_type(repo, goal_id, head, base="origin/main"):
     new += [f"new environment variable {n}" for n in names if not base_has(repo, base, n, vouching_names, False)]
     if new:
         return "external", new
-    outside = [f for f in files if ge.owners(rs, f) or not any(ge.path_in(g, f) for g in allowed)]
+    outside = [f for f in files if owners(rs, f) or not any(ge.path_in(g, f) for g in allowed)]
     if outside or not allowed:
         return "unclassified", [f"{f} is outside the envelope" for f in outside] or ["the brief lists no Allowed paths"]
     return "in_envelope_code", [f"{len(files)} files, all inside Allowed paths"]
