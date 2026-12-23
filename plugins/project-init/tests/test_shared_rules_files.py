@@ -1,0 +1,47 @@
+"""SM-017: Claude and Codex read one shared rules file.
+
+ponytail: text checks. They prove the files and the step are there, not that a session obeys them.
+"""
+import re
+import unittest
+from pathlib import Path
+
+PLUGIN = Path(__file__).resolve().parents[1]
+REPO = PLUGIN.parents[1]
+TEMPLATES = [PLUGIN / "references/repo-agents.md", PLUGIN / "references/workspace-agents.md"]
+
+
+class SharedRulesFiles(unittest.TestCase):
+    def test_this_repository_has_the_pair(self):
+        self.assertEqual((REPO / "CLAUDE.md").read_text(encoding="utf-8").strip(), "@AGENTS.md")
+        self.assertIn("## Team rules", (REPO / "AGENTS.md").read_text(encoding="utf-8"))
+
+    def test_every_path_into_this_repository_exists(self):
+        examined = 0
+        for f in [REPO / "AGENTS.md", *TEMPLATES]:
+            for rel in re.findall(r"`(?:\.\./\.\./)?moxywolf-plugins/([^`]+)`", f.read_text(encoding="utf-8")):
+                examined += 1
+                with self.subTest(file=f.name, path=rel):
+                    self.assertTrue((REPO / rel).is_file())
+        self.assertGreaterEqual(examined, 3)
+
+    def test_the_repo_template_and_this_repository_share_the_team_rules(self):
+        def team(p):
+            return p.read_text(encoding="utf-8").split("## Team rules\n", 1)[1]
+        self.assertEqual(team(REPO / "AGENTS.md"), team(TEMPLATES[0]))
+
+    def test_the_setup_step_covers_each_case_before_the_stub(self):
+        skill = (PLUGIN / "skills/project-init/SKILL.md").read_text(encoding="utf-8")
+        step = skill[skill.index("### Step 3.4:"):skill.index("### Step 3.5:")]
+        for part in ["references/workspace-agents.md", "references/repo-agents.md", "`@AGENTS.md`",
+                     "**Neither file:** write both.", "**Only `AGENTS.md`:**",
+                     "**Only `CLAUDE.md`, or both without the import:** change nothing.",
+                     "Never overwrite either file.", "into a pull request", "write it before that commit"]:
+            with self.subTest(part=part):
+                self.assertIn(part, step)
+        self.assertIn("Step 3.4's workspace pair are written, commit", skill)
+        self.assertIn("SM-017", (PLUGIN / "commands/init-project.md").read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()
