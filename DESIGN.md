@@ -4627,6 +4627,32 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Known limits, stated:** a replay stops the same miss from coming back. It doesn't show that the rule holds everywhere, or that an open rule will get built. Code can't tell whether a named replay covers the newest miss or an older one; the review of the change that sets a row back to `enforced` judges that.
 
+### XE-082 – The standing rules are files a script can look up, check and enforce
+
+**Status:** done on merge of its pull request.
+
+**Spec:** The rules lived in one long table that agents had to remember. Now each rule is its own small file saying which action it applies to, what it is an exception to or conflicts with, whether code can hold it, and what would make it unnecessary. An agent looks up the rules for the action it is about to take. One shared check refuses the mistakes that can be recognized from a single tool call. A correction enters through the same command as before, which now writes the rule files and starts the build when a rule is broken again. The table stays as a page generated from the files.
+
+**Complexity:**
+
+- Future-proofing: none. No graph store, no service, no new library. The format is OKF 0.3, pinned, with our own keys; its specification leaves typed relationships to such keys and tells readers to accept unknown keys and broken links, so our own check holds them.
+- Direct use: one script, one test file, one hook entry, the rule files, `/correct`. The proposing and applying code from XE-060 is reused as it is.
+- Interfaces: the generated table keeps its columns, so `corrections.py replays` and the review of a table change are unchanged.
+
+**Links introduced:** the `x-moxywolf-*` keys in `plugins/gstack-execution/rules/*.md`, read by `rules.py`, which assumes one JSON value per line; `docs/corrections.md`, now written only by `rules.py`; the `PreToolUse` entry that runs `rules.py hook`; an inbox key, the first 12 characters of a SHA-256 over session and text, in a rule's `x-moxywolf-from` or the index's `x-moxywolf-not-corrections`.
+
+**Acceptance criteria**
+
+1. `rules.py check` exits 1 on an unknown action, a missing or unknown outcome, a link to no rule, a conflict named on one side only, and a rule called enforced that names no check. `test_rules.py` runs it on the shipped rules.
+2. `docs/corrections.md` equals `rules.py table`; the test fails on any difference.
+3. `rules.py lookup <action>` prints every unmerged rule for that action with its exceptions and conflicts, and with `--repo` the instruction files that use the rule's terms.
+4. The shared hook refuses the recorded mistake of every rule that has a pattern and allows its near call, fired through `hooks.json` on every tool the pattern covers. A broken event is allowed.
+5. `rules.py apply` writes nothing, in the rule files or the shared memory, when any resulting rule fails `check`.
+6. A repeat sets its rule to planned and, when a check had missed it, to a check still to build. It records where judgment went wrong.
+7. `rules.py inbox` lists each inbox line once until a rule file or a dismissal names it. No inbox text or session id is written to the repository.
+
+**Known limits, stated:** a pattern sees one tool call, so it can't tell intent, and an edit that adds half of a mistake passes. Nothing makes an agent run the lookup before it acts. Whether the relationships beat a plain lookup by action was not measured on unseen mistakes.
+
 ### XE-079 – A review whose first reviewer can't run goes to OpenRouter, or never opens
 
 **Status:** done on merge of #553. Approved by the Release Owner 2026-12-23: find why the XE-049.19 rule was ignored and correct it.
@@ -5353,4 +5379,5 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-21: XE-078 added: Claude and one persistent Codex thread coordinate directly. Dorian replaced the Dex-first design at 22:08 PT (“Yes. Rewrite it with Codex as the persistent coordinator and remove Dex from the execution path.”) and kept its authority: “The $15 cap and conditional merge authorization remain approved.” The memory server in the first brief is dropped on “Carry the approved decisions and context in repository records.”
 - 2026-12-22: SM-016 added: project init and session start send questions to Codex, not Dorian. Dorian: “It needs to go into project init as well and session start as well.” The wiring follows Codex's answer (`pi-codex-first-001`), except its advice to change the team rule.
 - 2026-12-23: DC-010 and XE-080 proposed: the ask gate runs on a Project's decision card, and a repeated correction needs a replay of its miss before it counts as enforced. Both wait for approval on their pull request.
+- 2026-12-23: XE-082 added: the standing rules move from a table to one OKF file each, with a lookup by action, one shared check and `/correct` writing the files.
 - 2026-12-23: XE-079 added: a review that could not fall back to OpenRouter is refused at open, and a second reviewer and a lane review fall back too.

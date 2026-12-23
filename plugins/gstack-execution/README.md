@@ -43,7 +43,7 @@ An item is declared in `DESIGN.md` before it is built. Several items form one ch
 | `/gstack-design` | Design system audit and component generation | Read + Write |
 | `/gstack-qa` | Browser QA testing with bug fixing | Claude in Chrome |
 | `/gstack-browse` | Quick page verification and health check | Claude in Chrome |
-| `/correct` | XE-051: proposes rows for `docs/corrections.md`, the table of standing rules and the checks that enforce them, from the shared-memory index; applies them only on a yes, and never builds a check; its edit is released in the light lane with coverage `not_applicable` (XE-052). XE-060: takes the session's corrections as an items file, promotes a new one to a feedback file, an index line and a `prose-only` row, and proposes a build (`build: <rule>; next: /gstack-build <rule>`) when a correction repeats a rule in the table; `corrections.py propose` and `apply` do the moving | Read + Edit + Bash |
+| `/correct` | XE-051, XE-082: proposes changes to the rule files in `rules/`, from which `docs/corrections.md` is generated, from the shared-memory index; applies them only on a yes, and never builds a check; its edit is released in the light lane with coverage `not_applicable` (XE-052). XE-060: takes the session's corrections as an items file, promotes a new one to a feedback file, an index line and a `prose-only` row, and proposes a build (`build: <rule>; next: /gstack-build <rule>`) when a correction repeats a rule in the table; `corrections.py propose` and `apply` do the moving | Read + Edit + Bash |
 
 ## Scripts
 
@@ -182,6 +182,7 @@ Optional versioned context now complements the existing executable workflows. No
 
 ## Version history
 
+- **0.160.0**: XE-082. The standing rules are one OKF 0.3 file each in `rules/`, and `docs/corrections.md` is generated from them. `rules.py lookup <action>` lists the rules for an action with their exceptions and conflicts; `check` refuses a broken rule; one `PreToolUse` hook refuses the mistakes a single tool call shows. `/correct` proposes and applies through `rules.py`, lists inbox lines no rule names, and starts the build of a repeated rule. Test: `test_rules.py`.
 - **0.159.0**: XE-080. A rule corrected twice is `enforced` in `docs/corrections.md` only when it names a replay of the miss: a test that fails by assertion at the commit before the fix and passes now. `corrections.py replays` runs both sides, and CI runs it on the repository's own table. `apply` now sets a repeated `enforced` rule back to `planned`. Test: `test_corrections.py` (`Replays`).
 - **0.158.0**: XE-079. `peer_review.py open` refuses a Claude-built packet that couldn't fall back to OpenRouter, because the grant leaves a reviewer out or no key is set, unless `data_use.no_fallback` says why. A second reviewer that can't run gives way to the next, a review split into lanes falls back too, and `release` says when a risky change had only one reviewer.
 - **0.157.1**: GO-038. Local mode builds the goal sandbox image, when the host doesn't have it, before a pnpm install as it already did before an npm install, so a pnpm repository no longer fails on Docker's missing-image error.
