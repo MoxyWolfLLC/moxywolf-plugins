@@ -45,6 +45,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import goal_brief as gb  # noqa: E402
 import goal_checks  # noqa: E402
+import goal_guard as gguard  # noqa: E402
 import peer_review as pr  # noqa: E402
 
 DRAFTER = ("gpt", pr.REVIEWERS["codex"]["model"])
@@ -129,15 +130,16 @@ WAITS_ON_HIM = re.compile(
     rf"|\b(?:until|unless|before|after|once|when|if|without)\s+{HIM}(?:'s)?\s+(?:\w+\s+)?(?:say|approv|instruct|confirm|agree|decid|merg|accept|allow|permi|sign|ok|go-ahead|word|yes|review)\w*"
     rf"|\b(?:need|require|ask|await|get|have|has)(?:s|ing)?\s+{HIM}\b"
     rf"|\b{HIM}(?:'s)?\s+(?:own\s+)?(?:must\s+|has to\s+|needs to\s+)?(?:approve|instruct|confirm|merge|decide|permission|instruction|approval|go-ahead|sign-off)\w*", re.I)
-STOP_TAG = re.compile(r"\bStop:\s*(?:(" + "|".join(STOP_REASONS) + r")\b|his words\s+[\"\u201c][^\"\u201d]+[\"\u201d])", re.I)
+STOP_TAG = re.compile(r"\bStop:\s*(?:(" + "|".join(STOP_REASONS) + r")\b|his words\s+[\"\u201c][^\"\u201d]+[\"\u201d])\s*\.?\s*$", re.I)
+NO_WAIT = re.compile(rf"\b(?:not|never|without|nobody|don't|doesn't)\s+(?:\w+\s+)?(?:wait|ask|need)\w*[^.;]*?{HIM}", re.I)
 
 
 def plan_stops(plan):
-    """(kept, refused): PLAN.md's lines that wait on Dorian, with a `Stop:` reason and without one.
+    """(kept, refused): PLAN.md's lines that end in a `Stop:` reason, and those that wait on Dorian without one.
     ponytail: text matching, so a wait worded another way passes here; the merge gate itself doesn't
     read the plan (goal_guard.goal_authority), so such a line can't close a merge."""
-    waits = [ln.strip() for ln in plan.splitlines() if WAITS_ON_HIM.search(ln)]
-    return [w for w in waits if STOP_TAG.search(w)], [w for w in waits if not STOP_TAG.search(w)]
+    lines = [ln.strip() for ln in plan.splitlines()]
+    return [x for x in lines if STOP_TAG.search(x)], [x for x in lines if WAITS_ON_HIM.search(NO_WAIT.sub(" ", x)) and not STOP_TAG.search(x)]
 
 
 def refuse_extra_stops(brief, plan):
@@ -148,6 +150,9 @@ def refuse_extra_stops(brief, plan):
         raise Refused("PLAN.md waits on Dorian where his approval of the goal is the instruction (GA-014): "
                       + " | ".join(r[:200] for r in refused) + ". Drop the wait, or end the line with "
                       f"`Stop: <{'|'.join(STOP_REASONS)}>` or `Stop: his words \"<quote>\"` when it's his own call")
+    vague = [ln.strip() for ln in plan.splitlines() if re.match(r"\s*[-*]\s+Deletes:", ln) and not gguard.DELETES_LINE.match(ln)]
+    if vague:
+        raise Refused(f"PLAN.md: {vague[0][:200]!r} isn't `- Deletes: `path`, `path`` and nothing else (GA-014)")
     non_goals = gb.bullet_lines("Non-goals", gb.sections(brief).get("Non-goals", ""), [])
     if re.search(r"\bmigrations?\b", plan, re.I) and not any(x.lower().startswith("production:") for x in non_goals):
         raise Refused("PLAN.md has migrations and GOAL.md's Non-goals have no `production:` line. Write `production: no "
@@ -554,9 +559,10 @@ def cmd_intake(goal_dir):
         if c.group(3) == "pre-approved" and kind != "merge":
             raise Refused(f"Dorian's entries: {eid} is a {kind} entry marked pre-approved; only a merge entry may be, "
                           "the rest are done or clear before approval")
-        if kind == "merge" and c.group(3) != "clear" and re.search(r"\bmigrat|\bdelet", rest, re.I) and not STOP_TAG.search(rest):
+        if kind == "merge" and c.group(3) in ("pre-approved", "waiting") and re.search(r"\bmigrat|\bdelet", rest, re.I) \
+                and not STOP_TAG.search(rest.split(" Checked:", 1)[0]):
             raise Refused(f"Dorian's entries: {eid} asks for a merge his approval of the goal already covers (GA-014); drop it, "
-                          f"or name his own call with `Stop: <{'|'.join(STOP_REASONS)}>`")
+                          f"or end what it asks with his own call, `Stop: <{'|'.join(STOP_REASONS)}>`")
         entries[eid] = kind
         if c.group(3) == "waiting":
             waiting.append(eid)

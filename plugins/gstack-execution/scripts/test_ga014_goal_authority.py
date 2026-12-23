@@ -68,8 +68,9 @@ def serve(cfg, path):
             rows = [ln.split(None, 3) for ln in git("ls-tree", spec).stdout.splitlines()]
             return [{"name": n, "path": f"{unquote(m[1])}/{n}", "sha": s, "type": "dir" if t == "tree" else "file"} for _, t, s, n in rows]
         return {"content": base64.b64encode(git("show", spec).stdout.encode()).decode()} if kind == "blob" else None
-    if path == "deployments?per_page=100":
-        return cfg.get("deployments", [])
+    if m := re.fullmatch(r"deployments\?per_page=100&page=(\d+)", path):
+        n = int(m[1])
+        return cfg.get("deployments", [])[(n - 1) * 100:n * 100]
     if m := re.fullmatch(r"compare/(\w+)\.\.\.main", path):
         return {"status": "ahead" if git("merge-base", "--is-ancestor", m[1], "main").returncode == 0 else "diverged"}
     if re.fullmatch(r"issues/\d+/comments\?per_page=100", path):
@@ -275,16 +276,20 @@ class Covers(Fixture):
         main = self.git("rev-parse", "main")
         self.cfg["deployments"] = [{"environment": "Preview", "sha": main}, {"environment": "Production", "sha": p["head"]["sha"]}]
         self.assertTrue(self.ask(p)["ok"], "a Production deployment of a commit main doesn't hold isn't main's")
-        self.cfg["deployments"].append({"environment": "Production \u2013 app", "sha": main})
+        self.cfg["deployments"] += [{"environment": "Preview", "sha": main}] * 100
+        self.cfg["deployments"].append({"environment": "Production \u2013 app", "sha": main})      # on the second page
         self.refused(p, "a deployment of main to Production")
 
     def test_a_migration_that_erases_stored_data(self):
-        for sql in ("drop table t;", "alter table t DROP  COLUMN c;", "truncate t;"):
+        for sql in ("drop table t;", "alter table t DROP  COLUMN c;", "truncate t;", "delete from t;", "op.drop_table('t')"):
             with self.subTest(sql):
                 self.setUp()
                 self.refused(self.second_stage(extra={MIGRATIONS[5]: sql}), "erases stored data")
         self.setUp()
         self.assertTrue(self.ask(self.second_stage(extra={MIGRATIONS[5]: "-- never drop table t\nselect 1;"}))["ok"])
+        self.setUp()
+        defines = "create or replace function f() returns void language plpgsql as $$ begin delete from t; end $$;"
+        self.assertTrue(self.ask(self.second_stage(extra={MIGRATIONS[4]: defines}))["ok"], "defining a delete isn't running one")
 
     def test_deletions(self):
         self.refused(self.second_stage(delete=["lib/shared.py"]), "it deletes lib/shared.py")
@@ -299,11 +304,24 @@ class Covers(Fixture):
 
     def test_github_that_cannot_be_read_is_never_a_pass(self):
         p = self.second_stage()
-        for path in ("pulls/2", "contents/goals?ref=main", "deployments?per_page=100", "pulls/10/reviews?per_page=100&page=1"):
+        for path in ("pulls/2", "contents/goals?ref=main", "deployments?per_page=100&page=1", "pulls/10/reviews?per_page=100&page=1"):
             with self.subTest(path):
                 self.cfg["down"] = [path]
                 a = self.ask(p)
                 self.assertEqual((a["ok"], a.get("unreadable")), (False, True))
+        self.cfg["down"] = []
+        import goal_guard
+        gone = lambda path: None if "pulls/10/reviews" in path else serve(self.cfg, path)     # a 404 there isn't "no reviews"
+        self.assertFalse(goal_guard.goal_authority(self.rng(p), NAME, p, gone, OWNER)["ok"])
+
+    def test_the_whole_pull_request_is_judged_not_the_range_a_caller_names(self):
+        p = self.second_stage(extra={"lib/payments/pay.ts": "x\n"})
+        self.git("checkout", "-q", "goal/app"); self.write({"value.txt": "fixed"}); head = self.commit("later")
+        p["head"]["sha"] = head
+        import goal_guard
+        a = goal_guard.goal_authority({"path": str(self.repo), "base": self.git("rev-parse", "HEAD~1"), "head": head}, NAME, p,
+                                      lambda path: serve(self.cfg, path), OWNER)
+        self.assertIn("doesn't open lib/payments/pay.ts", "; ".join(a["problems"]))
 
 
 class Runner(unittest.TestCase):
@@ -319,7 +337,7 @@ class Runner(unittest.TestCase):
 
     def test_another_repositorys_closed_lane_is_not_opened(self):
         import goal_run
-        a = goal_run.goal_approval(None, NAME, "/work/other", self.REVIEW, {})
+        a = goal_run.goal_approval(None, NAME, "/work/other", {**self.REVIEW, "packet": {"repos": [{}, {}]}}, {})
         self.assertFalse(a["ok"])
         self.assertIsNone(goal_run.goal_approval(None, NAME, "/work/r", {"release_lane": {"lane": "wide"}}, {}))
 
@@ -359,14 +377,16 @@ class Drafting(unittest.TestCase):
 
     def test_other_waits_are_refused_and_his_own_calls_are_kept(self):
         for line in ("Ask Dorian before the merge.", "The stage merges only after Dorian approves it.", "It needs Dorian's OK.",
-                     "Do not merge until the Release Owner says so."):
+                     "Do not merge until the Release Owner says so.", "Stop: production is where it waits for Dorian."):
             with self.subTest(line):
                 self.assertIn("GA-014", self.read(PLAN + f"   - {line}\n"))
         for line in ("Going live waits for Dorian. Stop: production", "It waits for Dorian. Stop: his words \"ask me first\"",
-                     "The page shows the names of Dorian and Michael."):
+                     "The page shows the names of Dorian and Michael.", "Do not ask Dorian before the merge.",
+                     "Deletes: `lib/a.ts`, `lib/b.ts`"):
             with self.subTest(line):
                 self.assertEqual(self.read(PLAN + f"   - {line}\n"), "")
-        self.assertIn("GA-014", self.read(PLAN + "   - It waits for Dorian. Stop: just to be safe\n"))
+        for line in ("It waits for Dorian. Stop: just to be safe", "Deletes: `lib/a.ts` and whatever uses it"):
+            self.assertIn("GA-014", self.read(PLAN + f"   - {line}\n"))
 
     def test_a_plan_with_migrations_says_what_happens_to_production(self):
         plan = PLAN + "   - The migrations add two tables.\n"
@@ -375,15 +395,15 @@ class Drafting(unittest.TestCase):
 
 
 class Installed(unittest.TestCase):
-    def test_the_gate_loads_from_an_installed_plugin(self):
+    def test_the_gate_reads_an_approval_from_an_installed_plugin(self):
         """An installed plugin is this folder alone: no .github, no checkout around it. The gate must
         still read a goal's approval there, or every closed lane goes back to Dorian. (goal_run.py runs
         from a checkout only, by its own rule.)"""
         with tempfile.TemporaryDirectory() as d:
             there = Path(d, "a", "b", "gstack-execution")
             shutil.copytree(HERE.parent, there, ignore=shutil.ignore_patterns("node_modules", "__pycache__"))
-            r = subprocess.run([sys.executable, "-c", "import peer_review, goal_guard; goal_guard.goal_authority"],
-                               cwd=there / "scripts", capture_output=True, text=True, env={**os.environ, "PYTHONPATH": ""})
+            r = subprocess.run([sys.executable, "-m", "unittest", "test_ga014_goal_authority.Covers.test_the_approved_goals_second_stage_is_covered"],
+                               cwd=there / "scripts", capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
 
 

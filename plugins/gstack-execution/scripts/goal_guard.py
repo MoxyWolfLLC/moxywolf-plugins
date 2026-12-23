@@ -216,13 +216,15 @@ def release_relationship(state, head, pr, pinned, scope_problems=()):
 # --- GA-014: the approval of a goal is the instruction to merge it ------------------------------
 
 PRODUCTION_LINE = re.compile(r"^production:\s*no production deployment\b.*\bdatabase\b", re.I)
-ERASES = re.compile(r"\b(?:drop\s+(?:table|schema|column|database|materialized\s+view)|truncate)\b", re.I)
+ERASES = re.compile(r"\b(?:drop[\s_]*(?:table|schema|column|database)|truncate|delete\s+from)\b", re.I)
+ROUTINE = re.compile(r"\bcreate\s+(?:or\s+replace\s+)?(?:function|procedure)\b.*?(\$\w*\$)(.*?)\1", re.I | re.S)
 SQL_COMMENT = re.compile(r"--[^\n]*|/\*.*?\*/", re.S)
-DELETES_LINE = re.compile(r"^\s*[-*]\s+Deletes:\s*(.+)$", re.M)
+DELETES_LINE = re.compile(r"^\s*[-*]\s+Deletes:\s*(`[^`]+`(?:\s*,\s*`[^`]+`)*)\.?\s*$", re.M)
 
 
 def deletes_named(plan):
-    """The paths an approved PLAN.md says it deletes: a `- Deletes: `path`, `path`` criterion."""
+    """The paths or globs an approved PLAN.md says it deletes: a `- Deletes: `path`, `path`` criterion
+    that holds nothing else. goal_new.py refuses a plan with a malformed one."""
     return [g for line in DELETES_LINE.findall(plan) for g in re.findall(r"`([^`]+)`", line)]
 
 
@@ -232,10 +234,21 @@ def production_untouched(brief):
     return any(PRODUCTION_LINE.match(x) for x in gb.bullet_lines("Non-goals", gb.sections(brief).get("Non-goals", ""), []))
 
 
+def erases(sql):
+    """The first statement of a migration that erases stored data, or None. A DELETE inside a function
+    the migration only defines isn't run by it. ponytail: text, not a parser, so the words inside a
+    string count too, which errs toward asking."""
+    text = SQL_COMMENT.sub(" ", sql)
+    outside = ROUTINE.sub(lambda m: re.sub(r"\bdelete\s+from\b", " ", m.group(0), flags=re.I), text)
+    found = ERASES.search(outside)
+    return " ".join(found.group(0).split()) if found else None
+
+
 def goal_authority(repo, name, pr, get, owner, heads=None):
     """GA-014: does the Release Owner's approval of a goal cover this goal pull request into main, whose
     lane is closed only by what a goal's approval opens (the lane table's `goal_opens`)? `repo` is
-    {path, base, head}: the checkout and the range the review read. `pr` is the pull request as GitHub
+    {path, head}: the checkout and the head the review read. What's judged is the pull request's own range,
+    from where it left main to its head, whatever range a caller holds. `pr` is the pull request as GitHub
     has it, `get` reads the API (None on a 404), `heads` are the heads the caller accepts for the pull
     request (the reviewed one, unless it knows better). Returns {ok, goal, problems, ...} with the
     approving review it stands on. Anything that can't be read is a problem, never a pass, and sets
@@ -261,15 +274,22 @@ def _goal_authority(out, repo, name, pr, get, owner, heads):
     if not ge.GOAL_ID.match(goal_id) or base.get("ref") != "main":
         return bad(f"{ref or 'the pull request'} into {base.get('ref')} isn't a goal branch into main")
     out["goal"] = goal_id
-    if (head.get("repo") or {}).get("full_name") != name:
+    if str((head.get("repo") or {}).get("full_name")).casefold() != name.casefold():
         return bad(f"the branch {ref} isn't in {name}")
     if head.get("sha") not in heads:
         bad(f"PR #{pr.get('number')} is at {str(head.get('sha'))[:12]}, not the reviewed head")
     if str(owner or "").casefold() != gb.OWNER:
         bad(f"the review's Release Owner is {owner}, not {gb.OWNER}")
 
-    fork = ge.git(repo["path"], "merge-base", repo["base"], repo["head"]).strip()
-    lane = peer_review.release_lane([{**repo, "base": fork}])
+
+    def need(path):                                      # a 404 where GitHub must have an answer is unread, not empty
+        got = get(path)
+        if got is None:
+            raise Refused(f"GitHub has no {path}")
+        return got
+    tip = head["sha"]
+    fork = ge.git(repo["path"], "merge-base", base["sha"], tip).strip()
+    lane = peer_review.release_lane([{"path": repo["path"], "base": fork, "head": tip}])
     shut = sorted({m.get("effect") or m["path"] for m in lane["matched"] if not m.get("goal_opens")}) if lane["lane"] == "closed" else []
     if shut:
         bad(f"a goal's approval doesn't open {', '.join(shut)}")
@@ -284,9 +304,9 @@ def _goal_authority(out, repo, name, pr, get, owner, heads):
                approval_head=record.get("approval_head") or record.get("head"))
 
     def on_main(f):
-        return gb._decode(get(f"repos/{name}/contents/goals/{goal_id}/{f}?ref=main") or {})
+        return gb._decode(need(f"repos/{name}/contents/goals/{goal_id}/{f}?ref=main"))
     brief, plan = on_main("GOAL.md"), on_main("PLAN.md")
-    names = {e["name"] for e in get(f"repos/{name}/contents/goals?ref=main") or []}
+    names = {e["name"] for e in need(f"repos/{name}/contents/goals?ref=main")}
     if get(f"repos/{name}/contents/goals/{goal_id}/HALT?ref=main") is not None:
         bad(f"goals/{goal_id}/HALT is on main")
     m = re.match(r"^(.+)-([1-9][0-9]*)$", goal_id)
@@ -298,7 +318,7 @@ def _goal_authority(out, repo, name, pr, get, owner, heads):
         bad(f"the goal's base branch is {gb.base_branch(brief)}, not main")
     reviews, page = [], 1
     while True:
-        got = get(f"repos/{name}/pulls/{pr['number']}/reviews?per_page=100&page={page}") or []
+        got = need(f"repos/{name}/pulls/{pr['number']}/reviews?per_page=100&page={page}")
         reviews += got
         if len(got) < 100:
             break
@@ -308,9 +328,9 @@ def _goal_authority(out, repo, name, pr, get, owner, heads):
     if his and his[-1] == "CHANGES_REQUESTED":
         bad(f"{gb.OWNER} requested changes on PR #{pr['number']}")
 
-    entries = peer_review.diff_entries(ge.git(repo["path"], "diff", "--raw", "-z", f"{fork}..{repo['head']}"))
+    entries = peer_review.diff_entries(ge.git(repo["path"], "diff", "--raw", "-z", f"{fork}..{tip}"))
     allowed = [g.strip("`") for g in gb.bullet_lines("Allowed paths", gb.sections(brief).get("Allowed paths", ""), [])]
-    allowed.append(f"goal-runs/{goal_id}/**")            # the run record finalize adds (GO-003.7)
+    allowed += [f"goal-runs/{goal_id}/{f}" for f in ("RESULT.md", "holdout.py")]   # what finalize adds (GO-003.7, GO-002.8)
     outside = sorted({f for f, _, _ in entries if not any(ge.path_in(g, f) for g in allowed)})
     if outside:
         bad(f"outside the goal's Allowed paths: {', '.join(outside[:5])}" + (f" and {len(outside) - 5} more" if len(outside) > 5 else ""))
@@ -326,15 +346,14 @@ def _goal_authority(out, repo, name, pr, get, owner, heads):
             bad(f"GitHub records a deployment of main to {live}, so a migration may reach production, which is the "
                 "Release Owner's call")
         for f in migrations:
-            text = ge.at(repo["path"], repo["head"], f)
-            found = ERASES.search(SQL_COMMENT.sub(" ", text or ""))
+            found = erases(ge.at(repo["path"], tip, f) or "")
             if found:
-                bad(f"{f} erases stored data ({' '.join(found.group(0).split())}), which is the Release Owner's call")
+                bad(f"{f} erases stored data ({found}), which is the Release Owner's call")
 
     deleted = sorted({f for f, effects, _ in entries if "deletes_tracked_file" in effects})
     if deleted:
         named = deletes_named(plan)
-        merged = (get(f"repos/{name}/pulls/{adding}") or {}).get("merge_commit_sha")
+        merged = need(f"repos/{name}/pulls/{adding}")["merge_commit_sha"]
         made = {}
         for f in deleted:
             if not any(ge.path_in(g, f) for g in named) and not _goals_own(repo["path"], name, goal_id, f, merged, fork, get, made):
@@ -343,29 +362,34 @@ def _goal_authority(out, repo, name, pr, get, owner, heads):
 
 def _goals_own(path, name, goal_id, f, approved_at, fork, get, made):
     """Whether this goal put `f` on main: it wasn't there when the goal was approved, and every commit
-    of main that touched it since is the merge of a pull request from goal/<id>. `made` caches the
-    answer for each commit."""
+    of main that touched it since came in through merged pull requests from goal/<id> alone. `made`
+    caches the answer for each commit."""
     ge.git(path, "merge-base", "--is-ancestor", approved_at, fork)       # raises when main's history isn't here
     if ge.at(path, approved_at, f) is not None:
         return False
     commits = ge.git(path, "log", "--first-parent", "--format=%H", f"{approved_at}..{fork}", "--", f).split()
     for c in commits:
         if c not in made:
-            made[c] = any(p.get("merge_commit_sha") == c and (p.get("base") or {}).get("ref") == "main"
-                          and (p.get("head") or {}).get("ref") == f"goal/{goal_id}"
-                          and ((p.get("head") or {}).get("repo") or {}).get("full_name") == name
-                          for p in get(f"repos/{name}/commits/{c}/pulls") or [])
+            into = [p["head"] for p in get(f"repos/{name}/commits/{c}/pulls") or []
+                    if p.get("merged_at") and (p.get("base") or {}).get("ref") == "main"]
+            made[c] = bool(into) and all(h.get("ref") == f"goal/{goal_id}" and
+                                         str((h.get("repo") or {}).get("full_name")).casefold() == name.casefold() for h in into)
     return bool(commits) and all(made[c] for c in commits)
 
 
 def production_on_main(name, get):
     """The environment, when GitHub records a deployment to a Production environment of a commit main
     holds; else None. It only contradicts a brief: an empty list proves nothing, because a host can
-    deploy without telling GitHub, so production_untouched is needed as well.
-    ponytail: the newest 100 deployments."""
-    deps = get(f"repos/{name}/deployments?per_page=100")
-    if not isinstance(deps, list):
-        raise Refused(f"{name}'s deployments can't be read")
+    deploy without telling GitHub, so production_untouched is needed as well."""
+    deps, page = [], 1
+    while True:
+        got = get(f"repos/{name}/deployments?per_page=100&page={page}")
+        if not isinstance(got, list):
+            raise Refused(f"{name}'s deployments can't be read")
+        deps += got
+        if len(got) < 100:
+            break
+        page += 1
     seen = {}
     for d in deps:
         if str(d.get("environment") or "").lower().startswith("production"):

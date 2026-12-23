@@ -1199,7 +1199,7 @@ LANE_INSTRUCTION = {
     "contained": "Merge the exact reviewed head through the pull request, then run record-release. Under DR-113 the agent merges on its own; a change to a CODEOWNERS path also needs the Release Owner's approving review, which GitHub enforces. This command never merges or accepts an approval flag.",
     "wide": "Merge the exact reviewed head through the pull request, then run record-release. The lane is wide: the agent merges under DR-113 only with the ledger clear, coverage checked, links verified and no open unknown needing the repository, which this handoff has checked. This command never merges or accepts an approval flag.",
     "closed": "The lane is closed: DR-113 does not apply, and the agent does not merge. The Release Owner merges under their own login, or instructs the agent on the pull request (merge-instruction). This command never merges or accepts an approval flag.",
-    "closed_goal": "The lane is closed: the Release Owner's approval of goal {goal} (pull request #{pr}) is the instruction to merge it (GA-014). Don't ask for another, whatever a plan line says about waiting for one. The agent merges with the wide gates, which this handoff has checked, once the pull request's required checks are green: merge the exact reviewed head through the pull request, then run record-release. This command never merges or accepts an approval flag.",
+    "closed_goal": "The lane is closed: the Release Owner's approval of goal {goal} (pull request #{pr}) is the instruction to merge it (GA-014). Don't ask for another, whatever a plan line says about waiting for one. The agent merges with the wide gates, which this handoff has checked, once the pull request's required checks are green: merge the exact reviewed head through the pull request (in a repository set up for goal mode, the head goal_run.py finalized, once its `may` allows it), then run record-release. This command never merges or accepts an approval flag.",
     "closed_exception": "Coverage was not checked, and the Release Owner's exception is recorded: \"{words}\". DR-113 does not apply, and the agent does not merge, even on an instruction. The Release Owner merges the exact reviewed head under their own login, then the agent runs record-release. This command never merges or accepts an approval flag.",
     "light": "The lane is light (XE-049.7): docs, existing tests, version fields and status lines only. No cross-vendor review is needed; with tests green and the check ledger clear, which this handoff has checked, the agent merges the exact head under DR-113, then runs record-release. This command never merges or accepts an approval flag.",
     "closed_rounds_exception": "Review rounds ran out with a blocker open, and the Release Owner's word to merge as it stands is recorded: \"{words}\" (XE-049.2). DR-113 does not apply, and the agent does not merge. The Release Owner merges the exact reviewed head under their own login, then the agent runs record-release. This command never merges or accepts an approval flag.",
@@ -4912,7 +4912,9 @@ def cmd_record_release(a):
     authority = None
     if (agent and not words and prepared["target"] == "main" and (state.get("release_lane") or {}).get("lane") == "closed"
             and (prepared.get("goal_authority") or {}).get("ok")):   # GA-014: read again, never taken from the handoff
-        authority = goal_authority_live(repo, name, pr, state["release_owner"], {pr["head"]["sha"]})
+        # a repository of the packet that the lane didn't close on merges on what the handoff found for the rest
+        authority = (goal_authority_live(repo, name, pr, state["release_owner"], {pr["head"]["sha"]})
+                     if release_lane([repo])["lane"] == "closed" else prepared["goal_authority"])
         if authority.get("unreadable"):
             raise ReviewError("release_unavailable", "; ".join(authority["problems"]))
     in_force = lane_in_force(state.get("release_lane"), prepared["target"], words, authority)
@@ -4944,8 +4946,7 @@ def cmd_record_release(a):
             # GA-010.5: the closed lane never opens on its own. A merge that happened is a fact to keep,
             # so the record is written, naming the lane and what matched, with no authority.
             decision.update({"merged_by": merger.get("login"), "outcome": "agent_merge_out_of_lane",
-                             "lane": "closed", "matched": state["release_lane"].get("matched"),
-                             **({"goal_authority": authority} if authority else {})})
+                             "lane": "closed", "matched": state["release_lane"].get("matched")})
         else:
             # GA-009: with no instruction on the pull request, the agent's own merge stands on the owner's
             # standing authorization (DR-113). Everything above still held: a passing review at this exact
@@ -4953,9 +4954,10 @@ def cmd_record_release(a):
             decision.update({"merged_by": merger.get("login"), "authorized_by": state["release_owner"],
                              "authority": (GOAL_MERGE_AUTHORITY.format(goal=authority["goal"], pr=authority["approval_pr"])
                                            if authority else AUTONOMOUS_MERGE_AUTHORITY),
-                             **({"goal_authority": authority} if authority else {}), "outcome": "agent_merge_autonomous"})
+                             "outcome": "agent_merge_autonomous"})
     decision["release_lane"] = state.get("release_lane")   # GA-010.5: every release record carries the lane
     decision["lane_in_force"] = in_force   # GA-011, GA-012
+    decision["goal_authority"] = authority or prepared.get("goal_authority")   # GA-014: as read now, else as the handoff had it
     decision["coverage"] = prepared.get("coverage")   # GA-012.4: as release wrote it
     if rounds_words:
         decision["rounds_exception"] = prepared["rounds_exception"]   # XE-049.2

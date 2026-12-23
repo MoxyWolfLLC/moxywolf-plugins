@@ -628,10 +628,10 @@ def goal_approval(get, name, path, review, p):
     if lane.get("lane") != "closed":
         return None
     others = sorted({m.get("repo") for m in lane.get("matched") or ()} - {Path(path).resolve().name})
-    if others:
+    if others and len((review.get("packet") or {}).get("repos") or ()) > 1:   # one repository can sit in a worktree of another name
         return {"ok": False, "goal": None, "problems": [f"the review's lane is also closed by {', '.join(map(str, others))}"]}
     head = p["head"]["sha"]
-    return gguard.goal_authority({"path": str(path), "base": p["base"]["sha"], "head": head}, name, p, get,
+    return gguard.goal_authority({"path": str(path), "head": head}, name, p, get,
                                  review.get("release_owner"), {head})
 
 
