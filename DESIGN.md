@@ -4735,7 +4735,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 1. `rules.py lookup` leaves out a rule whose outcome is `retired`, and the generated table keeps its row. This adds to XE-082 criterion 3, which leaves out `merged` rules.
 2. `rules.py check` refuses a `retired` rule unless its status is `prose-only` and its check reads `retired: "<the owner's words>" (<date>)`, and refuses that text on any rule with another outcome.
-3. A repeat of a retired rule puts it back in force: planned, a check to build, with the retirement text cleared.
+3. A repeat of a retired rule, applied by `rules.py apply` through `plugins/gstack-execution/scripts/corrections.py`, puts it back in force: status `planned`, outcome `check-to-build`, and the retirement text cleared.
 4. The twelve rules that were `retire-proposed` when the owner answered are `retired`, and no other rule's outcome changes.
 
 ### XE-079 – A review whose first reviewer can't run goes to OpenRouter, or never opens
