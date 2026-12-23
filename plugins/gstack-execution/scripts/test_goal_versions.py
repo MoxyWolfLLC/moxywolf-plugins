@@ -310,6 +310,31 @@ class Local(Fixture):
                 self.assertIn(want, notes)
         self.assertNotIn("goal/g1", notes)
 
+    def test_no_git_read_comes_after_the_push(self):
+        self.local(); self.build(); real, after = gv.git, []
+
+        def git(repo, *a, **kw):
+            if after:
+                after.append(a)
+            if a[0] == "push":
+                after.append(a)
+            return real(repo, *a, **kw)
+        with mock.patch.object(gv, "git", git):
+            self.restart(spent="1")
+        self.assertEqual([a[0] for a in after], ["push"])
+
+    def test_branches_on_origin_are_capped_and_git_settings_hide_nothing(self):
+        self.local(); self.build(); self.git("switch", "-q", "--detach", "goal/g1"); self.commit("beyond", {"b.txt": "b"})
+        many = [f"item/{n:02}" for n in range(25)]
+        for b in many:
+            self.git("branch", b)
+        self.git("push", "-q", "origin", *many); self.git("switch", "-q", "-c", "lone", "main"); self.commit("lone", {"l.txt": "l"}); self.git("switch", "-q", "main")
+        self.git("config", "status.showUntrackedFiles", "no"); self.git("config", "log.excludeDecoration", "refs/heads/*")
+        (Path(self.repo) / "new.txt").write_text("x")
+        notes = self.notes(spent="1")
+        self.assertIn("item/19 and 5 more", notes); self.assertNotIn("item/20", notes)
+        self.assertIn("refs/heads/lone", notes); self.assertIn("new.txt", notes)
+
     def test_a_clean_clone_has_no_notes(self):
         self.local(); self.build(); self.assertEqual(self.restart(spent="1")["notes"], [])
 
