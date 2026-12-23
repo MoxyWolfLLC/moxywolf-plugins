@@ -251,7 +251,7 @@ def is_protected(d, heads, paths, effects=None):
     for path in sorted(paths):
         for h, closed, closed_effects, owned in checks:
             mode = subprocess.run(["git", "-C", d, "ls-tree", h, "--", path], capture_output=True, text=True).stdout.split()[:1]
-            if (pr._lane_matches(path, closed) or owned(path) or mode in (["120000"], ["160000"])
+            if (pr._closes(path, closed) or owned(path) or mode in (["120000"], ["160000"])
                     or closed_effects & set(effects.get(path, ()))):   # review r3 F2: a closed effect, such as a deletion
                 hit.append(path)
                 break

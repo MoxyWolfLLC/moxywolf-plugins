@@ -30,7 +30,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / ".github"))
-from test_codeowners import rules  # noqa: E402  one CODEOWNERS parser, not two
 
 OWNER = "dorianatmoxywolf"   # the Release Owner; not a flag, so no caller can name someone else
 SECTIONS = ["Serves", "Outcome", "Non-goals", "Scenarios", "Goal tests", "Allowed paths",
@@ -270,6 +269,7 @@ def check(goal_dir, design_text, codeowners_text):
         elif len(fams) > 1:
             errors.append(f"goal tests are drafted by one model family, found {sorted(fams)}")
 
+    from test_codeowners import rules   # one CODEOWNERS parser, not two; read here because an installed plugin has no .github (GA-014)
     owned = [to_glob(p) for p, o in rules(codeowners_text) if o]
     if not owned:
         errors.append("CODEOWNERS on main has no rules; refusing to judge Allowed paths without them")
@@ -556,9 +556,28 @@ def github(token):
     return get
 
 
+def believed(get, repo):
+    """`get`, but a 404 counts as "nothing there" only for a file or folder its parent's listing leaves out.
+    Any other 404 is an answer GitHub didn't give, so it raises and never reads as an empty list (GA-014)."""
+    def ask(path):
+        got = get(path)
+        if got is None:
+            m = re.fullmatch(rf"(repos/{re.escape(repo)}/contents)(?:/(.+))?/([^/?]+)(\?ref=.+)", path)
+            around = get(m[1] + (f"/{m[2]}" if m[2] else "") + m[4]) if m else None
+            if not isinstance(around, list) or any(e.get("name") == m[3] for e in around):
+                raise ValueError(f"GitHub answered 404 for {path}, which doesn't show there's nothing there")
+        return got
+    return ask
+
+
 def _decode(content_json):
+    """A file's text from GitHub's contents API. Past 1 MB it answers with encoding `none` and no text, which
+    is unread, never empty (GA-014)."""
     import base64
-    return base64.b64decode(content_json.get("content", "")).decode() if content_json.get("content") else ""
+    data = base64.b64decode(content_json.get("content") or "")
+    if content_json.get("encoding", "base64") != "base64" or len(data) != content_json.get("size", len(data)):
+        raise ValueError(f"GitHub sent {content_json.get('path', 'a file')} without its text")
+    return data.decode()
 
 
 def _tests_text(get, repo, goal_id, ref):
@@ -583,6 +602,7 @@ def verify(goal_id, pr, repo, get):
     approving review of its own; it stands on its root goal's approval, verified here as any goal's, and
     on its brief keeping its predecessor's word for word, checked again from main as the tests check did."""
     import goal_successor as gsucc
+    get = believed(get, repo)
     pred = gsucc.predecessor(goal_id)
     if pred is None:
         return _verify(goal_id, pr, repo, get)

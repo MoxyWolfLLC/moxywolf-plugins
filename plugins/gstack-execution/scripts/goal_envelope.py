@@ -31,7 +31,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from goal_brief import ROOT, bullet_lines, sections  # noqa: E402
 sys.path.insert(0, str(ROOT / ".github"))
-from test_codeowners import owners, rules  # noqa: E402
 
 GOAL_ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
@@ -139,6 +138,7 @@ def composed(repo, sha, parents):
 
 def check(repo, goal_id, head, base="origin/main"):
     """(errors, examined commits). Fails closed when the goal isn't on main."""
+    from test_codeowners import owners, rules   # here, not at import: an installed plugin has no .github (GA-014)
     if not GOAL_ID.match(goal_id):
         return [f"goal id must be lowercase letters, digits and hyphens, got: {goal_id}"], 0
     brief = at(repo, base, f"goals/{goal_id}/GOAL.md")
