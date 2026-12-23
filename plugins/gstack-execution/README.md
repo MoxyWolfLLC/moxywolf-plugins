@@ -40,7 +40,7 @@ An item is declared in `DESIGN.md` before it is built. Several items form one ch
 | `/gstack-investigate` | Root cause debugging with hypothesis testing | Git + Grep + Read |
 | `/gstack-cso` | Security audit: OWASP + STRIDE + supply chain + secrets | Grep + Bash |
 | `/gstack-ship` | Test → review → PR pipeline, worktree-isolated with a safe-fix/escalate contract; the Ship Report carries required Verified / Unverified lines | Git + Bash |
-| `/gstack-design` | Design system audit and component generation | Read + Write |
+| `/gstack-design` | Interface design: a contract filled from the product's code, one component kit, screenshots as evidence | Read + Write |
 | `/gstack-qa` | Browser QA testing with bug fixing | Claude in Chrome |
 | `/gstack-browse` | Quick page verification and health check | Claude in Chrome |
 | `/correct` | XE-051: proposes rows for `docs/corrections.md`, the table of standing rules and the checks that enforce them, from the shared-memory index; applies them only on a yes, and never builds a check; its edit is released in the light lane with coverage `not_applicable` (XE-052). XE-060: takes the session's corrections as an items file, promotes a new one to a feedback file, an index line and a `prose-only` row, and proposes a build (`build: <rule>; next: /gstack-build <rule>`) when a correction repeats a rule in the table; `corrections.py propose` and `apply` do the moving | Read + Edit + Bash |
@@ -182,6 +182,7 @@ Optional versioned context now complements the existing executable workflows. No
 
 ## Version history
 
+- **0.159.0**: XE-081. `/gstack-design` fills an eight-area contract from the product's code, loads the saas-frontend-designer skills, names one free MIT component kit by the product's stack (`references/ui-kits.md`), and ends with screenshots at 390 and 1440 pixels for every state in place of a 0 to 10 self-score. `/gstack-build` sends an item that changes interface files through the same steps and commits the screenshots under `docs/evidence/design/<item-id>/` for its reviewer.
 - **0.158.0**: XE-079. `peer_review.py open` refuses a Claude-built packet that couldn't fall back to OpenRouter, because the grant leaves a reviewer out or no key is set, unless `data_use.no_fallback` says why. A second reviewer that can't run gives way to the next, a review split into lanes falls back too, and `release` says when a risky change had only one reviewer.
 - **0.157.1**: GO-038. Local mode builds the goal sandbox image, when the host doesn't have it, before a pnpm install as it already did before an npm install, so a pnpm repository no longer fails on Docker's missing-image error.
 - **0.157.0**: XE-078. Claude and one persistent, read-only Codex thread on the Mac coordinate directly, so nobody carries messages between them. `codex_coordinator.py` delivers a request with `codex queue`, whether or not the Codex app has the thread open, waits for the answer and records both; an answer fits one exact commit, and a request is delivered at most once. `/gstack-coordinator` is the guide. It isn't an independent review: `/gstack-peer-review` still opens a fresh session. Tests: `test_codex_coordinator.py`; live receipts: `docs/evidence/xe-078-codex-coordinator-2026-12-21.md`.

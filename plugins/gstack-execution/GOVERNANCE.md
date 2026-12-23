@@ -36,7 +36,7 @@ owns the outcome either way, including the merges they never read.
 | `gstack-investigate` | read-only | Root-cause debugging with hypothesis testing; analysis only. |
 | `gstack-qa` | side-effectful-gated | Browser QA; any code fixes are local edits offered to the human, not pushed (Tests 1, 5). |
 | `gstack-browse` | read-only | Browser-based page verification / dogfooding; observation only. |
-| `gstack-design` | generate | Design-system consultation + local UI generation; no deploy. |
+| `gstack-design` | generate | Interface design + local UI generation; adds free kit components to the product's repository; no deploy. |
 | `gstack-execution` (skill) | side-effectful-gated | Shared methodology; governs the commit/push/PR boundary above — no autonomous irreversible action. |
 
 Routine feature-branch work remains authorized. The packet's `release_owner` is the named human's GitHub login. The [peer-review contract](skills/gstack-execution/references/peer-review-contract.md#release-boundary) defines the evidence checks and release handoff. A passing machine review cannot authorize a protected push or merge. Blocking deferral requires an approved design amendment and a new review.
