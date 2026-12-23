@@ -1543,6 +1543,29 @@ gstack's own writes are narrow: its gates produce them from repository artifacts
 
 Scope is the write path, not the model. These items don't claim to make a prompt injection-proof.
 
+### SM-016 — Project init and session start send questions to Codex, not Dorian
+
+**Status:** done on merge of #551. Dorian, 2026-12-22 (5:27 PM PT): "You've got to stop asking me these questions. You should be asking these directly to Codex." Then "Add it", and (5:30 PM PT) "It needs to go into project init as well and session start as well." How it is wired follows Codex's answer to coordinator request `pi-codex-first-001`, decided at `879e799`, except where noted below.
+
+**Spec:** Claude kept bringing Dorian technical and design questions that Codex could answer, even after Dorian said to stop. After this item, every new project carries the rule in its own instructions, an existing one gets it when it's refreshed unless it already has its own version, and every session reads the rule before it asks its first question. Dorian then hears about approvals Dorian has reserved, spending past a limit and changes to Dorian's own decisions, and about a question that Codex and the council both failed to settle.
+
+**Complexity:**
+
+- Future-proofing: none. No runtime script, hook or setting is added. The rule is text that sessions follow, plus one test file that checks the text is there.
+- Direct use: the existing coordinator command asks Codex, and the existing team rule and council hooks still decide what happens when Codex can't answer.
+- Interfaces: one new reference file, which three existing commands read or copy from, and one new line in the session briefing.
+
+**Links introduced:** `/init-project`, `/session-start` and `/refresh-project-instructions` read `plugins/project-init/references/questions-go-to-codex.md`, the source of the rule's text. `/init-project` and `/refresh-project-instructions` copy that text into a project's saved instructions and loader stub. A copy can go out of date. `/session-start` reads the plugin's file each time, so the plugin's text governs a session whatever an old copy says. The file names the `/gstack-coordinator` command as the way to ask Codex, and the team rule `GitHub/Projects/_shared-memory/feedback_questions_go_to_council.md` for the reserved list and for what happens when Codex can't answer. If either is renamed, that step points at nothing. `/session-start`'s focus question keeps its existing link to DC-004's ask gate.
+
+**Acceptance criteria**
+
+1. `references/questions-go-to-codex.md` holds the rule. The first stop for a question is Codex, through `/gstack-coordinator`. Reserved approvals, spending past an approved limit and changes to Dorian's own decisions skip Codex and go to Dorian. When Codex can't be reached, or returns no answer it stands behind, the team rule applies as it stands: the council is asked next, and a question the council can't settle can still reach Dorian. The council's hooks still check every question card, a reserved one included, exactly as before.
+2. `/session-start` tells the session to read that file before it asks anything, for every project, and to print `Questions go to Codex: loaded` or `not loaded` with the reason in the briefing. When it is `not loaded`, the session carries on under the team rule and the project's own instructions. The focus question still goes through DC-004.
+3. `/init-project` tells the session to put the file's text, word for word, into the saved instructions and the loader stub. `/refresh-project-instructions` adds it to an existing project that lacks the heading. Where the heading is there with different text, it leaves the text alone and reports the difference.
+4. `tests/test_questions_go_to_codex.py` checks that the command and skill files carry the instructions in 1 to 3, in the right step. It reads text only, so it doesn't show that a live session follows them or prints the line. project-init moves to 0.54.0 (0.53.0 is SM-015's) and the marketplace versions move (CI-002).
+
+**Not in this item:** the team rule and the council's hooks (`ask_gate.py`) don't change, so the council stays the stop after Codex and a question it can't settle can still reach Dorian. Codex advised removing that last step (Q1, Q4 and Q5 of the same request); that changes a rule Dorian approved on 2026-11-30, so it needs Dorian's own word and is left out.
+
 ### TB-001 — Every record says where it came from
 
 **Status:** building. Criteria 1 to 5 are built in this change; criterion 6 follows when the weekly report scores P5 from the origin field.
@@ -5298,4 +5321,5 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-21: GO-037 added: local mode raises the goal tests' and holdout's process limit to 1024, as it raises their memory. Dorian chose it (“Raise it in local mode (Recommended)”) after the Assured app crashed at 256.
 - 2026-12-22: GO-038 added: local mode builds the goal sandbox image, when it's missing, before a pnpm install as it does before an npm install. Found in the Assured goal, where the image was built by hand; Dorian: “if it still needs fixing, fix it”.
 - 2026-12-21: XE-078 added: Claude and one persistent Codex thread coordinate directly. Dorian replaced the Dex-first design at 22:08 PT (“Yes. Rewrite it with Codex as the persistent coordinator and remove Dex from the execution path.”) and kept its authority: “The $15 cap and conditional merge authorization remain approved.” The memory server in the first brief is dropped on “Carry the approved decisions and context in repository records.”
+- 2026-12-22: SM-016 added: project init and session start send questions to Codex, not Dorian. Dorian: “It needs to go into project init as well and session start as well.” The wiring follows Codex's answer (`pi-codex-first-001`), except its advice to change the team rule.
 - 2026-12-23: DC-010 and XE-080 proposed: the ask gate runs on a Project's decision card, and a repeated correction needs a replay of its miss before it counts as enforced. Both wait for approval on their pull request.

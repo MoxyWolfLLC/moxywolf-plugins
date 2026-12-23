@@ -18,6 +18,8 @@ When generating new Project Instructions, include a reference to this canonical
 guidance and require it to be read at session start; do not duplicate its text.
 Preserve the skill's existing-project guard and the canonical template structure.
 
+The generated instructions and the loader stub also carry the rule that questions go to Codex, not Dorian (SM-016). The skill puts this plugin's `references/questions-go-to-codex.md` into both, word for word.
+
 The skill assumes these MoxyWolf roots are mounted in Cowork → Folders:
 
 1. **MoxyWolf Vault**
