@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "corrections.py")
 HEADER = "# Corrections\n\n| rule | source | prose home | check | status |\n|---|---|---|---|---|\n"
@@ -228,7 +229,7 @@ class Apply(unittest.TestCase):
 
 
 class Replays(unittest.TestCase):
-    """XE-079: a repeated correction is enforced only with a replay that failed before the fix and passes after."""
+    """XE-080: a repeated correction is enforced only with a replay that failed before the fix and passes after."""
     TEST = ("import unittest\nfrom pathlib import Path\n"
             "class T(unittest.TestCase):\n"
             "    def test_miss(self):\n        self.assertEqual(Path(__file__).with_name('rule.txt').read_text(), 'fixed')\n"
@@ -307,6 +308,48 @@ class Replays(unittest.TestCase):
         r = self.check("check.py; replay: test_rule.py")
         self.assertEqual(r.returncode, 2)
         self.assertIn("unreadable replay", r.stderr)
+
+    def test_a_relative_repo_path_is_accepted(self):
+        table = self.repo / "corrections.md"
+        self.check(self.replay())
+        r = subprocess.run([sys.executable, SCRIPT, "replays", "--table", table, "--repo", self.repo.name],
+                           cwd=self.repo.parent, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout), (0, "replayed 1, open 0\n"), r.stderr)
+
+    def test_a_link_in_the_old_version_is_refused_and_its_target_kept(self):
+        outside = self.repo.parent / "outside"
+        outside.mkdir()
+        (outside / "test_rule.py").write_text("keep me")
+        for link, to, file in (("test_rule.py", outside / "test_rule.py", "test_rule.py"),
+                               ("sub", outside, "sub/test_rule.py")):
+            with self.subTest(link=link):
+                at = self.repo / link
+                at.unlink(missing_ok=True)
+                at.symlink_to(to)
+                old = self.commit("broken")
+                at.unlink()
+                (self.repo / file).parent.mkdir(exist_ok=True)
+                (self.repo / file).write_text(self.TEST)
+                (self.repo / file).with_name("rule.txt").write_text("fixed")
+                self.commit("fixed")
+                r = self.check(f"replay: `{file}::T.test_miss` fails at `{old}`")
+                self.assertEqual((outside / "test_rule.py").read_text(), "keep me")
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("is a link", r.stderr)
+
+    def test_a_replay_outside_the_repository_is_refused(self):
+        (self.repo.parent / "test_rule.py").write_text(self.TEST)
+        (self.repo.parent / "rule.txt").write_text("fixed")
+        r = self.check(f"replay: `../test_rule.py::T.test_miss` fails at `{self.old}`")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("is a link or outside the repository", r.stderr)
+
+    def test_a_replay_that_hangs_proves_nothing(self):
+        (self.repo / "test_rule.py").write_text(self.TEST.replace("import no_such_module", "import time; time.sleep(60)"))
+        sys.path.insert(0, os.path.dirname(SCRIPT))
+        import corrections
+        with mock.patch.object(corrections, "TIMEOUT", 1, create=True):
+            self.assertEqual(corrections.run_one(self.repo, "test_rule.py", "T.test_broken"), "other")
 
     def test_this_repositorys_own_table(self):
         root = Path(SCRIPT).parents[3]
