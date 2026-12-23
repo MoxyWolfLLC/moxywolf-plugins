@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""XE-082: the rule files are sound, docs/corrections.md is generated from them, and every pattern fires."""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+PLUGIN = Path(__file__).resolve().parent.parent
+ROOT = PLUGIN.parent.parent
+sys.path.insert(0, str(PLUGIN / "scripts"))
+import rules as R  # noqa: E402
+
+TOOLS = {"command": ("Bash", *R.SHELLS), "file": ("Write", "Edit"), "message": R.MESSAGES}
+
+
+def event(tool, kind, text, path):
+    body = {"command": {"command": text}, "file": {"file_path": path, "content": text, "new_string": text},
+            "message": {"text": text, "message": text}}[kind]
+    return {"tool_name": tool, "tool_input": body}
+
+
+def fire(event_):
+    """Run the hooks.json commands whose matcher names the tool, as Claude Code does. 'deny' reasons, joined."""
+    out = []
+    for group in json.loads((PLUGIN / "hooks/hooks.json").read_text())["hooks"]["PreToolUse"]:
+        if re.fullmatch(group["matcher"], event_["tool_name"]):
+            for h in group["hooks"]:
+                r = subprocess.run(h["command"], shell=True, input=json.dumps(event_), capture_output=True, text=True,
+                                   env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(PLUGIN)})
+                if r.stdout.strip():
+                    out.append(json.loads(r.stdout)["hookSpecificOutput"]["permissionDecisionReason"])
+    return " ".join(out)
+
+
+class Bundle(unittest.TestCase):
+    def test_no_rule_or_link_is_broken(self):
+        self.assertEqual(R.check(R.load()), [])
+
+    def test_the_table_is_generated_from_the_rule_files(self):
+        self.assertEqual((ROOT / "docs/corrections.md").read_text(encoding="utf-8"), R.table(R.load()),
+                         "edit the rule files, or `rules.py absorb docs/corrections.md`, then `rules.py table > docs/corrections.md`")
+
+    def test_check_refuses_each_kind_of_broken_rule(self):
+        X = R.X
+        ok = {"type": "Rule", "title": "t", X + "applies-to": ["merge"], X + "outcome": "judgment", X + "status": "prose-only"}
+        good = {"a": ok, "b": ok}
+        self.assertEqual(R.check(good), [])
+        for change, why in (({X + "applies-to": ["fly"]}, "known actions"), ({X + "outcome": ""}, "outcome"),
+                            ({X + "exception-to": ["./gone.md"]}, "names no other rule"),
+                            ({X + "conflicts-with": ["./b.md"]}, "does not name the conflict back"),
+                            ({X + "outcome": "merged"}, "merged-into"), ({X + "status": "enforced"}, "go together")):
+            with self.subTest(why=why):
+                self.assertIn(why, "\n".join(R.check({**good, "a": {**ok, **change}})))
+
+
+class Absorb(unittest.TestCase):
+    def test_an_edited_table_goes_back_and_a_new_row_waits_for_an_outcome(self):
+        with tempfile.TemporaryDirectory() as t:
+            for p in R.BUNDLE.glob("*.md"):
+                (Path(t) / p.name).write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
+            text = R.table(R.load(t), t)
+            R.absorb(text, t)
+            self.assertEqual((R.load(t), R.table(R.load(t), t)), (R.load(), text), "a round trip changes nothing")
+            R.absorb(text + '| Knock first | "Knock" (2026-12-23) | home.md |  | prose-only |\n', t)
+            self.assertIn("knock-first: outcome", "\n".join(R.check(R.load(t))))
+
+    def test_a_new_title_never_takes_another_rule_s_file(self):
+        long = next(r["title"] for r in R.load().values() if len(re.sub(r"[^a-z0-9]+", "-", r["title"].lower())) > 71)
+        row = '| {} | "x" (2026-12-23) | home.md |  | prose-only |\n'
+        with tempfile.TemporaryDirectory() as t:
+            shutil.copytree(R.BUNDLE, t, dirs_exist_ok=True)
+            before = {p.name: p.read_bytes() for p in Path(t).iterdir()}
+            for new in ([long + " and then some"], ["Index"], ["Knock " * 15 + "once", "Knock " * 15 + "twice"]):
+                with self.subTest(new=new), self.assertRaisesRegex(R.co.Refused, "same file name"):
+                    R.absorb(R.table(R.load(t), t) + "".join(row.format(x) for x in new), t)
+                self.assertEqual({p.name: p.read_bytes() for p in Path(t).iterdir()}, before)
+
+
+class Correct(unittest.TestCase):
+    """/correct reads and writes the rule files; the table only ever comes out."""
+    NEW = {"rule": "Knock before entering", "quote": "Knock first", "at": "2026-12-23", "applies-to": ["post"],
+           "missed-at": "Took an open door for an invitation.", "outcome": "judgment"}
+
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.t = Path(t.name)
+        shutil.copytree(R.BUNDLE, self.t / "rules")
+        (self.t / "shared").mkdir()
+        (self.t / "shared/INDEX.md").write_text("# Index\n")
+
+    def files(self):
+        return {str(p): p.read_bytes() for p in self.t.rglob("*.md")}
+
+    def go(self, *items):
+        (self.t / "items.json").write_text(json.dumps(items))
+        lines = R.propose(self.t / "shared/INDEX.md", self.t / "items.json")
+        (self.t / "p.txt").write_text("\n".join(lines) + "\n")
+        R.apply(self.t / "shared", self.t / "p.txt", self.t / "items.json", self.t / "rules", self.t / "table.md")
+        return lines, R.load(self.t / "rules")
+
+    def test_a_new_rule_is_written_to_its_file_and_the_table_follows(self):
+        lines, rules = self.go(self.NEW)
+        self.assertTrue(lines[0].startswith("promote | Knock before entering"))
+        self.assertEqual(rules["knock-before-entering"][R.X + "missed-at"], self.NEW["missed-at"])
+        self.assertEqual((self.t / "table.md").read_text(), R.table(rules, self.t / "rules"))
+        self.assertIn("Knock before entering", (self.t / "table.md").read_text())
+
+    def test_a_conflict_is_recorded_on_both_rules(self):
+        other = next(n for n, r in R.load().items() if r[R.X + "outcome"] == "judgment")
+        _, rules = self.go({**self.NEW, "conflicts-with": [other]})
+        self.assertEqual(rules[other][R.X + "conflicts-with"], ["./knock-before-entering.md"])
+
+    def test_a_repeat_reopens_the_rule_and_records_the_moment(self):
+        n, r = next((n, r) for n, r in R.load().items() if R.X + "forbids" in r)
+        lines, rules = self.go({**self.NEW, "rule": r["title"], "applies-to": r[R.X + "applies-to"], "outcome": "check"})
+        self.assertTrue(lines[0].startswith("build | "))
+        self.assertEqual((rules[n][R.X + "status"], rules[n][R.X + "missed-at"]), ("planned", self.NEW["missed-at"]))
+        self.assertEqual(rules[n][R.X + "outcome"], "check-to-build")
+        self.assertIn("again 2026-12-23", rules[n][R.X + "source"])
+
+    def test_a_rule_that_fails_its_check_leaves_nothing_written(self):
+        for bad in ({"outcome": "someday"}, {"exception-to": ["no-such-rule"]}, {"applies-to": ["fly"]}):
+            with self.subTest(bad=bad):
+                before = self.files()
+                with self.assertRaises(R.co.Refused):
+                    self.go({**self.NEW, **bad})
+                self.assertEqual(self.files(), before)
+
+    def test_an_inbox_line_is_listed_until_a_rule_or_a_dismissal_names_it(self):
+        box, lines = self.t / "inbox.jsonl", [{"session": "s", "text": x} for x in ("Knock first", "Thanks", "Later")]
+        box.write_text("".join(json.dumps(x) + "\n" for x in [*lines, lines[0]]))
+        keys = [R.inbox_key(x) for x in lines]
+        self.assertEqual([x[:12] for x in R.inbox([box], self.t / "rules")], keys, "once each")
+        self.go({**self.NEW, "inbox": keys[:1]})
+        R.dismiss(keys[1], "a thank-you", self.t / "rules")
+        self.assertEqual([x[:12] for x in R.inbox([box], self.t / "rules")], keys[2:])
+        self.assertNotIn("Knock first", (self.t / "rules/index.md").read_text())
+        self.assertEqual(R.table(R.load(self.t / "rules"), self.t / "rules").count("# Corrections"), 1)
+
+    def test_an_item_must_say_where_judgment_went_wrong(self):
+        with self.assertRaisesRegex(R.co.Refused, "missed-at"):
+            self.go({k: v for k, v in self.NEW.items() if k != "missed-at"})
+
+
+class Hook(unittest.TestCase):
+    def test_every_pattern_refuses_its_miss_and_allows_its_near_call(self):
+        cases = [(n, f, tool, f[k], k) for n, r in R.load().items() if (f := r.get(R.X + "forbids"))
+                 for tool in TOOLS[f["in"]] for k in ("miss", "ok")]
+        self.assertGreater(len(cases), 20)
+        with ThreadPoolExecutor(4) as pool:
+            got = list(pool.map(lambda c: fire(event(c[2], c[1]["in"], c[3], c[1].get("at", "/r/x.txt"))), cases))
+        for (n, _, tool, _, k), reason in zip(cases, got):
+            with self.subTest(rule=n, tool=tool, example=k):
+                (self.assertIn if k == "miss" else self.assertNotIn)(f"rules/{n}.md", reason)
+
+    def test_a_broken_event_never_stops_a_session(self):
+        r = subprocess.run([sys.executable, str(PLUGIN / "scripts/rules.py"), "hook"], input="not json", capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+        self.assertIn("rules hook", r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

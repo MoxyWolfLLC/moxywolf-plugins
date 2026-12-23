@@ -96,6 +96,7 @@ If a specific project genuinely needs a different routing for its own knowledge,
 
 ## Version history
 
+- **0.55.1**: the check that no plugin names a retired workspace reads the source line of a standing rule as history, so a quote stays word for word (XE-082). Text and commands are unchanged.
 - **0.55.0**: SM-017. `/init-project` gives Claude and Codex one shared rules file: `AGENTS.md` plus a one-line `CLAUDE.md` that imports it, in the org-shared workspace and, by pull request, in each repo that has neither. Text: `references/workspace-agents.md` and `references/repo-agents.md`. Test: `tests/test_shared_rules_files.py`.
 - **0.54.0**: SM-016. Questions go to Codex, not Dorian, in every project. The rule's text is `references/questions-go-to-codex.md`. `/session-start` reads it before it asks anything and prints `Questions go to Codex: loaded` or `not loaded`; `/init-project` puts it in the instructions and loader stub it writes; `/refresh-project-instructions` adds it to an existing project. Test: `tests/test_questions_go_to_codex.py`.
 - **0.52.0**: DC-005.11. `/session-end` runs `true lead-mode off` as its Step 0, before any other step, so a session in lead mode can write its handoff, README and vault files. The lead gate always lets that command run, so it's harmless when lead mode is off. `/session-end` never switches lead mode back on. `tests/test_session_end_leaves_lead_mode.py` fails if the skill or the command loses the step or moves it after Step 1.

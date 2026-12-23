@@ -60,6 +60,16 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "Bash|Write|Edit|SendUserMessage|mcp__hearthbot__post_message|mcp__remote-devices__device_bash|mcp__remote-devices__Desktop_Commander__start_process",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/rules.py\" hook",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PostToolUse": [

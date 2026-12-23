@@ -131,6 +131,8 @@ The `ask_gate` outcome is `{"chosen": {...}, "reversed": true|false}`: what was 
 
 **Questions in a reply (DC-009).** A `Stop` hook runs `ask_gate.py stop` when a turn ends. It reads the turn's last assistant message, and each question in it (a sentence ending in `?` outside code and quotes) needs a visible tag right after its `?`: `(reserved: <category>)` from the same list, or `(escalated: <line id>)` (`unrun` when `ask` couldn't run). A tag covers only the question it follows. A reply with an untagged question is held once, with the council steps a denied card gets; the second stop always goes through, and a broken gate lets the stop through. Inside an approved goal the prose check reads only the tags. `GSTACK_ASK_GATE=off` turns it off too.
 
+In a claude.ai Project the card is `request_decision`, and the same gate runs on it (DC-010). That card has no metadata field, so mark it at the end of the question text: `(reserved: <category>)` or `(escalated: <line id>)`. A question posted as a Project message isn't checked.
+
 ## Lead mode (DC-005)
 
 A session in lead mode reads, starts and messages background helpers, and talks to Dorian; it makes no changes itself. `hooks/hooks.json` runs `scripts/lead_gate.py` before every tool call (matcher `*`). In a session with a marker at `~/.claude/lead-mode/<session_id>`, a call from the lead (no `agent_id` in the hook input) passes only when its tool is in `ALLOWED` (reading, background helpers, talking to Dorian) or is a read-only MCP tool by name (`get_`, `list_`, `search_`, `read_`, or ending `_read`, with no write word in it). A foreground `Agent` call is refused. Everything else is denied, with a reason that says to hand the work to a helper. Helpers' calls are never stopped.
@@ -213,6 +215,7 @@ The store is found on the workspace or Google Drive mount, or given with `--stor
 
 ## Version History
 
+- **0.25.0**: DC-010. The ask gate runs on a claude.ai Project's decision card (`mcp__hearthbot__request_decision`), which it never saw before. The card has no metadata, so its mark is `(reserved: <category>)` or `(escalated: <line id>)` at the end of the question. Test: `scripts/test_ask_gate.py`, fired through `hooks.json`.
 - **0.24.0**: DC-009. The ask gate reads a reply's prose questions: a `Stop` hook runs `ask_gate.py stop`, which holds a reply once when a question in it has no `(reserved: <category>)` or `(escalated: <line id>)` tag. Test: `scripts/test_ask_gate.py` (`StopGate`).
 - **0.23.0**: DC-004.10. An approved goal covers its own reserved decisions. `ask_gate.py approve` writes Dorian's approval of a scope as a `council:lead` line in the shared gate log (through `record_decision.py`), `ask_gate.py approval` reads it back with its line id, and a `reserved:` card inside a recorded scope is refused as settled unless `metadata.stop` names one of the four stops. `lead.md`'s brief carries the scope and line id; its report shape adds `Decided:` lines and keeps `Reserved:` for the stops.
 - **0.22.0**: DC-007. `/crew`, `scripts/crew_setup.sh` and the `mw-supervisor` and `mw-developer` CAO profiles: one build item on a local crew of up to five Claude Code workers, each in its own worktree. Test: `scripts/test_crew.py`.

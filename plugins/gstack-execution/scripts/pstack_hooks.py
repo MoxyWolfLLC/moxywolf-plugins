@@ -26,6 +26,7 @@ ponytail: regexes, not a classifier. A missed correction costs one row /correct 
 a false one costs a line in a local inbox /correct reads and discards. XE-060 widened the list to
 the ways Dorian actually corrects and added a marker ([correction], or a prompt starting /correct).
 """
+import html
 import json
 import os
 import re
@@ -54,6 +55,13 @@ INBOX_PROJECT = "easplopgieskgqaifajp"   # XE-077: Supabase project moxywolf-crm
 # XE-076: a block that starts a line goes with its line break; an inline block goes alone, so the words
 # around it keep their spacing.
 REMINDER = re.compile(r"^<system-reminder>.*?</system-reminder>\n?|<system-reminder>.*?</system-reminder>", re.S | re.M)
+# XE-082: a Project session's prompts also carry other sessions' messages and tool reports. Dorian's own
+# message arrives in a wake, marked human and principal; what a relay cites was logged where he typed it.
+# ponytail: a list of the envelopes seen. A new kind would be logged until it is added here.
+MACHINE = re.compile(r"<(coordinator-relay|task-notification|cross-session-message)\b"
+                     r"|\[(SYSTEM NOTIFICATION|MESSAGE FROM NON-USER SOURCE)")
+MESSAGE = re.compile(r'<message\b(?=[^>]*\bfrom="human")(?=[^>]*\btrust="principal")(?=[^>]*\btrigger="true")[^>]*>'
+                     r"(.*?)</message>", re.S)
 RESUME_GOAL = re.compile(
     r"\b(resume|pick up|continue|back to|carry on with)\b.{0,40}\bgoal\b|\bgoal/[A-Za-z0-9._-]+", re.I)
 PROSE_RULE = re.compile(r"\b(always|never|must|do not|don'?t)\b", re.I)
@@ -177,9 +185,18 @@ def inbox_has(path, session, text):
     return False
 
 
+def typed(prompt):
+    """The words a person typed: all of a plain prompt, the triggering message of a wake, nothing of a
+    message from another session or a tool."""
+    if prompt.lstrip().startswith("<wake "):
+        return "\n".join(html.unescape(t) for t in MESSAGE.findall(prompt))
+    return "" if MACHINE.search(prompt) else prompt
+
+
 def on_prompt(hook):
     # XE-076: reminder blocks (attached context, pasted files) are not Dorian's words.
     prompt = REMINDER.sub("", hook.get("prompt") or "")
+    whole, prompt = prompt, typed(prompt)
     m = MARKER.search(prompt) or CORRECTION.search(prompt)
     if m:
         path = inbox_path()
@@ -210,7 +227,7 @@ def on_prompt(hook):
                 "doc claude/corrections-inbox.jsonl with the Projects tool instead (read it, then write it "
                 "back with the line added; create it if missing):\n" + line))
         return None
-    if RESUME_GOAL.search(prompt):
+    if RESUME_GOAL.search(whole):
         return context("UserPromptSubmit", (
             f"XE-056: this resumes goal work. Before acting, rebuild context with "
             f"{PSTACK / 'recall' / 'SKILL.md'}: the goal's GOAL.md and run record, its branch, "
