@@ -211,16 +211,16 @@ Codex reads `AGENTS.md` and Claude reads `CLAUDE.md`. Each folder below gets bot
 | Folder | `AGENTS.md` comes from |
 |---|---|
 | The org-shared workspace, `GitHub/Projects/[PROJECT_NAME]/` | this plugin's `references/workspace-agents.md`, word for word |
-| Each active repo from section 4 that exists locally (never `GitHub/Projects` itself) | this plugin's `references/repo-agents.md`, every `[bracketed]` part filled in from that repo's own files, or its section removed |
+| Each active repo from section 4, cloned locally or not (never `GitHub/Projects` itself) | this plugin's `references/repo-agents.md`, every `[bracketed]` part filled in from that repo's own files, or its section removed |
 
-A vault-only project has no workspace pair. For each folder, look at what's there first:
+A vault-only project has no workspace pair. If a repo isn't cloned locally, clone its default branch into a new temporary folder and look and work there. For each folder, look at what's there first:
 
 - **Neither file:** write both.
 - **Only `AGENTS.md`:** leave it as it is and write the one-line `CLAUDE.md`.
 - **Only `CLAUDE.md`, or both without the import:** change nothing. Name the folder in the output and say the two tools don't share one file there yet.
 - **Both, and `CLAUDE.md` imports `AGENTS.md`:** nothing to do.
 
-Never overwrite either file. The workspace pair goes in the same commit as the scaffold, so write it before that commit. A repo's pair goes on a branch from the repo's up-to-date default branch and into a pull request, pushed with the same mechanics as the workspace commit. Never commit it to the default branch, and never include other uncommitted work from that clone. If the pull request can't be opened, say so and give the reason.
+Never overwrite either file. The workspace pair goes in the same commit as the scaffold, so write it before that commit. A repo's pair goes on a branch from the repo's up-to-date default branch and into a pull request, pushed with the same mechanics as the workspace commit. Never commit it to the default branch, and never include other uncommitted work from that clone. If a repo can't be reached or its pull request can't be opened, name it in the output with the reason.
 
 ### Step 3.5: Compose the loader stub (what goes into Cowork settings)
 

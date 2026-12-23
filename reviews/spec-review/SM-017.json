@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "ddf897288da74d8eae88822c72328cfa",
+  "review_id": "2a4ecd16ed744d4293cdf34f0b844a50",
   "doc": "DESIGN.md",
   "item": "SM-017",
-  "scope_sha256": "0407543066125ee06827ed3f2bb10a679deba0c8a868de358dd459b5f734403d",
-  "reviewed_at": "2026-12-23T13:57:47+00:00",
+  "scope_sha256": "28335db818d4c7a604f8b11097d49c9754e85cbee89e8cefbbcdaff97c11c6c9",
+  "reviewed_at": "2026-12-23T14:24:02+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 1917,
+      "output_tokens": 2390,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 8471,
+      "cache_creation_input_tokens": 8687,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8471,
+        "ephemeral_5m_input_tokens": 8687,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 8471,
-      "cache_creation_input_tokens": 1957,
+      "cache_read_input_tokens": 8687,
+      "cache_creation_input_tokens": 2430,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 1957,
+        "ephemeral_5m_input_tokens": 2430,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 10887,
-      "output_tokens": 2975,
+      "input_tokens": 10844,
+      "output_tokens": 3306,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,36 +45,67 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1172,
-      "cache_read_input_tokens": 10428,
-      "cache_creation_input_tokens": 414,
+      "output_tokens": 2004,
+      "cache_read_input_tokens": 11117,
+      "cache_creation_input_tokens": 376,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 414,
+        "ephemeral_5m_input_tokens": 376,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 18899,
-    "write": 10842
+    "read": 19804,
+    "write": 11493
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "SM-017 criterion 3",
-        "SM-017 Complexity"
+        "SM-017.3",
+        "SM-017.6"
       ],
-      "question": "When a repository has only AGENTS.md and gets the one-line CLAUDE.md, is that delivered through a pull request? Criterion 3 attaches 'through a pull request' to repositories that have neither file. Complexity (Interfaces) says a pull request is opened 'for each repository it adds them to'. State the route for the AGENTS.md-only case."
+      "question": "Does 'Neither file is ever overwritten' bind only /init-project, so criterion 6's replacement of the MW Plugins AGENTS.md is exempt, or does it bind the whole item?"
     },
     {
       "id": "A2",
       "requirements": [
-        "SM-017 criterion 3"
+        "SM-017.2",
+        "SM-017.6"
       ],
-      "question": "Is a folder with only CLAUDE.md (no AGENTS.md) 'left alone' and also 'named in the output' as one where the two tools don't share a file? Decide whether that case is named, or silently skipped."
+      "question": "Must the MW Plugins AGENTS.md carry references/workspace-agents.md verbatim before its own section, given that criterion 2 says word for word only when the folder has neither file?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "SM-017.3"
+      ],
+      "question": "What counts as an 'active' repository, and which folder states count as 'the two tools don't share a file' and get named in the output?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "SM-017.6"
+      ],
+      "question": "What is the baseline for 'no wider grant than before' in the MW Plugins agent read/write authorization, and who checks it?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "SM-017 Complexity (Links introduced)",
+        "SM-017.6"
+      ],
+      "question": "Does the MW Plugins AGENTS.md, which carries the template's team-rule paths in another repository, count as a link this item introduces? If so, it needs a declared shape and a check, since the Links paragraph and criterion 4 cover only the templates and this repository's files."
+    },
+    {
+      "id": "A6",
+      "requirements": [
+        "SM-017 Complexity (Interfaces)",
+        "SM-017.3"
+      ],
+      "question": "Is the org-shared workspace a repository? If it is, is it written in the scaffold commit (criterion 3) or through a pull request (Interfaces: 'opens a pull request for each repository it adds them to')?"
     }
   ]
 }

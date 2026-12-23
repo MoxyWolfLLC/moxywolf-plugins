@@ -1574,21 +1574,22 @@ Scope is the write path, not the model. These items don't claim to make a prompt
 
 **Complexity:**
 
-- Future-proofing: none. No script, hook or setting is added. The change is two template files, one step in an existing skill, this repository's own pair, and one test file.
+- Future-proofing: none. No script, hook or setting is added. The change is two template files, one step in an existing skill, this repository's own pair, one test file, and the pair in the `MW Plugins` folder of `MoxyWolfLLC/Projects` (criterion 6).
 - Direct use: Claude's own `@file` import joins the two files, as MoxyWolf's `home` repository already does.
 - Interfaces: `/init-project` writes up to two more files per folder, opens a pull request for each repository it adds them to, and lists both in its output.
 
-**Links introduced:** `CLAUDE.md` imports `AGENTS.md` by name, so renaming `AGENTS.md` leaves Claude with no rules there. The templates and this repository's `AGENTS.md` name the team rules by path: the INDEX and two rule files in `GitHub/Projects/_shared-memory/`, `home/AGENTS.md`, and SM-016's `references/questions-go-to-codex.md`. If one is renamed, that line points at nothing, and the file tells the reader to say so rather than guess. The test finds the setup step by its headings, Step 3.4 and Step 3.5, so renaming or reordering them fails the test.
+**Links introduced:** `CLAUDE.md` imports `AGENTS.md` by name, so renaming `AGENTS.md` leaves Claude with no rules there. The templates and this repository's `AGENTS.md` name the team rules by path: the INDEX and two rule files in `GitHub/Projects/_shared-memory/`, `home/AGENTS.md`, and SM-016's `references/questions-go-to-codex.md`. If one is renamed, that line points at nothing, and the file tells the reader to say so rather than guess. The test finds the new step, Step 3.4, between its own heading and the next one, Step 3.5, the loader-stub step that was already there, so renaming or reordering them fails the test.
 
 **Acceptance criteria**
 
 1. This repository's root has an `AGENTS.md` that points to the team rules without restating their text, and a `CLAUDE.md` whose only content is `@AGENTS.md`.
 2. `references/workspace-agents.md` is the text of a new org-shared workspace's `AGENTS.md`, used word for word when the folder has neither file. `references/repo-agents.md` is the outline for a repository's, filled in from that repository's own files.
-3. `/init-project` writes the pair in the org-shared workspace, in the scaffold commit, and in each active repository that has neither file, through a pull request. A folder with only `AGENTS.md` gets the one-line `CLAUDE.md`. Any other folder is left alone, and one where the two tools don't share a file is named in the output. Neither file is ever overwritten.
+3. `/init-project` writes the pair in the org-shared workspace, in the scaffold commit, and in each active repository that has neither file, cloned on that computer or not, through a pull request. A folder with only `AGENTS.md` gets the one-line `CLAUDE.md`. Any other folder is left alone, and one where the two tools don't share a file is named in the output. Neither file is ever overwritten.
 4. `tests/test_shared_rules_files.py` checks the pair at this repository's root, that every path the root file gives inside this repository exists, that every path in it or in the templates that starts with `moxywolf-plugins/` exists (SM-016's reference file among them), leaving paths in other repositories unchecked, and that the skill carries criterion 3's cases before the loader-stub step. It reads text only, so it doesn't show that a live session follows the step.
 5. project-init moves to 0.55.0 and the marketplace versions move (CI-002).
+6. In `MoxyWolfLLC/Projects`, the `MW Plugins` folder's `AGENTS.md` is replaced through that repository's own pull request. It carries the text of `references/workspace-agents.md`, then a section of its own that the template doesn't have: the folder's agent read/write authorization, with no wider grant than before, and its `CLAUDE.md` is the one line `@AGENTS.md`.
 
-**Not in this item:** adding the pair to projects that are already set up. `/refresh-project-instructions` doesn't do it. A repository that already exists is covered only when `/init-project` sets up a new project that uses it. The files only make the rules visible; enforcement stays with the hooks and checks.
+**Not in this item:** adding the pair to projects that are already set up, apart from `MW Plugins`. `/refresh-project-instructions` doesn't do it. A repository that already exists is covered only when `/init-project` sets up a new project that uses it. The files only make the rules visible; enforcement stays with the hooks and checks.
 
 ### TB-001 — Every record says where it came from
 
