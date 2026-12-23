@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""GO-039: a failed build is kept as a version and started over once, with nothing lost or reset."""
+import json
+import os
+import subprocess
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import goal_run as gr
+import goal_versions as gv
+import test_goal_run as tgr
+
+DB = ("supabase-practice", "10", "test")
+
+
+class Fixture(tgr.RunnerFixture):
+    def setUp(self):
+        super().setUp()
+        saved, gr.SANDBOXED = gr.SANDBOXED, False
+        self.addCleanup(setattr, gr, "SANDBOXED", saved)
+
+    create = tgr.Runner.create
+
+    def onboarded(self):
+        self.start(); self.bare = self.origin(); self.git("push", "-q", "origin", "main", "goal/g1")
+
+    def local(self):
+        os.environ.pop("GSTACK_GOAL_RUN_DIR")
+        self.git("branch", "goal/g1"); self.bare = self.origin(); self.git("push", "-q", "origin", "main", "goal/g1")
+
+    def build(self, text="done = False\nsafe = False\n"):
+        sha = self.item(text); self.git("push", "-q", "origin", "goal/g1")
+        return sha
+
+    def remote(self, ref):
+        return subprocess.run(["git", "-C", str(self.bare), "rev-parse", ref], capture_output=True, text=True).stdout.strip()
+
+    def restart(self, resources=(DB,), **kw):
+        return gv.restart(self.repo, "g1", "the model was wrong", "use one table", list(resources), **kw)
+
+    def refused(self, words, **kw):
+        before = self.remote("goal/g1"), self.remote("attempt/g1/1^{commit}")
+        with self.assertRaisesRegex(gr.Refused, words):
+            self.restart(**kw)
+        self.assertEqual((self.remote("goal/g1"), self.remote("attempt/g1/1^{commit}")), before, "nothing moved")
+
+
+class Onboarded(Fixture):
+    def test_a_regression_starts_over_with_the_goal_the_spend_and_the_messages_kept(self):
+        self.onboarded(); bad = self.build()
+        d = gr.run_dir("g1")
+        (d / "spend.jsonl").write_text(json.dumps({"provider": "openrouter", "cost": "0.40", "transport": "api"}) + "\n")
+        self.assertEqual(gr.merged(self.repo, "g1", bad, 1)["outcome"], "stopped")
+        was = gr.load("g1")
+        out = self.restart()
+        now = gr.load("g1")
+        self.assertEqual(self.remote("attempt/g1/1^{commit}"), bad, "the dropped attempt is kept")
+        self.assertEqual(self.remote("goal/g1^{tree}"), self.remote("main^{tree}"), "the next one starts clean")
+        self.assertEqual(self.remote("goal/g1^1"), bad, "on top of the old one: nothing was force-pushed")
+        self.assertEqual((now["outcome"], now["done"], now["passing"], now["results"]), (None, [], [], []))
+        for k in ("tree", "tests", "items", "max_rounds", "max_items", "messages", "pr", "review_id"):
+            self.assertEqual(now[k], was[k], k)
+        self.assertEqual(out["spent_usd"], "0.40")
+        self.assertEqual(gr.spend_by_item("g1")["items"], {"attempt 1": {"cost": "0.40", "calls": 1}})
+        self.assertIn("Started over once: the model was wrong", gr.record("g1") if isinstance(gr.record("g1"), str) else (d / "RESULT.md").read_text())
+        good = self.build_next("done = True\nsafe = True\n")
+        self.assertNotEqual((gr.merged(self.repo, "g1", good, 1) or {}).get("outcome"), "stopped")
+
+    def build_next(self, text):
+        """As the command's own `next` line says: a fast-forward, never a reset."""
+        self.git("fetch", "-q", "origin"); self.git("switch", "-q", "goal/g1"); self.git("merge", "-q", "--ff-only", "origin/goal/g1")
+        self.git("switch", "-q", "main")
+        return self.build(text)
+
+    def test_only_once(self):
+        self.onboarded(); gr.merged(self.repo, "g1", self.build(), 1); self.restart()
+        gr.merged(self.repo, "g1", self.build_next("safe = False\n"), 1)
+        self.refused("already started over once")
+
+    def test_what_ends_a_goal_still_ends_it(self):
+        self.onboarded(); self.build()
+        good = gr.load("g1")
+        for name, change, words in (
+                ("holdout or review after finalize", {"finalized_head": "f" * 40}, "XE-049.6"),
+                ("a halt, or Dorian's stop", {"outcome": "stopped", "reason": "HALT is on main"}, "doesn't start over"),
+                ("complete", {"outcome": "complete", "reason": "merged"}, "doesn't start over")):
+            with self.subTest(name):
+                gr.save({**good, **change}); self.refused(words)
+        gr.save(good)
+        for words, build in (("rounds_exhausted after 2 rounds", True), ("blocking findings remain after three passes", False)):
+            gr.save(good); gr.failed("g1", 1, words, build=build)
+            self.refused("doesn't start over")
+        gr.save(good)
+        (gr.run_dir("g1") / "spend.jsonl").write_text(json.dumps({"provider": "openrouter", "cost": "9999", "transport": "api"}) + "\n")
+        self.refused("spend reached its stop")
+
+    def test_a_push_is_both_or_neither_and_a_moved_branch_refuses_it(self):
+        self.onboarded(); bad = self.build(); gr.merged(self.repo, "g1", bad, 1)
+        real, moved = gv.git, []
+
+        def race(repo, *a, **kw):                          # someone moves the branch, to a commit the restart descends from
+            if a[0] == "push" and not moved:
+                moved.append(real(repo, "push", "-q", "--force", "origin", f"{self.git('rev-parse', 'main')}:refs/heads/goal/g1"))
+            return real(repo, *a, **kw)
+        with mock.patch.object(gv, "git", race), self.assertRaisesRegex(gr.Refused, "push failed"):
+            self.restart()
+        self.assertEqual((self.remote("goal/g1"), subprocess.run(["git", "-C", str(self.bare), "tag"], capture_output=True, text=True).stdout), (self.git("rev-parse", "main"), ""))
+        self.assertEqual(gv.versions(self.repo), [], "no version was used up")
+        self.assertEqual(gr.load("g1")["outcome"], "stopped")
+
+    def test_a_try_that_stopped_before_the_runs_state_finishes_on_the_next_one(self):
+        self.onboarded(); bad = self.build(); gr.merged(self.repo, "g1", bad, 1)
+        with mock.patch.object(gr, "save", side_effect=gr.Refused("disk")), self.assertRaisesRegex(gr.Refused, "disk"):
+            self.restart()
+        base = self.git("rev-parse", "main")
+        self.git("fetch", "-q", "origin"); self.build_next("done = True\nsafe = True\n")   # and the branch did too
+        self.git("switch", "-q", "main"); self.commit("main moved on", {"x.txt": "x"}); self.git("push", "-q", "origin", "main")
+        gv.restart(self.repo, "g1", "other words", "other plan", [])
+        now = gr.load("g1")
+        self.assertEqual((now["outcome"], now["main_at_start"], now["attempts"][0]["why"]), (None, base, "the model was wrong"),
+                         "the record on the tag is the one that counts")
+        self.assertEqual(self.remote("goal/g1^1^1"), bad)
+
+    def test_a_hold_and_another_repositorys_record_refuse_and_a_failed_build_does_not(self):
+        self.onboarded(); self.build(); good = gr.load("g1")
+        st = gr.load("g1"); gr.escalate(st, "spend", "ask", waits=True); gr.save(st)
+        self.refused("until Dorian acknowledges it")
+        gr.save(good)
+        with mock.patch.object(gv.pr, "github_name", return_value="o/fork"):
+            self.refused("another repository")
+        gr.failed("g1", 1, "the parser can't hold the format", build=True)
+        self.restart()
+        st = gr.load("g1"); st["brief_checks"] = {str(i["n"]): {"entries": []} for i in st["items"]}; gr.save(st)
+        self.assertEqual(self.next()[1]["step"], "build", "the run goes on, asking nobody")
+
+    def test_a_halt_or_a_changed_goal_on_main_stops_it(self):
+        for name, path in (("HALT is on main", "goals/g1/HALT"), ("a changed goal is a new goal", "goals/g1/tests/test_g.py")):
+            with self.subTest(name):
+                self.setUp(); self.onboarded(); self.build()
+                self.git("switch", "-q", "main"); self.commit("x", {path: "changed\n"}); self.git("push", "-q", "origin", "main")
+                self.refused(name)
+
+    def test_a_missing_run_record_is_never_read_as_local_mode(self):
+        self.commit("workflows", {".github/workflows/" + next(iter(gr.gguard.GOAL_WORKFLOWS)): "on: push\n"})
+        self.local(); self.build()
+        self.refused("runs goals through goal_run.py", spent="0")
+
+
+class Local(Fixture):
+    def test_the_same_record_and_list_without_a_run_state(self):
+        self.local(); bad = self.build()
+        self.refused("--spent-usd")
+        self.restart([DB, ("bucket", "unknown", "test")], spent="3.10")
+        out = gv.listing(self.repo)
+        v = out["versions"][0]
+        self.assertEqual((v["tag"], v["commit"], v["why"], v["next"], v["spent_usd"]),
+                         ("attempt/g1/1", bad, "the model was wrong", "use one table", "3.10"))
+        self.assertEqual((out["recorded_monthly_usd"], out["cost_unknown"]), ("10", ["attempt/g1/1: bucket"]))
+        self.refused("already started over once", spent="4")
+
+    def test_a_merged_stage_stays_and_retained_content_never_starts_over(self):
+        self.local(); self.build()
+        self.refused("retained content", resources=[("live", "10", "retained")], spent="1")
+        self.git("switch", "-q", "main"); self.commit("stage 1", {"stage.txt": "merged"}); self.git("push", "-q", "origin", "main")
+        self.restart(spent="1")
+        self.assertEqual(self.remote("goal/g1:stage.txt"), self.remote("main:stage.txt"))
+
+    def test_work_only_on_this_machine_is_not_lost(self):
+        self.local(); self.item("done = True\nsafe = True\n")          # never pushed
+        self.refused("push them first", spent="1")
+
+    def test_a_local_tag_of_the_same_name_is_left_alone_and_an_empty_attempt_is_refused(self):
+        self.local()
+        self.refused("nothing main doesn't", spent="1")
+        self.git("tag", "attempt/g1/1", "main"); self.build(); self.restart(spent="1")
+        self.assertEqual(self.git("rev-parse", "attempt/g1/1"), self.git("rev-parse", "main"))
+
+    def test_an_item_that_never_reached_the_goal_branch_is_kept_whole(self):
+        self.local(); sha = self.item("done = False\nsafe = False\n")
+        self.git("branch", "item/1", sha); self.git("branch", "-f", "goal/g1", "main"); self.git("push", "-q", "origin", "item/1")
+        self.refused("with --head", spent="1")
+        self.refused("isn't on origin", spent="1", dropped="0" * 40)
+        self.restart(spent="1", dropped=sha)
+        self.assertEqual(self.remote("attempt/g1/1^{commit}"), sha)
+        self.git("push", "-q", "origin", "--delete", "attempt/g1/1")
+        self.refused("already started over once", spent="1")          # deleting old versions gives no second try
+
+    def test_a_changed_goal_a_bad_tag_and_two_things_of_one_name_are_refused(self):
+        self.local(); self.build()
+        self.refused("same name", spent="1", resources=[DB, ("supabase-practice", "unknown", "test")])
+        self.git("tag", "attempt/g1/1", "goal/g1"); self.git("push", "-q", "origin", "attempt/g1/1")
+        self.refused("carries no record", spent="1")
+        self.git("push", "-q", "origin", "--delete", "attempt/g1/1")
+        self.git("switch", "-q", "main"); self.commit("x", {"goals/g1/tests/test_g.py": "pass\n"}); self.git("push", "-q", "origin", "main")
+        self.refused("a changed goal is a new goal", spent="1")
+
+    def test_the_command_needs_the_resources_said(self):
+        self.local(); self.build()
+        with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
+            gv.main(["restart", str(self.repo), "g1", "--why", "x", "--next", "y", "--spent-usd", "1"])
+        with mock.patch("builtins.print"):
+            self.assertEqual(gv.main(["restart", str(self.repo), "g1", "--why", "x", "--next", "y", "--spent-usd", "nan", "--no-resources"]), 1)
+            self.assertEqual(gv.main(["restart", str(self.repo), "g1", "--why", "x", "--next", "y", "--spent-usd", "1", "--no-resources"]), 0)
+            self.assertEqual(gv.main(["list", str(self.repo)]), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
