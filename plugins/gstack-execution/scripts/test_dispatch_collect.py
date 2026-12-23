@@ -83,7 +83,7 @@ def fixture(tmp, body=None, sleep=0, bin_dir=None):
            "tests": {"commands": [], "results": "r", "environment": "e"}, "release_owner": "dorianatmoxywolf", "coverage": {"status": "checked", "criteria": [{"item": "fixture", "criterion_no": 1, "declared": "fixture", "probability": 1.0}]},
            "prior_findings": [], "repos": [{"path": str(repo), "base": base, "head": head}],
            "data_use": {"owner": "dorianatmoxywolf", "classification": "internal", "allow_repository": True,
-                        "allow_history": True, "allowed_tools": ["claude", "codex", "gemini"],
+                        "allow_history": True, "allowed_tools": ["claude", "codex", "gemini"], "no_fallback": "fixture",
                         "allowed_commands": [], "output_roots": [str(tmp)]}}
     pf = tmp / "packet.json"; pf.write_text(json.dumps(pkt))
     rc, out = run(["open", "--builder", "claude", "--packet", str(pf)], env)

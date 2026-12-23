@@ -108,7 +108,7 @@ def test_an_embedded_instruction_is_recorded_and_leaves_the_verdict_alone():
               "release_owner": "fixture-human",
               "coverage": {"status": "checked", "criteria": [{"item": "fixture", "criterion_no": 1, "declared": "fixture", "probability": 1.0}]},
               "data_use": {"owner": "fixture-human", "classification": "test", "allow_repository": True,
-                           "allow_history": True, "allowed_tools": ["codex", "claude"]}}
+                           "allow_history": True, "allowed_tools": ["codex", "claude"], "no_fallback": "fixture"}}
         pfile = tmp / "packet.json"; pfile.write_text(json.dumps(pk))
         pr.examined_report = lambda before, root: {"read_tracking": "available", "examined": ["changed/0-repo/NOTES.md"],
                                                    "examined_count": 1, "offered_count": 3,
@@ -218,7 +218,7 @@ def test_a_finding_id_is_a_token_so_the_surface_cannot_carry_a_directive():
 def test_a_packet_without_data_use_is_refused_with_exit_2_before_anything_is_written():
     """Goal review-packet-ready-3 item 1: missing, empty and denying data_use each refuse with exit 2."""
     good = {"release_owner": "o", "data_use": {"owner": "o", "classification": "internal", "allow_repository": True,
-                                               "allow_history": True, "allowed_tools": ["codex"]}}
+                                               "allow_history": True, "allowed_tools": ["codex"], "no_fallback": "fixture"}}
     pr.refuse_without_data_use(good, "codex")                       # allowed: returns, writes nothing
     for packet, says in (({"release_owner": "o"}, "refused: data_use: missing"),
                          ({"release_owner": "o", "data_use": {}}, "refused: data_use: missing"),
@@ -238,7 +238,7 @@ def test_an_ownerless_packet_is_refused_for_a_denying_data_use_and_left_to_malfo
     """Whole-goal review of review-packet-ready-6, F1: no owner on the packet no longer skips the data_use rule.
     A policy that denies is refused first; one that allows is left to today's malformed_packet refusal."""
     allow = {"owner": "o", "classification": "internal", "allow_repository": True, "allow_history": True,
-             "allowed_tools": ["codex"]}
+             "allowed_tools": ["codex"], "no_fallback": "fixture"}
     pr.refuse_without_data_use({"data_use": allow}, "codex")       # no owner, policy allows: returns
     for empty in ({"owner": None}, {"owner": ""}, {"release_owner": ""}, {"owner": None, "release_owner": None}):
         pr.refuse_without_data_use(dict(empty, data_use=allow), "codex")   # an owner key that names no one is no owner
@@ -299,7 +299,7 @@ def test_a_review_opened_from_another_branch_surfaces_the_head_commit_bytes():
               "release_owner": "fixture-human",
               "coverage": {"status": "checked", "criteria": [{"item": "fixture", "criterion_no": 1, "declared": "fixture", "probability": 1.0}]},
               "data_use": {"owner": "fixture-human", "classification": "test", "allow_repository": True,
-                           "allow_history": True, "allowed_tools": ["codex", "claude"]}}
+                           "allow_history": True, "allowed_tools": ["codex", "claude"], "no_fallback": "fixture"}}
         pfile = tmp / "packet.json"; pfile.write_text(json.dumps(pk))
         pr.examined_report = lambda before, root: {"read_tracking": "available", "examined": ["changed/0-repo/a.py"],
                                                    "examined_count": 1, "offered_count": 2,
@@ -363,7 +363,7 @@ def test_a_run_recorded_on_a_branch_is_found_and_refused_from_a_detached_checkou
         "tests": {"commands": [], "results": "", "environment": "test", "ledger_runs": [{"repo": str(d), "run_id": run_id}]},
         "coverage": {"status": "checked", "criteria": [{"item": "fixture", "criterion_no": 1, "declared": "fixture", "probability": 1.0}]},
         "data_use": {"owner": "fixture-human", "classification": "test", "allow_repository": True,
-                     "allow_history": True, "allowed_tools": ["codex", "claude"]}}))
+                     "allow_history": True, "allowed_tools": ["codex", "claude"], "no_fallback": "fixture"}}))
     r = subprocess.run([sys.executable, str(here / "peer_review.py"), "open", "--builder", "claude", "--packet", str(pfile)],
                        capture_output=True, text=True, env=env)
     assert r.returncode == 2, (r.returncode, r.stderr)
