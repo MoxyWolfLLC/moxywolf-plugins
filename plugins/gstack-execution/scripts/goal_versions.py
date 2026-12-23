@@ -192,13 +192,13 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
                 if "supabase/migrations/" in f.lower()]
         if made and not kept:
             raise Refused(f"the attempt holds a database migration ({made[0]}): name the database it ran on with --resource, a local one at 0")
-        new = git(repo, "commit-tree", f"{start}^{{tree}}", "-p", tip, "-p", start, "-F", "-",
+        new = git(repo, "commit-tree", f"{start}^{{tree}}", "-p", old, "-p", start, "-F", "-",
                   text=f"{begun}\n\nThe dropped attempt is kept as {tag}.\nWhy: {why}\nNext: {then}\n")
         record = {"goal": goal_id, "attempt": 1, "why": why, "next": then, "base": start, "start": new, "spent_usd": spent,
                   "spend_lines": gr.ledger_lines(gr.run_dir(goal_id) / "spend.jsonl") if state else None, "resources": kept}
         kept_tag = git(repo, "mktag", text=f"object {old}\ntype commit\ntag {tag}\ntagger {git(repo, 'var', 'GIT_COMMITTER_IDENT')}\n\n"
                                            + json.dumps(record, indent=1) + "\n")
-        # Both or neither, and only while the branch is where it was read. The lease never forces here: `new` descends from tip.
+        # Both or neither, and only while the branch is where it was read. The lease never forces here: `new` descends from old, which holds tip.
         git(repo, "push", "-q", "--atomic", "--no-follow-tags", f"--force-with-lease=refs/heads/{branch}:{tip}", "origin",
             f"{kept_tag}:refs/tags/{tag}", f"{new}:refs/heads/{branch}")
         record["commit"] = old
