@@ -16,6 +16,15 @@ class SharedRulesFiles(unittest.TestCase):
         self.assertEqual((REPO / "CLAUDE.md").read_text(encoding="utf-8").strip(), "@AGENTS.md")
         self.assertIn("## Team rules", (REPO / "AGENTS.md").read_text(encoding="utf-8"))
 
+    def test_the_root_file_names_only_paths_that_exist(self):
+        own = (REPO / "AGENTS.md").read_text(encoding="utf-8").split("## Team rules\n", 1)[0]
+        paths = re.findall(r"(?m)^- `([^`]+)`: ", own.split("## Read first\n", 1)[1].split("\n## ", 1)[0])
+        paths += [w for code in re.findall(r"`([^`]+)`", own) for w in code.split() if "/" in w]
+        self.assertGreaterEqual(len(paths), 6)
+        for rel in paths:
+            with self.subTest(path=rel):
+                self.assertTrue((REPO / rel).exists())
+
     def test_every_path_into_this_repository_exists(self):
         examined = 0
         for f in [REPO / "AGENTS.md", *TEMPLATES]:

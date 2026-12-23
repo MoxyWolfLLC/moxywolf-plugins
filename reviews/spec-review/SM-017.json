@@ -1,0 +1,80 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "ddf897288da74d8eae88822c72328cfa",
+  "doc": "DESIGN.md",
+  "item": "SM-017",
+  "scope_sha256": "0407543066125ee06827ed3f2bb10a679deba0c8a868de358dd459b5f734403d",
+  "reviewed_at": "2026-12-23T13:57:47+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 1917,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8471,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8471,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8471,
+      "cache_creation_input_tokens": 1957,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 1957,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 10887,
+      "output_tokens": 2975,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1172,
+      "cache_read_input_tokens": 10428,
+      "cache_creation_input_tokens": 414,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 414,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 18899,
+    "write": 10842
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "SM-017 criterion 3",
+        "SM-017 Complexity"
+      ],
+      "question": "When a repository has only AGENTS.md and gets the one-line CLAUDE.md, is that delivered through a pull request? Criterion 3 attaches 'through a pull request' to repositories that have neither file. Complexity (Interfaces) says a pull request is opened 'for each repository it adds them to'. State the route for the AGENTS.md-only case."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "SM-017 criterion 3"
+      ],
+      "question": "Is a folder with only CLAUDE.md (no AGENTS.md) 'left alone' and also 'named in the output' as one where the two tools don't share a file? Decide whether that case is named, or silently skipped."
+    }
+  ]
+}
