@@ -4636,7 +4636,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-081 – /gstack-design works from a contract, one kit and screenshots, and /gstack-build sends UI items through it
 
-**Status:** building. Approved by Dorian 2026-12-23, 10:19 PT: “I understand, and yes, I approve.” He asked for it that morning: “Our UI design capabilties SUCK. We need to seriously upgrade our look and feel.”
+**Status:** done on merge of #557. Approved by Dorian 2026-12-23, 10:19 PT: “I understand, and yes, I approve.” He asked for it that morning: “Our UI design capabilties SUCK. We need to seriously upgrade our look and feel.”
 
 **Spec:** People who use what MoxyWolf builds see interfaces that look generic, and Dorian sees it first. The design command audits tokens, writes a scale, generates components and then grades its own work from 0 to 10, with no visual direction, no source for components and no picture of the result. The build loop never calls it, so most interface work skips design. Better guidance already ships in the saas-frontend-designer plugin and the loop never loads it. After this item the design command first writes down what the product already decides, loads that guidance, takes components from one free kit chosen by how the product is built, and proves the result with screenshots of every state at a phone width and a desktop width. A build item that changes an interface goes through the same steps and commits the screenshots where its reviewer can read them.
 
