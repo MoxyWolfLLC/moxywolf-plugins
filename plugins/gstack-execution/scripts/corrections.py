@@ -350,7 +350,7 @@ def run_one(root, file, test):
 
 def linked(root, file):
     """True when the path leaves root or passes through a link, so writing it could change some other file."""
-    return Path(root, file).resolve() != Path(root).resolve() / file
+    return Path(file).is_absolute() or Path(root, file).resolve() != Path(root).resolve() / file
 
 
 def replay_problem(repo, m):
@@ -389,7 +389,10 @@ def replays(table_path, repo):
             problems.append(f"{rule}: unreadable replay")
         for m in found:
             ran += 1
-            why = replay_problem(repo, m)
+            try:
+                why = replay_problem(repo, m)
+            except (OSError, ValueError) as e:  # an unreadable replay is a refusal, never a traceback
+                why = f"{m.group('file')} can't be replayed: {e}"
             if why:
                 problems.append(f"{rule}: {why}")
         if AGAIN.search(source):
