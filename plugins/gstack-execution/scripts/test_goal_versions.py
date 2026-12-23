@@ -88,8 +88,8 @@ class Onboarded(Fixture):
             with self.subTest(name):
                 gr.save({**good, **change}); self.refused(words)
         gr.save(good)
-        for words, build in (("rounds_exhausted after 2 rounds", True), ("blocking findings remain after three passes", False)):
-            gr.save(good); gr.failed("g1", 1, words, build=build)
+        for words, cause in (("rounds_exhausted after 2 rounds", "build"), ("blocking findings remain after three passes", "other")):
+            gr.save(good); gr.failed("g1", 1, words, cause)
             self.refused("doesn't start over")
         gr.save(good)
         (gr.run_dir("g1") / "spend.jsonl").write_text(json.dumps({"provider": "openrouter", "cost": "9999", "transport": "api"}) + "\n")
@@ -129,7 +129,7 @@ class Onboarded(Fixture):
         gr.save(good)
         with mock.patch.object(gv.pr, "github_name", return_value="o/fork"):
             self.refused("another repository")
-        gr.failed("g1", 1, "the parser can't hold the format", build=True)
+        gr.failed("g1", 1, "the parser can't hold the format", "build")
         self.restart()
         st = gr.load("g1"); st["brief_checks"] = {str(i["n"]): {"entries": []} for i in st["items"]}; gr.save(st)
         self.assertEqual(self.next()[1]["step"], "build", "the run goes on, asking nobody")
@@ -141,14 +141,21 @@ class Onboarded(Fixture):
                 self.git("switch", "-q", "main"); self.commit("x", {path: "changed\n"}); self.git("push", "-q", "origin", "main")
                 self.refused(name)
 
-    def test_a_blocked_item_out_of_rounds_ends_the_goal_while_the_run_is_still_open(self):
-        self.onboarded(); self.build(); good = gr.load("g1")
-        gr.save({**good, "parallel": {"1": {"id": "a", "integrate_after": []}}}); gr.blocked("g1", 1, "rounds_exhausted")
+    def test_only_the_cause_build_starts_over(self):
+        self.onboarded(); self.build(); good = {**gr.load("g1"), "parallel": {"1": {"id": "a", "integrate_after": []}}}
+        gr.save(good); gr.blocked("g1", 1, "three rounds", "rounds_exhausted")
         self.assertIsNone(gr.load("g1")["outcome"])
+        self.assertEqual(gr.load("g1")["messages"][-1]["trigger"], "review_cap")
         self.refused("review rounds ran out")
-        for words in ("review rounds exhausted", "Rounds_Exhausted", "it hit the review cap", "out of review rounds"):
-            with self.subTest(words):
-                gr.save(good); gr.failed("g1", 1, words, build=True); self.refused("doesn't start over")
+        for cause in ("rounds_exhausted", "review_unavailable", "other"):
+            with self.subTest(cause):
+                gr.save(good); gr.failed("g1", 1, "x", cause); self.refused("doesn't start over")
+        gr.save(good)
+        with mock.patch("sys.stderr"), mock.patch("builtins.print"):
+            self.assertNotEqual(gr.main(["failed", "g1", "--item", "1", "--reason", "x", "--cause", "ran out"]), 0)
+        self.assertIsNone(gr.load("g1")["outcome"], "a cause off the list records nothing")
+        gr.blocked("g1", 1, "the parser can't hold the format", "build"); self.restart()
+        self.assertEqual(gr.load("g1")["blocked"], {})
 
     def test_a_blocked_item_that_isnt_a_failed_build_ends_the_goal_whatever_its_words(self):
         self.onboarded(); self.build(); good = gr.load("g1")

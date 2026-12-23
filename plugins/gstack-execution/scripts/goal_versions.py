@@ -116,6 +116,9 @@ def may_restart(state):
         raise Refused(f"{len(running)} goal runs are in progress: {', '.join(running)}")
     if any(m.get("trigger") == "review_cap" for m in state.get("messages", [])):   # a blocked item leaves a parallel run open
         raise Refused("an item's review rounds ran out, which ends the goal and is reported (XE-049.6)")
+    stuck = [n for n, cause in state.get("blocked", {}).items() if cause != "build" and int(n) not in state["done"]]
+    if stuck:
+        raise Refused(f"item {stuck[0]} is blocked, and not because its code couldn't be made to work; end the goal and report it")
     if len(state["done"]) >= state["max_items"] and len(state["done"]) < len(state["items"]):   # next would end it as exhausted
         raise Refused(f"the goal's Max items ({state['max_items']}) are used with plan items left; end the goal and report it")
     if goal_clock.phase(goal_clock.read(str(d))) != "running":
@@ -142,6 +145,10 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
     spent = usd(spent) if spent is not None else None
     kept = [{"name": n, "monthly_usd": usd(cost)} for n, cost, _ in resources]
     git(repo, "fetch", "-q", "--no-tags", "--prune", "origin", f"+refs/heads/*:{HEADS}/*")
+    # before anything is pushed: a bare repository has no work tree, and a shallow one can't show an earlier restart
+    loose = [ln.split(maxsplit=1)[-1] for ln in git(repo, "status", "--porcelain").splitlines()]
+    if git(repo, "rev-parse", "--is-shallow-repository") != "false":
+        raise Refused("this is a shallow clone, so an earlier restart may not show; run git fetch --unshallow first")
     branch, tag = f"goal/{goal_id}", f"attempt/{goal_id}/1"
     tip = git(repo, "rev-parse", "-q", "--verify", f"{HEADS}/{branch}^{{commit}}", ok=True)
     if not tip:
@@ -181,7 +188,8 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
             raise Refused(f"{dropped} doesn't hold everything on {branch}; the kept version must")
         if base_has(repo, start, old):
             raise Refused(f"{branch} has nothing {base} doesn't; name the failed item's commit with --head")
-        made = [f for f in git(repo, "diff", "--name-only", f"{start}...{old}").splitlines() if "supabase/migrations/" in f]
+        made = [f for f in git(repo, "log", "--format=", "--name-only", f"{start}..{old}").splitlines()   # every commit: one may be removed again
+                if "supabase/migrations/" in f.lower()]
         if made and not kept:
             raise Refused(f"the attempt holds a database migration ({made[0]}): name the database it ran on with --resource, a local one at 0")
         new = git(repo, "commit-tree", f"{start}^{{tree}}", "-p", tip, "-p", start, "-F", "-",
@@ -198,7 +206,6 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
     since = git(repo, "rev-list", f"{record['start']}..{tip}").splitlines() if done else []   # a first try got as far as the push
     if since:
         notes.append(f"built on {branch} since the first try and counted for no item, so check it before item 1: {', '.join(c[:12] for c in since)}")
-    loose = [ln.split(maxsplit=1)[-1] for ln in git(repo, "status", "--porcelain").splitlines()]
     if loose:
         notes.append(f"not committed, so not in the kept version, and left as they are in {repo}: {', '.join(loose)}")
     if state:
@@ -211,7 +218,7 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
             (d / "swarm").rename(d / "swarm-attempt-1")
         state["attempts"] = [{"tag": tag, "why": record["why"], "next": record["next"], "spend_lines": record["spend_lines"]}]
         state.update(outcome=None, reason=None, may_restart=False, done=[], passing=[], results=[], brief_checks={},
-                     main_at_start=record["base"])
+                     main_at_start=record["base"], blocked={})
         state["delivery"]["changes"]["final"]["base"] = record["base"]
         gr.save(state)
     return {"kept": tag, "commit": record["commit"], "branch": branch, "head": record["start"], "spent_usd": record["spent_usd"], "notes": notes,
