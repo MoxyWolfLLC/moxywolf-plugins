@@ -370,6 +370,8 @@ def replay_problem(repo, m):
             return f"cannot check out {sha}: {r.stderr.strip()[-200:]}"
         if linked(old, file):
             return f"{file} is a link or outside the repository at {sha}"
+        if Path(old, file).exists() and not Path(old, file).is_file():
+            return f"{file} is not a file at {sha}"
         Path(old, file).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(Path(repo, file), Path(old, file))
         got = run_one(old, file, test)
