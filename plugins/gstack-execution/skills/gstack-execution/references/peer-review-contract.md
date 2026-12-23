@@ -49,7 +49,7 @@ The builder supplies one packet per completed implementation checkpoint (not per
 | `data_use` | Policy owner matching `release_owner`, classification, explicit repository/history permissions, and allowed reviewer tools; checked before reviewer dispatch |
 | `prior_findings` | Finding IDs and dispositions from earlier rounds (filled in by the dispatcher after round 1) |
 
-A review round requires `data_use`; absent or denied permission yields `data_use_denied` before source is sent to the reviewer. The policy is a declaration, not authenticated approval. For a Codex-built checkpoint whose source is authorized for both tools:
+A review round requires `data_use`; absent or denied permission yields `data_use_denied` before source is sent to the reviewer. The policy is a declaration, not authenticated approval. For a Claude-built change on a MoxyWolf repository:
 
 ```json
 {
@@ -58,14 +58,14 @@ A review round requires `data_use`; absent or denied permission yields `data_use
     "classification": "internal",
     "allow_repository": true,
     "allow_history": true,
-    "allowed_tools": ["codex", "claude"],
+    "allowed_tools": ["codex", "openrouter-gpt", "openrouter-gemini"],
     "allowed_commands": [],
     "output_roots": ["/abs/authorized/review-root"]
   }
 }
 ```
 
-For a Claude-built change on a MoxyWolf repository, `allowed_tools` is `["codex", "openrouter-gpt", "gemini", "openrouter-gemini"]` by default (Dorian, 2026-11-23, XE-049.19): when Codex can't run (out of credits, not installed) or a reviewer can't be sent the whole surface, the round moves down that order to the next reviewer of another family the grant allows, records each one passed over in the round's `fallbacks`, and marks the review a fallback. `openrouter-gemini` takes a surface of up to 1,600,000 characters; `openrouter-gpt` and other API reviewers take 400,000. A reviewer forced with `GSTACK_REVIEWER` is never swapped.
+That is the default grant (Dorian, 2026-11-23, XE-049.19); a Codex-built change grants `["claude"]`. `open` refuses a Claude-built packet that leaves out either OpenRouter reviewer, or that has no OpenRouter key to use, unless `data_use.no_fallback` says why the code may not go there (XE-079). When Codex can't run (out of credits, not installed) or a reviewer can't be sent the whole surface, the round moves down that order to the next reviewer of another family the grant allows, records each one passed over in the round's `fallbacks`, and marks the review a fallback. `openrouter-gemini` takes a surface of up to 1,600,000 characters; `openrouter-gpt` and other API reviewers take 400,000. A reviewer forced with `GSTACK_REVIEWER` is never swapped. A second reviewer (XE-074) that can't run gives way to the next the same way, and one already found unavailable in the round isn't asked again; with none left the first review stands, the round records `shortfall`, and `release` prints `SECOND REVIEWER MISSING`.
 
 This object is part of the full packet above. Only declare permissions already granted; unclear permission stops dispatch. Graph execution additionally checks output roots and proof command allowlists under the [task graph contract](task-graph-contract.md). Shared snapshot creation refuses symlinks escaping the repository snapshot.
 

@@ -4579,6 +4579,36 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** Dex; the memory server; a coordinator that writes code, merges or approves; coordination on a second Mac, whose thread would be its own.
 
+### XE-079 – A review whose first reviewer can't run goes to OpenRouter, or never opens
+
+**Status:** done on merge of #553. Approved by the Release Owner 2026-12-23: find why the XE-049.19 rule was ignored and correct it.
+
+**Spec:** On 2026-12-22 Codex ran out of credits in the last review of an overnight build, and the build waited for Codex's weekly reset instead of using OpenRouter. The packet allowed only Claude and Codex, copied from the plugin's own worked example, so the fallback had no reviewer it was allowed to use; the error named only Codex; and the shell had no OpenRouter key. The same packets had let 20 of that night's 30 rounds go on without the second reviewer a risky change calls for. After this item a review that couldn't fall back is refused before it opens unless its packet says why or a person forced one reviewer, a second reviewer that can't run gives way as the first does, and a review split into lanes falls back too.
+
+**Complexity:**
+
+- Future-proofing: none.
+- Direct use: the existing fallback chain, grant check and key lookup.
+- Interfaces: `peer_review.py open`, `round` and `release`.
+
+**Links introduced:** `data_use.no_fallback`, the packet's own words for why its code may not go to OpenRouter, which `open` reads and a reader finds in the review's `packet.json`; `shortfall.unavailable` and `second_fallbacks` in a round record, each second reviewer that couldn't run and why; a review lane's `ReviewError`, which crosses from the lane's process to the round through the existing process pool as its two fields, `outcome` and `detail`.
+
+**Acceptance criteria**
+
+1. `open` refuses a Claude-built packet, with exit 2 and before any review exists, when its grant leaves out `openrouter-gpt` or `openrouter-gemini`, naming what is missing, or when no OpenRouter key can be read. Two exceptions override the refusal on purpose: a `data_use.no_fallback` holding any nonblank text, which is recorded and not judged, and a reviewer forced through `GSTACK_REVIEWER`. Both waive only this refusal: which reviewers may see the code is still decided by `allowed_tools` alone, a forced reviewer of the builder's own family is still refused (XE-005), and a risky change under a forced reviewer still calls for a second one and records a shortfall without it.
+2. When a reviewer can't run and the grant left out what comes after it, the round's error names each reviewer skipped and why, and says not to wait. The message is advice to the agent reading it; nothing enforces it.
+3. A second reviewer that ends in `review_unavailable` or `unusable` gives way to the next permitted family, and one already found unavailable in the round isn't asked again; the round records each one and why in `second_fallbacks`. With none left, the first review stands and the round records `shortfall`, with the same list in `shortfall.unavailable`. Any other failure of a second reviewer still fails the round.
+4. `release` prints `SECOND REVIEWER MISSING` when the adjudicated round has a shortfall.
+5. A `ReviewError` raised in a review lane's process reaches the round with its outcome, so a lane review falls back.
+6. The Claude-built example packets in `/gstack-peer-review` and the peer-review contract grant `codex`, `openrouter-gpt` and `openrouter-gemini`, and a test holds them to it.
+7. `test_reviewer_fallback.py` replays 2026-12-22 through the real `open` and `round` commands, with a Codex that answers "Your workspace is out of credits" and a local server for OpenRouter. It fails on the code before this item. gstack-execution moves a minor version at its three sites, and the marketplace version moves.
+
+**Clarifications:**
+
+- None open.
+
+**Not in this item:** refusing a release for a shortfall, which XE-074 allows; granting DeepSeek by default; stopping an agent that chooses to wait anyway, whether after criterion 2's message or after every permitted reviewer has failed.
+
 ## Boundary tests
 
 Declared 2026-09-29 on Dorian's review of this document: *“The doc is now better at naming failure modes than at enforcing its own release boundary.”* Reordered the same day on two further reviews. These three run in order, before any new vocabulary, metrics or graph item (narrowed 2026-11-11; see *Constraints*). Each one records its findings in `docs/evidence/boundary-<letter>-<date>.md`. A finding that needs a fix becomes an amendment to the item named, not a new item.
@@ -5274,3 +5304,4 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-22: GO-038 added: local mode builds the goal sandbox image, when it's missing, before a pnpm install as it does before an npm install. Found in the Assured goal, where the image was built by hand; Dorian: “if it still needs fixing, fix it”.
 - 2026-12-21: XE-078 added: Claude and one persistent Codex thread coordinate directly. Dorian replaced the Dex-first design at 22:08 PT (“Yes. Rewrite it with Codex as the persistent coordinator and remove Dex from the execution path.”) and kept its authority: “The $15 cap and conditional merge authorization remain approved.” The memory server in the first brief is dropped on “Carry the approved decisions and context in repository records.”
 - 2026-12-22: SM-016 added: project init and session start send questions to Codex, not Dorian. Dorian: “It needs to go into project init as well and session start as well.” The wiring follows Codex's answer (`pi-codex-first-001`), except its advice to change the team rule.
+- 2026-12-23: XE-079 added: a review that could not fall back to OpenRouter is refused at open, and a second reviewer and a lane review fall back too.
