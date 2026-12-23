@@ -4718,7 +4718,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-083 – A rule the owner retires leaves the lookup and keeps their words
 
-**Status:** in progress. Approved by the Release Owner 2026-12-23: chose "Retire all 12" for the twelve rules XE-082 had proposed.
+**Status:** done on merge of #560. Approved by the Release Owner 2026-12-23: chose "Retire all 12" for the twelve rules XE-082 had proposed.
 
 **Spec:** XE-082 could propose retiring a rule but had no way to record a yes. Now a rule file can say `retired`, with the owner's answer and its date in the check column. The lookup stops listing it. Its file and its table row stay, so the corrections command recognizes the rule if the owner makes the same correction again, and then it is back in force. The twelve rules the owner answered for are marked so. They are facts about how outside tools behaved at one time.
 
