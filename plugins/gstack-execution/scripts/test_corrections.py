@@ -1,6 +1,7 @@
 """XE-060: corrections.py, run as a subprocess against temporary index, table and shared folder."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -337,12 +338,27 @@ class Replays(unittest.TestCase):
                 self.assertEqual(r.returncode, 2, r.stderr)
                 self.assertIn("is a link", r.stderr)
 
-    def test_a_replay_outside_the_repository_is_refused(self):
-        (self.repo.parent / "test_rule.py").write_text(self.TEST)
+    def test_a_replay_outside_the_repository_is_refused_before_it_runs(self):
+        out = self.repo.parent / "test_rule.py"
+        out.write_text(self.TEST + "\nopen(__file__ + '.ran', 'w')\n")
         (self.repo.parent / "rule.txt").write_text("fixed")
-        r = self.check(f"replay: `../test_rule.py::T.test_miss` fails at `{self.old}`")
+        for file in ("../test_rule.py", out, self.repo / "test_rule.py"):
+            with self.subTest(file=file):
+                r = self.check(f"replay: `{file}::T.test_miss` fails at `{self.old}`")
+                self.assertEqual(r.returncode, 2)
+                self.assertIn("is a link or outside the repository", r.stderr)
+                self.assertFalse(Path(f"{out}.ran").exists())
+
+    def test_a_path_that_was_a_folder_is_refused_without_a_crash(self):
+        (self.repo / "test_x.py").mkdir()
+        (self.repo / "test_x.py/a").write_text("")
+        old = self.commit("broken")
+        shutil.rmtree(self.repo / "test_x.py")
+        (self.repo / "test_x.py").write_text(self.TEST)
+        self.commit("fixed")
+        r = self.check(f"replay: `test_x.py::T.test_miss` fails at `{old}`")
         self.assertEqual(r.returncode, 2)
-        self.assertIn("is a link or outside the repository", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
 
     def test_a_replay_that_hangs_proves_nothing(self):
         (self.repo / "test_rule.py").write_text(self.TEST.replace("import no_such_module", "import time; time.sleep(60)"))
