@@ -15,7 +15,7 @@ PHASES = ["## Phase 1: Contract", "## Phase 2: Direction", "## Phase 3: Build", 
 ADDED = ["affectUI", "beUI", "EvilCharts", "BoardUI", "libraries.dev", "Bencho"]
 COMMAND = re.compile(r"`(npx|npm|cp) [^`]*<[a-z]+>[^`]*`")   # a command with a placeholder for the item
 RULES = ["No Tailwind in the repository: affectUI.", "The product is on shadcn: beUI, with EvilCharts for charts.",
-         "the repository has Tailwind, and their main content is agent activity (runs, tool calls, approvals): BoardUI.",
+         "The screens don't exist yet, the repository has Tailwind, and their main content is agent activity (runs, tool calls, approvals): BoardUI.",
          "Anything else: no kit. Write `Kit: none`"]
 
 # (criterion, where, needle). "where" is a phase of the design command, or "build" for the XE-081 paragraph.
@@ -168,6 +168,11 @@ class DesignContract(unittest.TestCase):
         swapped = direction.replace(RULES[0], "\0").replace(RULES[1], RULES[0]).replace("\0", RULES[1])
         order = [swapped.find(x) for x in RULES]
         self.assertNotEqual(order, sorted(order))
+
+    def test_boardui_without_its_new_screen_condition_fails(self):
+        cut = self.design.replace("The screens don't exist yet, the repository has Tailwind", "The repository has Tailwind")
+        self.assertNotEqual(cut, self.design)
+        self.assertIn((3, 1, RULES[2]), missing(cut, self.build, 3))
 
     def test_a_weakened_reference_row_fails(self):
         row = next(r for r in self.kits.splitlines() if r.startswith("| EvilCharts "))
