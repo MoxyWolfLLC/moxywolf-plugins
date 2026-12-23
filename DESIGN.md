@@ -4583,7 +4583,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Status:** done on merge of #552.
 
-**Spec:** The corrections table says which check enforces each rule, but `enforced` is a claim: nothing shows that the check would have caught the miss that prompted it. The ask gate's row said `enforced` while the gate did not run in Projects. After this item, a rule corrected twice is `enforced` only when it names a replay: a test that fails on the version before the fix and passes on this one. Until then the rule is open. The idea that a test counts only if a wrong answer fails it is borrowed from Ornith-1.5's published method; none of its code or models is used.
+**Spec:** The corrections table says which check enforces each rule, but that is only a claim: nothing shows that the check would have caught the miss that prompted it. The ask gate's row said enforced while the gate did not run in Projects. After this item, a rule corrected twice counts as enforced only when it names a replay: a test that fails on the version before the fix and passes on this one. Until then the rule is open. The idea that a test counts only if a wrong answer fails it is borrowed from Ornith-1.5's published method; none of its code or models is used.
 
 **Complexity:**
 
@@ -4597,9 +4597,9 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 1. `corrections.py replays --table <t> --repo <r>` exits 2 when a rule whose source holds `again <date>` is `enforced` and names no replay.
 2. It runs each named replay on the checkout, where it must pass, and on the named commit with today's test file, where it must fail by assertion. A crash, a skip, a missing test, a commit outside the branch's history or an unreadable replay is refused.
-3. It prints `open: <rule>` for each repeated rule not enforced, then the counts.
-4. `test_corrections.py` runs it on this repository's own table, so the required tests check holds the rule.
-5. `apply` sets a repeated `enforced` row to `planned`. This replaces XE-060's rule that such a row stays `enforced`.
+3. It prints `open: <rule>` for each repeated rule not enforced, then the counts, and exits 0: an open rule is reported, not refused.
+4. `test_corrections.py` runs it on this repository's own table, so the required tests check, which fetches full history, holds the rule.
+5. When `apply` adds a new sighting to an `enforced` row, it sets the row to `planned`, whether or not the row names a replay: the check has just missed one. The row is `enforced` again when a build adds a replay of the new miss.
 6. The goal-mode lessons row, repeated with no replay, moves to `planned`; the questions row names DC-010's test.
 
 **Known limits, stated:** a replay stops the same miss from coming back. It doesn't show that the rule holds everywhere, or that an open rule will get built.
