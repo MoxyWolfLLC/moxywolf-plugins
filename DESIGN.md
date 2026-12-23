@@ -4710,7 +4710,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 4. The shared hook refuses the recorded mistake of every rule that has a pattern and allows its near call, fired through `hooks.json` on every tool the pattern covers. A broken event is allowed.
 5. `rules.py apply` writes nothing, in the rule files or the shared memory, when any resulting rule fails `check`.
 6. A repeat sets its rule to planned and, when a check had missed it, to a check still to build. It records where judgment went wrong.
-7. `rules.py inbox` lists each inbox line once until a rule file or a dismissal names it. No inbox text or session id is written to the repository.
+7. `rules.py inbox` lists each inbox line once until a rule file or a dismissal names it. A key or a dismissal carries neither the line's text nor its session id; a rule's source still quotes the correction it came from.
 8. The correction hook logs only what a person typed: a plain prompt, or the message in a wake that is marked human and principal. A message from another session, a relay and a tool report log nothing; what a relay cites was logged where it was typed.
 
 **Known limits, stated:** a pattern sees one tool call, so it can't tell intent, and an edit that adds half of a mistake passes. Nothing makes an agent run the lookup before it acts. Whether the relationships beat a plain lookup by action was not measured on unseen mistakes.
