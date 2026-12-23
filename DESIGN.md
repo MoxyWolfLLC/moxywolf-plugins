@@ -1545,7 +1545,7 @@ Scope is the write path, not the model. These items don't claim to make a prompt
 
 ### SM-016 — Project init and session start send questions to Codex, not Dorian
 
-**Status:** done on merge of its pull request. Dorian, 2026-12-22 (5:27 PM PT): "You've got to stop asking me these questions. You should be asking these directly to Codex." Then "Add it", and (5:30 PM PT) "It needs to go into project init as well and session start as well." How it is wired follows Codex's answer to coordinator request `pi-codex-first-001`, decided at `879e799`, except where noted below.
+**Status:** done on merge of #551. Dorian, 2026-12-22 (5:27 PM PT): "You've got to stop asking me these questions. You should be asking these directly to Codex." Then "Add it", and (5:30 PM PT) "It needs to go into project init as well and session start as well." How it is wired follows Codex's answer to coordinator request `pi-codex-first-001`, decided at `879e799`, except where noted below.
 
 **Spec:** Claude kept bringing Dorian technical and design questions that Codex could answer, even after Dorian said to stop. After this item, every new project carries the rule in its own instructions, an existing one gets it when it's refreshed unless it already has its own version, and every session reads the rule before it asks its first question. Dorian then hears about approvals Dorian has reserved, spending past a limit and changes to Dorian's own decisions, and about a question that Codex and the council both failed to settle.
 
