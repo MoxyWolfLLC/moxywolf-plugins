@@ -44,6 +44,9 @@ class SharedRulesFiles(unittest.TestCase):
         step = skill[skill.index("### Step 3.4:"):skill.index("### Step 3.5:")]
         for part in ["references/workspace-agents.md`, word for word", "references/repo-agents.md`, every `[bracketed]` part filled in",
                      "`CLAUDE.md` is the single line `@AGENTS.md`",
+                     "Each active repo from section 4, cloned locally or not",
+                     "If a repo isn't cloned locally, clone its default branch into a new temporary folder and look and work there.",
+                     "If a repo can't be reached or its pull request can't be opened, name it in the output with the reason.",
                      "- **Neither file:** write both.",
                      "- **Only `AGENTS.md`:** leave it as it is and write the one-line `CLAUDE.md`.",
                      "- **Only `CLAUDE.md`, or both without the import:** change nothing. Name the folder in the output and say the two tools don't share one file there yet.",
