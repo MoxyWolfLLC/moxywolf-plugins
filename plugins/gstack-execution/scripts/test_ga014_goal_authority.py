@@ -404,7 +404,7 @@ drop policy if exists read on t; drop trigger if exists x on t; drop function if
 create policy read on t for select to authenticated using (exists (select 1 from m where m.id = f(1)));
 create or replace view v as select f(1); create sequence s;
 /* drop table t; */ comment on table t is 'it''s -- fine'; -- truncate t;
-begin; grant select (id) on t to authenticated; revoke all on function f(int) from public, anon; commit;
+begin; set local lock_timeout = '5s'; alter table t add column m public.mood default 'ok'::public.mood; grant select (id) on t to authenticated; revoke all on function f(int) from public, anon; commit;
 """
 ERASES = ("drop table t", "alter table t drop column c", "alter table t drop c", "alter table t drop if exists c", "alter table t add x int, drop c",
           'alter table t drop "constraint"', "truncate t", "delete from t", "update t set a = 1", "insert into t values (1)", "merge into t using u on true",
@@ -419,7 +419,12 @@ ERASES = ("drop table t", "alter table t drop column c", "alter table t drop c",
           "alter table t alter column c type int using f()", "alter table t alter c type int", "alter table t set unlogged", "alter table t rename to u",
           "alter table t detach partition p", "alter table t disable row level security", "alter table t alter column c drop expression",
           "create table a (id int); drop table t", "-- a\rdrop table t", "/* a /* b */ drop table t; */", "comment on table t is e'\\''; drop table t; --'",
-          "create table a (id int) $$ ; drop table t; $$", "comment on table t is 'x; drop table t", "\\i other.sql", "op.drop_table('t')", "nonsense")
+          "create table a$$ (id int); drop table t; comment on table a$$ is 'x'", "comment on table t is 'x; drop table t", "create table a\u00a0$$ (id int); drop table t; comment on table a\u00a0$$ is 'x'",
+          "comment on table t is $a$ $A$ $a$; drop table t; comment on table t is $a$ $a$; comment on table t is $a$ $A$ $a$",
+          "comment on table t is e'a'\n'\\''; drop table t; --'", "create function public.length(int) returns int language sql as $$ select 1 $$",
+          'create function "public"."length"(int) returns int language sql as $$ select 1 $$', "alter table t add check (t.f > 0)",
+          "alter table t add check ((t).f > 0)", 'alter table t drop "constraint" restrict', "set standard_conforming_strings = off",
+          "\\i other.sql", "op.drop_table('t')", "nonsense")
 
 
 class Additive(unittest.TestCase):

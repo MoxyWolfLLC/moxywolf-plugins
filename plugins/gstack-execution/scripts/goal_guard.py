@@ -216,9 +216,30 @@ def release_relationship(state, head, pr, pinned, scope_problems=()):
 # --- GA-014: the approval of a goal is the instruction to merge it ------------------------------
 
 PRODUCTION_LINE = re.compile(r"^production:\s*no production deployment\b.*\bdatabase\b", re.I)
-ERASES = re.compile(r"\b(?:drop[\s_]*(?:table|schema|column|database)|truncate|delete\s+from)\b", re.I)
-ROUTINE = re.compile(r"\bcreate\s+(?:or\s+replace\s+)?(?:function|procedure)\b.*?(\$\w*\$)(.*?)\1", re.I | re.S)
-SQL_COMMENT = re.compile(r"--[^\n]*|/\*.*?\*/", re.S)
+# What may sit in a migration that opens on the goal's approval: statements that add things or change a rule,
+# and never change or remove a value already stored. Anything else, and anything this can't read, stays closed (review F1, F2).
+# Postgres takes every character past ASCII as part of a name, so `x\u00a0$$` starts no string.
+SQL_TOKENS = re.compile(r"""(--[^\n\r]*|/\*(?:(?!/\*).)*?\*/)|('(?:[^']|'')*'|(?<![\w$\x80-\U0010ffff])(\$(?:[A-Za-z_]\w*)?\$).*?\3)
+                            |"((?:[^"]|"")*)"|(?<![\w$\x80-\U0010ffff])[eE]'""", re.S | re.X)
+_NAME, _IF = r"[\w.]+", r"(?:if (?:not )?exists )?"
+ADDITIVE = re.compile("|".join((
+    r"begin|commit", r"set (?:local )?(?:lock|statement)_timeout (?:=|to) .+",
+    rf"create schema {_IF}{_NAME}", rf"create extension {_IF}{_NAME}(?: with)?(?: schema {_NAME})?",
+    rf"create type {_NAME} as (?:enum )?\(\)", rf"alter type {_NAME} add value .+", rf"create sequence .+",
+    r"create (?:unlogged )?table (?!.*\b(?:as|partition of)\b).+", r"create (?:or replace )?(?:function|procedure|view|(?:constraint )?trigger) .+",
+    r"create policy .+", r"comment on .+", r"grant .+", r"revoke .+", r"alter default privileges .+",
+    rf"alter publication {_NAME} add table .+", r"drop (?:policy|trigger|function|procedure|index|view) (?!.*\bcascade\b).+")))
+ALTERS = re.compile(rf"alter table {_IF}(?:only )?{_NAME} (.+)")
+ALTER_ACTION = re.compile("|".join((
+    r"add .+", r"(?:enable|force) row level security", rf"drop constraint {_IF}{_NAME}",
+    rf"alter (?:column )?{_NAME} (?:set default .+|drop default|set not null|drop not null)")))
+INDEXES = re.compile(rf"create (?:unique )?index (?:concurrently )?{_IF}(?:{_NAME} )?on (?:only )?{_NAME} ?(.+)")
+# What may stand before a parenthesis where Postgres works an expression out on rows already stored: SQL's own
+# words and types, and its built-in functions. A function of the repository's own there could run anything.
+ON_ROWS = frozenset("""add key unique check foreign primary references constraint using include with where and or not in any all array then
+    else when on by default distinct identity column null btree gin gist hash brin hnsw ivfflat spgist varchar character char varying bit numeric
+    decimal float time timestamp timestamptz interval vector now lower upper coalesce nullif length char_length btrim trim concat greatest least
+    gen_random_uuid cardinality array_length jsonb_typeof jsonb_array_length to_tsvector date_trunc""".split())
 DELETES_LINE = re.compile(r"^\s*[-*]\s+Deletes:\s*(`[^`]+`(?:\s*,\s*`[^`]+`)*)\.?\s*$", re.M)
 
 
@@ -255,13 +276,33 @@ def production_untouched(brief):
 
 
 def erases(sql):
-    """The first statement of a migration that erases stored data, or None. A DELETE inside a function
-    the migration only defines isn't run by it. ponytail: text, not a parser, so the words inside a
-    string count too, which errs toward asking."""
-    text = SQL_COMMENT.sub(" ", sql)
-    outside = ROUTINE.sub(lambda m: re.sub(r"\bdelete\s+from\b", " ", m.group(0), flags=re.I), text)
-    found = ERASES.search(outside)
-    return " ".join(found.group(0).split()) if found else None
+    """The first statement of a migration that may erase stored data, or None when each one is on the short
+    list of those that can't. ponytail: a reader of statements, not a SQL parser, so what it can't read asks;
+    an operator, type or function already in the database that runs code under a built-in's name isn't seen."""
+    def outer(s):                                        # without what's in parentheses, which can't be its own words
+        before = None
+        while s != before:
+            before, s = s, re.sub(r"\([^()]*\)", "\x00", s)
+        return " ".join(s.replace("\x00", " () ").split())
+    # an escape string, whose quotes this can't follow, keeps its quote and is refused below
+    text = SQL_TOKENS.sub(lambda m: " " if m.group(1) else " _text_ " if m.group(2) else m.group(0) if m.group(4) is None
+                          else "_q_" + re.sub(r"\W", "_", m.group(4)), sql)
+    if odd := re.search(r"""['"$\\]|/\*|\*/""", text):
+        return f"text it can't read, at {odd.group(0)}"
+    for part in text.split(";"):
+        whole = re.sub(r"\s*\.\s*", ".", " ".join(part.lower().split()))
+        flat = outer(whole)
+        made = re.match(r"create (?:or replace )?function (?:\w+\.)?(?:_q_)?(\w+)", flat)
+        if not flat or ADDITIVE.fullmatch(flat) and not (made and made.group(1) in ON_ROWS):
+            continue
+        alter, index = ALTERS.fullmatch(flat), INDEXES.fullmatch(whole)
+        if index or alter and all(ALTER_ACTION.fullmatch(a.strip()) for a in alter.group(1).split(",")):
+            rows = re.sub(rf"\breferences {_NAME}|:: ?{_NAME}", "references", index.group(1) if index else whole)
+            dotted = r"[^\W\d]\w*\.\w|\)\."              # `t.f` can call f(t)
+            if set(re.findall(r"([\w.]+) ?\(", rows)) <= ON_ROWS and len(re.findall(dotted, rows)) == len(re.findall(dotted, outer(rows))):
+                continue
+        return whole[:80]
+    return None
 
 
 def goal_authority(repo, name, pr, get, owner, heads=None):
@@ -374,7 +415,7 @@ def _goal_authority(out, repo, name, pr, get, owner, heads):
                 continue
             found = erases(text)
             if found:
-                bad(f"{f} erases stored data ({found}), which is the Release Owner's call")
+                bad(f"{f} may erase stored data ({found}), which is the Release Owner's call")
 
     deleted = sorted({f for f, effects, _ in entries if "deletes_tracked_file" in effects})
     if deleted:
@@ -421,8 +462,11 @@ def production_on_main(name, get):
         if str(d.get("environment") or "").lower().startswith("production"):
             seen.setdefault(d["sha"], d["environment"])
     for sha, env in seen.items():
-        if (get(f"repos/{name}/compare/{sha}...main") or {}).get("status") in ("ahead", "identical"):
+        status = (get(f"repos/{name}/compare/{sha}...main") or {}).get("status")
+        if status in ("ahead", "identical"):
             return env
+        if status not in ("behind", "diverged"):         # no answer isn't "main doesn't hold it" (review F3)
+            raise Refused(f"GitHub doesn't say whether main holds {sha[:12]}, deployed to {env}")
     return None
 
 

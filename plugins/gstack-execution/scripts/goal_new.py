@@ -540,7 +540,7 @@ def cmd_intake(goal_dir):
     if gone:
         raise Refused(f"Swimlane has no subgraph for {', '.join(gone)}")
 
-    entries, status, kinds, secrets, waiting = {}, {}, set(), "", []
+    entries, status, kinds, secrets, waiting, stops = {}, {}, set(), "", [], []
     for ln in filter(str.strip, secs["Dorian's entries"].splitlines()):
         m = ENTRY.match(ln.strip())
         if not m:
@@ -563,6 +563,9 @@ def cmd_intake(goal_dir):
             raise Refused(f"Dorian's entries: {eid} asks for a merge his approval of the goal already covers (GA-014); drop it, "
                           f"or end what it asks with his own call, `Stop: <{'|'.join(STOP_REASONS)}>`")
         entries[eid] = kind
+        asks = rest.split(" Checked:", 1)[0].strip()
+        if kind == "merge" and STOP_TAG.search(asks):
+            stops.append(f"{eid} ({kind}): {asks}")
         if c.group(3) == "waiting":
             waiting.append(eid)
         kinds.add(kind)
@@ -575,10 +578,10 @@ def cmd_intake(goal_dir):
     holdout = goal_checks.secret_name(Path(goal_dir).resolve().name)
     if not re.search(rf"\b{re.escape(holdout)}\b", secrets):
         raise Refused(f"Dorian's entries: no secret entry names {holdout}, the goal's holdout secret")
-    kept = (refuse_extra_stops((g / "GOAL.md").read_text(), (g / "PLAN.md").read_text())
-            if (g / "PLAN.md").is_file() and (g / "GOAL.md").is_file() else [])
+    stops += (refuse_extra_stops((g / "GOAL.md").read_text(), (g / "PLAN.md").read_text())
+              if (g / "PLAN.md").is_file() and (g / "GOAL.md").is_file() else [])
     print(json.dumps({"grill": grill, "entries": len(entries), "status": dict(sorted(status.items())), "waiting": waiting,
-                      **({"stops": kept} if kept else {})}))
+                      **({"stops": stops} if stops else {})}))
     return 3 if waiting else 0
 
 

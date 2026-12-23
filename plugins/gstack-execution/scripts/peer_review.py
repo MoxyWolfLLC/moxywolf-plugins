@@ -4909,12 +4909,13 @@ def set_up_for_goals(repo, goal_id):
     """Whether goal_run.py records this goal's finalized head: it already has, or the repository carries
     any of the goal workflows at the reviewed base. A goal run in local mode (GO-010) has neither: its
     pull request is judged like any other, on the exact reviewed head (GA-014)."""
-    import goal_guard, goal_run
-    if os.environ.get("GSTACK_GOAL_RUN_DIR") and (goal_run.run_dir(goal_id) / "state.json").is_file():
+    import goal_guard                                    # not goal_run, which an installed plugin can't load
+    record = Path(os.environ.get("GSTACK_GOAL_RUN_DIR") or "") / goal_id / "state.json"
+    if os.environ.get("GSTACK_GOAL_RUN_DIR") and record.is_file():
         try:
-            if goal_run.load(goal_id).get("finalized_head"):
+            if json.loads(record.read_text()).get("finalized_head"):
                 return True
-        except ValueError:
+        except (ValueError, AttributeError):
             return True   # a record nobody can read is not a goal without one
     names = git(repo["path"], "ls-tree", "--name-only", repo["base"], ".github/workflows/").splitlines()
     return any(Path(n).name in goal_guard.GOAL_WORKFLOWS for n in names)
