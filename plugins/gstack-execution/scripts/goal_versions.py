@@ -171,6 +171,7 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
             raise Refused(f"the brief's Spend cap can't be read ({e!r})")
         if Decimal(spent) >= gr.gs.STOP_AT * cap:
             raise Refused(f"spend reached its stop, which ends the goal (XE-049.6): ${spent} of the ${cap} Spend cap (stop at 80%)")
+    notes = []
     record = next((v for v in versions(repo) if v["tag"] == tag), None)
     begun = f"{goal_id}: start over from {base}"            # stays in the branch's history if the tag is ever deleted
     done = record or begun in git(repo, "log", "--format=%s", tip).splitlines()   # all of it: a merged stage puts it on the base too
@@ -178,14 +179,26 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
     if done and not (state and record and git(repo, "merge-base", "--is-ancestor", record["start"], tip, ok=True) is not None):
         raise Refused(f"{goal_id} already started over once ({tag}); end the goal and report it")
     if not record:
-        mine = git(repo, "rev-parse", "-q", "--verify", f"refs/heads/{branch}", ok=True)
-        if mine and git(repo, "merge-base", "--is-ancestor", mine, tip, ok=True) is None:
-            raise Refused(f"local {branch} has commits origin doesn't; push them first, so the kept version has them")
         old = git(repo, "rev-parse", "-q", "--verify", f"{dropped}^{{commit}}", ok=True) if dropped else tip
         if not old or not git(repo, "for-each-ref", f"--contains={old}", HEADS):
             raise Refused(f"{dropped} isn't on origin; push the failed item's branch first")
         if git(repo, "merge-base", "--is-ancestor", tip, old, ok=True) is None:
             raise Refused(f"{dropped} doesn't hold everything on {branch}; the kept version must")
+        # What's checked out, the goal branch and any local branch built on this attempt must be on origin whole. Other
+        # branches may belong to other work, so the ones the kept version leaves out are named, not refused.
+        first = git(repo, "rev-list", "--reverse", f"{start}..{old}").splitlines()[:1]
+
+        def names(*which):
+            return git(repo, "for-each-ref", "--format=%(refname:lstrip=2)", *which).splitlines()
+
+        here = names("refs/heads")
+        ahead = [b for b in here if git(repo, "rev-list", "-1", f"refs/heads/{b}", "--not", f"--glob={HEADS}")]
+        ours = {branch, *(names(f"--contains={first[0]}", "refs/heads") if first else ())} & set(ahead)
+        if git(repo, "rev-list", "-1", "HEAD", "--not", f"--glob={HEADS}"):
+            ours.add("HEAD")
+        if ours:
+            raise Refused(f"local {', '.join(sorted(ours))} has commits origin doesn't; push them first, so the kept version has them")
+        aside = names(f"--contains={first[0]}", f"--no-merged={old}", HEADS) if first else []
         if base_has(repo, start, old):
             raise Refused(f"{branch} has nothing {base} doesn't; name the failed item's commit with --head")
         made = [f for f in git(repo, "log", "--format=", "-c", "--name-only", f"{start}..{old}").splitlines()   # every commit, merges too: one may be removed again
@@ -202,7 +215,10 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
         git(repo, "push", "-q", "--atomic", "--no-follow-tags", f"--force-with-lease=refs/heads/{branch}:{tip}", "origin",
             f"{kept_tag}:refs/tags/{tag}", f"{new}:refs/heads/{branch}")
         record["commit"] = old
-    notes = []
+        if aside:
+            notes.append(f"built on this attempt, on origin and not in the kept version: {', '.join(aside)}")
+        if ahead:
+            notes.append(f"local branches with commits origin doesn't have, not in the kept version: {', '.join(ahead)}")
     since = git(repo, "rev-list", f"{record['start']}..{tip}").splitlines() if done else []   # a first try got as far as the push
     if since:
         notes.append(f"built on {branch} since the first try and counted for no item, so check it before item 1: {', '.join(c[:12] for c in since)}")
