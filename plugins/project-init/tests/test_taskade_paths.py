@@ -148,7 +148,8 @@ ABS_DRIVE = re.compile(r"/Users/[^/`\s]+/Library/CloudStorage/GoogleDrive-")
 
 
 def current_lines(rel, text):
-    """Lines subject to SM-013: plugin.json minus its changelog clauses, a README minus its Version History."""
+    """Lines subject to SM-013: plugin.json minus its changelog clauses, a README minus its Version History,
+    a standing rule minus its source, the correction it came from, kept word for word (XE-082.7)."""
     if rel.endswith("plugin.json"):
         return scannable_lines(rel, text)
     if rel.endswith("README.md"):
@@ -159,6 +160,8 @@ def current_lines(rel, text):
             if not history:
                 out.append((n, line))
         return out
+    if rel.startswith("plugins/gstack-execution/rules/"):
+        return [(n, x) for n, x in enumerate(text.splitlines(), 1) if not x.startswith("x-moxywolf-source: ")]
     return list(enumerate(text.splitlines(), 1))
 
 
@@ -203,6 +206,8 @@ class NoTaskadeInPlugins(unittest.TestCase):
         self.assertEqual(sm013_hits("x.md", "`Shared drives/GitHub`"), [])
         readme = "# x\n## Usage\nuse Taskade\n## Version history\n- 0.1.0: Taskade era\n## Notes\nok\n"
         self.assertEqual([n for n, l in current_lines("plugins/x/README.md", readme) if sm013_hits("", l)], [3])
+        rule = 'title: "Taskade"\nx-moxywolf-source: "Taskade, in 2026"\nx-moxywolf-check: "Taskade"\n'
+        self.assertEqual([n for n, _ in current_lines("plugins/gstack-execution/rules/x.md", rule)], [1, 3])
 
 
 if __name__ == "__main__":

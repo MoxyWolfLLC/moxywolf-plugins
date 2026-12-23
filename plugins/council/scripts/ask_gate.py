@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""DC-004: the ask gate. PreToolUse hook on AskUserQuestion.
+"""DC-004: the ask gate. PreToolUse hook on AskUserQuestion and, in a claude.ai Project, on the
+decision card (DC-010).
 
 A question card reaches Dorian only when it's marked as his (reserved:<category>) or the
 council couldn't settle it (escalated:<line id>). Every other card is denied, and the deny
@@ -18,6 +19,9 @@ citing the line, unless metadata.stop names one of STOPS. No log, or no line for
 
   ask_gate.py approve --scope <id> --words "<his words>" --said-at <ISO time> [--log <path>]
   ask_gate.py approval --scope <id> [--log <path>]   # exit 0 and the line as JSON, or exit 1
+
+DC-010: a Project's decision card has no metadata field, so its mark is DC-009's tag at the very end of
+the question text. Like the prose check, it reads only the tag, not an approved goal's scope.
 
 DC-009: `ask_gate.py stop` is the Stop hook. It reads the turn's last assistant message from the hook's
 transcript_path and holds the stop once ({"decision": "block"}) when a question in it, a sentence ending in
@@ -79,6 +83,12 @@ If any question here IS his (one of: {cats}), re-send just those questions as th
 7. If Dorian later reverses a council decision: python3 "$DC" outcome --line <id> --result '{{"chosen": {{"q1": "<his pick>"}}, "reversed": true}}'"""
 
 
+PROJECT_CARD = "mcp__hearthbot__request_decision"   # DC-010; hooks.json names it too
+PROJECT_NOTE = """DC-010: this is a Project's decision card, which has no metadata. Where the steps below say metadata.source, end the question text with "(reserved: <category>)" or "(escalated: <line id>)" instead. If this project's instructions name who answers these questions (Codex, say), ask them instead of the council.
+
+"""
+
+
 SETTLED = """DC-004.10: settled, don't ask Dorian. He approved {scope} (gate-log line {line}, said at {said_at}): "{words}"
 
 Inside that scope this {cat} decision is yours: make it, carry on, and list it with its category in the end report. Cite line {line}. A card reaches him only for a stop condition: set metadata.stop to one of {stops}."""
@@ -137,6 +147,11 @@ def decide(hook):
     """Returns None to allow, or the deny reason."""
     if os.environ.get("GSTACK_ASK_GATE") == "off":
         return None
+    if hook.get("tool_name") == PROJECT_CARD:
+        tag = END_TAG.search((hook.get("tool_input") or {}).get("question") or "")
+        if tag and valid(tag):
+            return None
+        return PROJECT_NOTE + REASON.format(cats=", ".join(sorted(RESERVED)), stops=", ".join(sorted(STOPS)))
     meta = (hook.get("tool_input") or {}).get("metadata")
     source = meta.get("source") if isinstance(meta, dict) else None
     if isinstance(source, str):
@@ -185,6 +200,14 @@ def cli(argv):
 # DC-009: a `?` counts unless a word character or URL punctuation follows it (`?y=1` isn't a question).
 QMARK = re.compile(r"\?(?![\w=&/%])")
 TAG = re.compile(r"[*_)\]\"'\u201d\u2019]*[ \t]*\((reserved|escalated):[ \t]*([^)]*)\)")
+END_TAG = re.compile(r"\((reserved|escalated):[ \t]*([^()]*)\)\s*$")   # DC-010: a card's question may have no `?`
+
+
+def valid(tag):
+    kind, value = tag.group(1), tag.group(2).strip()
+    return value in RESERVED if kind == "reserved" else bool(value)
+
+
 # Masked spans: fenced code, inline code (matching backtick runs), blockquote lines, and paired quotes,
 # which may cross lines (review F2 and F3).
 MASKS = [re.compile(r"(?ms)^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$"),
@@ -236,8 +259,7 @@ def untagged_questions(text):
     found, start = [], 0
     for m in QMARK.finditer(flat):
         tag = TAG.match(text, m.end())
-        ok = tag and ((tag.group(1) == "reserved" and tag.group(2).strip() in RESERVED)
-                      or (tag.group(1) == "escalated" and tag.group(2).strip()))
+        ok = tag and valid(tag)
         bounds = [b.end() for b in BOUNDARY.finditer(flat, start, m.start()) if b.end() <= m.start()]
         begin = bounds[-1] if bounds else start
         sentence = " ".join(text[begin:m.end()].split()).strip(" *_-")

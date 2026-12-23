@@ -2,7 +2,7 @@
 
 Canonical home for every plugin authored by MoxyWolf LLC, plus a bundle of the standalone skills used across the team. Hosted as a Claude Code / Cowork marketplace at `github.com/MoxyWolfLLC/moxywolf-plugins`.
 
-Adding this marketplace on any Mac gives that machine all 56 plugins in one shot, with updates flowing from `main` whenever someone pushes a fix.
+Adding this marketplace on any Mac gives that machine all 57 plugins in one shot, with updates flowing from `main` whenever someone pushes a fix.
 
 ## Contents
 
@@ -34,9 +34,9 @@ Adding this marketplace on any Mac gives that machine all 56 plugins in one shot
 ```
 moxywolf-plugins/                       ← repo root (this is the marketplace root)
 ├── .claude-plugin/
-│   └── marketplace.json                ← catalog (56 plugins) — source of truth for versions
+│   └── marketplace.json                ← catalog (57 plugins) — source of truth for versions
 ├── README.md                            ← this file
-├── plugins/                             ← 55 MoxyWolf-owned plugins
+├── plugins/                             ← 56 MoxyWolf-owned plugins
 │   ├── 4d-blog-engine/             All commands prefixed /blog-* — init, voice, start, pillar, delegate, describe, discern, diligence, pipeline, publish, social, status — base doc → 4-phase pipeline → publication-ready blog with Release Owner Gate. Single front door for every MoxyWolf blog property (targets/ registry), hub-and-spoke: every post picks a target + pillar (new/existing); /blog-pillar manages pillars + linking maps; each pillar carries a why: belief statement (Sinek Golden Circle) that drafts open from and the Release Owner Celery-Tests. /blog-social is channel-aware (discovers your authorable LinkedIn channels via Chrome): on a Company/Showcase Page it produces an Article-led trio (Article → teaser Post w/ image → first comment linking back), personal stays Post + first-comment; plus Twitter (thread), Facebook (single post). /blog-publish can publish to the chosen channel via Chrome and nudge #general on Slack to reshare
 │   ├── academic-pipeline/          BibTeX → critiqued, publication-ready academic article
 │   ├── analytics/                  Read-only reporting, one command per source — /analytics:google-analytics (GA4 Data API, generic + Lens-Test campaign reports); built to add Clarity/Ahrefs/PostHog
@@ -64,6 +64,7 @@ moxywolf-plugins/                       ← repo root (this is the marketplace r
 │   ├── graphify/                   Standalone knowledge-graph runner — /graphify any dir, /graphify-supabase databases, /graphify-vault the Obsidian vault; Obsidian-format exports back into the vault
 │   ├── gstack-execution/           Code review, adversarial Codex review, security audit, debug, QA, ship; carries the verification-discipline contract as a hook — claims are checked through the user's own path, /gstack-ship reports Verified/Unverified lines, and the checks load without the skill being invoked. v0.9.0: cloud sessions fire SessionStart before synced plugins register (DR-089), so the checks now also arrive on the first user prompt, once per session; v0.40.0: a review won't open on a criterion about a place the reviewer can't see (the Mac, the vault, a local run) unless the criterion names an in-repo evidence file (XE-025); v0.120.0: one policy table generates CODEOWNERS and decides the release lane, the lane posts as the commit status `gstack/release-lane`, and `/gstack-watch` runs every 20 minutes as a GitHub Actions workflow that fixes or comments on the agent's own pull requests, once per head (GA-013)
 │   ├── it-operations/              IT operations department agent: service desk, systems and network administration, virtualization and cloud, telephony, endpoints, assets, identity lifecycle, backup and recovery
+│   ├── leadfeeder/                 Leadfeeder's official plugin (Apache-2.0) vendored at a pinned commit: visitor briefs, buyer finding and outreach prep over Leadfeeder's MCP server
 │   ├── linkedin-gtm/               Daily LinkedIn GTM via the GTM API MCP server: signals, drafts in Dorian's voice, ONE daily approval batch signed by the Release Owner, then approved items only through preview/confirm; stops on any limit, block or checkpoint
 │   ├── mapping/                    Compliance-mapping extraction and crosswalk tooling
 │   ├── marcom-audit/               /marcom-best-practices [target] finds and applies best practices for any MARCOM project, channel or campaign by sweeping our installed tools, the tool catalog and the web
@@ -107,7 +108,7 @@ The `moxywolf-skills` bundle contains: `moxywolf`, `voice-injection`, `stigviewe
    ```
    MoxyWolfLLC/moxywolf-plugins
    ```
-3. Click **Sync**. The 56 plugins appear in the marketplace list.
+3. Click **Sync**. The 57 plugins appear in the marketplace list.
 4. Install each one you want (or all of them — the easy path).
 
 ### From Claude Code CLI
@@ -121,7 +122,7 @@ for p in 4d-blog-engine academic-pipeline analytics archify asd-ste100 bibtex-bu
          customer-experience daily-briefings daily-ops dev-infrastructure-skills \
          diagram-design document-analysis editorial-forge email-lifecycle \
          excalidraw-vault finance frontier-founder frontier-founder-smb \
-         github-repo-analyzer graphify gstack-execution it-operations linkedin-gtm \
+         github-repo-analyzer graphify gstack-execution it-operations leadfeeder linkedin-gtm \
          mapping marcom-audit marketing-department mcp-demand-harness model-router \
          obsidian-skills obsidian-update operations people pmo ponytail \
          product-orchestrator project-init rea research-pipeline \

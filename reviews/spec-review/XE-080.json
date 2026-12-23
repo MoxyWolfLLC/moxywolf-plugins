@@ -1,0 +1,108 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "e5f63bb912b04c6baf5f272da39d77c5",
+  "doc": "DESIGN.md",
+  "item": "XE-080",
+  "scope_sha256": "907b735f38603e4e5c3de0926d1e6b5d897ae99767b8e57459b9a50c6c7a154b",
+  "reviewed_at": "2026-12-23T20:22:11+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 1836,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8439,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8439,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8439,
+      "cache_creation_input_tokens": 1876,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 1876,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 10650,
+      "output_tokens": 2951,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 974,
+      "cache_read_input_tokens": 10315,
+      "cache_creation_input_tokens": 747,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 747,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 18754,
+    "write": 11062
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-080.2",
+        "XE-080 Links introduced"
+      ],
+      "question": "Today's test file runs on the old commit. If the fix added a symbol, it fails there by import error, which XE-080.2 refuses as a crash, not an assertion failure. Say how a replay for such a fix can be valid, and how code tells an assertion failure from a crash."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-080.5",
+        "XE-080.6",
+        "XE-080 Complexity (Interfaces)"
+      ],
+      "question": "Is `planned` already a status in the corrections table? If it isn't, setting rows to `planned` adds a status, which breaks 'the table's columns and statuses don't change'."
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-080.6",
+        "XE-080.2",
+        "XE-080 Links introduced"
+      ],
+      "question": "The questions row 'names DC-010's test' but gives no commit. Does that test fail at some ancestor commit, and which one goes in the `replay:` cell?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-080.6",
+        "XE-080.1",
+        "XE-080.4"
+      ],
+      "question": "Are the goal-mode lessons row and the questions row the only repeated `enforced` rows without a replay in this repository's table? Any other makes the required `tests` check exit 2 on merge."
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "XE-080.5",
+        "XE-080.1"
+      ],
+      "question": "Who sets a row back to `enforced` after `apply` moves it to `planned`, and by what mechanism? XE-080 Complexity lists only one changed status rule in `apply`."
+    }
+  ]
+}

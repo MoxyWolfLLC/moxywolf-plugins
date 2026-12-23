@@ -1566,7 +1566,7 @@ Taskade is retired (Dorian, 2026-11-24). SM-012 took it out of project-init; thi
 4. gstack-design-doc's state key `taskadePath` becomes `workspacePath`.
 5. `test_session_record.py`'s fixture folder `taskade` gets a neutral name.
 6. vault-code-learn and excalidraw-vault name no `/Users/doriancougias` path. They resolve the vault root on the Mac in use with project-init's `drive_roots.py`, and fall back to the mounted folder when it can't run.
-7. A test scans every tracked file under `plugins/` for Taskade and for an absolute `/Users/<name>/Library/CloudStorage/GoogleDrive-` path, exempting `plugin.json` changelog clauses, README Version History sections and the test files that name them on purpose. It fails when it examines nothing, and a positive control shows each check catches its string.
+7. A test scans every tracked file under `plugins/` for Taskade and for an absolute `/Users/<name>/Library/CloudStorage/GoogleDrive-` path, exempting `plugin.json` changelog clauses, README Version History sections, the `x-moxywolf-source` line of a standing rule (the quote it came from, XE-082) and the test files that name them on purpose. It fails when it examines nothing, and a positive control shows each check catches its string.
 8. Each changed plugin gets a version bump with a README Version History line where it has one, and its marketplace entry and the top-level marketplace version move (CI-002). `scripts/run_all_tests.py` reports a nonzero count of what it examined, with no failures. After the merge, this document is mirrored to `GitHub/Projects/MW Plugins/06 – Engineering/DESIGN-moxywolf-plugins.md`.
 
 ### SM-015 – “Hand this to opencontrols” is all Dorian types
@@ -4020,6 +4020,29 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** judging whether a tagged question really is Dorian's (the gate trusts the tag, as it trusts a card's marker); reading messages before the last one of the turn; a check in sessions without the council plugin.
 
+### DC-010 – The ask gate runs on a claude.ai Project's decision card
+
+**Status:** done on merge of #554.
+
+**Spec:** An agent may put a question to Dorian only when it is reserved for him or a council already escalated it. The ask gate that holds this rule runs on one kind of question card. A claude.ai Project uses another kind, so the gate never ran there, while the corrections table listed the rule as enforced. After this item the gate runs on both kinds, with the same two ways through.
+
+**Complexity:**
+
+- Future-proofing: none. One more name in the matcher, one branch in `decide`.
+- Direct use: `ask_gate.py`, `hooks.json`, `test_ask_gate.py`, the council README, the council plugin's version and the marketplace version.
+- Interfaces: the project card has no metadata field, so its mark is DC-009's tag, at the very end of the question text.
+
+**Links introduced:** the matcher `AskUserQuestion|mcp__hearthbot__request_decision`, which assumes that tool keeps its name; the end tag, whose reader assumes DC-009's two forms.
+
+**Acceptance criteria**
+
+1. The `PreToolUse` hook that runs `ask_gate.py` matches both card tools.
+2. A project card passes only when its question ends in `(reserved: <category>)` with a category in `RESERVED`, or `(escalated: <id>)` with a non-empty id. Any other is denied with DC-004's steps, preceded by how to mark this card and a line saying to ask whoever the project's instructions name.
+3. The test fires the event through `hooks.json`, so a matcher that misses the tool fails it. Its first case fails at `879e7994` and passes now.
+4. `AskUserQuestion` cards behave as before.
+
+**Not in this item:** questions posted as Project messages; DC-004.10's approved-goal check on a project card (the tag has no scope).
+
 ### XE-052 – A light-lane change that claims no design item releases without a coverage report, and /correct uses that path
 
 **Status:** done on merge of #445. Approved by Dorian 2026-12-02 ("Approve (Recommended)", about 7:25 AM PT, on a card marked `reserved:design`).
@@ -4672,6 +4695,59 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** Dex; the memory server; a coordinator that writes code, merges or approves; coordination on a second Mac, whose thread would be its own.
 
+### XE-080 – A repeated correction is enforced only with a replay that failed before the fix
+
+**Status:** done on merge of #554.
+
+**Spec:** The corrections table says which check enforces each rule, but that is only a claim: nothing shows that the check would have caught the miss that prompted it. The ask gate's row said enforced while the gate did not run in Projects. After this item, a rule corrected twice counts as enforced only when it names a replay: a test that fails on the version before the fix and passes on this one. Until then the rule is open. The idea that a test counts only if a wrong answer fails it is borrowed from Ornith-1.5's published method; none of its code or models is used.
+
+**Complexity:**
+
+- Future-proofing: none. One new subcommand, one changed status rule in `apply`, and one test class.
+- Direct use: `corrections.py`, `test_corrections.py`, `docs/corrections.md`, `/correct`, the README, the version sites.
+- Interfaces: the replay is text in the existing `check` cell; the table's columns and statuses don't change.
+
+**Links introduced:** ``replay: `<test file>::<Class.test>` fails at `<commit>` `` in a check cell, whose reader (`corrections.py replays`) assumes the commit is an ancestor of `HEAD` and the test file runs by itself with a test name as its argument.
+
+**Acceptance criteria**
+
+1. `corrections.py replays --table <t> --repo <r>` exits 2 when a rule whose source holds at least one `again <date>` (the original correction and one repeat: corrected twice) is `enforced` and names no replay. The same rule with any other status is open, not refused.
+2. It runs each named replay on the checkout, where it must pass, and on the named commit with today's test file, where it must fail by assertion. A crash, a skip, a missing test, a commit outside the branch's history or an unreadable replay is refused, exit 2.
+3. It prints `open: <rule>` for each repeated rule not enforced, then the counts, and exits 0: an open rule is reported, not refused.
+4. `test_corrections.py` runs it on this repository's own table, so the required tests check, which fetches full history, holds the rule.
+5. When `apply` adds a new sighting to an `enforced` row, it sets the row to `planned`, whether or not the row names a replay: the check has just missed one. The row is `enforced` again when a build adds a replay of the new miss.
+6. The goal-mode lessons row, repeated with no replay, moves to `planned`; the questions row names DC-010's test.
+
+**Known limits, stated:** a replay stops the same miss from coming back. It doesn't show that the rule holds everywhere, or that an open rule will get built. Code can't tell whether a named replay covers the newest miss or an older one; the review of the change that sets a row back to `enforced` judges that.
+
+### XE-082 – The standing rules are files a script can look up, check and enforce
+
+**Status:** done on merge of #554.
+
+**Spec:** The rules lived in one long table that agents had to remember. Now each rule is its own small file saying which action it applies to, what it is an exception to or conflicts with, whether code can hold it, and what would make it unnecessary. An agent looks up the rules for the action it is about to take. One shared check refuses the mistakes that can be recognized from a single tool call. A correction still enters only through the corrections command, which now writes the rule files, refuses a change that leaves a broken rule, and starts the build when a rule is broken again. The table stays as a page generated from the files.
+
+**Complexity:**
+
+- Future-proofing: none. No graph store, no service, no new library. The format is OKF 0.3, pinned, with our own keys; its specification leaves typed relationships to such keys and tells readers to accept unknown keys and broken links, so our own check holds them.
+- Direct use: one new script, `rules.py`, its test file, one hook entry, the rule files, `/correct`, and one function in XE-056's correction hook (criterion 8). `rules.py` calls XE-060's `propose` and `apply` in `corrections.py` for the table rows and the shared memory; criteria 5 and 6 are `rules.py`'s own steps around those calls. XE-060's `apply` already takes the table and shared-memory paths as arguments, so running it on copies changes none of its code.
+- Interfaces: the generated table keeps its columns, so `corrections.py replays`, which reads that table and never the inbox, needs no change. `/correct` runs `rules.py` where it ran `corrections.py`. `rules.py hook` prints the harness's `PreToolUse` refusal (`hookSpecificOutput` with `permissionDecision: deny` and a reason) or nothing, and exits 0. `rules.py table` prints the table. Every other subcommand prints lines for a person or agent to read.
+- Vocabulary: none. The actions, outcomes and statuses are fixed sets in `rules.py` that `check` holds a rule's own fields to. They are fields an item adds to its own record, not entries in `vocabulary.json`, a metric or a task graph.
+
+**Links introduced:** the `x-moxywolf-*` keys in `plugins/gstack-execution/rules/*.md`, read by `rules.py`, which assumes one JSON value per line; `docs/corrections.md`, now written only by `rules.py`; the `PreToolUse` entry that runs `rules.py hook`; an inbox key, the first 12 characters of a SHA-256 over session and text, in a rule's `x-moxywolf-from` or the index's `x-moxywolf-not-corrections`; the build start, step 6 of `/correct`: triggered by an `open, repeated` line of `rules.py counts`, it runs `/gstack-build <rule title>` with the rule's `missed-at` and feedback file as the brief, and the build assumes that the rule is `planned`.
+
+**Acceptance criteria**
+
+1. `rules.py check` exits 1 on an unknown action, a missing or unknown outcome, a link to no rule, a conflict named on one side only, an unknown status, and a rule called enforced that names no check. `test_rules.py` runs it on the shipped rules.
+2. The generated corrections table equals what `rules.py table` prints; the test fails on any difference.
+3. `rules.py lookup <action>` prints every rule for that action except those whose outcome is `merged` (folded into the rule that `merged-into` names) with its exceptions and conflicts, and with `--repo` the instruction files that use the rule's terms.
+4. The shared hook refuses the recorded mistake of every rule that has a pattern and allows its near call, fired through `hooks.json` on every tool the pattern covers. The pattern is matched against the whole tool call, compound commands included; the hook only refuses, so it grants nothing that classifying each action would withhold. A broken event is allowed.
+5. `rules.py apply` writes nothing, in the rule files, the shared memory or the table, when any resulting rule fails `check` or when two titles would share a file name. It runs everything, XE-060's `apply` included, on temporary copies, checks the result, and only then writes; the real table is written last, from the rule files.
+6. A repeat sets its rule to planned and, when a check had missed it, to a check still to build. It records where judgment went wrong. The `/correct` run that reopened it then starts the build of its check, one build per run. Running `/correct` is the ask for that build, outside a goal too, and every review, spending and approval gate still applies. Applying a repeat only reopens a rule: a rule's words come from the owner's correction, and retiring one is the owner's decision, inside a goal or out.
+7. `rules.py inbox` lists each inbox line once until a rule file or a dismissal names it. A key or a dismissal carries neither the line's text nor its session id. A rule's source is XE-060's `source` cell, unchanged: the quote and date the table has always carried, word for word, approved in XE-060 and released through a reviewed pull request. SM-013's scan reads that line as history. This item copies nothing else out of a session; `missed-at` is written in the agent's own words and names no person, client or session.
+8. The correction hook logs only what a person typed: a plain prompt, or the message in a wake that is marked human and principal. A message from another session, a relay and a tool report log nothing; what a relay cites was logged where it was typed.
+
+**Known limits, stated:** a pattern sees one tool call, so it can't tell intent, and an edit that adds half of a mistake passes. Nothing makes an agent run the lookup before it acts. Whether the relationships beat a plain lookup by action was not measured on unseen mistakes.
+
 ### XE-079 – A review whose first reviewer can't run goes to OpenRouter, or never opens
 
 **Status:** done on merge of #553. Approved by the Release Owner 2026-12-23: find why the XE-049.19 rule was ignored and correct it.
@@ -5055,8 +5131,45 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 
 **Known limits, stated:** checks started together each pass the cap check alone, so together they can end a few cents over $25; Ahrefs' data covers sites with some search traffic, so a brand-new site gets the labeled fallbacks.
 
+## Twenty-second objective: Leadfeeder
+
+Opened 2026-12-23 on Dorian's words (11:57 AM PT): "We are going with LeadFeeder. Need to build this out and integrate their plugins into our moxywolf plugins", naming Leadfeeder's MCP server and `leadfeeder/leadfeeder-mcp-plugin` at commit `cddf27f0771393b01a9a91335b8972e44f48cf45`. No other objective covers a visitor-identification plugin.
+
+### LF-001 – Leadfeeder's plugin ships in the marketplace, unchanged, with its MCP server and a tier table of ours
+
+**Status:** done on merge of #558.
+
+**Spec:** Leadfeeder publishes an official Claude plugin: six skills (getting started, daily visitor brief, visitor company brief, outreach companion, find my buyer, add to pipeline) over its hosted MCP server, where each person signs in with their own Leadfeeder account. Today a teammate gets it only by adding Leadfeeder's own marketplace by hand. After this item the MoxyWolf marketplace carries it as a plugin of its own: an exact copy of the six skills at one pinned commit, kept exact by the vendored-folder check that guards Archify, with the MCP server and the account setting declared as upstream declares them, and a governance table of ours that gives each skill its risk tier. Nothing of Leadfeeder's is edited, trimmed or rewritten.
+
+**Complexity:**
+
+- Future-proofing: none. One pinned commit; a refresh is a later reviewed sync on request.
+- Direct use: a new plugin folder (manifest, README, GOVERNANCE.md, the vendored skills); one more row in `vendor_sync.FOLDERS`; a new test file; the Archify test's fixed set of folder names gains `leadfeeder`; gstack-execution's version moves because `vendor_sync.py` changes, and the marketplace's own version moves with it; the repository README names the new plugin.
+- Interfaces: a new marketplace entry. `vendor_sync.py check` with no arguments also checks the Leadfeeder folder, and `sync` accepts `leadfeeder`. The check's link test, for every vendored folder, no longer reports a link whose target starts with `{`: upstream's skills write a template placeholder there. A session that enables the plugin gains an MCP server named `Leadfeeder` at `https://mcp.leadfeeder.com/mcp`. No other command, skill or script changes what it does.
+
+**Links introduced:** one pinned upstream commit, `cddf27f0771393b01a9a91335b8972e44f48cf45` of leadfeeder/leadfeeder-mcp-plugin (plugin version 1.0.0), named in the vendored folder's manifest with the sha256 of each file. The MCP server key `Leadfeeder` and the setting `account_id`, which the skills read as `user_config.account_id`; both are copied from upstream's `plugin.json`, and a reader assumes they stay equal to upstream's at the pinned commit. The skills are named `leadfeeder:<skill>` in a session. `GOVERNANCE.md` names each skill by its folder name, which a reader assumes matches the vendored folders.
+
+**Acceptance criteria**
+
+1. `plugins/leadfeeder/` holds `.claude-plugin/plugin.json` (name `leadfeeder`, version 0.1.0, author MoxyWolf LLC), a `README.md` and a `GOVERNANCE.md` of ours, and `skills/` with `MANIFEST.json` (source `https://github.com/leadfeeder/leadfeeder-mcp-plugin`, license `Apache-2.0`, commit `cddf27f0771393b01a9a91335b8972e44f48cf45`, a map of each of upstream's six `skills/<name>` folders to `<name>`, and of `LICENSE` and `NOTICE` to themselves) and those folders and two files exactly as `vendor_sync.py sync leadfeeder --from <checkout>` writes them from that commit.
+2. `vendor_sync.FOLDERS` includes `leadfeeder` at `plugins/leadfeeder/skills`; `check` with no arguments checks it and passes; `sync` accepts `leadfeeder`.
+3. `plugin.json` declares `mcpServers` and `userConfig` equal to upstream's at the pinned commit: one HTTP server `Leadfeeder` at `https://mcp.leadfeeder.com/mcp`, and the optional string setting `account_id`. A test compares both with the pinned commit's `plugin.json` values written in the test.
+4. `GOVERNANCE.md` has one row per vendored skill folder and no other: `a-getting-started` read-only; `add-to-pipeline` side-effectful-gated (it writes tags and lists in Leadfeeder after showing the exact writes and getting a yes); `daily-visitor-brief`, `visitor-company-brief`, `outreach-companion` and `find-my-buyer` side-effectful-gated (each can spend Leadfeeder credits, on a credit-consuming read or, in `find-my-buyer`, a contact-data job, only after it says so and gets a yes). It says the named human who answers the confirm owns the write or the spend, and that no skill here sends a message or writes to a CRM: Leadfeeder's tags and lists are Leadfeeder's own records, and upstream's `add-to-pipeline` says it never adds to or changes a CRM. A test checks the rows against the folders.
+5. `README.md` credits Leadfeeder (Dealfront Group GmbH, Apache-2.0), names the pinned commit and upstream version, says the skills are an exact copy changed only by `vendor_sync.py sync`, says how to refresh, says each person signs in to Leadfeeder with their own account, and says MoxyWolf is not affiliated with or endorsed by Leadfeeder or Dealfront, as upstream's NOTICE requires. Upstream's LICENSE and NOTICE ship unchanged inside `skills/`.
+6. `skill_packaging.check` passes each of the six SKILL.md files as upstream wrote them at the pinned commit, shown by a test, and `run_all_tests.py` passes. A later refresh whose file fails that check is not this item's to settle.
+7. The marketplace gains a `leadfeeder` entry at 0.1.0 in category `sales`; gstack-execution moves up one minor version in `plugin.json`, its marketplace entry and its README history; the marketplace's own version moves up one minor version; the repository README's plugin tree gains one line, and its plugin counts and install list include the new plugin.
+8. `vendor_sync.broken_links` passes over a link target that starts with `{`, and still reports a relative link to a file that isn't there. A test shows both.
+
+**Clarifications:**
+
+- Do Leadfeeder tag and list writes count as CRM writes? No. Upstream's `add-to-pipeline` writes tags and lists in Leadfeeder only and states that nothing is added to or changed in a CRM; no upstream skill calls a CRM write. Looked up in upstream's text at the pinned commit, 2026-12-23.
+- If an unmodified upstream SKILL.md failed the packaging check, which gives way? It doesn't arise here: all six pass unedited at the pinned commit (criterion 6's test). Looked up by running the check, 2026-12-23.
+
+**Not in this item:** the daily STIGViewer visitor spreadsheet (a claude.ai scheduled task, outside this repository); calling Leadfeeder from sales-department or daily-briefings skills; the Composio Leadfeeder toolkit; refreshing automatically; any change to upstream's text.
+
 ## Amendments log
 
+- 2026-12-23: LF-001 added: Leadfeeder's official plugin ships in the marketplace as an exact copy at a pinned commit, with its MCP server, and a tier table of ours. Dorian: "Need to build this out and integrate their plugins into our moxywolf plugins." He approved the item as drafted at 12:03 PM PT.
 - 2026-12-23: XE-081 added: `/gstack-design` works from a contract, one free kit per product chosen by its stack and screenshots in place of a score, and `/gstack-build` sends interface items through it. Dorian approved the direction at 10:19 PT (“I understand, and yes, I approve.”) after asking for the upgrade and naming ten sources to study; two of them, ArcUI and Kobra, aren't web interface libraries and are left out.
 - 2026-12-16: GO-031 to GO-033 added from goal factory-ideas (Dorian approved the goal at 07:43 MST and its scope at 07:54), built in goal factory-ideas-2 and brought to main through #531 after its whole-goal review's four findings were fixed; *Test the boundaries before adding item IDs* waived for GO-033 on his scope words, recorded by the decider council (line 536cf3361195).
 - 2026-12-16: XE-074 added: review depth follows the risk answers the model selector already records; a risky or trust-boundary change gets a second reviewer from another family. Dorian approved it at 16:35 MST, keeping one reviewer as the floor for every change.
@@ -5434,6 +5547,8 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-22: SM-015 added: “hand this to opencontrols” moves work to Dorian's other Cowork account. He asked for it (“build it”) and rejected a longer sentence (“You seriously want me to type all of this?”). Its one script opens the pull request with his own `gh` login, an exception to GA-005, because the Agent2Agent log requires the owner's commits and the receiving tasks wake only for that login.
 - 2026-12-22: SM-015's Complexity names `git push`. The first live run showed a cloud session can't create a branch over GitHub's API. No criterion changed.
 - 2026-12-22: SM-016 added: project init and session start send questions to Codex, not Dorian. Dorian: “It needs to go into project init as well and session start as well.” The wiring follows Codex's answer (`pi-codex-first-001`), except its advice to change the team rule.
+- 2026-12-23: DC-010 and XE-080 proposed: the ask gate runs on a Project's decision card, and a repeated correction needs a replay of its miss before it counts as enforced. They wait for approval on their pull request, with XE-082.
+- 2026-12-23: XE-082 added: the standing rules move from a table to one OKF file each, with a lookup by action, one shared check and `/correct` writing the files.
 - 2026-12-23: SM-017 added: Claude and Codex read one shared rules file in each repository and project folder. Dorian: “yes”, to the offer quoted in the item.
 - 2026-12-23: XE-079 added: a review that could not fall back to OpenRouter is refused at open, and a second reviewer and a lane review fall back too.
 - 2026-12-23: GA-014 added: the Release Owner's approval of a goal is the instruction to merge its reviewed pull requests into `main`, migrations and the goal's own deletions included, and drafting refuses a plan line that waits on him without naming which of his own calls it is. It amends GA-010 criterion 1, GA-011 criterion 4 and GO-011 criterion 2. Dorian, 2026-12-23: “why would I have to do that if the rule is that I set the goal and then test production afterward?” and “Again, how is that rule going to be fixed permanently for all future goals and all future projects in the plugin?” The design was checked by gpt-6.3-astra, which asked for the brief's own word on production and for the test of who made a deleted file. Merging this pull request with his approving review is his approval of the two protections it loosens.

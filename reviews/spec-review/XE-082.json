@@ -1,0 +1,97 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "0586b210433c4631a2a1a87ece2b0dc0",
+  "doc": "DESIGN.md",
+  "item": "XE-082",
+  "scope_sha256": "eacddf9066471018bfc7dd6cf8f7f8bcbbfcf4aaaa6082d942adca93e76ffc68",
+  "reviewed_at": "2026-12-23T20:53:50+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 3850,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9428,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9428,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9428,
+      "cache_creation_input_tokens": 3890,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3890,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11806,
+      "output_tokens": 4096,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 801,
+      "cache_read_input_tokens": 13318,
+      "cache_creation_input_tokens": 105,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 105,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 22746,
+    "write": 13423
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-082 Complexity (Links introduced)",
+        "XE-082.6"
+      ],
+      "question": "The build start passes the rule's 'feedback file' as the brief, but no link shape is declared for it. Where does that file live, and in what format?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-082 Complexity (Links introduced)",
+        "XE-082.1"
+      ],
+      "question": "Criterion 1 checks links between rules (exceptions, conflicts, merged-into), but Links introduced does not give those keys a declared shape. Which keys carry them, and what value does each hold?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-082 Complexity (Vocabulary: none; No graph store)",
+        "Test the boundaries before adding item IDs"
+      ],
+      "question": "Do the typed rule relationships (exceptions, conflicts, merged-into) count as 'graph work' or 'vocabulary work' that the boundary-test rule bars until the tests run? Or are they fields in the item's own records?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-082.4",
+        "Classify individual actions within commands"
+      ],
+      "question": "Does matching a pattern against the whole compound tool call meet the rule to classify individual actions within commands? It does if a refuse-only hook counts as exempt. The plan does not say so."
+    }
+  ]
+}
