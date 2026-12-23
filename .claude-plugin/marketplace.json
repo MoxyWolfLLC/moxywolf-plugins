@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/hesreallyhim/claude-code-json-schema/main/marketplace.schema.json",
   "name": "moxywolf-plugins",
   "description": "Canonical MoxyWolf plugin marketplace. Hosts every plugin authored by MoxyWolf LLC plus a bundle of the standalone skills used across the team. Source of truth lives in the MoxyWolf Vault on Google Drive.",
-  "version": "1.256.0",
+  "version": "1.257.0",
   "owner": {
     "name": "MoxyWolf LLC",
     "email": "dorianc@moxywolf.com"
@@ -384,7 +384,7 @@
       "name": "gstack-execution",
       "source": "./plugins/gstack-execution",
       "description": "The MoxyWolf coding loop. Design doc first, build against it, cross-tool peer review at a checkpoint, human merge. Carries the verification discipline: a check reports what it examined, a pass over zero input is a failure, and every claim of 'it works' names what was and was not verified.",
-      "version": "0.160.0",
+      "version": "0.161.0",
       "author": {
         "name": "MoxyWolf LLC"
       },
@@ -1026,6 +1026,23 @@
         "question-bank",
         "stigviewer",
         "moxywolf"
+      ]
+    },
+    {
+      "name": "leadfeeder",
+      "source": "./plugins/leadfeeder",
+      "description": "Leadfeeder's official Claude plugin (leadfeeder/leadfeeder-mcp-plugin, Apache-2.0) v1.0.0, vendored unchanged at a pinned commit: six skills over Leadfeeder's hosted MCP server for website-visitor briefs, account research, buyer and contact finding, outreach talking points, and adding organizations to Leadfeeder tags and lists. Each person signs in with their own Leadfeeder account. Not affiliated with or endorsed by Leadfeeder.",
+      "version": "0.1.0",
+      "author": {
+        "name": "MoxyWolf LLC"
+      },
+      "category": "sales",
+      "keywords": [
+        "leadfeeder",
+        "website-visitors",
+        "intent-signals",
+        "prospecting",
+        "sales"
       ]
     },
     {
