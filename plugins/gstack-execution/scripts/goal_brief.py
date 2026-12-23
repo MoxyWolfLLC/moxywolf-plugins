@@ -556,6 +556,20 @@ def github(token):
     return get
 
 
+def believed(get, repo):
+    """`get`, but a 404 counts as "nothing there" only for a file or folder its parent's listing leaves out.
+    Any other 404 is an answer GitHub didn't give, so it raises and never reads as an empty list (GA-014)."""
+    def ask(path):
+        got = get(path)
+        if got is None:
+            m = re.fullmatch(rf"(repos/{re.escape(repo)}/contents)(?:/(.+))?/([^/?]+)(\?ref=.+)", path)
+            around = get(m[1] + (f"/{m[2]}" if m[2] else "") + m[4]) if m else None
+            if not isinstance(around, list) or any(e.get("name") == m[3] for e in around):
+                raise ValueError(f"GitHub answered 404 for {path}, which doesn't show there's nothing there")
+        return got
+    return ask
+
+
 def _decode(content_json):
     """A file's text from GitHub's contents API. Past 1 MB it answers with encoding `none` and no text, which
     is unread, never empty (GA-014)."""
@@ -588,6 +602,7 @@ def verify(goal_id, pr, repo, get):
     approving review of its own; it stands on its root goal's approval, verified here as any goal's, and
     on its brief keeping its predecessor's word for word, checked again from main as the tests check did."""
     import goal_successor as gsucc
+    get = believed(get, repo)
     pred = gsucc.predecessor(goal_id)
     if pred is None:
         return _verify(goal_id, pr, repo, get)

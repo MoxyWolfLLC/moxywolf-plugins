@@ -289,6 +289,8 @@ def erases(sql):
             return "/*" if re.match(r"/\*M?!", comment) else " "         # MySQL runs what's inside these
         if string:
             return "\\" if "\\" in string and not dollar else " _text_ "
+        if name and "\\" in name:
+            return "\\"
         return m.group(0) if name is None else " _q_" + re.sub(r"\W", "_", name, flags=re.A) + " "     # an escape string keeps its quote
     text = SQL_TOKENS.sub(token, sql)
     if odd := re.search(r"""['"$\\]|/\*|\*/|\b[uU]&|[^\x00-\x7f]""", text):   # Postgres and Python disagree on what other letters are
@@ -312,7 +314,8 @@ def erases(sql):
 
 def keeps_data(f):
     """The question a review answers for migration `f`, as one of its packet's acceptance criteria."""
-    return f"{f} can't change or erase data already stored"
+    import peer_review
+    return f"{f} {peer_review.KEEPS_DATA}"
 
 
 def migration_problem(path, tip, f):
@@ -377,6 +380,7 @@ def _goal_authority(out, repo, name, pr, get, owner, heads, criteria):
         if got is None:
             raise Refused(f"GitHub has no {path}")
         return got
+    get = gb.believed(get, name)
     tip = head["sha"]
     fork = ge.git(repo["path"], "merge-base", base["sha"], tip).strip()
     lane = peer_review.release_lane([{"path": repo["path"], "base": fork, "head": tip}])

@@ -2654,11 +2654,13 @@ def merge_lanes(outs):
 # XE-074: the answers in a packet's model_selection.booleans that add a second reviewer. Risk never
 # removes one: a change skips review only through the light lane, which reads paths, not answers.
 SECOND_REVIEWER_WHEN = ("risky", "trust_boundary")
+KEEPS_DATA = "can't change or erase data already stored"   # GA-014: the end of goal_guard.keeps_data's question
 
 
 def second_review_reasons(packet):
     b = (packet.get("model_selection") or {}).get("booleans") or {}
-    return [k for k in SECOND_REVIEWER_WHEN if b.get(k) is True]
+    asked = any(str(c).endswith(KEEPS_DATA) for c in packet.get("acceptance_criteria") or ())
+    return [k for k in SECOND_REVIEWER_WHEN if b.get(k) is True] + ["migration"] * asked
 
 
 def choose_second_reviewer(builder, first, packet, down=()):
