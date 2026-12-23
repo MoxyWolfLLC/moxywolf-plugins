@@ -360,14 +360,15 @@ class Replays(unittest.TestCase):
 
     def test_a_path_that_was_a_folder_is_refused_without_a_crash(self):
         (self.repo / "test_x.py").mkdir()
-        (self.repo / "test_x.py/a").write_text("")
+        (self.repo / "test_x.py/__main__.py").write_text(self.TEST)  # what python would run instead of the test
+        (self.repo / "test_x.py/rule.txt").write_text("broken")
         old = self.commit("broken")
         shutil.rmtree(self.repo / "test_x.py")
         (self.repo / "test_x.py").write_text(self.TEST)
         self.commit("fixed")
         r = self.check(f"replay: `test_x.py::T.test_miss` fails at `{old}`")
         self.assertEqual(r.returncode, 2)
-        self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("is not a file at", r.stderr)
 
     def test_a_replay_that_hangs_proves_nothing(self):
         (self.repo / "test_rule.py").write_text(self.TEST.replace("import no_such_module", "import time; time.sleep(60)"))
