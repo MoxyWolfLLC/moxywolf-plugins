@@ -19,8 +19,8 @@
 Pinned to OKF 0.3 (open-knowledge-format/open-knowledge-format at dfef2d15). Its section 12.2 leaves typed
 relationships to extension keys, and a consumer must accept broken links and unknown keys, so our keys are
 `x-moxywolf-*` and `check` is what holds them. A rule enters by a person's correction, through
-/correct, never derived from other rules, and `check` refuses one with no outcome: a check that runs, a merge, a proposal to retire it,
-a check still to build, or `judgment`, meaning code can't enforce it.
+/correct, never derived from other rules, and `check` refuses one with no outcome: a check that runs, a merge, a proposal to retire it, the owner's
+own words retiring it, a check still to build, or `judgment`, meaning code can't enforce it.
 
 `forbids` is {"in": "command"|"file"|"message", "pattern": <regex>, "path": <regex, for file>, "miss": <a
 call it must refuse>, "ok": <a near call it must allow>}. test_rules.py fires every miss and ok through
@@ -48,7 +48,8 @@ TABLE = BUNDLE.parent.parent.parent / "docs/corrections.md"
 X = "x-moxywolf-"
 ACTIONS = {"ask-owner", "build", "change-data", "commit", "debug", "deploy", "design", "merge", "open-review",
            "post", "report", "run-command", "run-goal", "run-review", "use-service", "write-code", "write-prose"}
-OUTCOMES = {"check", "check-to-build", "merged", "retire-proposed", "judgment"}
+OUTCOMES = {"check", "check-to-build", "merged", "retire-proposed", "retired", "judgment"}
+RETIRED = re.compile(r'retired: ".+" \(\d{4}-\d{2}-\d{2}\)')  # XE-083: the owner's words, then the date
 STATUSES = {"enforced", "planned", "prose-only"}
 PLACES = (":(glob)plugins/*/commands/*.md", ":(glob)plugins/*/skills/**/*.md")
 FENCE = re.compile(r"^(```|~~~).*?^\1", re.S | re.M)
@@ -105,6 +106,9 @@ def check(rules):
             say("a merged rule, and only one, names merged-into")
         if (r.get(X + "outcome") == "check") != (r.get(X + "status") == "enforced") or (r.get(X + "outcome") == "check") > bool(r.get(X + "check")):
             say("outcome check, status enforced and a named check go together")
+        retired, words = r.get(X + "outcome") == "retired", r.get(X + "check") or ""
+        if retired != words.startswith("retired:") or retired and not (RETIRED.fullmatch(words) and r.get(X + "status") == "prose-only"):
+            say('a retired rule, and only one, is prose-only with the check `retired: "<the owner\'s words>" (<date>)`')
         f = r.get(X + "forbids")
         if f and (f["in"] not in ("command", "file", "message") or not f["miss"] or not f["ok"] or r[X + "status"] == "prose-only"):
             say("forbids needs in, pattern, miss and ok, on an enforced rule or one reopened by a repeat")
@@ -116,7 +120,7 @@ def lookup(rules, action, repo=None, ref=None):
         raise SystemExit(f"unknown action {action}; one of {', '.join(sorted(ACTIONS))}")
     out = []
     for n, r in rules.items():
-        if action not in r[X + "applies-to"] or r[X + "outcome"] == "merged":
+        if action not in r[X + "applies-to"] or r[X + "outcome"] in ("merged", "retired"):
             continue
         out.append(f"{r['title']} [{r[X + 'outcome']}] ({n}.md)")
         out += [f"  exception to: {rules[t]['title']}" for t in links(r, "exception-to")]
@@ -159,6 +163,8 @@ def absorb(text, bundle=BUNDLE):
         r = {**r, X + "source": source, X + "prose-home": home, X + "check": chk, X + "status": status}
         if status == "planned" and r[X + "outcome"] == "check":
             r[X + "outcome"] = "check-to-build"  # a repeat got past the check
+        if status == "planned" and r[X + "outcome"] == "retired":
+            r[X + "outcome"], r[X + "check"] = "check-to-build", ""  # corrected again, so back in force
         out[n] = render(r)
     for n, text in out.items():
         (Path(bundle) / f"{n}.md").write_text(text, encoding="utf-8")
