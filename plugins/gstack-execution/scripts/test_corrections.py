@@ -349,6 +349,15 @@ class Replays(unittest.TestCase):
                 self.assertIn("is a link or outside the repository", r.stderr)
                 self.assertFalse(Path(f"{out}.ran").exists())
 
+    def test_an_old_version_killed_after_it_reports_a_failure_is_not_a_failure(self):
+        (self.repo / "test_rule.py").write_text(
+            "import atexit, os\nfrom pathlib import Path\nif Path(__file__).with_name('rule.txt').read_text() != 'fixed':\n"
+            "    atexit.register(os.abort)\n" + self.TEST)
+        self.commit("fixed")
+        r = self.check(self.replay())
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("crashes on the old version", r.stderr)
+
     def test_a_path_that_was_a_folder_is_refused_without_a_crash(self):
         (self.repo / "test_x.py").mkdir()
         (self.repo / "test_x.py/a").write_text("")
