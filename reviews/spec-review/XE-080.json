@@ -1,0 +1,82 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "0f89b71d1a1f43208f26f28b5468b091",
+  "doc": "DESIGN.md",
+  "item": "XE-080",
+  "scope_sha256": "5c580e5089c25a95ec5f6f6e41f198d375df98890a6108a143ef6b88dbfaf5de",
+  "reviewed_at": "2026-12-23T13:20:00+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 2079,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8361,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8361,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8361,
+      "cache_creation_input_tokens": 2119,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2119,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 10472,
+      "output_tokens": 3234,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 972,
+      "cache_read_input_tokens": 10480,
+      "cache_creation_input_tokens": 497,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 497,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 18841,
+    "write": 10977
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-080.1",
+        "XE-080.2",
+        "XE-080.3"
+      ],
+      "question": "When one table holds both an enforced-without-replay repeated rule (exit 2 under criterion 1), a refused replay (exit 2 under criterion 2) and other open rules (exit 0 under criterion 3), what is the exit code, and are the open lines still printed?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-080.6",
+        "XE-080.2"
+      ],
+      "question": "Does the questions row's 'names DC-010's test' mean the full replay form (`replay: <file>::<Class.test> fails at <commit>`) so that criterion 2 can run it, and does DC-010's test fail by assertion at a commit that is an ancestor of HEAD? If not, criterion 1 refuses that row, or it must stay planned."
+    }
+  ]
+}
