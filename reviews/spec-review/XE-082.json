@@ -1,17 +1,17 @@
 {
   "schema": "spec-review/3",
-  "review_id": "ea63b9c38c2c41ebafffbd91ab651eba",
+  "review_id": "6a7781daa9784e62b83664777b8c6022",
   "doc": "DESIGN.md",
   "item": "XE-082",
-  "scope_sha256": "97dbef63b8f6ea4053baaf394988625e5ee0d7af42d5bb81b870d4ea20b069b1",
-  "reviewed_at": "2026-12-23T20:20:35+00:00",
+  "scope_sha256": "56731a5b7ccf78715a26e4ff791d2f2b4a270dd5c7e0fc9e52981ccf2a25a948",
+  "reviewed_at": "2026-12-23T20:24:27+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 4531,
+      "output_tokens": 4086,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 9400,
       "cache_creation": {
@@ -24,16 +24,16 @@
       "input_tokens": 4,
       "output_tokens": 26,
       "cache_read_input_tokens": 9400,
-      "cache_creation_input_tokens": 4571,
+      "cache_creation_input_tokens": 4126,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 4571,
+        "ephemeral_5m_input_tokens": 4126,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 12075,
-      "output_tokens": 4096,
+      "input_tokens": 11763,
+      "output_tokens": 3548,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,69 +45,61 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1096,
-      "cache_read_input_tokens": 13971,
-      "cache_creation_input_tokens": 54,
+      "output_tokens": 1049,
+      "cache_read_input_tokens": 13526,
+      "cache_creation_input_tokens": 604,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 54,
+        "ephemeral_5m_input_tokens": 604,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 23371,
-    "write": 14025
+    "read": 22926,
+    "write": 14130
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "XE-082.4",
-        "XE-082 Complexity: Direct use"
+        "XE-082.7",
+        "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
       ],
-      "question": "Can one hook entry in hooks.json fire on every tool a rule pattern covers, or does that need more than the one hook entry the Complexity paragraph allows?"
+      "question": "Rule files committed to the repo carry the inbox key and the agent-written `missed-at`, both derived from session content, as well as XE-060's `source` quote. Does the publish gate (gitleaks plus owner confirmation of files and audience) apply to them, or does XE-060's earlier approval cover them?"
     },
     {
       "id": "A2",
       "requirements": [
-        "XE-082.4",
-        "Constraints: Classify individual actions within commands"
+        "XE-082.6",
+        "XE-082 Links introduced"
       ],
-      "question": "Does a whole-tool-call pattern match on compound commands satisfy the rule to classify individual actions within commands?"
+      "question": "The build start passes the rule's feedback file as the brief. What shape does that file have, and does it hold session text?"
     },
     {
       "id": "A3",
       "requirements": [
-        "XE-082.5",
-        "XE-082 Complexity: Direct use"
+        "XE-082.6",
+        "XE-082 Links introduced"
       ],
-      "question": "XE-060's apply writes the table and is said to run unchanged. How is the real table still written last from the rule files, and does apply run on the real paths or only on copies?"
+      "question": "If two rules are reopened as repeats in one `/correct` run, which one gets the single build, and what happens to the other?"
     },
     {
       "id": "A4",
       "requirements": [
         "XE-082.6",
-        "Constraints: A goal delegates item selection, not authority"
+        "XE-082 Spec"
       ],
-      "question": "Does running /correct count as being asked for the next item outside a goal, so that starting a build from it doesn't break 'next item only when asked'?"
+      "question": "The Spec says a build starts when a rule is broken again. Criterion 6 starts one only when a check had missed it. What happens on a repeat of a rule that has no check?"
     },
     {
       "id": "A5",
       "requirements": [
-        "XE-082 Complexity: Vocabulary",
-        "Constraints: Test the boundaries before adding item IDs"
-      ],
-      "question": "Are `rules.py counts` and the typed rule relationships (exceptions, conflicts, merged-into) new metrics or graph work that needs a waiver?"
-    },
-    {
-      "id": "A6",
-      "requirements": [
-        "XE-082.7",
+        "XE-082 Complexity: Interfaces",
         "XE-082 Links introduced"
       ],
-      "question": "Does an inbox key that is a SHA-256 prefix over session and text meet the rule that a key carries neither the line's text nor its session id?"
+      "question": "Interfaces says every subcommand other than `hook` and `table` prints free-form lines for a reader, but the build trigger depends on an `open, repeated` line of `rules.py counts`. Does `counts` have a fixed, parseable line format?"
     }
   ]
 }
