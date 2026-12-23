@@ -188,7 +188,7 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
             raise Refused(f"{dropped} doesn't hold everything on {branch}; the kept version must")
         if base_has(repo, start, old):
             raise Refused(f"{branch} has nothing {base} doesn't; name the failed item's commit with --head")
-        made = [f for f in git(repo, "log", "--format=", "--name-only", f"{start}..{old}").splitlines()   # every commit: one may be removed again
+        made = [f for f in git(repo, "log", "--format=", "-c", "--name-only", f"{start}..{old}").splitlines()   # every commit, merges too: one may be removed again
                 if "supabase/migrations/" in f.lower()]
         if made and not kept:
             raise Refused(f"the attempt holds a database migration ({made[0]}): name the database it ran on with --resource, a local one at 0")
