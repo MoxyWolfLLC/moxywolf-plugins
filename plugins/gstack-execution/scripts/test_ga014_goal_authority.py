@@ -281,16 +281,34 @@ class Covers(Fixture):
         self.cfg["deployments"].append({"environment": "Production \u2013 app", "sha": main})      # on the second page
         self.refused(p, "a deployment of main to Production")
 
-    def test_a_migration_that_erases_stored_data(self):
-        for sql in ("drop table t;", "alter table t DROP  COLUMN c;", "truncate t;", "delete from t;", "op.drop_table('t')"):
+    def test_a_deployment_github_gives_no_clear_answer_about_is_unread(self):
+        p = self.second_stage()
+        self.cfg["deployments"] = [{"environment": "Production", "sha": self.git("rev-parse", "main")}]
+        import goal_guard
+        for answer in (None, {}, {"status": None}, {"status": "unknown"}):
+            with self.subTest(answer):
+                a = goal_guard.goal_authority(self.rng(p), NAME, p, lambda path: answer if "/compare/" in path else serve(self.cfg, path), OWNER)
+                self.assertEqual((a["ok"], a.get("unreadable")), (False, True))
+
+    def test_a_migration_that_may_erase_stored_data(self):
+        for sql in ("drop table t;", "alter table t DROP c;", "select f();"):
             with self.subTest(sql):
                 self.setUp()
-                self.refused(self.second_stage(extra={MIGRATIONS[5]: sql}), "erases stored data")
-        self.setUp()
-        self.assertTrue(self.ask(self.second_stage(extra={MIGRATIONS[5]: "-- never drop table t\nselect 1;"}))["ok"])
-        self.setUp()
-        defines = "create or replace function f() returns void language plpgsql as $$ begin delete from t; end $$;"
-        self.assertTrue(self.ask(self.second_stage(extra={MIGRATIONS[4]: defines}))["ok"], "defining a delete isn't running one")
+                self.refused(self.second_stage(extra={MIGRATIONS[5]: sql}), "may erase stored data")
+
+    def test_a_migration_that_cannot_be_read_is_never_a_pass(self):
+        p = self.second_stage()
+        import goal_guard
+        real = goal_guard.ge.at
+        def broken(path, ref, f):
+            if f == MIGRATIONS[2]:
+                raise SystemExit("cannot read the object")
+            return real(path, ref, f)
+        with unittest.mock.patch.object(goal_guard.ge, "at", broken):
+            a = self.ask(p)
+        self.assertEqual((a["ok"], a.get("unreadable")), (False, True))
+        with unittest.mock.patch.object(goal_guard.ge, "at", lambda path, ref, f: None if f == MIGRATIONS[2] else real(path, ref, f)):
+            self.refused(p, f"removes the migration {MIGRATIONS[2]}")
 
     def test_deletions(self):
         self.refused(self.second_stage(delete=["lib/shared.py"]), "it deletes lib/shared.py")
@@ -307,6 +325,12 @@ class Covers(Fixture):
         self.approve_goal(BRIEF, PLAN + f"   - Deletes: `{MIGRATIONS[0]}`\n")
         self.stage(3, {MIGRATIONS[0]: "create table t (id int);\n"}, merge=True)
         self.refused(self.stage(10, delete=[MIGRATIONS[0]]), "removes the migration")
+
+    def test_a_renamed_migration_stays_dorians(self):
+        self.approve_goal(BRIEF, PLAN + f"   - Deletes: `{MIGRATIONS[0]}`\n")
+        self.stage(3, {MIGRATIONS[0]: "create table t (id int);\n"}, merge=True)
+        p = self.stage(10, {MIGRATIONS[1]: "create table t (id int);\n"}, delete=[MIGRATIONS[0]])
+        self.refused(p, "removes the migration")
 
     def test_a_lane_table_that_is_there_and_cannot_be_read_is_not_the_default(self):
         import peer_review
@@ -361,6 +385,56 @@ class PlanHolds(Fixture):
             with self.subTest(line):
                 self.setUp()
                 self.assertEqual(self.ask(self.second_stage(plan=PLAN + f"   - {line}\n"))["problems"], [])
+
+
+ADDS = """create schema if not exists private;
+create extension if not exists pgcrypto with schema extensions;
+create type public.mood as enum ('ok', 'drop table t; --');
+CREATE TABLE "Note" ("id" uuid primary key default gen_random_uuid(), body text check (length(body) > 0),
+  n numeric(10,2), up int generated always as (id2 * 2) stored, "drop" text, foreign key (id) references public.t (id) on delete cascade);
+create unique index concurrently if not exists one on public.t using btree (lower(email), n desc) include (body) where status = 'open';
+alter table only public.t add column if not exists c varchar(20) not null default 'x', add d timestamptz default now(),
+  add constraint fk foreign key (a, b) references "T"("a", "b") on delete cascade, add check (n > 0 and n in (1, 2));
+alter table t enable row level security; alter table t force row level security;
+alter table t alter column c set default 'a;b', alter column c drop not null, drop constraint if exists fk;
+alter type mood add value 'sad'; alter publication supabase_realtime add table t;
+create or replace function f(a int default 1) returns void language plpgsql as $body$ begin delete from t; truncate t; end $body$;
+create trigger append_only before update or delete on t for each row execute function f();
+drop policy if exists read on t; drop trigger if exists x on t; drop function if exists g(int); drop index i; drop view v;
+create policy read on t for select to authenticated using (exists (select 1 from m where m.id = f(1)));
+create or replace view v as select f(1); create sequence s;
+/* drop table t; */ comment on table t is 'it''s -- fine'; -- truncate t;
+begin; grant select (id) on t to authenticated; revoke all on function f(int) from public, anon; commit;
+"""
+ERASES = ("drop table t", "alter table t drop column c", "alter table t drop c", "alter table t drop if exists c", "alter table t add x int, drop c",
+          'alter table t drop "constraint"', "truncate t", "delete from t", "update t set a = 1", "insert into t values (1)", "merge into t using u on true",
+          "with d as (delete from t returning *) select 1", "select f()", "call p()", "do $$ begin delete from t; end $$", "perform f()", "execute x",
+          "explain analyze delete from t", "prepare x as delete from t", "copy t from program 'x'", "refresh materialized view v", "drop schema s",
+          "drop owned by x", "drop function f() cascade", "drop view v cascade", "drop view v, u cascade", "drop materialized view v", "drop type mood", "drop extension x",
+          "drop database d", "create table c as select f()", "create table c (a) as select f()", "create table c as execute x",
+          "create table c partition of t for values from (f()) to (2)", "create materialized view v as select f()", "create event trigger e on ddl_command_end execute function f()",
+          "create rule r as on insert to t do instead delete from t", "create schema s create table x (id int)", "create index on t (f(id))",
+          "create index on t (id) where public.f(id)", "alter table t add check (f(id))", "alter table t add column c int default f()",
+          'alter table t add column c int default "f" ()', "alter table t add column c int default private . f()", "alter table t add c int default f/**/()",
+          "alter table t alter column c type int using f()", "alter table t alter c type int", "alter table t set unlogged", "alter table t rename to u",
+          "alter table t detach partition p", "alter table t disable row level security", "alter table t alter column c drop expression",
+          "create table a (id int); drop table t", "-- a\rdrop table t", "/* a /* b */ drop table t; */", "comment on table t is e'\\''; drop table t; --'",
+          "create table a (id int) $$ ; drop table t; $$", "comment on table t is 'x; drop table t", "\\i other.sql", "op.drop_table('t')", "nonsense")
+
+
+class Additive(unittest.TestCase):
+    """Only statements on a short list of ones that add things open on a goal's approval; everything else asks."""
+
+    def test_the_forms_that_add_things_open(self):
+        import goal_guard
+        self.assertIsNone(goal_guard.erases(ADDS))
+        self.assertIsNone(goal_guard.erases(" -- nothing\n ;"))
+
+    def test_everything_else_stays_closed(self):
+        import goal_guard
+        for sql in ERASES:
+            with self.subTest(sql):
+                self.assertTrue(goal_guard.erases("create table a (id int);\n" + sql + ";"))
 
 
 class Runner(unittest.TestCase):
@@ -433,15 +507,29 @@ class Drafting(unittest.TestCase):
         self.assertIn("`production:` line", self.read(plan, BRIEF.replace("- production: no", "- no")))
 
 
+    def test_intake_lists_the_stop_a_merge_entry_keeps(self):
+        import contextlib, io
+        import goal_new as gn
+        from test_goal_new import INTAKE
+        g = self.g.parent / "g1"; g.mkdir()
+        what = "E9 (merge): Merge the migration that empties the old table. Stop: erase"
+        (g / "INTAKE.md").write_text(f"{INTAKE.rstrip()}\n- {what} Checked: `gh pr view` returned open. Status: pre-approved.\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(gn.main(["intake", str(g)]), 0)
+        self.assertEqual(json.loads(out.getvalue()).get("stops"), [what])
+
+
 class Installed(unittest.TestCase):
-    def test_the_gate_reads_an_approval_from_an_installed_plugin(self):
+    def test_the_commands_and_the_gate_work_from_an_installed_plugin(self):
         """An installed plugin is this folder alone: no .github, no checkout around it. The gate must
         still read a goal's approval there, or every closed lane goes back to Dorian. (goal_run.py runs
         from a checkout only, by its own rule.)"""
         with tempfile.TemporaryDirectory() as d:
             there = Path(d, "a", "b", "gstack-execution")
             shutil.copytree(HERE.parent, there, ignore=shutil.ignore_patterns("node_modules", "__pycache__"))
-            r = subprocess.run([sys.executable, "-m", "unittest", "test_ga014_goal_authority.Covers.test_the_approved_goals_second_stage_is_covered"],
+            r = subprocess.run([sys.executable, "-m", "unittest", "test_ga014_goal_authority.Covers.test_the_approved_goals_second_stage_is_covered",
+                                "test_ga014_goal_authority.Replay.test_a_stage_with_migrations_merges_on_the_goals_approval"],
                                cwd=there / "scripts", capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
 
