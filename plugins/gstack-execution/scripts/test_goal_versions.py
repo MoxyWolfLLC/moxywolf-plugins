@@ -204,6 +204,10 @@ class Onboarded(Fixture):
         gr.blocked("g1", 1, "the parser can't hold the format", "build"); self.restart()
         self.assertEqual(gr.load("g1")["blocked"], {})
 
+    def test_an_items_unpushed_commit_refuses_in_a_run_too(self):
+        self.onboarded(); self.build(); self.git("switch", "-q", "-c", "item/1", "goal/g1"); self.commit("item", {"half.txt": "1"})
+        self.refused("push them first")
+
     def test_a_blocked_item_that_isnt_a_failed_build_ends_the_goal_whatever_its_words(self):
         self.onboarded(); self.build(); good = gr.load("g1")
         for words in ("review rounds ran out", "used all 3 review rounds", "exhausted its review rounds"):
@@ -262,6 +266,27 @@ class Local(Fixture):
     def test_work_only_on_this_machine_is_not_lost(self):
         self.local(); self.item("done = True\nsafe = True\n")          # never pushed
         self.refused("push them first", spent="1")
+
+    def test_an_items_unpushed_commits_refuse_whatever_is_checked_out(self):
+        def unpushed(first=None):                                      # item/1 off the goal branch, its first commit pushed or not
+            self.git("switch", "-q", "-c", "item/1", "goal/g1")
+            sha = self.commit("item, first half", {"half.txt": "1"})
+            if first:
+                self.git("push", "-q", "origin", "item/1"); self.commit("item, second half", {"half.txt": "2"})
+            return sha
+        for name, first, out in (("checked out", False, "item/1"), ("partly pushed", True, "item/1"), ("partly pushed, main checked out", True, "main")):
+            with self.subTest(name):
+                self.setUp(); self.local(); self.build(); sha = unpushed(first); self.git("switch", "-q", out)
+                self.refused("push them first", spent="1", dropped=sha if first else None)
+        self.git("push", "-q", "origin", "item/1")
+        self.restart(spent="1", dropped=self.git("rev-parse", "item/1"))
+
+    def test_branches_left_out_of_the_kept_version_are_named(self):
+        self.local(); self.build(); self.git("branch", "item/2", "goal/g1"); self.git("switch", "-q", "item/2")
+        self.commit("item 2", {"two.txt": "2"}); self.git("push", "-q", "origin", "item/2")
+        self.git("switch", "-q", "-c", "elsewhere", "main"); self.commit("never pushed", {"e.txt": "e"}); self.git("switch", "-q", "main")
+        notes = " ".join(self.restart(spent="1")["notes"])
+        self.assertIn("item/2", notes); self.assertIn("elsewhere", notes); self.assertNotIn("goal/g1", notes)
 
     def test_a_local_tag_of_the_same_name_is_left_alone_and_an_empty_attempt_is_refused(self):
         self.local()
