@@ -345,7 +345,7 @@ def run_one(root, file, test):
         return "other"
     if r.returncode == 0 and last == "OK":
         return "pass"
-    return "fail" if re.fullmatch(r"FAILED \(failures=\d+\)", last) else "other"
+    return "fail" if r.returncode == 1 and re.fullmatch(r"FAILED \(failures=\d+\)", last) else "other"
 
 
 def linked(root, file):
