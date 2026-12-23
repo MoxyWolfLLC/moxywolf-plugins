@@ -197,6 +197,14 @@ class Local(Fixture):
         self.assertEqual((out["recorded_monthly_usd"], out["cost_unknown"]), ("10", ["attempt/g1/1: bucket"]))
         self.refused("already started over once", spent="3.2")
 
+    def test_the_list_totals_each_version_and_all_of_them(self):
+        records = [("g1", [("a", "10"), ("b", "2.50")]), ("g2", [("a", "7"), ("c", "unknown")]), ("g3", [])]
+        rows = [{"goal": g, "tag": f"attempt/{g}/1", "resources": [{"name": n, "monthly_usd": c} for n, c in res]} for g, res in records]
+        with mock.patch.object(gv, "versions", return_value=rows):
+            out = gv.listing(self.repo)
+        self.assertEqual([(v.get("monthly_usd"), v.get("cost_unknown")) for v in out["versions"]], [("12.50", []), ("7", ["c"]), ("0", [])])
+        self.assertEqual((out["recorded_monthly_usd"], out["cost_unknown"]), ("19.50", ["attempt/g2/1: c"]))
+
     def test_a_merged_stage_stays_and_retained_content_never_starts_over(self):
         self.local(); self.build()
         self.refused("retained content", resources=[("live", "10", "retained")], spent="1")
