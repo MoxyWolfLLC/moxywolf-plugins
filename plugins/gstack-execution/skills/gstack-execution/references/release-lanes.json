@@ -26,7 +26,16 @@
         "adds_symlink",
         "changes_submodule"
       ],
-      "purpose": "Changes that touch money, migrations, credentials, the agent's identity, workflows, rulesets, ownership, how git reads the tree, or this table itself. DR-113 does not apply (GA-010)."
+      "goal_opens": {
+        "paths": [
+          "**/migrations/**",
+          "**/supabase/migrations/**"
+        ],
+        "effects": [
+          "deletes_tracked_file"
+        ]
+      },
+      "purpose": "Changes that touch money, migrations, credentials, the agent's identity, workflows, rulesets, ownership, how git reads the tree, or this table itself. DR-113 does not apply (GA-010). goal_opens names the rules an approved goal's own pull request into main opens, when goal_guard.goal_authority finds the approval covers it (GA-014); only this default sets them."
     },
     "wide": {
       "paths": [
