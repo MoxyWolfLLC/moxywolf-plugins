@@ -200,9 +200,27 @@ The frontmatter is for the saved file only.
 
 Also write `[WORKSPACE]/00 – Project Hub/project-surfaces.json` (vault-only: `MoxyWolf Vault/Projects/[PROJECT_NAME]/00-Hub/project-surfaces.json`), following MW Plugins' file as the reference shape. Set `workspace.type` to `github` (org-shared) or `vault`, and `workspace.path` to `[WORKSPACE]`. For org-shared projects, list `GitHub/Projects` under `repositories` with role `project workspace repo`.
 
-**Org-shared projects are committed and pushed.** The workspace only reaches the organization once it's on `MoxyWolfLLC/Projects`. After both files are written, commit the new `GitHub/Projects/[PROJECT_NAME]/` folder (scaffold, instructions and surfaces file) as one commit, push it with the same mechanics the template's *Commit & push workflow* uses (the `moxywolf-agent` GitHub App, `agent_token.py exec`, GA-005), verify the push landed (`git ls-remote`), then pull back so the local clone matches the remote. Run git on the Mac itself, through Desktop Commander's `start_process` (session-start Step 3b): `device_bash` is a Linux VM with no GitHub login. Stage only that project's folder, never `git add -A` at the repo root: other projects share this repo.
+**Org-shared projects are committed and pushed.** The workspace only reaches the organization once it's on `MoxyWolfLLC/Projects`. After both files and Step 3.4's workspace pair are written, commit the new `GitHub/Projects/[PROJECT_NAME]/` folder (scaffold, instructions, surfaces file and the rules pair) as one commit, push it with the same mechanics the template's *Commit & push workflow* uses (the `moxywolf-agent` GitHub App, `agent_token.py exec`, GA-005), verify the push landed (`git ls-remote`), then pull back so the local clone matches the remote. Run git on the Mac itself, through Desktop Commander's `start_process` (session-start Step 3b): `device_bash` is a Linux VM with no GitHub login. Stage only that project's folder, never `git add -A` at the repo root: other projects share this repo.
 
 **Add the question-routing rule (SM-016).** Put this plugin's `references/questions-go-to-codex.md` into the saved file word for word, directly after the `# [PROJECT_NAME] Project Instructions` title. If the template already brought in a section with the heading `## Questions go to Codex, not Dorian — MANDATORY`, replace that whole section with the file's text instead of adding a second one. Read the file back and confirm the heading is there exactly once and the section matches the reference file word for word. Do this before the org-shared commit, so the pushed file has it.
+
+### Step 3.4: Give Claude and Codex the same rules file (SM-017)
+
+Codex reads `AGENTS.md` and Claude reads `CLAUDE.md`. Each folder below gets both: `AGENTS.md` holds the text, and `CLAUDE.md` is the single line `@AGENTS.md`, which imports it.
+
+| Folder | `AGENTS.md` comes from |
+|---|---|
+| The org-shared workspace, `GitHub/Projects/[PROJECT_NAME]/` | this plugin's `references/workspace-agents.md`, word for word |
+| Each active repo from section 4 that exists locally (never `GitHub/Projects` itself) | this plugin's `references/repo-agents.md`, every `[bracketed]` part filled in from that repo's own files, or its section removed |
+
+A vault-only project has no workspace pair. For each folder, look at what's there first:
+
+- **Neither file:** write both.
+- **Only `AGENTS.md`:** leave it as it is and write the one-line `CLAUDE.md`.
+- **Only `CLAUDE.md`, or both without the import:** change nothing. Name the folder in the output and say the two tools don't share one file there yet.
+- **Both, and `CLAUDE.md` imports `AGENTS.md`:** nothing to do.
+
+Never overwrite either file. The workspace pair goes in the same commit as the scaffold, so write it before that commit. A repo's pair goes on a branch from the repo's up-to-date default branch and into a pull request, pushed with the same mechanics as the workspace commit. Never commit it to the default branch, and never include other uncommitted work from that clone. If the pull request can't be opened, say so and give the reason.
 
 ### Step 3.5: Compose the loader stub (what goes into Cowork settings)
 
@@ -228,6 +246,7 @@ If the user has not yet mounted every root this project needs in this Cowork pro
 
 - Full instructions saved to the project's `00 – Project Hub/cowork-project-instructions.md` (the single source of truth), plus `project-surfaces.json`
 - Org-shared projects: the commit hash pushed to `MoxyWolfLLC/Projects`, verified on the remote
+- The shared rules files (Step 3.4): the workspace pair, a pull request link for each repo that got one, and each folder left alone with the reason
 - The thin **loader stub** displayed in chat as a code block (this is what gets pasted into Cowork settings)
 - Computer-link to the saved full file
 - A reminder to mount any root this project needs that's missing (MoxyWolf Vault and GitHub) — on-computer via Cowork → Folders, in the cloud via the desktop app's **Add folder** button

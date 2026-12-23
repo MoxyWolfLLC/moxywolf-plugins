@@ -1566,6 +1566,30 @@ Scope is the write path, not the model. These items don't claim to make a prompt
 
 **Not in this item:** the team rule and the council's hooks (`ask_gate.py`) don't change, so the council stays the stop after Codex and a question it can't settle can still reach Dorian. Codex advised removing that last step (Q1, Q4 and Q5 of the same request); that changes a rule Dorian approved on 2026-11-30, so it needs Dorian's own word and is left out.
 
+### SM-017 — Claude and Codex read one shared rules file in each repository and project folder
+
+**Status:** done on merge of #PRNUM. Dorian, 2026-12-23 (6:30 AM PT): "And do we have a claude.md file that works with both claude and codex?" The answer offered this change (an `AGENTS.md` and a one-line `CLAUDE.md` in the repositories that have neither, and project setup creating both), and Dorian answered "yes" (6:32 AM PT).
+
+**Spec:** Codex and Claude each look for a rules file under a different name. A repository with neither gives both tools no rules, and one with two separate texts lets them drift apart. After this item, both tools read one text in this repository, and every new project starts that way.
+
+**Complexity:**
+
+- Future-proofing: none. No script, hook or setting is added. The change is two template files, one step in an existing skill, this repository's own pair, and one test file.
+- Direct use: Claude's own `@file` import joins the two files, as MoxyWolf's `home` repository already does.
+- Interfaces: `/init-project` writes up to two more files per folder and lists them in its output.
+
+**Links introduced:** `CLAUDE.md` imports `AGENTS.md` by name, so renaming `AGENTS.md` leaves Claude with no rules there. The templates and this repository's `AGENTS.md` name the team rules by path: the INDEX and two rule files in `GitHub/Projects/_shared-memory/`, `home/AGENTS.md`, and SM-016's `references/questions-go-to-codex.md`. If one is renamed, that line points at nothing, and the file tells the reader to say so rather than guess.
+
+**Acceptance criteria**
+
+1. This repository's root has an `AGENTS.md` that points to the team rules without restating their text, and a `CLAUDE.md` whose only content is `@AGENTS.md`.
+2. `references/workspace-agents.md` is the org-shared workspace's `AGENTS.md`, used word for word. `references/repo-agents.md` is the outline for a repository's, filled in from that repository's own files.
+3. `/init-project` writes the pair in the org-shared workspace, in the scaffold commit, and in each active repository that has neither file, through a pull request. A folder with only `AGENTS.md` gets the one-line `CLAUDE.md`. Any other folder is left alone, and one where the two tools don't share a file is named in the output. Neither file is ever overwritten.
+4. `tests/test_shared_rules_files.py` checks the pair at this repository's root, that every path in it or in the templates that belongs to this repository exists, and that the skill carries criterion 3's cases before the loader-stub step. It reads text only, so it doesn't show that a live session follows the step.
+5. project-init moves to 0.55.0 and the marketplace versions move (CI-002).
+
+**Not in this item:** existing projects. `/refresh-project-instructions` doesn't add the pair. The files only make the rules visible; enforcement stays with the hooks and checks.
+
 ### TB-001 — Every record says where it came from
 
 **Status:** building. Criteria 1 to 5 are built in this change; criterion 6 follows when the weekly report scores P5 from the origin field.
@@ -5274,3 +5298,4 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-22: GO-038 added: local mode builds the goal sandbox image, when it's missing, before a pnpm install as it does before an npm install. Found in the Assured goal, where the image was built by hand; Dorian: “if it still needs fixing, fix it”.
 - 2026-12-21: XE-078 added: Claude and one persistent Codex thread coordinate directly. Dorian replaced the Dex-first design at 22:08 PT (“Yes. Rewrite it with Codex as the persistent coordinator and remove Dex from the execution path.”) and kept its authority: “The $15 cap and conditional merge authorization remain approved.” The memory server in the first brief is dropped on “Carry the approved decisions and context in repository records.”
 - 2026-12-22: SM-016 added: project init and session start send questions to Codex, not Dorian. Dorian: “It needs to go into project init as well and session start as well.” The wiring follows Codex's answer (`pi-codex-first-001`), except its advice to change the team rule.
+- 2026-12-23: SM-017 added: Claude and Codex read one shared rules file in each repository and project folder. Dorian: “yes”, to the offer quoted in the item.
