@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "3405f723006747b38a00fab002a2f695",
+  "review_id": "0586b210433c4631a2a1a87ece2b0dc0",
   "doc": "DESIGN.md",
   "item": "XE-082",
-  "scope_sha256": "73f82ca3631d0156be2d596eed3c4d96f9882b83b181d56113f4e2413a4093e4",
-  "reviewed_at": "2026-12-23T20:38:25+00:00",
+  "scope_sha256": "eacddf9066471018bfc7dd6cf8f7f8bcbbfcf4aaaa6082d942adca93e76ffc68",
+  "reviewed_at": "2026-12-23T20:53:50+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 4516,
+      "output_tokens": 3850,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 9400,
+      "cache_creation_input_tokens": 9428,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 9400,
+        "ephemeral_5m_input_tokens": 9428,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,16 +23,16 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 9400,
-      "cache_creation_input_tokens": 4556,
+      "cache_read_input_tokens": 9428,
+      "cache_creation_input_tokens": 3890,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 4556,
+        "ephemeral_5m_input_tokens": 3890,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 11729,
+      "input_tokens": 11806,
       "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
@@ -45,66 +45,53 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 2339,
-      "cache_read_input_tokens": 13956,
-      "cache_creation_input_tokens": 417,
+      "output_tokens": 801,
+      "cache_read_input_tokens": 13318,
+      "cache_creation_input_tokens": 105,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 417,
+        "ephemeral_5m_input_tokens": 105,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 23356,
-    "write": 14373
+    "read": 22746,
+    "write": 13423
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "XE-082.7",
-        "XE-082 Links introduced",
-        "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
+        "XE-082 Complexity (Links introduced)",
+        "XE-082.6"
       ],
-      "question": "Rule files carry the owner's quote and date copied from a session. They also carry an inbox key, a 12-character SHA-256 over session and text, in `x-moxywolf-from`. Does approval of XE-060's source cell through a reviewed pull request satisfy the publish gate for these new files? Or must the new rule files, and the keys derived from session and text, pass gitleaks and the owner's confirmation of exact files and audience?"
+      "question": "The build start passes the rule's 'feedback file' as the brief, but no link shape is declared for it. Where does that file live, and in what format?"
     },
     {
       "id": "A2",
       "requirements": [
-        "XE-082.3",
-        "XE-082.4"
+        "XE-082 Complexity (Links introduced)",
+        "XE-082.1"
       ],
-      "question": "Does the hook refuse the pattern of a rule whose outcome is `merged`? `lookup` excludes those rules, but the hook refuses the recorded mistake of every rule that has a pattern."
+      "question": "Criterion 1 checks links between rules (exceptions, conflicts, merged-into), but Links introduced does not give those keys a declared shape. Which keys carry them, and what value does each hold?"
     },
     {
       "id": "A3",
       "requirements": [
-        "XE-082 Links introduced",
-        "XE-082 Complexity",
-        "XE-082.6"
+        "XE-082 Complexity (Vocabulary: none; No graph store)",
+        "Test the boundaries before adding item IDs"
       ],
-      "question": "The build start is triggered by an `open, repeated` line of `rules.py counts`. No criterion specifies `counts` or the shape of that line. Complexity says every other subcommand prints lines for a person to read, yet step 6 parses one as a trigger. Where is the line's format declared, and does `counts` count as built without a criterion?"
+      "question": "Do the typed rule relationships (exceptions, conflicts, merged-into) count as 'graph work' or 'vocabulary work' that the boundary-test rule bars until the tests run? Or are they fields in the item's own records?"
     },
     {
       "id": "A4",
       "requirements": [
-        "XE-082 Links introduced",
-        "XE-082.7",
-        "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
+        "XE-082.4",
+        "Classify individual actions within commands"
       ],
-      "question": "The build uses the rule's `missed-at` and feedback file as its brief. What does the feedback file contain? If any of it comes from a session, XE-082.7's 'copies nothing else out of a session' and the owner-only staging rule are in question, because the brief reaches the build and its cross-vendor review."
-    },
-    {
-      "id": "A5",
-      "requirements": [
-        "XE-082.5",
-        "XE-082.6",
-        "XE-082 Links introduced",
-        "XE-082.1"
-      ],
-      "question": "Is `open, repeated` in `counts` the same state as the rule's status `planned`, or is it a separate field? Does `check` in XE-082.5 cover all rules or only those changed? If an unrelated broken rule makes `apply` refuse, the repeat is not applied and no build starts. Is that the intended behaviour?"
+      "question": "Does matching a pattern against the whole compound tool call meet the rule to classify individual actions within commands? It does if a refuse-only hook counts as exempt. The plan does not say so."
     }
   ]
 }
