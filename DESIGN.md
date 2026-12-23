@@ -5099,8 +5099,45 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 
 **Known limits, stated:** checks started together each pass the cap check alone, so together they can end a few cents over $25; Ahrefs' data covers sites with some search traffic, so a brand-new site gets the labeled fallbacks.
 
+## Twenty-second objective: Leadfeeder
+
+Opened 2026-12-23 on Dorian's words (11:57 AM PT): "We are going with LeadFeeder. Need to build this out and integrate their plugins into our moxywolf plugins", naming Leadfeeder's MCP server and `leadfeeder/leadfeeder-mcp-plugin` at commit `cddf27f0771393b01a9a91335b8972e44f48cf45`. No other objective covers a visitor-identification plugin.
+
+### LF-001 – Leadfeeder's plugin ships in the marketplace, unchanged, with its MCP server and a tier table of ours
+
+**Status:** done on merge of #558.
+
+**Spec:** Leadfeeder publishes an official Claude plugin: six skills (getting started, daily visitor brief, visitor company brief, outreach companion, find my buyer, add to pipeline) over its hosted MCP server, where each person signs in with their own Leadfeeder account. Today a teammate gets it only by adding Leadfeeder's own marketplace by hand. After this item the MoxyWolf marketplace carries it as a plugin of its own: an exact copy of the six skills at one pinned commit, kept exact by the vendored-folder check that guards Archify, with the MCP server and the account setting declared as upstream declares them, and a governance table of ours that gives each skill its risk tier. Nothing of Leadfeeder's is edited, trimmed or rewritten.
+
+**Complexity:**
+
+- Future-proofing: none. One pinned commit; a refresh is a later reviewed sync on request.
+- Direct use: a new plugin folder (manifest, README, GOVERNANCE.md, the vendored skills); one more row in `vendor_sync.FOLDERS`; a new test file; the Archify test's fixed set of folder names gains `leadfeeder`; gstack-execution's version moves because `vendor_sync.py` changes, and the marketplace's own version moves with it; the repository README names the new plugin.
+- Interfaces: a new marketplace entry. `vendor_sync.py check` with no arguments also checks the Leadfeeder folder, and `sync` accepts `leadfeeder`. The check's link test, for every vendored folder, no longer reports a link whose target starts with `{`: upstream's skills write a template placeholder there. A session that enables the plugin gains an MCP server named `Leadfeeder` at `https://mcp.leadfeeder.com/mcp`. No other command, skill or script changes what it does.
+
+**Links introduced:** one pinned upstream commit, `cddf27f0771393b01a9a91335b8972e44f48cf45` of leadfeeder/leadfeeder-mcp-plugin (plugin version 1.0.0), named in the vendored folder's manifest with the sha256 of each file. The MCP server key `Leadfeeder` and the setting `account_id`, which the skills read as `user_config.account_id`; both are copied from upstream's `plugin.json`, and a reader assumes they stay equal to upstream's at the pinned commit. The skills are named `leadfeeder:<skill>` in a session. `GOVERNANCE.md` names each skill by its folder name, which a reader assumes matches the vendored folders.
+
+**Acceptance criteria**
+
+1. `plugins/leadfeeder/` holds `.claude-plugin/plugin.json` (name `leadfeeder`, version 0.1.0, author MoxyWolf LLC), a `README.md` and a `GOVERNANCE.md` of ours, and `skills/` with `MANIFEST.json` (source `https://github.com/leadfeeder/leadfeeder-mcp-plugin`, license `Apache-2.0`, commit `cddf27f0771393b01a9a91335b8972e44f48cf45`, a map of each of upstream's six `skills/<name>` folders to `<name>`, and of `LICENSE` and `NOTICE` to themselves) and those folders and two files exactly as `vendor_sync.py sync leadfeeder --from <checkout>` writes them from that commit.
+2. `vendor_sync.FOLDERS` includes `leadfeeder` at `plugins/leadfeeder/skills`; `check` with no arguments checks it and passes; `sync` accepts `leadfeeder`.
+3. `plugin.json` declares `mcpServers` and `userConfig` equal to upstream's at the pinned commit: one HTTP server `Leadfeeder` at `https://mcp.leadfeeder.com/mcp`, and the optional string setting `account_id`. A test compares both with the pinned commit's `plugin.json` values written in the test.
+4. `GOVERNANCE.md` has one row per vendored skill folder and no other: `a-getting-started` read-only; `add-to-pipeline` side-effectful-gated (it writes tags and lists in Leadfeeder after showing the exact writes and getting a yes); `daily-visitor-brief`, `visitor-company-brief`, `outreach-companion` and `find-my-buyer` side-effectful-gated (each can spend Leadfeeder credits, on a credit-consuming read or, in `find-my-buyer`, a contact-data job, only after it says so and gets a yes). It says the named human who answers the confirm owns the write or the spend, and that no skill here sends a message or writes to a CRM: Leadfeeder's tags and lists are Leadfeeder's own records, and upstream's `add-to-pipeline` says it never adds to or changes a CRM. A test checks the rows against the folders.
+5. `README.md` credits Leadfeeder (Dealfront Group GmbH, Apache-2.0), names the pinned commit and upstream version, says the skills are an exact copy changed only by `vendor_sync.py sync`, says how to refresh, says each person signs in to Leadfeeder with their own account, and says MoxyWolf is not affiliated with or endorsed by Leadfeeder or Dealfront, as upstream's NOTICE requires. Upstream's LICENSE and NOTICE ship unchanged inside `skills/`.
+6. `skill_packaging.check` passes each of the six SKILL.md files as upstream wrote them at the pinned commit, shown by a test, and `run_all_tests.py` passes. A later refresh whose file fails that check is not this item's to settle.
+7. The marketplace gains a `leadfeeder` entry at 0.1.0 in category `sales`; gstack-execution moves up one minor version in `plugin.json`, its marketplace entry and its README history; the marketplace's own version moves up one minor version; the repository README's plugin tree gains one line, and its plugin counts and install list include the new plugin.
+8. `vendor_sync.broken_links` passes over a link target that starts with `{`, and still reports a relative link to a file that isn't there. A test shows both.
+
+**Clarifications:**
+
+- Do Leadfeeder tag and list writes count as CRM writes? No. Upstream's `add-to-pipeline` writes tags and lists in Leadfeeder only and states that nothing is added to or changed in a CRM; no upstream skill calls a CRM write. Looked up in upstream's text at the pinned commit, 2026-12-23.
+- If an unmodified upstream SKILL.md failed the packaging check, which gives way? It doesn't arise here: all six pass unedited at the pinned commit (criterion 6's test). Looked up by running the check, 2026-12-23.
+
+**Not in this item:** the daily STIGViewer visitor spreadsheet (a claude.ai scheduled task, outside this repository); calling Leadfeeder from sales-department or daily-briefings skills; the Composio Leadfeeder toolkit; refreshing automatically; any change to upstream's text.
+
 ## Amendments log
 
+- 2026-12-23: LF-001 added: Leadfeeder's official plugin ships in the marketplace as an exact copy at a pinned commit, with its MCP server, and a tier table of ours. Dorian: "Need to build this out and integrate their plugins into our moxywolf plugins." He approved the item as drafted at 12:03 PM PT.
 - 2026-12-23: XE-081 added: `/gstack-design` works from a contract, one free kit per product chosen by its stack and screenshots in place of a score, and `/gstack-build` sends interface items through it. Dorian approved the direction at 10:19 PT (“I understand, and yes, I approve.”) after asking for the upgrade and naming ten sources to study; two of them, ArcUI and Kobra, aren't web interface libraries and are left out.
 - 2026-12-16: GO-031 to GO-033 added from goal factory-ideas (Dorian approved the goal at 07:43 MST and its scope at 07:54), built in goal factory-ideas-2 and brought to main through #531 after its whole-goal review's four findings were fixed; *Test the boundaries before adding item IDs* waived for GO-033 on his scope words, recorded by the decider council (line 536cf3361195).
 - 2026-12-16: XE-074 added: review depth follows the risk answers the model selector already records; a risky or trust-boundary change gets a second reviewer from another family. Dorian approved it at 16:35 MST, keeping one reviewer as the floor for every change.

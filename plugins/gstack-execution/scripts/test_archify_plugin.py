@@ -32,7 +32,7 @@ class ArchifyPlugin(unittest.TestCase):
 
     def test_2_vendor_table_includes_archify_and_check_passes(self):
         self.assertIsInstance(vendor_sync.FOLDERS, dict)
-        self.assertEqual(set(vendor_sync.FOLDERS), {"pstack", "grill", "archify"})
+        self.assertEqual(set(vendor_sync.FOLDERS), {"pstack", "grill", "archify", "leadfeeder"})   # LF-001 added leadfeeder
         self.assertEqual(vendor_sync.FOLDERS["archify"].resolve(), (ARCHIFY / "skills").resolve())
         for name, path in vendor_sync.FOLDERS.items():
             self.assertEqual(vendor_sync.check(path), [], name)
