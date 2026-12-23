@@ -150,6 +150,13 @@ class Onboarded(Fixture):
             with self.subTest(words):
                 gr.save(good); gr.failed("g1", 1, words, build=True); self.refused("doesn't start over")
 
+    def test_a_blocked_item_that_isnt_a_failed_build_ends_the_goal_whatever_its_words(self):
+        self.onboarded(); self.build(); good = gr.load("g1")
+        for words in ("review rounds ran out", "used all 3 review rounds", "exhausted its review rounds"):
+            with self.subTest(words):
+                gr.save({**good, "parallel": {"1": {"id": "a", "integrate_after": []}}}); gr.blocked("g1", 1, words)
+                self.refused("item 1 is blocked")
+
     def test_the_item_limit_and_the_clock_are_read_before_next_would_read_them(self):
         self.onboarded(); self.build(); good = gr.load("g1")
         gr.save({**good, "done": [1], "max_items": 1, "items": [{"n": 1, "title": "a"}, {"n": 2, "title": "b"}]})
@@ -245,6 +252,27 @@ class Local(Fixture):
                 self.commit("later work on the same file", {"src.py": "done = True\nsafe = True\nmore = 1\n"})
                 self.git("push", "-q", "origin", "main")
                 self.refused("nothing main doesn't", spent="1")
+
+    def test_a_migration_removed_again_or_in_other_letters_still_needs_its_database(self):
+        for path in ("supabase/migrations/1_a.sql", "Supabase/Migrations/1_a.sql"):
+            with self.subTest(path):
+                self.setUp(); self.local(); self.git("switch", "-q", "goal/g1")
+                self.commit("a table", {path: "create table a ();\n"})
+                if path.islower():
+                    self.git("rm", "-q", path); self.commit("no table", {"b.txt": "b"})
+                self.git("push", "-q", "origin", "goal/g1"); self.git("switch", "-q", "main")
+                self.refused("migration", spent="1", resources=())
+
+    def test_a_shallow_clone_and_a_bare_one_refuse_before_anything_is_pushed(self):
+        self.local(); self.build(); whole = self.repo
+        for how, words in (("--depth=1", "shallow"), ("--bare", "work tree")):
+            with self.subTest(how):
+                self.repo = Path(self.tmp.name, "clone" + how)
+                subprocess.run(["git", "clone", "-q", how, "--no-single-branch", f"file://{self.bare}", str(self.repo)], check=True, capture_output=True)
+                try:
+                    self.refused(words, spent="1")
+                finally:
+                    self.repo = whole
 
     def test_a_migration_needs_its_database_named(self):
         self.local(); self.git("switch", "-q", "goal/g1")
