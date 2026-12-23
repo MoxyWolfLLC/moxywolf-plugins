@@ -4692,7 +4692,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Status:** done on merge of #554.
 
-**Spec:** The rules lived in one long table that agents had to remember. Now each rule is its own small file saying which action it applies to, what it is an exception to or conflicts with, whether code can hold it, and what would make it unnecessary. An agent looks up the rules for the action it is about to take. One shared check refuses the mistakes that can be recognized from a single tool call. A correction still enters only through `/correct`, which now writes the rule files, refuses a change that leaves a broken rule, and starts the build when a rule is broken again. The table stays as a page generated from the files.
+**Spec:** The rules lived in one long table that agents had to remember. Now each rule is its own small file saying which action it applies to, what it is an exception to or conflicts with, whether code can hold it, and what would make it unnecessary. An agent looks up the rules for the action it is about to take. One shared check refuses the mistakes that can be recognized from a single tool call. A correction still enters only through the corrections command, which now writes the rule files, refuses a change that leaves a broken rule, and starts the build when a rule is broken again. The table stays as a page generated from the files.
 
 **Complexity:**
 
