@@ -122,7 +122,7 @@ class Apply(unittest.TestCase):
             self.assertEqual(r.stdout.splitlines(), [str(f.table), str(f.shared / "feedback_pull_back.md"), str(f.index)])
             table = f.table.read_text()
             self.assertIn('| Ship approved work | "First" (2026-12-01); again 2026-12-07: "again U+2014 now" | _shared-memory/feedback_ship.md | check.py | planned |\n', table)
-            self.assertIn('again 2026-12-07: "still" | _shared-memory/feedback_ship.md | check.py | planned |\n', table)   # XE-080: its check missed this one
+            self.assertIn('again 2026-12-07: "still" | _shared-memory/feedback_ship.md | check.py | planned |\n', table)   # XE-079: its check missed this one
             self.assertIn("| New U+2014 rule | src \\| x | _shared-memory/feedback_new.md |  | prose-only |\n", table)
             self.assertTrue(table.endswith('| Pull back | "pull \\| back" (2026-12-07) | _shared-memory/feedback_pull_back.md |  | prose-only |\n'))
             self.assertNotIn("—", table)
@@ -228,7 +228,7 @@ class Apply(unittest.TestCase):
 
 
 class Replays(unittest.TestCase):
-    """XE-080: a repeated correction is enforced only with a replay that failed before the fix and passes after."""
+    """XE-079: a repeated correction is enforced only with a replay that failed before the fix and passes after."""
     TEST = ("import unittest\nfrom pathlib import Path\n"
             "class T(unittest.TestCase):\n"
             "    def test_miss(self):\n        self.assertEqual(Path(__file__).with_name('rule.txt').read_text(), 'fixed')\n"

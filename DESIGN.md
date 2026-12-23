@@ -3904,6 +3904,29 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** judging whether a tagged question really is Dorian's (the gate trusts the tag, as it trusts a card's marker); reading messages before the last one of the turn; a check in sessions without the council plugin.
 
+### DC-010 – The ask gate runs on a claude.ai Project's decision card
+
+**Status:** built, waiting for approval of this design on its pull request.
+
+**Spec:** DC-004's hook matches `AskUserQuestion`. In a claude.ai Project the question card is another tool, `mcp__hearthbot__request_decision`, so the gate never ran there, while `docs/corrections.md` listed its rule as enforced. Run by hand on such a card, `ask_gate.py` refused it: only the matcher was wrong. After this item the hook runs on both cards.
+
+**Complexity:**
+
+- Future-proofing: none. One more name in the matcher, one branch in `decide`.
+- Direct use: `ask_gate.py`, `hooks.json`, `test_ask_gate.py`, the council README, the council plugin's version and the marketplace version.
+- Interfaces: the project card has no metadata field, so its mark is DC-009's tag, at the very end of the question text.
+
+**Links introduced:** the matcher `AskUserQuestion|mcp__hearthbot__request_decision`, which assumes that tool keeps its name; the end tag, whose reader assumes DC-009's two forms.
+
+**Acceptance criteria**
+
+1. The `PreToolUse` hook that runs `ask_gate.py` matches both card tools.
+2. A project card passes only when its question ends in `(reserved: <category>)` with a category in `RESERVED`, or `(escalated: <id>)` with a non-empty id. Any other is denied with DC-004's steps, preceded by how to mark this card and a line saying to ask whoever the project's instructions name.
+3. The test fires the event through `hooks.json`, so a matcher that misses the tool fails it. Its first case fails at `879e7994` and passes now.
+4. `AskUserQuestion` cards behave as before.
+
+**Not in this item:** questions posted as Project messages; DC-004.10's approved-goal check on a project card (the tag has no scope).
+
 ### XE-052 – A light-lane change that claims no design item releases without a coverage report, and /correct uses that path
 
 **Status:** done on merge of #445. Approved by Dorian 2026-12-02 ("Approve (Recommended)", about 7:25 AM PT, on a card marked `reserved:design`).
@@ -4555,6 +4578,31 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 - What does `health` say when stopped on purpose? It passes and prints a note (council, line `6c8bfed43861`, majority).
 
 **Not in this item:** Dex; the memory server; a coordinator that writes code, merges or approves; coordination on a second Mac, whose thread would be its own.
+
+### XE-080 – A repeated correction is enforced only with a replay that failed before the fix
+
+**Status:** built, waiting for approval of this design on its pull request.
+
+**Spec:** `docs/corrections.md` says which check enforces each rule, but `enforced` is a claim: nothing shows that the check would have caught the miss that prompted it. The ask gate's row said `enforced` while the gate did not run in Projects. After this item, a rule corrected twice is `enforced` only when it names a replay: a test that fails on the version before the fix and passes on this one. Until then it is open. The idea of a validity gate, where a test counts only if a wrong answer fails it, is borrowed from Ornith-1.5's published method; no code or model is used.
+
+**Complexity:**
+
+- Future-proofing: none. One subcommand and one test class.
+- Direct use: `corrections.py`, `test_corrections.py`, `docs/corrections.md`, `/correct`, the README, the version sites.
+- Interfaces: the replay is text in the existing `check` cell; the table's columns and statuses don't change.
+
+**Links introduced:** ``replay: `<test file>::<Class.test>` fails at `<commit>` `` in a check cell, whose reader (`corrections.py replays`) assumes the commit is an ancestor of `HEAD` and the test file runs by itself with a test name as its argument.
+
+**Acceptance criteria**
+
+1. `corrections.py replays --table <t> --repo <r>` exits 2 when a rule whose source holds `again <date>` is `enforced` and names no replay.
+2. It runs each named replay on the checkout, where it must pass, and on the named commit with today's test file, where it must fail by assertion. A crash, a skip, a missing test, a commit outside the branch's history or an unreadable replay is refused.
+3. It prints `open: <rule>` for each repeated rule not enforced, then the counts.
+4. `test_corrections.py` runs it on this repository's own table, so the required tests check holds the rule.
+5. `apply` sets a repeated `enforced` row to `planned`. This replaces XE-060's rule that such a row stays `enforced`.
+6. The goal-mode lessons row, repeated with no replay, moves to `planned`; the questions row names DC-010's test.
+
+**Known limits, stated:** a replay stops the same miss from coming back. It doesn't show that the rule holds everywhere, or that an open rule will get built.
 
 ## Boundary tests
 
@@ -5250,3 +5298,4 @@ Opened 2026-12-14 on Dorian's approval of the seo-research goal draft ("With all
 - 2026-12-21: GO-037 added: local mode raises the goal tests' and holdout's process limit to 1024, as it raises their memory. Dorian chose it (“Raise it in local mode (Recommended)”) after the Assured app crashed at 256.
 - 2026-12-22: GO-038 added: local mode builds the goal sandbox image, when it's missing, before a pnpm install as it does before an npm install. Found in the Assured goal, where the image was built by hand; Dorian: “if it still needs fixing, fix it”.
 - 2026-12-21: XE-078 added: Claude and one persistent Codex thread coordinate directly. Dorian replaced the Dex-first design at 22:08 PT (“Yes. Rewrite it with Codex as the persistent coordinator and remove Dex from the execution path.”) and kept its authority: “The $15 cap and conditional merge authorization remain approved.” The memory server in the first brief is dropped on “Carry the approved decisions and context in repository records.”
+- 2026-12-23: DC-010 and XE-080 proposed: the ask gate runs on a Project's decision card, and a repeated correction needs a replay of its miss before it counts as enforced. Both wait for approval on their pull request.
