@@ -4650,7 +4650,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 5. `rules.py apply` writes nothing, in the rule files or the shared memory, when any resulting rule fails `check`.
 6. A repeat sets its rule to planned and, when a check had missed it, to a check still to build. It records where judgment went wrong.
 7. `rules.py inbox` lists each inbox line once until a rule file or a dismissal names it. No inbox text or session id is written to the repository.
-8. A message another Claude relays into a Project session is logged as a correction only for the words it cites from the user, never for its own note.
+8. The correction hook logs only what a person typed: a plain prompt, or the message in a wake that is marked human and principal. A message from another session, a relay and a tool report log nothing; what a relay cites was logged where it was typed.
 
 **Known limits, stated:** a pattern sees one tool call, so it can't tell intent, and an edit that adds half of a mistake passes. Nothing makes an agent run the lookup before it acts. Whether the relationships beat a plain lookup by action was not measured on unseen mistakes.
 
