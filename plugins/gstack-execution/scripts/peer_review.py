@@ -4847,11 +4847,17 @@ def finalized_relation(path, review_state, packet, pr):
                         "review is pinned to the tested head without its holdout (goal_guard.release_relationship)"}
 
 
-def set_up_for_goals(repo):
-    """Whether the repository carries any of the goal workflows at the reviewed base, so a goal there
-    runs through goal_run.py, which records the finalized head. A goal run in local mode (GO-010) has no
-    such record: its pull request is judged like any other, on the exact reviewed head (GA-014)."""
-    import goal_guard
+def set_up_for_goals(repo, goal_id):
+    """Whether goal_run.py records this goal's finalized head: it already has, or the repository carries
+    any of the goal workflows at the reviewed base. A goal run in local mode (GO-010) has neither: its
+    pull request is judged like any other, on the exact reviewed head (GA-014)."""
+    import goal_guard, goal_run
+    if os.environ.get("GSTACK_GOAL_RUN_DIR") and (goal_run.run_dir(goal_id) / "state.json").is_file():
+        try:
+            if goal_run.load(goal_id).get("finalized_head"):
+                return True
+        except ValueError:
+            return True   # a record nobody can read is not a goal without one
     names = git(repo["path"], "ls-tree", "--name-only", repo["base"], ".github/workflows/").splitlines()
     return any(Path(n).name in goal_guard.GOAL_WORKFLOWS for n in names)
 
@@ -4879,8 +4885,12 @@ def cmd_record_release(a):
     # a whole-goal review pinned to the tested head. That holds whether or not the merged head happens to
     # equal the reviewed head (review 20261027-232648 F1: an item-only review at the finalized head is not
     # a whole-goal review). Every other merge needs the exact reviewed head.
-    is_goal_pr = isinstance(pr, dict) and str((pr.get("head") or {}).get("ref") or "").startswith("goal/") \
-        and (pr.get("base") or {}).get("ref") == "main" and set_up_for_goals(repo)   # GA-014: not in local mode
+    ref = str((pr.get("head") or {}).get("ref") or "") if isinstance(pr, dict) else ""
+    others = [i for i in packet.get("items") or () if "/" in str(i) and str(i).split("/")[0] != ref[len("goal/"):]]
+    if ref.startswith("goal/") and others:   # GA-014: in local mode too, another goal's review records nothing here
+        raise ReviewError("release_blocked", f"the review doesn't have the release relationship to {ref}: it covers {others}")
+    is_goal_pr = ref.startswith("goal/") and (pr.get("base") or {}).get("ref") == "main" \
+        and set_up_for_goals(repo, ref[len("goal/"):])   # GA-014: not in local mode
     finalized = finalized_relation(path, state, packet, pr) if is_goal_pr else None
     if is_goal_pr and not finalized:
         raise ReviewError("release_blocked", "the goal pull request's release relationship doesn't hold: the merged head isn't "
