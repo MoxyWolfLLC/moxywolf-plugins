@@ -3929,7 +3929,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### DC-010 – The ask gate runs on a claude.ai Project's decision card
 
-**Status:** done on merge of #552.
+**Status:** done on merge of #554.
 
 **Spec:** An agent may put a question to Dorian only when it is reserved for him or a council already escalated it. The ask gate that holds this rule runs on one kind of question card. A claude.ai Project uses another kind, so the gate never ran there, while the corrections table listed the rule as enforced. After this item the gate runs on both kinds, with the same two ways through.
 
@@ -4604,7 +4604,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-080 – A repeated correction is enforced only with a replay that failed before the fix
 
-**Status:** done on merge of #552.
+**Status:** done on merge of #554.
 
 **Spec:** The corrections table says which check enforces each rule, but that is only a claim: nothing shows that the check would have caught the miss that prompted it. The ask gate's row said enforced while the gate did not run in Projects. After this item, a rule corrected twice counts as enforced only when it names a replay: a test that fails on the version before the fix and passes on this one. Until then the rule is open. The idea that a test counts only if a wrong answer fails it is borrowed from Ornith-1.5's published method; none of its code or models is used.
 
