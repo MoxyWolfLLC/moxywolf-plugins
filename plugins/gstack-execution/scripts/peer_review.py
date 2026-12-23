@@ -2245,7 +2245,7 @@ def run_with_fallback(builder, packet, reviewer, is_fallback, call):
     """(reviewer, is_fallback, result, tried). Runs call(reviewer); on review_unavailable or unusable,
     moves down FALLBACK_CHAIN to the next permitted reviewer of another family. A reviewer forced
     with GSTACK_REVIEWER is never swapped: that's a choice, not an availability."""
-    tried = []
+    tried, denied = [], []   # denied: every reviewer the grant left out, kept across attempts
     while True:
         try:
             return reviewer, is_fallback, call(reviewer), tried
@@ -2254,7 +2254,7 @@ def run_with_fallback(builder, packet, reviewer, is_fallback, call):
             if e.outcome not in {"review_unavailable", "unusable"} or os.environ.get("GSTACK_REVIEWER"):
                 raise
             later = FALLBACK_CHAIN[FALLBACK_CHAIN.index(reviewer) + 1:] if reviewer in FALLBACK_CHAIN else []
-            nxt, denied = None, []
+            nxt = None
             for t in later:
                 if t in REVIEWERS and family(t) != family(builder):
                     try:
@@ -2741,9 +2741,8 @@ def add_second_reviewer(record, packet, builder, first, call, raw, prior, dispos
                 raise
             record["reviewers"].remove(entry)   # it reviewed nothing
             passed.append({"tool": second, "outcome": e.outcome, "why": e.detail[-300:]})
+            record["second_fallbacks"] = passed
             down.add(second)
-    if passed:
-        record["second_fallbacks"] = passed
     save(2, res[0])   # XE-075.4: on disk before anything can raise
     entry["model"] = res[1]
     if examined is not None:   # review F3: the second reviewer is held to the read check the first is

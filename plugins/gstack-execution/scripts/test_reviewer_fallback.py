@@ -135,6 +135,7 @@ class Fallback(unittest.TestCase):
         self.assertEqual(r["outcome"], "no_blocking_findings", r.get("error"))
         self.assertEqual([x["tool"] for x in r["reviewers"]], ["openrouter-gpt"])
         self.assertEqual([x["tool"] for x in r["shortfall"]["unavailable"]], ["openrouter-gemini"])
+        self.assertEqual(r["second_fallbacks"], r["shortfall"]["unavailable"])
 
     def test_a_lane_review_falls_back_too(self):
         r = self.round(FULL, lanes=2)
@@ -145,6 +146,23 @@ class Fallback(unittest.TestCase):
         r = self.round(LAST_NIGHT, no_fallback="client code, Codex only")
         self.assertEqual(r["outcome"], "review_unavailable")
         self.assertIn("fallback not tried: openrouter-gpt", r["error"])
+
+    def test_a_skipped_reviewer_is_still_named_after_a_later_one_was_tried(self):
+        self.refused = {"google"}
+        r = self.round(["codex", "openrouter-gemini"], no_fallback="no GPT for this code")
+        self.assertEqual((r["outcome"], r["fallbacks"][0]["to"]), ("review_unavailable", "openrouter-gemini"))
+        self.assertIn("fallback not tried: openrouter-gpt", r["error"])
+        self.assertIn("Don't wait", r["error"])
+
+    def test_a_forced_reviewer_waives_only_the_refusal(self):
+        self.env["GSTACK_REVIEWER"] = "openrouter-gpt"
+        r = self.round(["openrouter-gpt"], risky=True)
+        self.assertEqual((r["outcome"], r["reviewer"]), ("no_blocking_findings", "openrouter-gpt"), r.get("error"))
+        self.assertEqual(r["shortfall"]["reasons"], ["risky"])
+        self.env["GSTACK_REVIEWER"] = "claude"
+        r = self.open(["claude"])
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("reviewer_not_independent", r.stdout + r.stderr)
 
     def test_the_error_survives_a_process_boundary(self):
         e = pickle.loads(pickle.dumps(pr.ReviewError("review_unavailable", "x")))
