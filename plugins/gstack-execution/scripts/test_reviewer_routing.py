@@ -80,7 +80,7 @@ def test_open_records_which_independence_was_obtained():
            "release_owner": "dorianatmoxywolf", "prior_findings": [],
            "data_use": {"owner": "dorianatmoxywolf", "classification": "internal",
                         "allow_repository": True, "allow_history": True,
-                        "allowed_tools": ["claude", "codex", "gemini"], "allowed_commands": [],
+                        "allowed_tools": ["claude", "codex", "gemini"], "no_fallback": "fixture", "allowed_commands": [],
                         "output_roots": ["/tmp"]}}
     with _on_path("claude"):   # XE-075: a gemini builder, the preferred codex absent
         tool, fb = pr.choose_reviewer("gemini")

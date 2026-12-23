@@ -39,7 +39,7 @@ def open_review(criteria, override=False):
           "repos": [{"path": str(d), "base": base, "head": head}], "changed_behavior": "b",
           "exclusions": [], "tests": {}, "release_owner": "dorianatmoxywolf", "coverage": {"status": "checked", "criteria": [{"item": "fixture", "criterion_no": 1, "declared": "fixture", "probability": 1.0}]},
           "data_use": {"owner": "dorianatmoxywolf", "classification": "internal", "allow_repository": True,
-                       "allow_history": True, "allowed_tools": ["codex", "claude", "openrouter-gpt"]}}
+                       "allow_history": True, "allowed_tools": ["codex", "claude", "openrouter-gpt"], "no_fallback": "fixture"}}
     f = d / "packet.json"; f.write_text(json.dumps(pk))
     pr.REVIEW_DIR = Path(tempfile.mkdtemp())   # read at import; set per test, never a session home
     a = SimpleNamespace(packet=str(f), builder="claude", max_rounds=3, timeout=900,
