@@ -163,7 +163,7 @@ def absorb(text, bundle=BUNDLE):
         r = {**r, X + "source": source, X + "prose-home": home, X + "check": chk, X + "status": status}
         if status == "planned" and r[X + "outcome"] == "check":
             r[X + "outcome"] = "check-to-build"  # a repeat got past the check
-        if status == "planned" and r[X + "outcome"] == "retired":
+        if status == "planned" and chk.startswith("retired:"):  # on the text: `apply` absorbs the same row twice
             r[X + "outcome"], r[X + "check"] = "check-to-build", ""  # corrected again, so back in force
         out[n] = render(r)
     for n, text in out.items():
