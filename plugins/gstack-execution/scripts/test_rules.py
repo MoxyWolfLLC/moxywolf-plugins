@@ -152,6 +152,14 @@ class Correct(unittest.TestCase):
         self.assertEqual(rules[n][R.X + "outcome"], "check-to-build")
         self.assertIn("again 2026-12-23", rules[n][R.X + "source"])
 
+    def test_a_repeat_of_a_retired_rule_puts_it_back_in_force(self):
+        n, r = next((n, r) for n, r in R.load().items() if r[R.X + "outcome"] == "retired")
+        item = {k: v for k, v in self.NEW.items() if k != "outcome"}
+        lines, rules = self.go({**item, "rule": r["title"], "applies-to": r[R.X + "applies-to"]})
+        self.assertTrue(lines[0].startswith("build | "))
+        self.assertEqual([rules[n][R.X + k] for k in ("status", "outcome", "check")], ["planned", "check-to-build", ""])
+        self.assertIn(f"({n}.md)", "\n".join(R.lookup(rules, r[R.X + "applies-to"][0])))
+
     def test_a_rule_that_fails_its_check_leaves_nothing_written(self):
         for bad in ({"outcome": "someday"}, {"exception-to": ["no-such-rule"]}, {"applies-to": ["fly"]}):
             with self.subTest(bad=bad):
