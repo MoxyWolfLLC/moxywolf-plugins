@@ -226,20 +226,19 @@ ADDITIVE = re.compile("|".join((
     r"begin|commit", r"set (?:local )?(?:lock|statement)_timeout (?:=|to) .+",
     rf"create schema {_IF}{_NAME}", rf"create extension {_IF}{_NAME}(?: with)?(?: schema {_NAME})?",
     rf"create type {_NAME} as (?:enum )?\(\)", rf"alter type {_NAME} add value .+", rf"create sequence .+",
-    r"create (?:unlogged )?table (?!.*\b(?:as|partition of)\b).+", r"create (?:or replace )?(?:function|procedure|view|(?:constraint )?trigger) .+",
+    r"create (?:unlogged )?table (?!.*\b(?:as|partition of)\b).+", r"create (?:or replace )?(?:function|procedure|view|(?:constraint )?trigger) (?!\S*pg_catalog).+",
     r"create policy .+", r"comment on .+", r"grant .+", r"revoke .+", r"alter default privileges .+",
     rf"alter publication {_NAME} add table .+", r"drop (?:policy|trigger|function|procedure|index|view) (?!.*\bcascade\b).+")))
 ALTERS = re.compile(rf"alter table {_IF}(?:only )?{_NAME} (.+)")
 ALTER_ACTION = re.compile("|".join((
     r"add .+", r"(?:enable|force) row level security", rf"drop constraint {_IF}{_NAME}",
     rf"alter (?:column )?{_NAME} (?:set default .+|drop default|set not null|drop not null)")))
-INDEXES = re.compile(rf"create (?:unique )?index (?:concurrently )?{_IF}(?:{_NAME} )?on (?:only )?{_NAME} ?(.+)")
-# What may stand before a parenthesis where Postgres works an expression out on rows already stored: SQL's own
-# words and types, and its built-in functions. A function of the repository's own there could run anything.
-ON_ROWS = frozenset("""add key unique check foreign primary references constraint using include with where and or not in any all array then
-    else when on by default distinct identity column null btree gin gist hash brin hnsw ivfflat spgist varchar character char varying bit numeric
-    decimal float time timestamp timestamptz interval vector now lower upper coalesce nullif length char_length btrim trim concat greatest least
-    gen_random_uuid cardinality array_length jsonb_typeof jsonb_array_length to_tsvector date_trunc""".split())
+INDEXES = re.compile(rf"create (?:unique )?index (?:concurrently )?{_IF}(?:{_NAME} )?on (?:only )?{_NAME}(?: using {_NAME})? ?(\(.+)")
+# Postgres's reserved words that may stand before a parenthesis where it works an expression out on rows already
+# stored. No function can have one of these names, so nothing there runs a function of the repository's own.
+RESERVED = frozenset("""check unique references constraint using with where and or not in any all array then else when on default distinct
+    null varchar character char bit numeric decimal float time timestamp interval""".split())
+MIGRATION_FILE = re.compile(r"(?:.*/)?supabase/migrations/[^/]+\.sql")   # Postgres, whose text `erases` reads
 DELETES_LINE = re.compile(r"^\s*[-*]\s+Deletes:\s*(`[^`]+`(?:\s*,\s*`[^`]+`)*)\.?\s*$", re.M)
 
 
@@ -278,28 +277,34 @@ def production_untouched(brief):
 def erases(sql):
     """The first statement of a migration that may erase stored data, or None when each one is on the short
     list of those that can't. ponytail: a reader of statements, not a SQL parser, so what it can't read asks;
-    an operator, type or function already in the database that runs code under a built-in's name isn't seen."""
+    an operator, cast or trigger already in the database that runs code isn't seen."""
     def outer(s):                                        # without what's in parentheses, which can't be its own words
         before = None
         while s != before:
             before, s = s, re.sub(r"\([^()]*\)", "\x00", s)
         return " ".join(s.replace("\x00", " () ").split())
-    # an escape string, whose quotes this can't follow, keeps its quote and is refused below
-    text = SQL_TOKENS.sub(lambda m: " " if m.group(1) else " _text_ " if m.group(2) else m.group(0) if m.group(4) is None
-                          else "_q_" + re.sub(r"\W", "_", m.group(4)), sql)
-    if odd := re.search(r"""['"$\\]|/\*|\*/""", text):
+    def token(m):                                        # what's kept here is refused below
+        comment, string, dollar, name = m.groups()
+        if comment:
+            return "/*" if re.match(r"/\*M?!", comment) else " "         # MySQL runs what's inside these
+        if string:
+            return "\\" if "\\" in string and not dollar else " _text_ "
+        return m.group(0) if name is None else "_q_" + re.sub(r"\W", "_", name)     # an escape string keeps its quote
+    text = SQL_TOKENS.sub(token, sql)
+    if odd := re.search(r"""['"$\\]|/\*|\*/|\bu&""", text, re.I):
         return f"text it can't read, at {odd.group(0)}"
     for part in text.split(";"):
         whole = re.sub(r"\s*\.\s*", ".", " ".join(part.lower().split()))
         flat = outer(whole)
-        made = re.match(r"create (?:or replace )?function (?:\w+\.)?(?:_q_)?(\w+)", flat)
-        if not flat or ADDITIVE.fullmatch(flat) and not (made and made.group(1) in ON_ROWS):
+        if not flat or ADDITIVE.fullmatch(flat):
             continue
         alter, index = ALTERS.fullmatch(flat), INDEXES.fullmatch(whole)
         if index or alter and all(ALTER_ACTION.fullmatch(a.strip()) for a in alter.group(1).split(",")):
             rows = re.sub(rf"\breferences {_NAME}|:: ?{_NAME}", "references", index.group(1) if index else whole)
+            rows = re.sub(r"\b(?:primary|foreign) key\b|(?<=\) )include\b|\bas identity\b|\bcharacter varying\b", "unique", rows)
+            rows = re.sub(r"(?<![\w.])(?:now|gen_random_uuid) ?\(\)", "null", rows)    # with nothing passed, the name finds Postgres's own
             dotted = r"[^\W\d]\w*\.\w|\)\."              # `t.f` can call f(t)
-            if set(re.findall(r"([\w.]+) ?\(", rows)) <= ON_ROWS and len(re.findall(dotted, rows)) == len(re.findall(dotted, outer(rows))):
+            if set(re.findall(r"([\w.]+) ?\(", rows)) <= RESERVED and len(re.findall(dotted, rows)) == len(re.findall(dotted, outer(rows))):
                 continue
         return whole[:80]
     return None
@@ -364,9 +369,12 @@ def _goal_authority(out, repo, name, pr, get, owner, heads):
     out.update(approval_pr=record.get("approval_pr") or adding, approval_review=record.get("review_id"),
                approval_head=record.get("approval_head") or record.get("head"))
 
-    def on_main(f):
-        return gb._decode(need(f"repos/{name}/contents/goals/{goal_id}/{f}?ref=main"))
-    brief, plan = on_main("GOAL.md"), on_main("PLAN.md")
+    def approved(f):                                     # at the approved head, which can't change after verify read it
+        text = gb._decode(need(f"repos/{name}/contents/goals/{goal_id}/{f}?ref={record['head']}"))
+        if not text.strip():
+            raise Refused(f"goals/{goal_id}/{f} came back empty")
+        return text
+    brief, plan = approved("GOAL.md"), approved("PLAN.md")
     names = {e["name"] for e in need(f"repos/{name}/contents/goals?ref=main")}
     if get(f"repos/{name}/contents/goals/{goal_id}/HALT?ref=main") is not None:
         bad(f"goals/{goal_id}/HALT is on main")
@@ -412,6 +420,10 @@ def _goal_authority(out, repo, name, pr, get, owner, heads):
             text = ge.at(repo["path"], tip, f)
             if text is None:                             # nothing left to read, and a database may already hold it
                 bad(f"it removes the migration {f}, which is the Release Owner's call")
+                continue
+            mode = ge.git(repo["path"], "ls-tree", tip, "--", f)[:6]
+            if not MIGRATION_FILE.fullmatch(f) or mode not in ("100644", "100755"):
+                bad(f"{f} isn't a regular .sql file in supabase/migrations/, the only kind the gate can read")
                 continue
             found = erases(text)
             if found:

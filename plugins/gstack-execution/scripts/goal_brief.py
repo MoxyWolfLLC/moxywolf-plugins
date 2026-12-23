@@ -557,8 +557,13 @@ def github(token):
 
 
 def _decode(content_json):
+    """A file's text from GitHub's contents API. Past 1 MB it answers with encoding `none` and no text, which
+    is unread, never empty (GA-014)."""
     import base64
-    return base64.b64decode(content_json.get("content", "")).decode() if content_json.get("content") else ""
+    data = base64.b64decode(content_json.get("content") or "")
+    if content_json.get("encoding", "base64") != "base64" or len(data) != content_json.get("size", len(data)):
+        raise ValueError(f"GitHub sent {content_json.get('path', 'a file')} without its text")
+    return data.decode()
 
 
 def _tests_text(get, repo, goal_id, ref):

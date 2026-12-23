@@ -456,7 +456,7 @@ ERASES = ("drop table t", "alter table t drop column c", "alter table t drop c",
           "comment on table t is e'a'\n'\\''; drop table t; --'", "create function pg_catalog.now() returns int language sql as $$ select 1 $$",
           'create function U&"\\006cength"(int) returns int language sql as $$ select 1 $$', "comment on table t is U&'x'",
           "alter table t add check (length(id) > 0)", "alter table t add check (key(id) > 0)", "alter table t add check (hash (id) > 0)",
-          "alter table t add check (vector(id) > 0)", "alter table t add check (now(id) > 0)", "create index on t (lower(id))", "create index on t (id) where include(id)",
+          "alter table t add check (vector(id) > 0)", "alter table t add check (now(id) > 0)", "alter table t add c int default public.now()", "create index on t ((t.f)) include (id)", "create index on t (lower(id))", "create index on t (id) where include(id)",
           "/*!50000 drop table t */", "/*M! drop table t */", "comment on table t is '\\''; drop table t; -- '", "alter table t add check (t.f > 0)",
           "alter table t add check ((t).f > 0)", 'alter table t drop "constraint" restrict', "set standard_conforming_strings = off",
           "\\i other.sql", "op.drop_table('t')", "nonsense")
