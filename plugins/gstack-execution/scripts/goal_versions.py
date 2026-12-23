@@ -58,6 +58,28 @@ def base_has(repo, base, commit):
     return False
 
 
+def only_here(repo):
+    """What this clone holds and origin doesn't, for a person to look at: refs with commits no origin branch or kept
+    version has, other worktrees' detached commits, and each worktree's uncommitted files. Nothing is changed."""
+    out = git(repo, "-c", "log.showSignature=false", "log", "--all", "--format=%H|%P|%D", "--decorate=full", "--not", f"--glob={HEADS}", f"--glob={SEEN}")
+    rows = [ln.split("|", 2) for ln in out.splitlines()]
+    parents = {p for _, ps, _ in rows for p in ps.split()}
+    refs = []
+    for sha, _, names in rows:
+        named = [n.removeprefix("HEAD -> ").removeprefix("tag: ") for n in names.split(", ") if n and n != "HEAD"]
+        refs += named or ([f"detached commit {sha[:12]}"] if sha not in parents else [])
+    files = []
+    for ln in git(repo, "worktree", "list", "--porcelain").splitlines():
+        if ln.startswith("worktree "):
+            at = ln.removeprefix("worktree ")
+            if Path(at).exists():                            # one whose folder is gone has nothing to read
+                state = git(at, "status", "--porcelain", ok=True)
+                files += [f"{at} (can't be read)"] if state is None else [f"{at}: {f.split(maxsplit=1)[-1]}" for f in state.splitlines()]
+    return [f"{what}, so not in the kept version, and left as they are: {', '.join(found[:20])}"
+            + (f" and {len(found) - 20} more" if len(found) > 20 else "")
+            for what, found in (("commits origin doesn't have", refs), ("files not committed", files)) if found]
+
+
 def usd(value):
     if value == "unknown":
         return value
@@ -146,7 +168,7 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
     kept = [{"name": n, "monthly_usd": usd(cost)} for n, cost, _ in resources]
     git(repo, "fetch", "-q", "--no-tags", "--prune", "origin", f"+refs/heads/*:{HEADS}/*")
     # before anything is pushed: a bare repository has no work tree, and a shallow one can't show an earlier restart
-    loose = [ln.split(maxsplit=1)[-1] for ln in git(repo, "status", "--porcelain").splitlines()]
+    git(repo, "status", "--porcelain")
     if git(repo, "rev-parse", "--is-shallow-repository") != "false":
         raise Refused("this is a shallow clone, so an earlier restart may not show; run git fetch --unshallow first")
     branch, tag = f"goal/{goal_id}", f"attempt/{goal_id}/1"
@@ -172,7 +194,9 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
         if Decimal(spent) >= gr.gs.STOP_AT * cap:
             raise Refused(f"spend reached its stop, which ends the goal (XE-049.6): ${spent} of the ${cap} Spend cap (stop at 80%)")
     notes = []
-    record = next((v for v in versions(repo) if v["tag"] == tag), None)
+    seen = versions(repo)
+    here = only_here(repo)                                 # read before the push, so nothing can fail between it and the state
+    record = next((v for v in seen if v["tag"] == tag), None)
     begun = f"{goal_id}: start over from {base}"            # stays in the branch's history if the tag is ever deleted
     done = record or begun in git(repo, "log", "--format=%s", tip).splitlines()   # all of it: a merged stage puts it on the base too
     # with a run state that doesn't know of it, it's a first try that stopped before the state was written
@@ -184,21 +208,10 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
             raise Refused(f"{dropped} isn't on origin; push the failed item's branch first")
         if git(repo, "merge-base", "--is-ancestor", tip, old, ok=True) is None:
             raise Refused(f"{dropped} doesn't hold everything on {branch}; the kept version must")
-        # What's checked out, the goal branch and any local branch built on this attempt must be on origin whole. Other
-        # branches may belong to other work, so the ones the kept version leaves out are named, not refused.
-        first = git(repo, "rev-list", "--reverse", f"{start}..{old}").splitlines()[:1]
-
-        def names(*which):
-            return git(repo, "for-each-ref", "--format=%(refname:lstrip=2)", *which).splitlines()
-
-        here = names("refs/heads")
-        ahead = [b for b in here if git(repo, "rev-list", "-1", f"refs/heads/{b}", "--not", f"--glob={HEADS}")]
-        ours = {branch, *(names(f"--contains={first[0]}", "refs/heads") if first else ())} & set(ahead)
-        if git(repo, "rev-list", "-1", "HEAD", "--not", f"--glob={HEADS}"):
-            ours.add("HEAD")
-        if ours:
-            raise Refused(f"local {', '.join(sorted(ours))} has commits origin doesn't; push them first, so the kept version has them")
-        aside = names(f"--contains={first[0]}", f"--no-merged={old}", HEADS) if first else []
+        mine = [ref for ref in ("HEAD", f"refs/heads/{branch}") if git(repo, "rev-parse", "-q", "--verify", ref, ok=True)
+                and git(repo, "rev-list", "-1", ref, "--not", f"--glob={HEADS}")]
+        if mine:
+            raise Refused(f"local {', '.join(mine)} has commits origin doesn't; push them first, so the kept version can have them")
         if base_has(repo, start, old):
             raise Refused(f"{branch} has nothing {base} doesn't; name the failed item's commit with --head")
         made = [f for f in git(repo, "log", "--format=", "-c", "--name-only", f"{start}..{old}").splitlines()   # every commit, merges too: one may be removed again
@@ -215,15 +228,14 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
         git(repo, "push", "-q", "--atomic", "--no-follow-tags", f"--force-with-lease=refs/heads/{branch}:{tip}", "origin",
             f"{kept_tag}:refs/tags/{tag}", f"{new}:refs/heads/{branch}")
         record["commit"] = old
+        first = git(repo, "rev-list", "--reverse", f"{start}..{old}").splitlines()[0]
+        aside = git(repo, "for-each-ref", "--format=%(refname:lstrip=2)", f"--contains={first}", f"--no-merged={old}", HEADS).splitlines()
         if aside:
             notes.append(f"built on this attempt, on origin and not in the kept version: {', '.join(aside)}")
-        if ahead:
-            notes.append(f"local branches with commits origin doesn't have, not in the kept version: {', '.join(ahead)}")
     since = git(repo, "rev-list", f"{record['start']}..{tip}").splitlines() if done else []   # a first try got as far as the push
     if since:
         notes.append(f"built on {branch} since the first try and counted for no item, so check it before item 1: {', '.join(c[:12] for c in since)}")
-    if loose:
-        notes.append(f"not committed, so not in the kept version, and left as they are in {repo}: {', '.join(loose)}")
+    notes += here
     if state:
         d = gr.run_dir(goal_id)
         # ponytail: a goal has one coordinator, so this check stands in for a lock; add one if two ever share a run
