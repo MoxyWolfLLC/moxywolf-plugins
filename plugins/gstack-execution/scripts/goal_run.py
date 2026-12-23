@@ -796,15 +796,19 @@ def current_item(state, item, merging=True):
     return remaining
 
 
+OUT_OF_ROUNDS = re.compile(r"rounds?[\s_-]*exhausted|review[\s_-]*cap\b|out of (review )?rounds", re.I)
+
+
 def failed(goal_id, item, reason, build=False):
     """An item build that ended without a merge ends the run. `build`: the code itself couldn't be made to
     work, so the run may start over (GO-039); a review out of rounds or anything else is reported."""
     state = load(goal_id)
     current_item(state, item, merging=False)
-    if "rounds_exhausted" in reason:
+    capped = OUT_OF_ROUNDS.search(reason)
+    if capped:
         escalate(state, "review_cap", f"Item {item} reached the review cap: {reason}")
     return end(state, "stopped", f"item {item} ended without a merge: {reason}",
-               may_restart=build and "rounds_exhausted" not in reason)
+               may_restart=build and not capped)
 
 
 def blocked(goal_id, item, reason):
@@ -814,7 +818,7 @@ def blocked(goal_id, item, reason):
     if not state.get("parallel"):
         raise Refused("blocked is for a parallel run; a serial item that can't go on is failed")
     current_item(state, item, merging=False)
-    escalate(state, "review_cap" if "rounds_exhausted" in reason or "review cap" in reason else "item_blocked",
+    escalate(state, "review_cap" if OUT_OF_ROUNDS.search(reason) else "item_blocked",
              f"Item {item} is blocked: {reason}. Independent items continue; its dependents wait.")
     save(state)
     return {"item": item, "blocked": reason}

@@ -6,8 +6,9 @@
         [--spent-usd <total so far>] [--head <the failed item's commit, when it never reached goal/<id>>]
       Keeps origin's goal/<id> as the annotated tag attempt/<id>/1 and puts one new commit on goal/<id> whose
       files are origin/<the goal's base>'s, in one push that does both or neither, so the next attempt starts
-      clean and stages already merged stay. No history is rewritten, reset or deleted. The goal, its tests, its spending and its counts carry
-      over: a goal run by goal_run.py keeps its state folder, and in local mode --spent-usd says the total.
+      clean and stages already merged stay. No history is rewritten, reset or deleted. The goal, its tests, its
+      limits and its spending carry over: a goal run by goal_run.py keeps its state folder, and in local mode
+      --spent-usd says the total, which can't be checked, only held to the brief's Spend cap.
       Once per goal. Run it under agent_token.py exec, like any push. Safe to run again after a failure.
   goal_versions.py list <repo-dir>
       Every kept version, why it was dropped, what it still holds and what that costs a month.
@@ -25,12 +26,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import goal_brief as gb  # noqa: E402
+import goal_clock  # noqa: E402
 import goal_envelope as ge  # noqa: E402
 import goal_run as gr  # noqa: E402
 import peer_review as pr  # noqa: E402
 
 Refused = gr.Refused
 SEEN = "refs/goal-versions"   # origin's attempt/* tags, as last fetched
+HEADS = "refs/goal-heads"     # origin's branches, apart from refs/remotes so a prune drops no reference anyone else keeps
 FIELDS = {"goal", "attempt", "why", "next", "base", "start", "spent_usd", "spend_lines", "resources"}
 
 
@@ -39,6 +42,20 @@ def git(repo, *args, ok=False, text=None):
     if r.returncode and not ok:
         raise Refused(f"git {args[0]} failed: {r.stderr.strip()}")
     return r.stdout.strip() if not r.returncode else None
+
+
+def base_has(repo, base, commit):
+    """True when some commit on base already held everything in `commit`, however it was merged: merging `commit`
+    into it changes nothing. Each base commit is asked, so later work on the same lines doesn't hide a squash.
+    ponytail: a squash whose conflicts were settled by hand isn't seen; GitHub's merge record would show it."""
+    fork = git(repo, "merge-base", base, commit)
+    for c in [base, *git(repo, "rev-list", "--first-parent", f"{fork}..{base}").splitlines()]:
+        r = subprocess.run(["git", "-C", str(repo), "merge-tree", "--write-tree", c, commit], capture_output=True, text=True)
+        if r.returncode not in (0, 1):                     # 1 is a conflict
+            raise Refused(f"git merge-tree failed (it needs git 2.38 or later): {r.stderr.strip()}")
+        if not r.returncode and r.stdout.strip() == git(repo, "rev-parse", f"{c}^{{tree}}"):
+            return True
+    return False
 
 
 def usd(value):
@@ -97,6 +114,12 @@ def may_restart(state):
     running = gr.runs_in_progress()                        # GO-031: a stopped run becomes a running one again
     if state["goal"] not in running and len(running) >= gr.RUN_CAP:
         raise Refused(f"{len(running)} goal runs are in progress: {', '.join(running)}")
+    if any(m.get("trigger") == "review_cap" for m in state.get("messages", [])):   # a blocked item leaves a parallel run open
+        raise Refused("an item's review rounds ran out, which ends the goal and is reported (XE-049.6)")
+    if len(state["done"]) >= state["max_items"] and len(state["done"]) < len(state["items"]):   # next would end it as exhausted
+        raise Refused(f"the goal's Max items ({state['max_items']}) are used with plan items left; end the goal and report it")
+    if goal_clock.phase(goal_clock.read(str(d))) != "running":
+        raise Refused("the goal's time budget is in wrap-up or over, so no new attempt starts")
     if stop:
         raise Refused("spend reached its stop, which ends the goal (XE-049.6): " + "; ".join(reasons))
     return totals
@@ -114,14 +137,17 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
         raise Refused("each resource holds `test` or `retained` content")
     if len({n for n, _, _ in resources}) != len(resources):
         raise Refused("two resources have the same name; name each one so it can be found")
+    if spent == "unknown":
+        raise Refused("'unknown' isn't an amount in dollars; without the total a goal can't be held to its cap")
+    spent = usd(spent) if spent is not None else None
     kept = [{"name": n, "monthly_usd": usd(cost)} for n, cost, _ in resources]
-    git(repo, "fetch", "-q", "--no-tags", "--prune", "origin", "+refs/heads/*:refs/remotes/origin/*")
+    git(repo, "fetch", "-q", "--no-tags", "--prune", "origin", f"+refs/heads/*:{HEADS}/*")
     branch, tag = f"goal/{goal_id}", f"attempt/{goal_id}/1"
-    tip = git(repo, "rev-parse", "-q", "--verify", f"refs/remotes/origin/{branch}^{{commit}}", ok=True)
+    tip = git(repo, "rev-parse", "-q", "--verify", f"{HEADS}/{branch}^{{commit}}", ok=True)
     if not tip:
         raise Refused(f"origin has no {branch}")
     base = base_of(repo, goal_id, branch)
-    start = git(repo, "rev-parse", f"refs/remotes/origin/{base}^{{commit}}")
+    start = git(repo, "rev-parse", f"{HEADS}/{base}^{{commit}}")
     state = run_state(repo, goal_id, start)
     if state and state.get("attempts"):
         raise Refused(f"{goal_id} already started over once; end the goal and report it")
@@ -131,9 +157,16 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
         spent = may_restart(state).get("total")
     elif spent is None:
         raise Refused("local mode keeps no spending record: pass --spent-usd with the goal's total so far, which carries over")
+    else:
+        try:
+            cap = gr.gs.limits(git(repo, "show", f"{start}:goals/{goal_id}/GOAL.md"))[1]
+        except (KeyError, AttributeError, InvalidOperation) as e:
+            raise Refused(f"the brief's Spend cap can't be read ({e!r})")
+        if Decimal(spent) >= gr.gs.STOP_AT * cap:
+            raise Refused(f"spend reached its stop, which ends the goal (XE-049.6): ${spent} of the ${cap} Spend cap (stop at 80%)")
     record = next((v for v in versions(repo) if v["tag"] == tag), None)
     begun = f"{goal_id}: start over from {base}"            # stays in the branch's history if the tag is ever deleted
-    done = record or begun in git(repo, "log", "--format=%s", f"{start}..{tip}").splitlines()
+    done = record or begun in git(repo, "log", "--format=%s", tip).splitlines()   # all of it: a merged stage puts it on the base too
     # with a run state that doesn't know of it, it's a first try that stopped before the state was written
     if done and not (state and record and git(repo, "merge-base", "--is-ancestor", record["start"], tip, ok=True) is not None):
         raise Refused(f"{goal_id} already started over once ({tag}); end the goal and report it")
@@ -142,12 +175,15 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
         if mine and git(repo, "merge-base", "--is-ancestor", mine, tip, ok=True) is None:
             raise Refused(f"local {branch} has commits origin doesn't; push them first, so the kept version has them")
         old = git(repo, "rev-parse", "-q", "--verify", f"{dropped}^{{commit}}", ok=True) if dropped else tip
-        if not old or not git(repo, "for-each-ref", f"--contains={old}", "refs/remotes/origin"):
+        if not old or not git(repo, "for-each-ref", f"--contains={old}", HEADS):
             raise Refused(f"{dropped} isn't on origin; push the failed item's branch first")
         if git(repo, "merge-base", "--is-ancestor", tip, old, ok=True) is None:
             raise Refused(f"{dropped} doesn't hold everything on {branch}; the kept version must")
-        if git(repo, "merge-base", "--is-ancestor", old, start, ok=True) is not None:
+        if base_has(repo, start, old):
             raise Refused(f"{branch} has nothing {base} doesn't; name the failed item's commit with --head")
+        made = [f for f in git(repo, "diff", "--name-only", f"{start}...{old}").splitlines() if "supabase/migrations/" in f]
+        if made and not kept:
+            raise Refused(f"the attempt holds a database migration ({made[0]}): name the database it ran on with --resource, a local one at 0")
         new = git(repo, "commit-tree", f"{start}^{{tree}}", "-p", tip, "-p", start, "-F", "-",
                   text=f"{begun}\n\nThe dropped attempt is kept as {tag}.\nWhy: {why}\nNext: {then}\n")
         record = {"goal": goal_id, "attempt": 1, "why": why, "next": then, "base": start, "start": new, "spent_usd": spent,
@@ -158,6 +194,13 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
         git(repo, "push", "-q", "--atomic", "--no-follow-tags", f"--force-with-lease=refs/heads/{branch}:{tip}", "origin",
             f"{kept_tag}:refs/tags/{tag}", f"{new}:refs/heads/{branch}")
         record["commit"] = old
+    notes = []
+    since = git(repo, "rev-list", f"{record['start']}..{tip}").splitlines() if done else []   # a first try got as far as the push
+    if since:
+        notes.append(f"built on {branch} since the first try and counted for no item, so check it before item 1: {', '.join(c[:12] for c in since)}")
+    loose = [ln.split(maxsplit=1)[-1] for ln in git(repo, "status", "--porcelain").splitlines()]
+    if loose:
+        notes.append(f"not committed, so not in the kept version, and left as they are in {repo}: {', '.join(loose)}")
     if state:
         d = gr.run_dir(goal_id)
         # ponytail: a goal has one coordinator, so this check stands in for a lock; add one if two ever share a run
@@ -171,7 +214,7 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
                      main_at_start=record["base"])
         state["delivery"]["changes"]["final"]["base"] = record["base"]
         gr.save(state)
-    return {"kept": tag, "commit": record["commit"], "branch": branch, "head": record["start"], "spent_usd": record["spent_usd"],
+    return {"kept": tag, "commit": record["commit"], "branch": branch, "head": record["start"], "spent_usd": record["spent_usd"], "notes": notes,
             "next": f"build from the new start: git fetch origin, then git merge --ff-only origin/{branch} in any checkout of it"}
 
 
@@ -179,13 +222,13 @@ def base_of(repo, goal_id, branch):
     """The approved brief's base branch. The goal branch was cut from it, so both hold the same goal
     folder; when they differ, the goal changed or the build edited its own copy."""
     path = f"goals/{goal_id}"
-    brief = git(repo, "show", f"refs/remotes/origin/{branch}:{path}/GOAL.md", ok=True)
+    brief = git(repo, "show", f"{HEADS}/{branch}:{path}/GOAL.md", ok=True)
     try:
         base = gb.base_branch(brief) if brief is not None else None
     except ValueError as e:
         raise Refused(f"the brief's {e}")
-    tree = [git(repo, "rev-parse", "-q", "--verify", f"refs/remotes/origin/{ref}:{path}", ok=True) for ref in (branch, base)] if base else [None]
-    if base and git(repo, "cat-file", "-e", f"refs/remotes/origin/{base}:{path}/HALT", ok=True) is not None:
+    tree = [git(repo, "rev-parse", "-q", "--verify", f"{HEADS}/{ref}:{path}", ok=True) for ref in (branch, base)] if base else [None]
+    if base and git(repo, "ls-tree", "--name-only", f"{HEADS}/{base}", "--", f"{path}/HALT"):   # a failed read refuses
         raise Refused(f"{path}/HALT is on {base}")
     if not tree[0] or tree[0] != tree[-1]:
         raise Refused(f"{path}/ on {branch} isn't the one on {base or 'its base'}; a changed goal is a new goal")
@@ -216,7 +259,7 @@ def main(argv):
     a = ap.parse_args(argv)
     try:
         out = listing(a.repo) if a.cmd == "list" else restart(
-            a.repo, a.goal, a.why, a.then, a.resource or [], usd(a.spent_usd) if a.spent_usd else None, a.head)
+            a.repo, a.goal, a.why, a.then, a.resource or [], a.spent_usd, a.head)
     except Refused as e:
         print(f"REFUSED: {e}", file=sys.stderr)
         return 1

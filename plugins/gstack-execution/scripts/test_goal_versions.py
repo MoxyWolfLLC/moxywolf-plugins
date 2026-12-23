@@ -181,7 +181,7 @@ class Local(Fixture):
         self.assertEqual((v["tag"], v["commit"], v["why"], v["next"], v["spent_usd"]),
                          ("attempt/g1/1", bad, "the model was wrong", "use one table", "3.10"))
         self.assertEqual((out["recorded_monthly_usd"], out["cost_unknown"]), ("10", ["attempt/g1/1: bucket"]))
-        self.refused("already started over once", spent="4")
+        self.refused("already started over once", spent="3.2")
 
     def test_a_merged_stage_stays_and_retained_content_never_starts_over(self):
         self.local(); self.build()
