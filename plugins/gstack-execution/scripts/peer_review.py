@@ -716,13 +716,18 @@ def _lane_matches(path, globs):
     return any(fnmatch.fnmatch(path, g) or fnmatch.fnmatch("/" + path, g) for g in globs)
 
 
+def _closes(path, globs):
+    """_lane_matches for a rule that closes or widens: `Migrations/` is a migrations folder too (GA-014)."""
+    return _lane_matches(path.lower(), [g.lower() for g in globs])
+
+
 def _goal_opens(path, effect, closed, opens):
     """GA-014: whether an approved goal's authority opens this closed match. By path, only when every
     closed glob the path matches is one the default table opens, so a migration in a payments folder
     stays closed."""
     if effect:
         return effect in (opens.get("effects") or ())
-    hit = [g for g in closed.get("paths") or () if _lane_matches(path, [g])]
+    hit = [g for g in closed.get("paths") or () if _closes(path, [g])]
     return bool(hit) and all(g in (opens.get("paths") or ()) for g in hit)
 
 
@@ -888,7 +893,7 @@ def release_lane(repos, table=None):
                 spec = lanes.get(lane) or {}
                 observe = spec.get("mode") == "observe"   # GA-013.5
                 base = {"lane": lane, "path": path, "repo": Path(repo["path"]).name}
-                if _lane_matches(path, spec.get("paths") or ()):
+                if _closes(path, spec.get("paths") or ()):
                     rec = {**base, "decided_by": "path",
                            **({"goal_opens": True} if lane == "closed" and _goal_opens(path, None, spec, opens) else {})}
                     (would_only if observe else matched).append(rec)
@@ -905,7 +910,7 @@ def release_lane(repos, table=None):
                         would_only.append(rec)
                     if observe:
                         any_observe = True
-                if observe and _lane_matches(path, spec.get("paths") or ()):
+                if observe and _closes(path, spec.get("paths") or ()):
                     any_observe = True
 
     def decide(ms, lt, every_light):
@@ -1031,7 +1036,7 @@ def lane_in_force(lane_record, target, coverage_exception=None, authority=None):
     return "wide" if lane == "closed" and (str(target or "").startswith("goal/") or (authority or {}).get("ok")) else lane
 
 
-def closed_by_goal(repos, owner, given_pr=None, synced=None, relation=None):
+def closed_by_goal(repos, owner, given_pr=None, synced=None, relation=None, criteria=()):
     """GA-014: the goal's authority for a release into main whose lane is closed. None when a closed
     repository's pull request isn't a goal's, so the closed lane reads as it always has; otherwise
     goal_guard.goal_authority's answer, ok only when it's ok for every repository the lane closed on."""
@@ -1046,13 +1051,13 @@ def closed_by_goal(repos, owner, given_pr=None, synced=None, relation=None):
             return {"ok": False, "goal": None, "unreadable": True, "problems": [f"the pull request couldn't be read: {e}"]}
         if not str((pr.get("head") or {}).get("ref") or "").startswith("goal/"):
             return None
-        answers.append(goal_authority_live(r, name, pr, owner, {r["head"], head}, relation))
+        answers.append(goal_authority_live(r, name, pr, owner, {r["head"], head}, relation, criteria))
     if not answers:
         return None
     return {**answers[0], "ok": all(a["ok"] for a in answers), "problems": [p for a in answers for p in a["problems"]]}
 
 
-def goal_authority_live(repo, name, pr, owner, heads, relation=None):
+def goal_authority_live(repo, name, pr, owner, heads, relation=None, criteria=()):
     """goal_guard.goal_authority over GitHub as it is now. In a repository set up for goal mode the
     pull request is at the finalized head the runner recorded, which `relation` vouches for."""
     import goal_guard
@@ -1061,7 +1066,7 @@ def goal_authority_live(repo, name, pr, owner, heads, relation=None):
         return github_get(name, path[len(f"repos/{name}/"):], missing_ok=True)
     if relation and relation(repo["path"], pr):
         heads = heads | {(pr.get("head") or {}).get("sha")}
-    return goal_guard.goal_authority(repo, name, pr, get, owner, heads)
+    return goal_guard.goal_authority(repo, name, pr, get, owner, heads, criteria)
 
 
 def lane_instruction(lane_record, target="main", authority=None):
@@ -4068,6 +4073,8 @@ def cmd_open(a):
         refuse(why)
 
     lane = release_lane(packet["repos"])        # GA-010.2: by code, from the diff, before any model reads it
+    import goal_guard                           # GA-014: the reviewer answers for each migration, whoever wrote the packet
+    packet["acceptance_criteria"] += [q for q in goal_guard.data_questions(packet["repos"], lane) if q not in packet["acceptance_criteria"]]
 
     unevidenced, evidenced = off_repo_verdict(packet)
     if unevidenced and not getattr(a, "accept_off_repo_criterion", False):
@@ -4712,7 +4719,7 @@ def cmd_release(a):
     authority = None
     if (state.get("release_lane") or {}).get("lane") == "closed" and a.target == "main" and not (words or rounds_words):   # GA-014
         authority = closed_by_goal(packet["repos"], state["release_owner"], getattr(a, "pr", None), synced,
-                                   lambda path, pr: finalized_relation(path, state, packet, pr))
+                                   lambda path, pr: finalized_relation(path, state, packet, pr), packet["acceptance_criteria"])
     if lane_in_force(state.get("release_lane"), a.target, authority=authority) == "wide" and not rounds_words:   # GA-011
         failed = wide_gates(state, links, open_unknowns_now, packet["repos"], d)
         if words:   # GA-012.2: the exception answers the coverage gate and nothing else
@@ -4982,7 +4989,7 @@ def cmd_record_release(a):
     if (agent and not words and prepared["target"] == "main" and (state.get("release_lane") or {}).get("lane") == "closed"
             and (prepared.get("goal_authority") or {}).get("ok")):   # GA-014: read again, never taken from the handoff
         # a repository of the packet that the lane didn't close on merges on what the handoff found for the rest
-        authority = (goal_authority_live(repo, name, pr, state["release_owner"], {pr["head"]["sha"]})
+        authority = (goal_authority_live(repo, name, pr, state["release_owner"], {pr["head"]["sha"]}, criteria=packet["acceptance_criteria"])
                      if release_lane([repo])["lane"] == "closed" else prepared["goal_authority"])
         if authority.get("unreadable"):
             raise ReviewError("release_unavailable", "; ".join(authority["problems"]))

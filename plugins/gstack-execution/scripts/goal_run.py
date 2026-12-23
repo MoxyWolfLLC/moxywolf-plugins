@@ -632,7 +632,7 @@ def goal_approval(get, name, path, review, p):
         return {"ok": False, "goal": None, "problems": [f"the review's lane is also closed by {', '.join(map(str, others))}"]}
     head = p["head"]["sha"]
     return gguard.goal_authority({"path": str(path), "head": head}, name, p, get,
-                                 review.get("release_owner"), {head})
+                                 review.get("release_owner"), {head}, (review.get("packet") or {}).get("acceptance_criteria") or ())
 
 
 def may_usage(opts):

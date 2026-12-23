@@ -40,7 +40,7 @@ The builder supplies one packet per completed implementation checkpoint (not per
 | Field | Purpose |
 |---|---|
 | `outcome` | The user outcome in one or two sentences |
-| `acceptance_criteria` | Nonempty list of unique, nonblank statements defining "done" |
+| `acceptance_criteria` | Nonempty list of unique, nonblank statements defining "done". `open` adds one for each migration a goal's approval could open (GA-014) |
 | `release_owner` | Named accountable human's GitHub login; matched to the merge actor when recording release |
 | `repos` | List of `{path, base, head}`. Exact commits, one pair per repository. Approval of one pair never carries to another |
 | `changed_behavior` | What now behaves differently, and the entry points where execution reaches it |

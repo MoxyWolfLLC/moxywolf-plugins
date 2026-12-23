@@ -289,9 +289,9 @@ def erases(sql):
             return "/*" if re.match(r"/\*M?!", comment) else " "         # MySQL runs what's inside these
         if string:
             return "\\" if "\\" in string and not dollar else " _text_ "
-        return m.group(0) if name is None else "_q_" + re.sub(r"\W", "_", name)     # an escape string keeps its quote
+        return m.group(0) if name is None else " _q_" + re.sub(r"\W", "_", name, flags=re.A) + " "     # an escape string keeps its quote
     text = SQL_TOKENS.sub(token, sql)
-    if odd := re.search(r"""['"$\\]|/\*|\*/|\bu&""", text, re.I):
+    if odd := re.search(r"""['"$\\]|/\*|\*/|\b[uU]&|[^\x00-\x7f]""", text):   # Postgres and Python disagree on what other letters are
         return f"text it can't read, at {odd.group(0)}"
     for part in text.split(";"):
         whole = re.sub(r"\s*\.\s*", ".", " ".join(part.lower().split()))
@@ -304,25 +304,49 @@ def erases(sql):
             rows = re.sub(r"\b(?:primary|foreign) key\b|(?<=\) )include\b|\bas identity\b|\bcharacter varying\b", "unique", rows)
             rows = re.sub(r"(?<![\w.])(?:now|gen_random_uuid) ?\(\)", "null", rows)    # with nothing passed, the name finds Postgres's own
             dotted = r"[^\W\d]\w*\.\w|\)\."              # `t.f` can call f(t)
-            if set(re.findall(r"([\w.]+) ?\(", rows)) <= RESERVED and len(re.findall(dotted, rows)) == len(re.findall(dotted, outer(rows))):
+            if set(re.findall(r"([\w.]+) ?\(", rows)) <= RESERVED and len(re.findall(dotted, rows)) == (0 if index else len(re.findall(dotted, outer(rows)))):
                 continue
         return whole[:80]
     return None
 
 
-def goal_authority(repo, name, pr, get, owner, heads=None):
+def keeps_data(f):
+    """The question a review answers for migration `f`, as one of its packet's acceptance criteria."""
+    return f"{f} can't change or erase data already stored"
+
+
+def migration_problem(path, tip, f):
+    """Why the goal's approval can't open migration `f` at `tip`, from its text alone, or None."""
+    text = ge.at(path, tip, f)
+    if text is None:                                     # nothing left to read, and a database may already hold it
+        return f"it removes the migration {f}, which is the Release Owner's call"
+    if not MIGRATION_FILE.fullmatch(f) or ge.git(path, "ls-tree", tip, "--", f)[:6] not in ("100644", "100755"):
+        return f"{f} isn't a regular .sql file in supabase/migrations/, the only kind the gate can read"
+    found = erases(text)
+    return f"{f} may erase stored data ({found}), which is the Release Owner's call" if found else None
+
+
+def data_questions(repos, lane):
+    """The criteria a review must carry for the migrations in it that a goal's approval could open. One
+    `erases` refuses stays the Release Owner's whatever a reviewer says, so it isn't asked about."""
+    files = {m["path"] for m in lane["matched"] if m["lane"] == "closed" and m.get("goal_opens") and not m.get("effect")}
+    return [keeps_data(f) for f in sorted(files) if any(migration_problem(r["path"], r["head"], f) is None for r in repos)]
+
+
+def goal_authority(repo, name, pr, get, owner, heads=None, criteria=()):
     """GA-014: does the Release Owner's approval of a goal cover this goal pull request into main, whose
     lane is closed only by what a goal's approval opens (the lane table's `goal_opens`)? `repo` is
     {path, head}: the checkout and the head the review read. What's judged is the pull request's own range,
     from where it left main to its head, whatever range a caller holds. `pr` is the pull request as GitHub
     has it, `get` reads the API (None on a 404), `heads` are the heads the caller accepts for the pull
-    request (the reviewed one, unless it knows better). Returns {ok, goal, problems, ...} with the
+    request (the reviewed one, unless it knows better), and `criteria` are the acceptance criteria the
+    passing review answered. Returns {ok, goal, problems, ...} with the
     approving review it stands on. Anything that can't be read is a problem, never a pass, and sets
     `unreadable`. It judges the authority alone: the review, its gates and the required checks are the
     callers' own, as in every other lane."""
     out = {"ok": False, "goal": None, "problems": []}
     try:
-        _goal_authority(out, repo, name, pr, get, owner, heads or {repo["head"]})
+        _goal_authority(out, repo, name, pr, get, owner, heads or {repo["head"]}, criteria)
     except (Exception, SystemExit) as e:
         out["unreadable"] = True
         out["problems"].append(f"the goal's approval couldn't be read: {type(e).__name__}: {e}")
@@ -330,7 +354,7 @@ def goal_authority(repo, name, pr, get, owner, heads=None):
     return out
 
 
-def _goal_authority(out, repo, name, pr, get, owner, heads):
+def _goal_authority(out, repo, name, pr, get, owner, heads, criteria):
     from urllib.parse import quote
     import peer_review
     bad = out["problems"].append
@@ -407,7 +431,7 @@ def _goal_authority(out, repo, name, pr, get, owner, heads):
         bad(f"outside the goal's Allowed paths: {', '.join(outside[:5])}" + (f" and {len(outside) - 5} more" if len(outside) > 5 else ""))
 
     opens = json.loads(peer_review.LANE_TABLE_DEFAULT.read_text(encoding="utf-8"))["lanes"]["closed"]["goal_opens"]
-    migrations = sorted({f for f, _, _ in entries if peer_review._lane_matches(f, opens["paths"])})
+    migrations = sorted({f for f, _, _ in entries if peer_review._closes(f, opens["paths"])})
     if migrations:
         if not production_untouched(brief):
             bad("the brief's Non-goals don't say `production: no production deployment, database, ...`, so a migration "
@@ -417,17 +441,11 @@ def _goal_authority(out, repo, name, pr, get, owner, heads):
             bad(f"GitHub records a deployment of main to {live}, so a migration may reach production, which is the "
                 "Release Owner's call")
         for f in migrations:
-            text = ge.at(repo["path"], tip, f)
-            if text is None:                             # nothing left to read, and a database may already hold it
-                bad(f"it removes the migration {f}, which is the Release Owner's call")
-                continue
-            mode = ge.git(repo["path"], "ls-tree", tip, "--", f)[:6]
-            if not MIGRATION_FILE.fullmatch(f) or mode not in ("100644", "100755"):
-                bad(f"{f} isn't a regular .sql file in supabase/migrations/, the only kind the gate can read")
-                continue
-            found = erases(text)
-            if found:
-                bad(f"{f} may erase stored data ({found}), which is the Release Owner's call")
+            problem = migration_problem(repo["path"], tip, f)
+            if problem:
+                bad(problem)
+            elif keeps_data(f) not in criteria:
+                bad(f"the review wasn't asked whether {f} can erase stored data; open a new review, which asks")
 
     deleted = sorted({f for f, effects, _ in entries if "deletes_tracked_file" in effects})
     if deleted:
