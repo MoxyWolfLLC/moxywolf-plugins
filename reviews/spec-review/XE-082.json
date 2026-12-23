@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "0586b210433c4631a2a1a87ece2b0dc0",
+  "review_id": "59832377192945afbefb7182c7cd383b",
   "doc": "DESIGN.md",
   "item": "XE-082",
-  "scope_sha256": "eacddf9066471018bfc7dd6cf8f7f8bcbbfcf4aaaa6082d942adca93e76ffc68",
-  "reviewed_at": "2026-12-23T20:53:50+00:00",
+  "scope_sha256": "0b3fda54c6aa891d75d18bbb08ea8e6e40baa9c79d361c92b9fb82032f052158",
+  "reviewed_at": "2026-12-23T21:48:04+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 3850,
+      "output_tokens": 4354,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 9428,
+      "cache_creation_input_tokens": 9439,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 9428,
+        "ephemeral_5m_input_tokens": 9439,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 9428,
-      "cache_creation_input_tokens": 3890,
+      "cache_read_input_tokens": 9439,
+      "cache_creation_input_tokens": 4394,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 3890,
+        "ephemeral_5m_input_tokens": 4394,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 11806,
-      "output_tokens": 4096,
+      "input_tokens": 12127,
+      "output_tokens": 3023,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,53 +45,96 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 801,
-      "cache_read_input_tokens": 13318,
-      "cache_creation_input_tokens": 105,
+      "output_tokens": 2995,
+      "cache_read_input_tokens": 13833,
+      "cache_creation_input_tokens": 466,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 105,
+        "ephemeral_5m_input_tokens": 466,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 22746,
-    "write": 13423
+    "read": 23272,
+    "write": 14299
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "XE-082 Complexity (Links introduced)",
-        "XE-082.6"
+        "XE-082 Complexity (Direct use)",
+        "XE-082.4"
       ],
-      "question": "The build start passes the rule's 'feedback file' as the brief, but no link shape is declared for it. Where does that file live, and in what format?"
+      "question": "Complexity promises one hook entry, but criterion 4 requires the hook to fire on every tool a pattern covers. Is a single PreToolUse entry with a broad matcher meant, or one entry per tool?"
     },
     {
       "id": "A2",
       "requirements": [
         "XE-082 Complexity (Links introduced)",
-        "XE-082.1"
+        "XE-082.6",
+        "XE-082.7",
+        "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
       ],
-      "question": "Criterion 1 checks links between rules (exceptions, conflicts, merged-into), but Links introduced does not give those keys a declared shape. Which keys carry them, and what value does each hold?"
+      "question": "The build brief uses a 'feedback file' whose shape is not declared. What is it, where does it live, and does it hold session-derived content that criterion 7 says is not copied and that the publish-gate constraint restricts?"
     },
     {
       "id": "A3",
       "requirements": [
-        "XE-082 Complexity (Vocabulary: none; No graph store)",
-        "Test the boundaries before adding item IDs"
+        "XE-082 Complexity (Interfaces)",
+        "XE-082 Complexity (Links introduced)",
+        "XE-082.6"
       ],
-      "question": "Do the typed rule relationships (exceptions, conflicts, merged-into) count as 'graph work' or 'vocabulary work' that the boundary-test rule bars until the tests run? Or are they fields in the item's own records?"
+      "question": "The build start is triggered by an 'open, repeated' line of `rules.py counts`, but no criterion requires or tests `counts`. Interfaces also describes its output only as lines for a person or agent to read. Is `counts` a required subcommand with a declared line shape and its own criterion?"
     },
     {
       "id": "A4",
       "requirements": [
-        "XE-082.4",
-        "Classify individual actions within commands"
+        "XE-082 Complexity (Links introduced)",
+        "XE-082 Complexity (Direct use)",
+        "XE-082.5"
       ],
-      "question": "Does matching a pattern against the whole compound tool call meet the rule to classify individual actions within commands? It does if a refuse-only hook counts as exempt. The plan does not say so."
+      "question": "docs/corrections.md is 'written only by rules.py', yet rules.py calls XE-060's `apply` for the table rows. Does `apply` write the real table (later overwritten), or only the copies, so that rules.py is the sole writer?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "XE-082.7"
+      ],
+      "question": "How is 'missed-at names no person, client or session' checked? It is written in the agent's own words, and no check or criterion enforces it."
+    },
+    {
+      "id": "A6",
+      "requirements": [
+        "XE-082.7",
+        "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
+      ],
+      "question": "The inbox key is a hash over session and text and is written into published rule files. Does that count as transcript-derived data that must pass the publish gate (gitleaks, owner confirmation) before it is committed?"
+    },
+    {
+      "id": "A7",
+      "requirements": [
+        "XE-082.3",
+        "XE-082.4"
+      ],
+      "question": "Lookup excludes merged and retired rules, but criterion 4 says the hook refuses the mistake of every rule that has a pattern. Do merged or retired rules with a pattern still fire the hook?"
+    },
+    {
+      "id": "A8",
+      "requirements": [
+        "XE-082.6",
+        "XE-082 Complexity (Links introduced)"
+      ],
+      "question": "With 'one build per run' and possibly several open, repeated rules, which rule gets the build, and what happens to the others?"
+    },
+    {
+      "id": "A9",
+      "requirements": [
+        "XE-082.6",
+        "XE-082.1"
+      ],
+      "question": "Is 'a check still to build' one of the fixed statuses or outcomes that `check` accepts? Criterion 1 rejects an unknown status and an enforced rule that names no check."
     }
   ]
 }

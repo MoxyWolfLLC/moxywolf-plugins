@@ -4707,7 +4707,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 1. `rules.py check` exits 1 on an unknown action, a missing or unknown outcome, a link to no rule, a conflict named on one side only, an unknown status, and a rule called enforced that names no check. `test_rules.py` runs it on the shipped rules.
 2. The generated corrections table equals what `rules.py table` prints; the test fails on any difference.
-3. `rules.py lookup <action>` prints every rule for that action except those whose outcome is `merged` (folded into the rule that `merged-into` names) with its exceptions and conflicts, and with `--repo` the instruction files that use the rule's terms.
+3. `rules.py lookup <action>` prints every rule for that action except those whose outcome is `merged` (folded into the rule that `merged-into` names) or `retired` (XE-083), with its exceptions and conflicts, and with `--repo` the instruction files that use the rule's terms.
 4. The shared hook refuses the recorded mistake of every rule that has a pattern and allows its near call, fired through `hooks.json` on every tool the pattern covers. The pattern is matched against the whole tool call, compound commands included; the hook only refuses, so it grants nothing that classifying each action would withhold. A broken event is allowed.
 5. `rules.py apply` writes nothing, in the rule files, the shared memory or the table, when any resulting rule fails `check` or when two titles would share a file name. It runs everything, XE-060's `apply` included, on temporary copies, checks the result, and only then writes; the real table is written last, from the rule files.
 6. A repeat sets its rule to planned and, when a check had missed it, to a check still to build. It records where judgment went wrong. The `/correct` run that reopened it then starts the build of its check, one build per run. Running `/correct` is the ask for that build, outside a goal too, and every review, spending and approval gate still applies. Applying a repeat only reopens a rule: a rule's words come from the owner's correction, and retiring one is the owner's decision, inside a goal or out.
@@ -4715,6 +4715,28 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 8. The correction hook logs only what a person typed: a plain prompt, or the message in a wake that is marked human and principal. A message from another session, a relay and a tool report log nothing; what a relay cites was logged where it was typed.
 
 **Known limits, stated:** a pattern sees one tool call, so it can't tell intent, and an edit that adds half of a mistake passes. Nothing makes an agent run the lookup before it acts. Whether the relationships beat a plain lookup by action was not measured on unseen mistakes.
+
+### XE-083 – A rule the owner retires leaves the lookup and keeps their words
+
+**Status:** done on merge of #560. Approved by the Release Owner 2026-12-23: chose "Retire all 12" for the twelve rules XE-082 had proposed.
+
+**Spec:** XE-082 could propose retiring a rule but had no way to record a yes. Now a rule file can say `retired`, with the owner's answer and its date in the check column. The lookup stops listing it. Its file and its table row stay, so the corrections command recognizes the rule if the owner makes the same correction again, and then it is back in force. The twelve rules the owner answered for are marked so. They are facts about how outside tools behaved at one time.
+
+**Complexity:**
+
+- Future-proofing: none.
+- Direct use: one more outcome in `rules.py`, one test class, twelve rule files, and one sentence in `/correct`.
+- Interfaces: none. The table keeps its columns; the words go in its existing `check` column.
+- Vocabulary: none. `retired` joins XE-082's fixed set of outcomes in `rules.py`.
+
+**Links introduced:** none.
+
+**Acceptance criteria**
+
+1. `rules.py lookup` leaves out a rule whose outcome is `retired`, and the generated table keeps its row. This adds to XE-082 criterion 3, which leaves out `merged` rules.
+2. `rules.py check` refuses a `retired` rule unless its status is `prose-only` and its check reads `retired: "<the owner's words>" (<date>)`, and refuses that text on any rule with another outcome.
+3. A repeat of a retired rule, applied by `rules.py apply` through `plugins/gstack-execution/scripts/corrections.py`, puts it back in force: status `planned`, outcome `check-to-build`, and the retirement text cleared.
+4. The twelve rules that were `retire-proposed` when the owner answered are `retired`, and no other rule's outcome changes.
 
 ### XE-079 – A review whose first reviewer can't run goes to OpenRouter, or never opens
 
@@ -5515,6 +5537,7 @@ Opened 2026-12-23 on Dorian's words (11:57 AM PT): "We are going with LeadFeeder
 - 2026-12-22: SM-016 added: project init and session start send questions to Codex, not Dorian. Dorian: “It needs to go into project init as well and session start as well.” The wiring follows Codex's answer (`pi-codex-first-001`), except its advice to change the team rule.
 - 2026-12-23: DC-010 and XE-080 proposed: the ask gate runs on a Project's decision card, and a repeated correction needs a replay of its miss before it counts as enforced. They wait for approval on their pull request, with XE-082.
 - 2026-12-23: XE-082 added: the standing rules move from a table to one OKF file each, with a lookup by action, one shared check and `/correct` writing the files.
+- 2026-12-23: XE-083 added: the owner retired twelve rules, so a rule file can record a retirement with their words and the lookup leaves it out.
 - 2026-12-23: SM-017 added: Claude and Codex read one shared rules file in each repository and project folder. Dorian: “yes”, to the offer quoted in the item.
 - 2026-12-23: XE-079 added: a review that could not fall back to OpenRouter is refused at open, and a second reviewer and a lane review fall back too.
 - 2026-12-23: GA-014 added: the Release Owner's approval of a goal is the instruction to merge its reviewed pull requests into `main`, migrations and the goal's own deletions included, and drafting refuses a plan line that waits on him without naming which of his own calls it is. It amends GA-010 criterion 1, GA-011 criterion 4 and GO-011 criterion 2. Dorian, 2026-12-23: “why would I have to do that if the rule is that I set the goal and then test production afterward?” and “Again, how is that rule going to be fixed permanently for all future goals and all future projects in the plugin?” The design was checked by gpt-6.3-astra, which asked for the brief's own word on production and for the test of who made a deleted file. Merging this pull request with his approving review is his approval of the two protections it loosens.
