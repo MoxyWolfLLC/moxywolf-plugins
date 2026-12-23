@@ -200,9 +200,48 @@ open(a.log, "a").write(json.dumps(row, ensure_ascii=False) + "\\n")
         self.assertAllowed(run(json.dumps(card()), GSTACK_ASK_GATE="off"))
         self.assertDenied(run(json.dumps(card()), GSTACK_ASK_GATE="on"))
 
+    # DC-010: fired through hooks.json, as the harness does it, because the miss was the matcher and
+    # not the script: the script refused this card all along and nothing ever called it.
+    PROJECT_CARD = "mcp__hearthbot__request_decision"
+
+    def fire(self, question):
+        """Each PreToolUse command whose matcher names the project card tool, run on that card; the deny reasons."""
+        root = GATE.parent.parent
+        event = json.dumps({"hook_event_name": "PreToolUse", "tool_name": self.PROJECT_CARD, "tool_input": {
+            "question": question, "recommended": 0, "update_type": "needs_you",
+            "options": [{"label": "Flat", "consequence": "One folder."}, {"label": "Nested", "consequence": "Two."}]}})
+        env = {k: v for k, v in os.environ.items() if k not in ("GSTACK_ASK_GATE", "GSTACK_GATE_LOG")}
+        reasons = []
+        for entry in json.loads((root / "hooks" / "hooks.json").read_text())["hooks"]["PreToolUse"]:
+            if entry["matcher"] != "*" and self.PROJECT_CARD not in entry["matcher"].split("|"):
+                continue
+            for h in entry["hooks"]:
+                r = subprocess.run(h["command"], shell=True, input=event, capture_output=True, text=True,
+                                   env=dict(env, CLAUDE_PLUGIN_ROOT=str(root)), timeout=30)
+                if r.stdout.strip():
+                    reasons.append(self.assertDenied(r))
+        return reasons
+
+    def test_an_unmarked_project_card_is_denied_through_the_hook(self):
+        reasons = self.fire("Choose the file layout for the helper")
+        self.assertEqual(len(reasons), 1, "the project decision card reached him: no hook refused it")
+        self.assertIn("(reserved: <category>)", reasons[0])   # the card has no metadata field to mark
+
+    def test_a_marked_project_card_passes_through_the_hook(self):
+        for q in ("Approve the extra $20? (reserved: spend)", "Choose the layout (escalated: 1a2b3c)",
+                  "Choose the layout (escalated: unrun)  "):
+            with self.subTest(q):
+                self.assertEqual(self.fire(q), [])
+
+    def test_a_bad_or_misplaced_project_mark_is_denied(self):
+        for q in ("Choose the layout (reserved: layout)", "Choose the layout (escalated: )",
+                  "(reserved: spend) Choose the layout"):
+            with self.subTest(q):
+                self.assertEqual(len(self.fire(q)), 1)
+
     def test_the_hook_is_declared_on_the_card_tool(self):
         h = json.loads((GATE.parent.parent / "hooks" / "hooks.json").read_text())["hooks"]["PreToolUse"]
-        ask = [x for x in h if x["matcher"] == "AskUserQuestion"]  # DC-005.4: the lead gate sits beside it
+        ask = [x for x in h if "AskUserQuestion" in x["matcher"].split("|")]  # DC-005.4: the lead gate sits beside it
         self.assertEqual(len(ask), 1)
         self.assertIn("scripts/ask_gate.py", ask[0]["hooks"][0]["command"])
         # F3 (review dsecnrwx): the loader auto-loads hooks/hooks.json; declaring it logs a duplicate (README)
