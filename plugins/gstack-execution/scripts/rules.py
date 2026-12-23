@@ -147,16 +147,21 @@ def slug(title):
 
 
 def absorb(text, bundle=BUNDLE):
-    """Table rows into rule files. A new row arrives with no outcome, so `check` refuses it until given one."""
-    rules = load(bundle)
+    """Table rows into rule files. A new row arrives with no outcome, so `check` refuses it until given one.
+    Nothing is written when two titles shorten to one file name: the second would replace the first."""
+    rules, out = load(bundle), {}
     by = {co.key(r["title"]): n for n, r in rules.items()}
     for _, (rule, source, home, chk, status) in co.table_rows(text):
         n = by.get(co.key(rule)) or slug(rule)
+        if n in out or n == "index" or co.key(rule) not in by and n in rules:
+            raise co.Refused(f"{rule!r} gets the same file name as another rule, {n}.md; reword the title")
         r = rules.get(n) or {"type": "Rule", "title": rule, X + "applies-to": [], X + "outcome": ""}
         r = {**r, X + "source": source, X + "prose-home": home, X + "check": chk, X + "status": status}
         if status == "planned" and r[X + "outcome"] == "check":
             r[X + "outcome"] = "check-to-build"  # a repeat got past the check
-        (Path(bundle) / f"{n}.md").write_text(render(r), encoding="utf-8")
+        out[n] = render(r)
+    for n, text in out.items():
+        (Path(bundle) / f"{n}.md").write_text(text, encoding="utf-8")
 
 
 FROM_ITEM = ("applies-to", "outcome", "exception-to", "conflicts-with", "missed-at", "unneeded-when")
@@ -309,12 +314,10 @@ def main(argv=None):
     a.arg = (a.args or [""])[0]
     if a.command == "hook":
         return hook_main()
-    if a.command == "absorb":
-        absorb(co.read(a.arg))
-        return 0
-    if a.command in ("propose", "apply", "inbox", "dismiss"):
+    if a.command in ("absorb", "propose", "apply", "inbox", "dismiss"):
         try:
-            print("\n".join(propose(a.index, a.items) if a.command == "propose" else
+            print("\n".join(absorb(co.read(a.arg)) or ["absorbed"] if a.command == "absorb" else
+                            propose(a.index, a.items) if a.command == "propose" else
                             apply(a.shared, a.proposals, a.items) if a.command == "apply" else
                             inbox(a.args) if a.command == "inbox" else dismiss(a.arg, " ".join(a.args[1:])) or ["dismissed"]))
             return 0
