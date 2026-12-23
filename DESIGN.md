@@ -4692,13 +4692,14 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Status:** done on merge of #554.
 
-**Spec:** The rules lived in one long table that agents had to remember. Now each rule is its own small file saying which action it applies to, what it is an exception to or conflicts with, whether code can hold it, and what would make it unnecessary. An agent looks up the rules for the action it is about to take. One shared check refuses the mistakes that can be recognized from a single tool call. A correction enters through the same command as before, which now writes the rule files and starts the build when a rule is broken again. The table stays as a page generated from the files.
+**Spec:** The rules lived in one long table that agents had to remember. Now each rule is its own small file saying which action it applies to, what it is an exception to or conflicts with, whether code can hold it, and what would make it unnecessary. An agent looks up the rules for the action it is about to take. One shared check refuses the mistakes that can be recognized from a single tool call. A correction still enters only through `/correct`, which now writes the rule files, refuses a change that leaves a broken rule, and starts the build when a rule is broken again. The table stays as a page generated from the files.
 
 **Complexity:**
 
 - Future-proofing: none. No graph store, no service, no new library. The format is OKF 0.3, pinned, with our own keys; its specification leaves typed relationships to such keys and tells readers to accept unknown keys and broken links, so our own check holds them.
-- Direct use: one script, one test file, one hook entry, the rule files, `/correct`. The proposing and applying code from XE-060 is reused as it is.
-- Interfaces: the generated table keeps its columns, so `corrections.py replays` and the review of a table change are unchanged.
+- Direct use: one new script, `rules.py`, its test file, one hook entry, the rule files, `/correct`, and one function in XE-056's correction hook (criterion 8). `rules.py` calls XE-060's `propose` and `apply` in `corrections.py` for the table rows and the shared memory; criteria 5 and 6 are `rules.py`'s own steps around those calls, and XE-060's code doesn't change for them.
+- Interfaces: the generated table keeps its columns, so `corrections.py replays`, which reads that table and never the inbox, needs no change. `/correct` runs `rules.py` where it ran `corrections.py`. `rules.py`'s output is lines for a person or agent to read; no program parses it, except the table.
+- Vocabulary: none. The actions, outcomes and statuses are fixed sets in `rules.py` that `check` holds a rule's own fields to. They are fields an item adds to its own record, not entries in `vocabulary.json`, a metric or a task graph.
 
 **Links introduced:** the `x-moxywolf-*` keys in `plugins/gstack-execution/rules/*.md`, read by `rules.py`, which assumes one JSON value per line; `docs/corrections.md`, now written only by `rules.py`; the `PreToolUse` entry that runs `rules.py hook`; an inbox key, the first 12 characters of a SHA-256 over session and text, in a rule's `x-moxywolf-from` or the index's `x-moxywolf-not-corrections`.
 
@@ -4706,11 +4707,11 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 1. `rules.py check` exits 1 on an unknown action, a missing or unknown outcome, a link to no rule, a conflict named on one side only, and a rule called enforced that names no check. `test_rules.py` runs it on the shipped rules.
 2. `docs/corrections.md` equals `rules.py table`; the test fails on any difference.
-3. `rules.py lookup <action>` prints every unmerged rule for that action with its exceptions and conflicts, and with `--repo` the instruction files that use the rule's terms.
-4. The shared hook refuses the recorded mistake of every rule that has a pattern and allows its near call, fired through `hooks.json` on every tool the pattern covers. A broken event is allowed.
+3. `rules.py lookup <action>` prints every rule for that action except those whose outcome is `merged` (folded into the rule that `merged-into` names) with its exceptions and conflicts, and with `--repo` the instruction files that use the rule's terms.
+4. The shared hook refuses the recorded mistake of every rule that has a pattern and allows its near call, fired through `hooks.json` on every tool the pattern covers. The pattern is matched against the whole tool call, compound commands included; the hook only refuses, so it grants nothing that classifying each action would withhold. A broken event is allowed.
 5. `rules.py apply` writes nothing, in the rule files or the shared memory, when any resulting rule fails `check`.
-6. A repeat sets its rule to planned and, when a check had missed it, to a check still to build. It records where judgment went wrong.
-7. `rules.py inbox` lists each inbox line once until a rule file or a dismissal names it. A key or a dismissal carries neither the line's text nor its session id; a rule's source still quotes the correction it came from.
+6. A repeat sets its rule to planned and, when a check had missed it, to a check still to build. It records where judgment went wrong. This only reopens a rule: a rule's words come from the owner's correction, and retiring one is the owner's decision, inside a goal or out.
+7. `rules.py inbox` lists each inbox line once until a rule file or a dismissal names it. A key or a dismissal carries neither the line's text nor its session id. A rule's source is XE-060's `source` cell, unchanged: the quote and date the table has always carried, approved in XE-060 and released through a reviewed pull request. This item copies nothing else out of a session; `missed-at` is written in the agent's own words and names no person, client or session.
 8. The correction hook logs only what a person typed: a plain prompt, or the message in a wake that is marked human and principal. A message from another session, a relay and a tool report log nothing; what a relay cites was logged where it was typed.
 
 **Known limits, stated:** a pattern sees one tool call, so it can't tell intent, and an edit that adds half of a mistake passes. Nothing makes an agent run the lookup before it acts. Whether the relationships beat a plain lookup by action was not measured on unseen mistakes.
