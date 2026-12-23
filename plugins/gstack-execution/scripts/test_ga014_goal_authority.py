@@ -324,6 +324,26 @@ class Covers(Fixture):
         self.assertIn("doesn't open lib/payments/pay.ts", "; ".join(a["problems"]))
 
 
+class PlanHolds(Fixture):
+    """A stop Dorian keeps in the approved plan holds the goal's closed merges; a wait with no `Stop:` doesn't."""
+    ask, refused = Covers.ask, Covers.refused
+
+    def test_a_stop_in_the_approved_plan_holds_the_merge(self):
+        for line in ('It waits for Dorian. Stop: his words "wait for me before merging"',
+                     "Merging this stage waits for Dorian. Stop: production", "The migration waits for Dorian. Stop: erase",
+                     "It waits for Dorian. Stop: just to be safe", "It waits for Dorian. Stop:"):
+            with self.subTest(line):
+                self.setUp()
+                self.refused(self.second_stage(plan=PLAN + f"   - {line}\n"), "the approved plan keeps")
+
+    def test_a_wait_with_no_stop_and_a_stop_about_something_else_do_not(self):
+        for line in ("It waits for Dorian's instruction to merge it.", "Erasing the practice copy waits for Dorian. Stop: erase",
+                     "Dorian tests it after the merge. Stop: acceptance", "The page asks Dorian before it merges two names. Stop: behavior"):
+            with self.subTest(line):
+                self.setUp()
+                self.assertEqual(self.ask(self.second_stage(plan=PLAN + f"   - {line}\n"))["problems"], [])
+
+
 class Runner(unittest.TestCase):
     """The onboarded path: the same answer opens the lane at the goal runner's own merge gate."""
     REVIEW = {"release_owner": OWNER, "release_lane": {"lane": "closed", "matched": [{"path": MIGRATIONS[0], "repo": "r", "goal_opens": True}]}}
