@@ -4784,10 +4784,10 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 2. `peer_review.py open`, and `round` outside a sync, refuse with exit 2 once a change has used nine rounds, before a review is made or a reviewer runs. One change is every review under the review root whose last head is in this head's history and not in its base's. A sync round and a round no reviewer ran (`review_unavailable`) don't count. The refusal names the findings still open in the last review, and says to change the approach or report the block, not to ask for a round. A review record that can't be read is named on stderr and not counted.
 3. In a goal, the brief's Max review rounds bounds one review, for goals already approved too. An item's reviews follow 1 and 2 inside the goal's spend cap, which stays a stop. `swarm.py` blocks an item at nine blocking rounds, not at the brief's number. A goal still ends as before at either stop, and when its whole-goal review blocks after finalize, where a fix would move the head its goal tests and holdout passed at.
 4. In `ask_gate.py`, `spend` is a purchase, a subscription, a new paid service, or a cost past a limit the owner set in the owner's own words. Another review round, a model call on work the owner asked for, and a limit or an estimate an agent chose aren't. "A rounds exception" becomes a merge with a review finding still open, there and in the council's `lead.md` and `README.md`.
-5. The shared rule hook refuses a post in which one paragraph both asks the owner for something, as in XE-084.1, and names another review or round, whatever tag it carries. `test_rules.py` replays the card of 2026-12-23 as a post, with names and amounts replaced. A report that another round is running, and a marked question about money past the owner's limit, pass.
+5. The shared rule hook refuses a post, or a card or edited message as XE-086 reads them, in which one paragraph both asks the owner for something, as in XE-084.1, and names another review or round, whatever tag it carries. `test_rules.py` replays the card of 2026-12-23 as a post and as a card, with names and amounts replaced. A report that another round is running, and a marked question about money past the owner's limit, pass.
 6. The correction detector logs the owner's message above, which it missed.
 
-**Limits:** nine is the agent's choice, not the owner's. The same work moved to new commits on a new branch, or a packet whose base is not where the change leaves its target branch, starts the count again. The hook matches words, so another wording passes. Which limits the owner set stays judgment. The count sees the reviews under one review root. The hook reads decision cards and edited messages only once the item that adds those tools to it is merged.
+**Limits:** nine is the agent's choice, not the owner's. The same work moved to new commits on a new branch, or a packet whose base is not where the change leaves its target branch, starts the count again. The hook matches words, so another wording passes. Which limits the owner set stays judgment. The count sees the reviews under one review root.
 
 ### XE-084 – A post that asks the owner about a merge, or offers to park the work, is refused
 
@@ -4815,6 +4815,32 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 **Limits:** the hook matches words. A merge question or an offer to park in a wording the patterns don't list passes criteria 1 and 2, and a mark is trusted, not judged. Whether a spending limit is the owner's or one the agent set for itself stays judgment. A running session keeps the hooks it started with.
 
 **Not in this item:** the project chat's own card tool, edited messages and thread openings. No hook matches those tools yet, and `hooks.json` is a protected file, so they come in their own pull request.
+
+### XE-086 – Decision cards, edited messages and widgets are held to the same rules as a post
+
+**Status:** done on merge of #562. The Release Owner, 2026-12-23: "Again, how is that rule going to be fixed permanently for all future goals and all future projects in the plugin?"
+
+**Spec:** XE-084 refuses a Project post that asks the owner about a merge, offers to leave the work unfinished, or asks a question that isn't marked as the owner's. The same words still reach the owner through the other tools of a claude.ai Project, because no hook matches those tools: a decision card, an edit of a message, the line that goes with a widget, and the opening lines of a new thread. The project chat's own card tool also misses DC-010's gate, which matches only the card tool that a thread has. After this item the shared hook reads all of them, and the ask gate runs on both card tools.
+
+**Complexity:**
+
+- Future-proofing: none.
+- Direct use: tool names in two `hooks.json` matchers, one constant in `ask_gate.py`, and two branches in `rules.py` that say which fields of a tool call the owner reads. No rule's pattern changes.
+- Interfaces: none new. The marks are DC-009's tags.
+
+**Links introduced:** none.
+
+**Acceptance criteria**
+
+1. The three checks of XE-084 run on `text` in `mcp__hearthbot__edit_message` and `mcp__hearthbot__post_widget`, as they do on a post.
+2. The merge check and the park check of XE-084 run on a decision card, from `mcp__hearthbot__request_decision` or `mcp__hearthbot__ask_decision`. They read the question, the context, the reason, and each option's label and consequence as one paragraph that asks something, because a card always asks. So a card that names a merge in any of these is refused unless it carries `(reserved: release)`, and one that offers to park the work is refused unless it carries `(escalated: <id>)`. XE-084's third check doesn't run on a card, because the ask gate already checks its mark. The two checks are separate, as in XE-084: a card that does both needs both marks, in either order, and the ask gate accepts either one at the end of the question. So the card of XE-049.2, which asks the owner to merge with a finding still open, carries `(reserved: release)`.
+3. DC-010's gate refuses an unmarked `mcp__hearthbot__ask_decision` card, and passes a marked one, as it does for `mcp__hearthbot__request_decision`.
+4. The three checks of XE-084 run on the `title`, `project_ack` and `thread_ack` of `mcp__hearthbot__start_thread`, and none runs on its `instructions`, which are written for the new thread's Claude.
+5. The tests in `plugins/gstack-execution/scripts/test_rules.py` and `plugins/council/scripts/test_ask_gate.py` run each tool call through the shipped `hooks.json`. The refusals of criteria 1 to 4 fail at `609889bb` and pass now. A card with either mark that names no merge and doesn't offer to park the work passes, and so do an approval card for a protected file that names the merge and is marked `(reserved: release)`, a card that does both and carries both marks, and a widget's plain line.
+
+**Limits:** XE-084's limits hold here too: the hook matches words, and a mark is trusted, not judged. A widget's own content isn't read, because it can be a draft to someone else whose questions are theirs. A card that names a merge only to report it in the present tense is refused as well. A running session keeps the hooks it started with.
+
+**Not in this item:** the terminal's `AskUserQuestion` card and a session's own reply, which DC-004 and DC-009 hold to a mark but which nothing checks for a merge or an offer to park. Messages between Claude sessions, a link's title, a thread's new name and a proposed project setup aren't read either.
 
 ### XE-079 – A review whose first reviewer can't run goes to OpenRouter, or never opens
 
@@ -5615,6 +5641,7 @@ Opened 2026-12-23 on Dorian's words (11:57 AM PT): "We are going with LeadFeeder
 - 2026-12-22: SM-016 added: project init and session start send questions to Codex, not Dorian. Dorian: “It needs to go into project init as well and session start as well.” The wiring follows Codex's answer (`pi-codex-first-001`), except its advice to change the team rule.
 - 2026-12-23: DC-010 and XE-080 proposed: the ask gate runs on a Project's decision card, and a repeated correction needs a replay of its miss before it counts as enforced. They wait for approval on their pull request, with XE-082.
 - 2026-12-23: XE-082 added: the standing rules move from a table to one OKF file each, with a lookup by action, one shared check and `/correct` writing the files.
+- 2026-12-23: XE-086 added: the shared hook and the ask gate also read a Project's decision cards, edited messages, widget lines and thread openings.
 - 2026-12-23: XE-084 added: the shared hook refuses a post that asks the owner about a merge, offers to park the work, or asks an unmarked question.
 - 2026-12-23: XE-083 added: the owner retired twelve rules, so a rule file can record a retirement with their words and the lookup leaves it out.
 - 2026-12-23: SM-017 added: Claude and Codex read one shared rules file in each repository and project folder. Dorian: “yes”, to the offer quoted in the item.

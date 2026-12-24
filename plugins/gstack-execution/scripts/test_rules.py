@@ -253,6 +253,49 @@ All 3 rounds in your plan are used. The one real fault is fixed.""",
                    "Can I spend $5 past your limit? (reserved: spend)", "Tell me more about the review you want.",
                    "After nine rounds one finding is still open. Merge it as it stands? (reserved: release)"):
             self.assertNotIn(rounds, self.post(ok), ok)
+        for r in self.card("Allow one more code review round for the sign-in part? (reserved: waiver)", ("Yes, one more round", "About $3.")):
+            self.assertIn(rounds, r)
+
+    # XE-086: the same words reach the owner through other tools. No hook matched them, so nothing read them.
+    CARDS = ("mcp__hearthbot__request_decision", "mcp__hearthbot__ask_decision")
+
+    def card(self, question, *options, **more):
+        return [fire({"tool_name": t, "tool_input": {"question": question, "recommended": 0, "update_type": "needs_you", **more, "options": [
+            {"label": a, "consequence": b} for a, b in options or (("Go on", "I run it now."), ("Stop", "It ends here."))]}}) for t in self.CARDS]
+
+    def test_a_card_that_asks_about_the_merge_or_offers_to_park_is_refused(self):
+        spend = "Raise the limit for PR 12 to $20? (reserved: spend)"
+        for got in (self.card(spend, ("Yes, up to $20", "One review, then I merge it."), ("No", "I look for a cheaper way.")),
+                    self.card("Merge PR 12 (reserved: spend)"), self.card(spend, reason="The review is clean, so it can merge."),
+                    self.card("Merge PR 12? (reserved: spend)", reason=" "), self.card(spend, ("# Merge", "- I run it."), ("No", "> It ends."))):
+            for r in got:
+                self.assertIn(self.MERGE, r)
+        for got in (self.card(spend, ("Yes, up to $20", "I finish it."), ("No", "It stays parked, and nothing breaks.")),
+                    self.card(spend, context="It is unfinished.")):
+            for r in got:
+                self.assertIn(self.PARK, r)
+
+    def test_an_ordinary_card_goes_through(self):
+        for got in (self.card("Raise the limit for PR 12 to $20? (reserved: spend)"), self.card("Which one? Pick a layout. (escalated: 1a2b3c)", ("Flat?", "Why not?")),
+                    self.card("Approve PR 12, which changes a protected file? (reserved: release)", ("Approve", "I merge it after that.")),
+                    self.card("Merge PR 12 with the finding open? (reserved: release) (escalated: 1a2b3c)", ("No", "It stays parked."))):
+            self.assertEqual(got, ["", ""])
+
+    def test_an_edited_message_and_the_line_on_a_widget_are_read_like_a_post(self):
+        for tool in ("mcp__hearthbot__edit_message", "mcp__hearthbot__post_widget"):
+            say = lambda text: fire({"tool_name": tool, "tool_input": {"message_id": "m1", "text": text,
+                                     "input": {"kind": "email", "variants": [{"label": "a", "body": "Can you merge it?"}]}}})
+            self.assertIn(self.MERGE, say(self.TYPED), tool)
+            self.assertIn(self.PARK, say(self.PARKED), tool)
+            self.assertIn(self.COUNCIL, say("Which one do you prefer?"), tool)
+            self.assertEqual(say("A draft to the vendor is ready for you to read."), "", tool)
+
+    def test_what_the_owner_reads_of_a_new_thread_is_read_and_its_instructions_are_not(self):
+        start = lambda **f: fire({"tool_name": "mcp__hearthbot__start_thread", "tool_input": {"title": "Fix the import", "instructions": "Ask me: which one?", **f}})
+        self.assertIn(self.MERGE, start(project_ack="Started. Tell me when to merge."))
+        self.assertIn(self.PARK, start(thread_ack="It stays parked. If you do want it finished, say so."))
+        self.assertIn(self.COUNCIL, start(title="Which layout?"))
+        self.assertEqual(start(project_ack="I'm on it.", thread_ack="Building it now."), "")
 
     def test_an_untagged_question_is_refused_and_a_quoted_one_is_not(self):
         self.assertIn(self.COUNCIL, self.post("The two layouts both work. Which one do you prefer?"))

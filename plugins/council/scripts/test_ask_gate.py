@@ -204,16 +204,16 @@ open(a.log, "a").write(json.dumps(row, ensure_ascii=False) + "\\n")
     # not the script: the script refused this card all along and nothing ever called it.
     PROJECT_CARD = "mcp__hearthbot__request_decision"
 
-    def fire(self, question):
+    def fire(self, question, card=PROJECT_CARD):
         """Each PreToolUse command whose matcher names the project card tool, run on that card; the deny reasons."""
         root = GATE.parent.parent
-        event = json.dumps({"hook_event_name": "PreToolUse", "tool_name": self.PROJECT_CARD, "tool_input": {
+        event = json.dumps({"hook_event_name": "PreToolUse", "tool_name": card, "tool_input": {
             "question": question, "recommended": 0, "update_type": "needs_you",
             "options": [{"label": "Flat", "consequence": "One folder."}, {"label": "Nested", "consequence": "Two."}]}})
         env = {k: v for k, v in os.environ.items() if k not in ("GSTACK_ASK_GATE", "GSTACK_GATE_LOG")}
         reasons = []
         for entry in json.loads((root / "hooks" / "hooks.json").read_text())["hooks"]["PreToolUse"]:
-            if entry["matcher"] != "*" and self.PROJECT_CARD not in entry["matcher"].split("|"):
+            if entry["matcher"] != "*" and card not in entry["matcher"].split("|"):
                 continue
             for h in entry["hooks"]:
                 r = subprocess.run(h["command"], shell=True, input=event, capture_output=True, text=True,
@@ -226,6 +226,11 @@ open(a.log, "a").write(json.dumps(row, ensure_ascii=False) + "\\n")
         reasons = self.fire("Choose the file layout for the helper")
         self.assertEqual(len(reasons), 1, "the project decision card reached him: no hook refused it")
         self.assertIn("(reserved: <category>)", reasons[0])   # the card has no metadata field to mark
+
+    def test_the_project_chat_card_is_held_to_the_same_mark(self):   # XE-086
+        chat = "mcp__hearthbot__ask_decision"
+        self.assertEqual(len(self.fire("Choose the file layout for the helper", chat)), 1, "no hook refused the project chat's card")
+        self.assertEqual(self.fire("Approve the extra $20? (reserved: spend)", chat), [])
 
     def test_a_marked_project_card_passes_through_the_hook(self):
         for q in ("Approve the extra $20? (reserved: spend)", "Choose the layout (escalated: 1a2b3c)",
