@@ -29,7 +29,7 @@ An item is declared in `DESIGN.md` before it is built. Several items form one ch
 |---------|-------------|-----------|
 | `/gstack-design-doc` | Create or refresh `DESIGN.md` as an editable artifact; approval writes it to the repo and the project workspace mirror, commits, pushes, pulls back | Artifact + Git |
 | `/gstack-build` | The coding loop: design doc gate → build one item → push + verify + pull back → cross-tool review until clean → human release handoff → record merge before done | Git + `codex`/`claude` CLI |
-| `/gstack-goal-new` | Draft a goal (GO-007): brief and plan by the agent, goal tests and holdout by the gpt family, the plain-English reading by the gemini family; opens the goal pull request for Dorian's approval, with an architecture diagram of the proposed design when the plan adds or rewires components and Archify is installed | Git + `codex` CLI + OpenRouter |
+| `/gstack-goal-new` | Draft a goal (GO-007): brief and plan by the agent, goal tests and holdout by the gpt family, the plain-English reading by the gemini family; opens the goal pull request for Dorian's approval, with an architecture diagram of the proposed design when the plan adds or rewires components and Archify is installed | Git + `codex` CLI + AI Gateway |
 | `/gstack-viewer` | Opens or closes the agent-flow viewer for the goal swarm that's running (GO-025): `swarm.py goal-run` finds the run, `swarm.py viewer-start` gives the address. `always-on`, `always-off` and `always-status` install, remove or check an always-on viewer for every local session on this Mac (GO-026). Mac with `npx` only | Bash |
 | `/gstack-goal` | Run an approved goal (GO-003): each plan item through `/gstack-build` onto `goal/<id>`, then one goal pull request into `main` | Git + the other tool's CLI for the reviews |
 | `/gstack-review` | Structural code review with two-pass checklist | Git + Grep |
@@ -182,6 +182,7 @@ Optional versioned context now complements the existing executable workflows. No
 
 ## Version history
 
+- **0.170.0**: XE-089. Reviews, CI log receipts and the plain-English reading of a goal go through Vercel's AI Gateway; OpenRouter is gone. The reviewers are `aigateway-gpt`, `aigateway-gemini`, `aigateway-claude` and `aigateway-deepseek`, and the key is the one `GSTACK_AIGATEWAY_ENV` names. A packet that grants only `openrouter-` reviewers is refused. Test: `test_aigateway_transport.py`.
 - **0.167.0**: XE-088. The shared rule hook works on an installed copy. Claude's installer rewrites one rule file, and from 0.162.0 that stopped every rule without a word. A file the hook can't read now costs only its own rule, and the hook names it. Test: `test_rules.py` (`Bundle`).
 - **0.166.0**: XE-086. The shared rule hook also reads decision cards (a thread's and the project chat's), edited messages, the line on a widget and the opening lines of a new thread, so a merge question or an offer to park is refused there too. Test: `test_rules.py` (`AskedInAPost`).
 - **0.165.0**: XE-084. The shared rule hook refuses a Project post that asks the owner about a merge the agent makes itself, that offers to leave asked-for work unfinished, or that asks a question with no `(reserved: <category>)` or `(escalated: <id>)` tag. It names every rule a post breaks. The correction hook logs three more wordings. Test: `test_rules.py` (`AskedInAPost`).

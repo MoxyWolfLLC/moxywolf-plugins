@@ -69,10 +69,10 @@ class Digests(tgr.RunnerFixture):
     def test_spend_at_eighty_percent_escalates(self):
         self.start()
         Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1", "spend.jsonl").write_text(
-            json.dumps({"provider": "openrouter", "cost": "2.40", "transport": "openrouter"}) + "\n")
+            json.dumps({"provider": "aigateway", "cost": "2.40", "transport": "aigateway"}) + "\n")
         self.next()
         self.assertEqual(self.escalations(), ["spend"])
-        self.assertIn("openrouter spent $2.40", self.msgs("escalation")[0]["text"])
+        self.assertIn("aigateway spent $2.40", self.msgs("escalation")[0]["text"])
 
     def test_a_change_outside_the_envelope_escalates(self):
         self.start()
@@ -119,7 +119,7 @@ class Digests(tgr.RunnerFixture):
         self.start()
         self.assertEqual(gr.act(self.repo, "g1", "review.send_code", "codex", self.envs, base="main")["allowed"], "review.send_code")
         Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1", "spend.jsonl").write_text(
-            json.dumps({"provider": "openrouter", "cost": "2.40", "transport": "openrouter"}) + "\n")
+            json.dumps({"provider": "aigateway", "cost": "2.40", "transport": "aigateway"}) + "\n")
         with self.assertRaisesRegex(gr.Refused, "the run stopped"):
             gr.act(self.repo, "g1", "external.model_call", "openai/gpt-6-astra", self.envs, base="main")
         self.assertEqual((self.escalations(), gr.load("g1")["outcome"]), (["spend"], "stopped"))
@@ -127,7 +127,7 @@ class Digests(tgr.RunnerFixture):
     def test_a_call_that_crosses_the_stop_then_ends_the_item_still_escalates(self):
         self.start()
         Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1", "spend.jsonl").write_text(
-            json.dumps({"provider": "openrouter", "cost": "2.40", "transport": "openrouter"}) + "\n")
+            json.dumps({"provider": "aigateway", "cost": "2.40", "transport": "aigateway"}) + "\n")
         gr.failed("g1", 1, "review_unavailable: the reviewer timed out")     # no act() or next() in between
         self.assertEqual(self.escalations(), ["spend"])
         self.assertEqual([m["trigger"] for m in gr.outbox("g1") if m["kind"] == "escalation"], ["spend"])
@@ -135,7 +135,7 @@ class Digests(tgr.RunnerFixture):
     def test_spend_escalates_once(self):
         self.start()
         Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1", "spend.jsonl").write_text(
-            json.dumps({"provider": "openrouter", "cost": "2.40", "transport": "openrouter"}) + "\n")
+            json.dumps({"provider": "aigateway", "cost": "2.40", "transport": "aigateway"}) + "\n")
         self.next()                                                          # escalates, then ends the run
         self.assertEqual(self.escalations(), ["spend"])
 

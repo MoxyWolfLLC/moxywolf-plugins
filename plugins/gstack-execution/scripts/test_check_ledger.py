@@ -265,7 +265,7 @@ def open_review(d, base, head, root, reason=None, ledger_runs=None):
           "exclusions": [], "tests": {"ledger_runs": ledger_runs} if ledger_runs else {},
           "release_owner": "dorianatmoxywolf", "coverage": {"status": "checked", "criteria": [{"item": "fixture", "criterion_no": 1, "declared": "fixture", "probability": 1.0}]},
           "data_use": {"owner": "dorianatmoxywolf", "classification": "internal", "allow_repository": True,
-                       "allow_history": True, "allowed_tools": ["codex", "claude", "openrouter-gpt"], "no_fallback": "fixture"}}
+                       "allow_history": True, "allowed_tools": ["codex", "claude", "aigateway-gpt"], "no_fallback": "fixture"}}
     f = Path(tempfile.mkdtemp()) / "packet.json"; f.write_text(json.dumps(pk))
     pr.REVIEW_DIR = root
     a = SimpleNamespace(packet=str(f), builder="claude", max_rounds=3, timeout=900, accept_narrow_packet=False,

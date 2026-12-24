@@ -25,7 +25,7 @@ BRIEF = """## Goal tests
 $5
 
 ## Provider budgets
-- openrouter: $3
+- aigateway: $3
 
 ## Max calls
 10
@@ -311,10 +311,10 @@ class Runner(RunnerFixture):
     def test_spend_at_eighty_percent_stops(self):
         self.start()
         ledger = Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1", "spend.jsonl")
-        ledger.write_text(json.dumps({"provider": "openrouter", "cost": "2.40", "transport": "openrouter"}) + "\n")
+        ledger.write_text(json.dumps({"provider": "aigateway", "cost": "2.40", "transport": "aigateway"}) + "\n")
         ok, out = self.next()
         self.assertEqual((ok, out["outcome"]), (False, "stopped"))
-        self.assertIn("openrouter spent $2.40 of its $3 budget", out["reason"])
+        self.assertIn("aigateway spent $2.40 of its $3 budget", out["reason"])
 
     def test_a_builder_from_the_drafting_or_reading_family_is_refused(self):
         with self.assertRaisesRegex(gr.Refused, "drafted or read"):
@@ -1561,7 +1561,7 @@ class SpendByItem(unittest.TestCase):
     def seed(self, results, costs, raw=None):
         (self.d / "state.json").write_text(json.dumps({"goal": "s", "outcome": None, "results": results}))
         (self.d / "spend.jsonl").write_text(raw if raw is not None else "".join(
-            json.dumps({"provider": "openrouter", "cost": c, "transport": "api"}) + "\n" for c in costs))
+            json.dumps({"provider": "aigateway", "cost": c, "transport": "api"}) + "\n" for c in costs))
 
     def test_two_items_a_null_cost_and_lines_after_the_last_item(self):
         self.seed([{"item": 1, "spend_lines": 2}, {"item": 2, "spend_lines": 4}], ["0.10", "0.20", None, "1.00", "0.05"])

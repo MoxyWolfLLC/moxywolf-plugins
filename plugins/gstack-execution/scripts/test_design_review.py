@@ -6,7 +6,7 @@ from pathlib import Path
 import design_review as d
 import peer_review as pr
 
-READY = ("codex", "openrouter-gemini")
+READY = ("codex", "aigateway-gemini")
 PROBE = lambda t, calls=None: (t in READY, "ready" if t in READY else f"{t} stub: not ready")
 
 
@@ -169,7 +169,7 @@ def test_reviewer_2_failing_after_reviewer_1_ends_incomplete_with_no_retry_or_su
             raise pr.ReviewError("timeout", f"{tool} exceeded 1800s")
         return reply("APPROVED", open_=[("R1-r1-1", "resolved")], stances=[("R1-r1-1", "agree")]), "m"
     s = d.review(L.state, "r2", L.draft, L.prompt, runner=runner)
-    assert s["outcome"] == "incomplete" and calls == ["openrouter-gemini"], calls
+    assert s["outcome"] == "incomplete" and calls == ["aigateway-gemini"], calls
     assert "R1-r1-1" in s["findings"] and L.draft.read_text() == "v0\n"
     failed = [c for c in s["calls"] if c["slot"] == "r2"]
     assert failed and failed[0]["error"].startswith("timeout") and failed[0]["usage"] == {"total": 42}, failed
@@ -177,12 +177,12 @@ def test_reviewer_2_failing_after_reviewer_1_ends_incomplete_with_no_retry_or_su
 
 
 def test_a_same_family_reviewer_is_never_chosen_and_each_rejection_says_why():
-    probe = lambda t, calls=None: (t in ("codex", "claude", "openrouter-claude"), f"{t}: key refused")
+    probe = lambda t, calls=None: (t in ("codex", "claude", "aigateway-claude"), f"{t}: key refused")
     try:
         d.choose("claude", probe=probe)
         raise AssertionError("only one non-claude family is ready; the loop must not start")
     except SystemExit as e:
-        assert "No same-family stand-in" in str(e) and "openrouter-gemini (gemini): openrouter-gemini: key refused" in str(e), str(e)
+        assert "No same-family stand-in" in str(e) and "aigateway-gemini (gemini): aigateway-gemini: key refused" in str(e), str(e)
     r1, r2 = d.choose("claude", probe=PROBE)
     assert len({pr.family(r1), pr.family(r2), "claude"}) == 3
 
@@ -202,8 +202,8 @@ def test_readiness_is_a_real_call_and_a_failure_is_the_reason():
             d.choose("claude")
             raise AssertionError("only codex answered; the loop must not start")
         except SystemExit as e:
-            # XE-075: the gemini CLI left REVIEWER_ORDER, so openrouter-gemini is the gemini family's entry
-            assert "openrouter-gemini (gemini): review_unavailable: openrouter-gemini exited 1: not authenticated" in str(e), str(e)
+            # XE-075: the gemini CLI left REVIEWER_ORDER, so aigateway-gemini is the gemini family's entry
+            assert "aigateway-gemini (gemini): review_unavailable: aigateway-gemini exited 1: not authenticated" in str(e), str(e)
     finally:
         pr.run_reviewer = real
 

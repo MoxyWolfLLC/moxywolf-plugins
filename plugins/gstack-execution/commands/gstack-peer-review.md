@@ -35,14 +35,14 @@ Assemble `packet.json` (path from `--packet`, else write it to the review dir th
     "classification": "internal",
     "allow_repository": true,
     "allow_history": true,
-    "allowed_tools": ["codex", "openrouter-gpt", "openrouter-gemini"],
+    "allowed_tools": ["codex", "aigateway-gpt", "aigateway-gemini"],
     "allowed_commands": [],
     "output_roots": ["/abs/authorized/review-root"]
   }
 }
 ```
 
-- `data_use.allowed_tools` above is for a Claude-built change; for a Codex-built one it is `["claude"]`. `open` refuses a Claude-built packet that leaves out an OpenRouter reviewer, or a shell where `GSTACK_OPENROUTER_ENV` doesn't lead to a key, because Codex could then run out mid-review with nothing to take over (XE-079). Where the code may not go to OpenRouter, say why in `data_use.no_fallback`.
+- `data_use.allowed_tools` above is for a Claude-built change; for a Codex-built one it is `["claude"]`. `open` refuses a Claude-built packet that leaves out an AI Gateway reviewer, or a shell where `GSTACK_AIGATEWAY_ENV` doesn't lead to a key, because Codex could then run out mid-review with nothing to take over (XE-079). Where the code may not go to AI Gateway, say why in `data_use.no_fallback`.
 - `base`/`head` default to `HEAD~1`/`HEAD` (or `--base`/`--head`); one exact pair per repository, one entry per `--repo`. The dispatcher resolves them to full SHAs and stores those.
 - `acceptance_criteria` must be nonempty, unique, nonblank statements. Every reviewer result must cover them exactly once with boolean `met` and nonblank evidence; unmet criteria cannot accompany a clean verdict.
 - `release_owner` identifies the accountable human by GitHub login, not an agent or generic team.

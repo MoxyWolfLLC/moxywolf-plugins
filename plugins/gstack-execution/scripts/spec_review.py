@@ -10,9 +10,9 @@ Scope (SR-001.1): with --items, the doc's `## Goal` and `## Constraints and sett
 sections plus each named item's `###` section; without it, the whole file (a goal's PLAN.md).
 Every `**Status:**` line is dropped, so moving an item's status leaves its record current.
 
-The advisor tool exists only on the Claude API, not on OpenRouter, so this script is the one place
+The advisor tool exists only on the Claude API, not on AI Gateway, so this script is the one place
 in the plugin that talks to Anthropic directly. The credential has one home, the vault file
-GSTACK_ANTHROPIC_ENV names (ANTHROPIC_API_KEY=...), same convention as GSTACK_OPENROUTER_ENV.
+GSTACK_ANTHROPIC_ENV names (ANTHROPIC_API_KEY=...), same convention as GSTACK_AIGATEWAY_ENV.
 
 Commands
   run   <doc> [--items A,B]   review the scope; writes reviews/spec-review/<scope>.json and .md

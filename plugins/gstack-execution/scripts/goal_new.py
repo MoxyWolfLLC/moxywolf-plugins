@@ -8,7 +8,7 @@ them (GO-002, GO-003.3):
   goal_new.py tests <goal dir>    the goal tests, drafted by the gpt family through Codex
   goal_new.py holdout <goal dir>  the holdout, by the same family, written outside the repository with
                                   only its hash entering the folder; the source is never printed
-  goal_new.py read <goal dir>     the plain-English reading, by the gemini family through OpenRouter,
+  goal_new.py read <goal dir>     the plain-English reading, by the gemini family through AI Gateway,
                                   printed as the goal pull request's `## Plain-English reading` section
   goal_new.py brief-check <goal dir> [--dorian <json file> | --council <json file>]
                                   XE-049.16, at draft time: each PLAN.md item's brief goes to brief_check.py and
@@ -49,7 +49,7 @@ import goal_guard as gguard  # noqa: E402
 import peer_review as pr  # noqa: E402
 
 DRAFTER = ("gpt", pr.REVIEWERS["codex"]["model"])
-READER_TOOL = "openrouter-gemini"
+READER_TOOL = "aigateway-gemini"
 READER = ("gemini", pr.REVIEWERS[READER_TOOL]["model"])
 FILE = re.compile(r"^=====FILE (.*?)=====\s*$", re.M)
 TEST_FILE = re.compile(r"tests/[\w.-]+\.py")
@@ -182,11 +182,11 @@ def codex(prompt, cwd, timeout=1500):
     return out
 
 
-def openrouter(prompt, timeout=300):
-    """One OpenRouter completion on the reader's model. Returns (text, model that ran)."""
+def aigateway(prompt, timeout=300):
+    """One AI Gateway completion on the reader's model. Returns (text, model that ran)."""
     body = {"model": READER[1], "max_tokens": 8000, "messages": [{"role": "user", "content": prompt}]}
-    req = urllib.request.Request(pr.OPENROUTER_URL, data=json.dumps(body).encode(),
-                                 headers={"Authorization": f"Bearer {pr.openrouter_key()}",
+    req = urllib.request.Request(pr.AIGATEWAY_URL, data=json.dumps(body).encode(),
+                                 headers={"Authorization": f"Bearer {pr.aigateway_key()}",
                                           "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         env = json.loads(r.read().decode())
@@ -284,7 +284,7 @@ The plan:
     return 0
 
 
-def cmd_read(goal_dir, post=openrouter):
+def cmd_read(goal_dir, post=aigateway):
     g, root, brief, plan, tests = load(goal_dir)
     refuse_extra_stops(brief, plan)
     fams = gb.drafter(g)
