@@ -98,7 +98,7 @@ def usd(value):
 
 def versions(repo):
     """The record in every attempt/* tag on origin, read into refs of its own so no local tag is touched."""
-    git(repo, "fetch", "-q", "--no-tags", "--prune", "origin", f"+refs/tags/attempt/*:{SEEN}/*")
+    git(repo, "fetch", "-q", "--no-tags", "--prune", "--refmap=", "origin", f"+refs/tags/attempt/*:{SEEN}/*")
     out = []
     for ref in git(repo, "for-each-ref", "--format=%(refname)", SEEN).splitlines():
         name = "attempt/" + ref[len(SEEN) + 1:]
@@ -170,7 +170,7 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
         raise Refused("'unknown' isn't an amount in dollars; without the total a goal can't be held to its cap")
     spent = usd(spent) if spent is not None else None
     kept = [{"name": n, "monthly_usd": usd(cost)} for n, cost, _ in resources]
-    git(repo, "fetch", "-q", "--no-tags", "--prune", "origin", f"+refs/heads/*:{HEADS}/*")
+    git(repo, "fetch", "-q", "--no-tags", "--prune", "--refmap=", "origin", f"+refs/heads/*:{HEADS}/*")
     # before anything is pushed: a bare repository has no work tree, and a shallow one can't show an earlier restart
     git(repo, "status", "--porcelain")
     if git(repo, "rev-parse", "--is-shallow-repository") != "false":
