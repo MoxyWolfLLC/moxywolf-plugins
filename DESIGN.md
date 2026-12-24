@@ -4754,12 +4754,12 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Acceptance criteria**
 
-1. A post is refused when one paragraph both asks the owner for something and names a merge that hasn't happened. A paragraph that carries `(reserved: release)` passes: the owner's own GitHub approval is still theirs. A link's text doesn't count.
-2. A post is refused when one paragraph both asks the owner for something and offers to leave the work, in the wordings the rule's pattern lists. A paragraph that carries `(escalated: <why>)` passes.
-3. A post is refused when a question in it has no `(reserved: <category>)` or `(escalated: <id>)` right after its `?`. Quoted words, code and links don't count.
-4. `test_rules.py` replays the three posts through `hooks.json`, with names, links and amounts replaced. They pass at `47fa697e` and are refused now. A marked spending question, a report of a finished merge and a request for a protected file's approval pass.
-5. The correction detector in `plugins/gstack-execution/scripts/pstack_hooks.py` logs both messages quoted in the status line. It missed them before.
-6. The `release` category in `plugins/council/scripts/ask_gate.py` no longer lists a goal's pull request into main, which GA-014 made the agent's to merge.
+1. A post is refused when one paragraph both asks the owner for something and names a merge that hasn't happened. A paragraph with DC-009's tag `(reserved: release)` anywhere in it passes this check: a protected file's approval, and a closed-lane merge that no approved goal covers, are still the owner's. A link's text doesn't count.
+2. A post is refused when one paragraph both asks the owner for something and offers to leave the work, in one of these wordings: park, parked, shelve, shelved, abandon, unmerged, unfinished, "nothing breaks", or "if you (do, still) want it (this, that) finished (built, done, completed)". A paragraph with DC-009's tag `(escalated: <id>)` anywhere in it passes this check. A link's text doesn't count.
+3. A post is refused when a question in it has no `(reserved: <category>)` or `(escalated: <id>)` right after its `?`, the id checked for shape only, as in DC-009. The three checks are separate, and a post must pass all of them, so a question keeps its tag right after its `?`. Text in quotation marks on one line, a `>` quote and code count for none of the three, and a `?` inside a web address isn't a question.
+4. `test_rules.py` replays three posts of 2026-12-23 through `hooks.json`, with names, links and amounts replaced: the question about money that listed the merge, the later post that offered to leave the work parked, and an earlier one that asked for a typed yes to the review and the merge. They pass at `47fa697e` and are refused now. A marked spending question, a report of a finished merge and a request for a protected file's approval pass.
+5. The correction detector in `plugins/gstack-execution/scripts/pstack_hooks.py` logs the two messages quoted under this item's **Status**, "Again, *why* are you asking me to merge? ..." and "How is this correction going to go in the system ...". It missed them before.
+6. The `release` category in `plugins/council/scripts/ask_gate.py` no longer lists every goal pull request into main. It lists a closed-lane merge that no approved goal covers, the case GA-011 and GA-014 still leave to the owner.
 
 **Limits:** the hook matches words. A merge question or an offer to park in a wording the patterns don't list passes criteria 1 and 2, and a mark is trusted, not judged. Whether a spending limit is the owner's or one the agent set for itself stays judgment. A running session keeps the hooks it started with.
 
