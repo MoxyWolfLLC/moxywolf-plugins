@@ -1089,6 +1089,7 @@ def lane_instruction(lane_record, target="main", authority=None):
 
 
 SYNC_ROUNDS = 3   # XE-049.11: sync-delta rounds a branch may take outside --max-rounds
+CHANGE_ROUNDS = 9   # XE-085.2: every review of one change together; past this, no more rounds
 
 
 def synced_light(path, reviewed, new):
@@ -4029,6 +4030,40 @@ def cmd_lane(a):
     return lane
 
 
+def refuse_past_round_limit(repos):
+    """XE-085.2: rounds that run out go on in a new review without a question, so the stop is here. One change is
+    every review under the review root whose last head is in this head's history and not in its base's; a commit
+    names its repository, so no name is compared. A sync round, and a round no reviewer ran, don't count.
+    ponytail: reads every review folder per call; index them if a root ever holds thousands."""
+    def inside(path, sha, tip):
+        return subprocess.run(["git", "-C", path, "merge-base", "--is-ancestor", sha, tip], capture_output=True).returncode == 0
+    used, last = 0, None
+    root = review_root()
+    for d in sorted(root.iterdir()) if root.is_dir() else ():
+        if not (d / "state.json").is_file():
+            continue
+        try:
+            state = load(d, "state.json")
+            if not state.get("rounds_used") or not any(
+                    inside(r["path"], sha, r["head"]) and not inside(r["path"], sha, r.get("review_base", r["base"]))
+                    for sha in state["heads"][-1] for r in repos):
+                continue
+            ran = [n for n in range(1, state["rounds_used"] + 1)
+                   if (load(d, f"round-{n}.json") or {}).get("outcome") != "review_unavailable"]
+            used += max(0, len(ran) - state.get("sync_rounds", 0))
+            last = (d, state)
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError, OSError) as e:
+            print(f"XE-085: could not read review {d.name}, so its rounds aren't counted: {type(e).__name__}: {e}", file=sys.stderr)
+    if used >= CHANGE_ROUNDS:
+        d, state = last
+        prior = _adjudicated(d, state)[1] or {}
+        still = [f"  {d.name} {f['id']}: {f['what']}" for f in prior.get("findings", []) if f["severity"] == "blocking"]
+        still += [f"  {d.name} unmet: {c}" for c in prior.get("unmet_acceptance", [])]
+        refuse(f"this change has used {used} review rounds, and the limit is {CHANGE_ROUNDS} (XE-085). Open in its last review:\n"
+               + ("\n".join(still) or "  no finding") + "\nChange the approach, or report what blocks it. Don't ask the owner for "
+               "another round. Merging it with a finding still open is the owner's call (XE-049.2).")
+
+
 def cmd_open(a):
     # goal review-packet-ready-3: data_use, coverage and tests.ledger_runs come before every check open made before
     # this goal (review F1, 20261114-094615): only reading the packet's JSON precedes them.
@@ -4043,6 +4078,7 @@ def cmd_open(a):
     if not 1 <= a.max_rounds <= 3 or a.timeout <= 0:
         raise ReviewError("malformed_packet", "max_rounds must be 1..3 and timeout positive")
     packet = load_packet(a.packet)
+    refuse_past_round_limit(packet["repos"])
 
     # XE-010: refuse a packet narrower than the items it claims. Only ever adds a gate.
     ok, cov_status, uncovered = coverage_verdict(packet)
@@ -4214,11 +4250,13 @@ def cmd_round(a):
         if state["outcome"] not in {"no_blocking_findings", "fixes_verified"}:
             raise ReviewError("review_closed", "a sync round follows a clean review only")
         if state.get("sync_rounds", 0) >= SYNC_ROUNDS:
-            sys.exit(f"sync rounds exhausted ({SYNC_ROUNDS}); ask Dorian: fix, merge as it stands, or stop (XE-049.2)")
+            sys.exit(f"sync rounds exhausted ({SYNC_ROUNDS}); open a new review of this head, without asking (XE-085)")
     elif state["outcome"] not in {"opened", "blocking_findings"}:
         raise ReviewError("review_closed", "open a new review after a terminal outcome")
     elif state["rounds_used"] >= state["max_rounds"]:
         sys.exit(f"rounds exhausted ({state['max_rounds']}); outcome stays {state['outcome']}")
+    if not sync:
+        refuse_past_round_limit(packet["repos"])
     round_no = state["rounds_used"] + 1
     named_ledger_runs = [e["run_id"] for e in apply_ledger_runs(packet, getattr(a, "ledger_run", None) or [])
                          .get("tests", {}).get("ledger_runs", [])] if getattr(a, "ledger_run", None) else []
@@ -4440,7 +4478,7 @@ def cmd_round(a):
         record["unmet_acceptance"] = [row["criterion"] for row in out["acceptance"] if not row["met"]]
         if not blockers and not out["regressions_from_fixes"] and not record["unmet_acceptance"]:  # XE-029.3
             outcome = "no_blocking_findings" if round_no == 1 else "fixes_verified"
-        elif round_no >= state["max_rounds"] or sync:   # a sync round that blocks goes to Dorian (XE-049.11)
+        elif round_no >= state["max_rounds"] or sync:   # a sync round that blocks is fixed in a new review (XE-085)
             outcome = "rounds_exhausted"
             record["escalation"] = [{"id": f["id"], "what": f["what"], "reviewer_evidence": f["evidence"],
                                      "builder_disposition": dispositions.get(f["id"], "none")} for f in blockers]
@@ -4605,8 +4643,8 @@ def passing_review(d, rounds_exception=None):
         return state, packet
     if state["outcome"] not in {"no_blocking_findings", "fixes_verified"}:
         raise ReviewError("release_blocked", "review has not passed" + (
-            "; rounds ran out with a blocker open: ask the Release Owner, and pass --rounds-exception \"<his words>\" "
-            "if he says merge as it stands (XE-049.2)" if state["outcome"] == "rounds_exhausted" else ""))
+            "; rounds ran out with a blocker open: fix or disprove it and open a new review, without asking (XE-085). "
+            "--rounds-exception \"<their words>\" is only for the Release Owner's own word to merge as it stands (XE-049.2)" if state["outcome"] == "rounds_exhausted" else ""))
     n = state["rounds_used"]
     record = load(d, f"round-{n}.json")
     # review 20261027-161517 F1: the round a passing round was measured against is the last ADJUDICATED one

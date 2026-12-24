@@ -375,7 +375,9 @@ class Prompt(unittest.TestCase):
         self.assertEqual(logged(wake % ("peer", "I told you to bump it")), [])
         self.assertEqual(logged(wake % ("principal", "looks good")), [])
         for missed in ("Again, *why* are you asking me to merge? I thought we corrected this?",  # XE-084
-                       "How is this correction going to go in the system so you stop being stupid?"):
+                       "How is this correction going to go in the system so you stop being stupid?",
+                       "No, why the hell are you asking me and not just doing it?",  # XE-085
+                       "Why do we keep coming back to this?", "You were supposed to have corrected that."):
             self.assertEqual(logged(wake % ("principal", missed)), [missed])
         note = "<note>I told you to leave it unmerged</note>"
         for machine in (
