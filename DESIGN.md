@@ -4793,7 +4793,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-087 – A clean release says the agent merges now, not that it waits for a person
 
-**Status:** building.
+**Status:** done on merge of #564.
 
 **Spec:** On 2026-12-23 a session reviewed a pull request cleanly, in a lane DR-113 lets the agent merge, and then didn't merge it. The owner had to press Allow and type an instruction, and asked why they had to sit and wait to click. Two things stopped it. A permission check refused the `release` command. Then the session itself declined the merge, because the owner's words had reached it as another session's quotes. `release` had just told it `awaiting_human_release`, with a nonzero exit, which it prints on every success, and which GA-009 criterion 4 kept when it gave the agent the merge. That the wording caused the refusal is likely, not proven. After this item `release` waits for a person only when one has something to do, and otherwise names the owner's standing authorization, which is recorded in this document and needs no quote.
 
