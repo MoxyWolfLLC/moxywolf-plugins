@@ -260,13 +260,16 @@ $8 is spent; I expect about $15. I recommend yes, though nothing breaks if it wa
                    "You asked \u2018Which one?\u2019 I chose the first.", "You asked 'Which one?' I chose the first.",
                    "You asked 'why don't we?' The index was missing.",
                    "It's at https://example.com/report?-view=full now.", "It's at example.com/report?-view=full now.",
-                   "See [the report](https://example.com/a?-b) for it."):
+                   "See [the report](https://example.com/a?-b) for it.",
+                   "The result is at https://example.com/search?q=why? now.", "It's at https://example.com/search?? now.",
+                   "The result is at https://example.com/search?q=why?."):
             self.assertEqual(self.post(ok), "", ok)
         for bad, rule in (("Please approve the merge. [notes (reserved: release)](https://example.com)", self.MERGE),
                           ("Please approve the merge, as in `(reserved: release)`.", self.MERGE),
                           ("Please confirm that PR 12 stays parked. [notes (escalated: unrun)](https://example.com)", self.PARK),
                           ("Please look at this\n> quoted line\nand tell me if I merge it.", self.MERGE),
-                          ("Is it https://example.com/a?", self.COUNCIL), ("Is it [this one](https://example.com/a)?", self.COUNCIL),
+                          ("Is it https://example.com/a?", self.COUNCIL), ("Is it https://example.com/a?b=1? I can't tell.", self.COUNCIL),
+                          ("Is it https://example.com/a?b=1?\nI can't tell.", self.COUNCIL), ("Is it [this one](https://example.com/a)?", self.COUNCIL),
                           ("You asked 'why?' Which one do you want?", self.COUNCIL),
                           ("It's the agents' choice. Isn't it?", self.COUNCIL)):
             self.assertIn(rule, self.post(bad), bad)
