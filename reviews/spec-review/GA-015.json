@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "19af5f30e4ce45848208033e4a833dab",
+  "review_id": "d97284a3b7f24a0d87f653679089d823",
   "doc": "DESIGN.md",
   "item": "GA-015",
-  "scope_sha256": "5840a054d35966f918c144074abc7e551ed141235d7e90c071a69ed4bff6e2bd",
-  "reviewed_at": "2026-12-24T23:24:24+00:00",
+  "scope_sha256": "93c5ccd4f9be4bd07eff41dcbc4a3d67c1b7de09e844baf0c5c14d2a5af10833",
+  "reviewed_at": "2026-12-24T23:35:58+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 6975,
+      "output_tokens": 6610,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 11021,
+      "cache_creation_input_tokens": 11014,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 11021,
+        "ephemeral_5m_input_tokens": 11014,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 11021,
-      "cache_creation_input_tokens": 7015,
+      "cache_read_input_tokens": 11014,
+      "cache_creation_input_tokens": 6650,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 7015,
+        "ephemeral_5m_input_tokens": 6650,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 13335,
-      "output_tokens": 3193,
+      "input_tokens": 13567,
+      "output_tokens": 4076,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,69 +45,63 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 2392,
-      "cache_read_input_tokens": 18036,
-      "cache_creation_input_tokens": 713,
+      "output_tokens": 1843,
+      "cache_read_input_tokens": 17664,
+      "cache_creation_input_tokens": 679,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 713,
+        "ephemeral_5m_input_tokens": 679,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 29057,
-    "write": 18749
+    "read": 28678,
+    "write": 18343
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "GA-015.4"
+        "GA-015 Complexity (Vocabulary)",
+        "GA-015 Complexity (Interfaces: reason `workflow`)",
+        "Test the boundaries before adding item IDs"
       ],
-      "question": "What does 'A backslash inside a string is read, unless a quote follows it' mean for the additive-statement check? Is an escaped quote treated as ending the string, as part of it, or as a refusal?"
+      "question": "Is the new reason `workflow` on `reviewers` and `shortfall`, or the `raise-limit` step, a vocabulary entry? If it is, GA-015 adds vocabulary without the boundary-test waiver that XE-049 got for `new_in_verification`, and Complexity's 'no new entry' is wrong."
     },
     {
       "id": "A2",
       "requirements": [
-        "GA-015.6",
-        "GA-015.1",
-        "GA-015.7"
+        "GA-015.5",
+        "The agent merges on a clean review, not on words"
       ],
-      "question": "Does 'doesn't close the lane' mean a coverage request never changes the lane state, or only that it doesn't close an open lane? If the lane is already closed for another reason and the request covers only coverage, does the lane stay closed or become wide?"
+      "question": "Must the check-ledger pass in 'at least one passed there or in the check ledger' belong to the reviewed head? If it can be another head, 'tests is green' is no longer judged at the head. A repository whose ruleset doesn't require `tests` would then have no check at the head that must pass."
     },
     {
       "id": "A3",
       "requirements": [
-        "GA-015 Spec",
-        "GA-015.4"
+        "GA-015.11",
+        "GA-015.9",
+        "GA-015 Complexity (Future-proofing: none)",
+        "Limit the GA items to gstack and the shared declarations necessary to govern it"
       ],
-      "question": "The Spec says a migration that may reach production 'is covered too once a backup has been checked'. Criterion 4 says a backup does not open a goal's migration when the brief rules production out and GitHub records a deployment of main to production. Is a backup sufficient in general, or only for requests and for goals whose brief has no production line?"
+      "question": "Are the spend-raising scripts and the every-repository approval rules (merging, production migrations, secrets, spending) within the limit on GA items? They also sit uneasily with 'Future-proofing: none'. If they are out of scope, which objective carries them?"
     },
     {
       "id": "A4",
       "requirements": [
-        "GA-015 Complexity",
-        "Test the boundaries before adding item IDs"
+        "GA-015.11"
       ],
-      "question": "The Complexity says 'Vocabulary: no new entry', yet reviewers and shortfall gain the reason `workflow`. Does a new reason value count as vocabulary work barred by the boundary-test rule, or is it a field the item adds to its own record?"
+      "question": "When does a refusal count as 'kept'? Before it is kept, `goal_run.py next` answers `raise-limit` and ends nothing. After it is kept, the run ends and reports. What event moves a refused raise from one state to the other?"
     },
     {
       "id": "A5",
       "requirements": [
-        "GA-015.3"
+        "GA-015.5",
+        "GA-015.7"
       ],
-      "question": "Which runner labels count as 'GitHub's own'? Is it a fixed list, such as ubuntu-latest, or a pattern, and how are larger or ARM hosted runners treated?"
-    },
-    {
-      "id": "A6",
-      "requirements": [
-        "GA-015.9",
-        "GA-015.3",
-        "GA-015.2"
-      ],
-      "question": "What does the owner's standing 'secrets' approval cover? Can a workflow that names a new secret merge on a request without the owner, given that GA-015.3 allows naming another secret and GA-015.2 keeps `*.env` files closed?"
+      "question": "Criterion 5 says the tests are judged before the merge, and criterion 7 says `record-release` judges again. If the check state changes between the two (a check goes red after the merge), which judgement decides the record? Is the result `agent_merge_out_of_lane` or released?"
     }
   ]
 }

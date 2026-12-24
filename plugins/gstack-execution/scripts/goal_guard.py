@@ -338,7 +338,8 @@ def is_workflow(f):
 def workflow_problem(path, fork, tip, f):
     """GA-015: why an approval can't open workflow `f`, from its text at the fork point and at `tip`, or None.
     ponytail: a reader of lines, not a YAML parser; the review answers `asked_of(f)` for what it can't see."""
-    old, new = ("\n".join(_code(ln) for ln in (ge.at(path, at, f) or "").splitlines()) for at in (fork, tip))
+    # a `#` after a quote may be inside it, so what follows is read, not dropped as a comment
+    old, new = ("\n".join(ln if re.search(r"""["'].*\s#""", ln) else _code(ln) for ln in (ge.at(path, at, f) or "").splitlines()) for at in (fork, tip))
     gained = Counter(" ".join(m.split()) for m in RIGHTS.findall(new)) - Counter(" ".join(m.split()) for m in RIGHTS.findall(old))
     if gained:
         return f"{f} gains {', '.join(sorted(gained))}, and access is the Release Owner's call"
