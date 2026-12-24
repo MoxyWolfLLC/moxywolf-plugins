@@ -253,6 +253,24 @@ $8 is spent; I expect about $15. I recommend yes, though nothing breaks if it wa
                    "Please approve PR 12 on GitHub, because it changes a protected file. I merge it after that. (reserved: release)"):
             self.assertEqual(self.post(ok), "", ok)
 
+    def test_links_addresses_code_and_quotes_count_for_no_check(self):
+        for ok in ("[Please reply](https://example.com). I merge PR 12 now.",
+                   "[Please reply](https://example.com). The old plan said to abandon it.",
+                   "The call is ``x ? y : z``.", "The call is ``a `b` ? c``.",
+                   "You asked \u2018Which one?\u2019 I chose the first.", "You asked 'Which one?' I chose the first.",
+                   "You asked 'why don't we?' The index was missing.",
+                   "It's at https://example.com/report?-view=full now.", "It's at example.com/report?-view=full now.",
+                   "See [the report](https://example.com/a?-b) for it."):
+            self.assertEqual(self.post(ok), "", ok)
+        for bad, rule in (("Please approve the merge. [notes (reserved: release)](https://example.com)", self.MERGE),
+                          ("Please approve the merge, as in `(reserved: release)`.", self.MERGE),
+                          ("Please confirm that PR 12 stays parked. [notes (escalated: unrun)](https://example.com)", self.PARK),
+                          ("Please look at this\n> quoted line\nand tell me if I merge it.", self.MERGE),
+                          ("Is it https://example.com/a?", self.COUNCIL), ("Is it [this one](https://example.com/a)?", self.COUNCIL),
+                          ("You asked 'why?' Which one do you want?", self.COUNCIL),
+                          ("It's the agents' choice. Isn't it?", self.COUNCIL)):
+            self.assertIn(rule, self.post(bad), bad)
+
 
 if __name__ == "__main__":
     unittest.main()
