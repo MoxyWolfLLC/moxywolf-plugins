@@ -322,8 +322,11 @@ def asked_of(f):
 
 
 # GA-015: what a workflow may not gain on an approval. A new secret's name may appear; a permission, a runner of our
-# own, or an event that runs with this repository's rights on someone else's change may not.
-RIGHTS = re.compile(r"""[\w-]+["']?\s*:\s*["']?write(?:-all)?\b|\bpull_request_target\b|\bworkflow_run\b|\bself-hosted\b
+# own, or an event that runs with this repository's rights on someone else's change may not. An anchor, an alias or a
+# tag as a value can hide any of them, and a runner's label is ours unless it's one of GitHub's or an expression.
+RIGHTS = re.compile(r"""[\w-]+["']?\s*:\s*(?:[|>][-+\d]*\s+)?["']?write(?:-all)?\b|\bpull_request_target\b|\bworkflow_run\b|\bself-hosted\b
+                        |[\w<-]+["']?\s*:\s+[&*!]\S*
+                        |\bruns-on["']?\s*:\s*(?![\["'\s-]*(?:\$\{\{|(?:ubuntu|windows|macos)-[\w.-]+["'\s]*\]?\s*$))[^\n]*
                         |\bsecrets\b(?!\s*\.\s*\w|["']?\s*:\s*(?:$|[#{]))|\\(?:x|u|U)[0-9a-fA-F]{2}|!![a-z]+""", re.X | re.M)
 LIVE = re.compile(r"\b(?:environment|env|target|name)\b[\s\"':=]*production\b|--prod\b|\bdeploy|\bdb push\b|\bpublish\b", re.I)
 
