@@ -109,9 +109,9 @@ Called automatically by the deliberation-engine after Stage 3 completes (Step 8)
    {
      "self_preference_detected": {
        "openai/gpt-4o": false,
-       "anthropic/claude-sonnet-4": true,
-       "google/gemini-2.0-flash": false,
-       "spacexai/grok-3": false
+       "anthropic/claude-sonnet-5": true,
+       "google/gemini-2.5-flash": false,
+       "spacexai/grok-4.3": false
      }
    }
    ```
@@ -158,20 +158,20 @@ Called automatically by the deliberation-engine after Stage 3 completes (Step 8)
        "keywords": ["compare", "tradeoffs"],
        "protocol_used": "voting"
      },
-     "models_used": ["openai/gpt-4o", "anthropic/claude-sonnet-4", "google/gemini-2.0-flash", "spacexai/grok-3"],
+     "models_used": ["openai/gpt-4o", "anthropic/claude-sonnet-5", "google/gemini-2.5-flash", "spacexai/grok-4.3"],
      "rankings": {
        "openai/gpt-4o": 2,
-       "anthropic/claude-sonnet-4": 1,
-       "google/gemini-2.0-flash": 4,
-       "spacexai/grok-3": 3
+       "anthropic/claude-sonnet-5": 1,
+       "google/gemini-2.5-flash": 4,
+       "spacexai/grok-4.3": 3
      },
-     "chairman": "anthropic/claude-sonnet-4",
+     "chairman": "anthropic/claude-sonnet-5",
      "confidence": 0.82,
      "consensus_level": "strong",
      "cost_usd": 0.09,
      "latency_ms": 12400,
      "self_preference": {
-       "anthropic/claude-sonnet-4": true
+       "anthropic/claude-sonnet-5": true
      },
      "deliberation_value_added": 0.65,
      "routing_decision": "deliberate",
@@ -286,14 +286,14 @@ Model Performance:
 ┌──────────────────────────┬──────┬──────────┬──────────┬───────────────┐
 │ Model                    │ Rank │ Win Rate │ Chairman │ Self-Pref Rate│
 ├──────────────────────────┼──────┼──────────┼──────────┼───────────────┤
-│ anthropic/claude-sonnet-4│ 1.4  │ 43%      │ 10       │ 8%            │
+│ anthropic/claude-sonnet-5│ 1.4  │ 43%      │ 10       │ 8%            │
 │ openai/gpt-4o            │ 1.8  │ 30%      │ 7        │ 13%           │
-│ spacexai/grok-3              │ 2.6  │ 17%      │ 4        │ 4%            │
-│ google/gemini-2.0-flash  │ 3.2  │ 9%       │ 2        │ 22%           │
+│ spacexai/grok-4.3       │ 2.6  │ 17%      │ 4        │ 4%            │
+│ google/gemini-2.5-flash  │ 3.2  │ 9%       │ 2        │ 22%           │
 └──────────────────────────┴──────┴──────────┴──────────┴───────────────┘
 
 Best by category:
-  architecture_decision → anthropic/claude-sonnet-4 (avg rank 1.2)
+  architecture_decision → anthropic/claude-sonnet-5 (avg rank 1.2)
   factual_lookup → openai/gpt-4o (avg rank 1.3)
   code_implementation → openai/gpt-4o (avg rank 1.5)
 ```
@@ -302,8 +302,8 @@ Best by category:
 
 ```
 Recent Deliberations:
-  d_20260328_003 | 2m ago    | "RBAC for multi-tenant SaaS"           | Chairman: claude-sonnet-4 | ★★★★ | $0.09
-  d_20260328_002 | 15m ago   | "AuthenticAaron business viability"    | Chairman: claude-sonnet-4 | ★★★  | $0.11
+  d_20260328_003 | 2m ago    | "RBAC for multi-tenant SaaS"           | Chairman: claude-sonnet-5 | ★★★★ | $0.09
+  d_20260328_002 | 15m ago   | "AuthenticAaron business viability"    | Chairman: claude-sonnet-5 | ★★★  | $0.11
   d_20260328_001 | 1h ago    | "Microservices vs monolith for SaaS"   | Chairman: gpt-4o          | ★★★★ | $0.07
 ```
 
