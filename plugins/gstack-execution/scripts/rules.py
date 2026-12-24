@@ -73,6 +73,9 @@ APART = re.compile(r" *(?:#{1,6}(?: |$)|(?:- *)+$|(?:\* *){3,}$|(?:_ *){3,}$|\0)
 REF = re.compile(rf"[ \t]*\[({WORDS}+)\]:[ \t]*(?:{SOFT}[ \t]*)?(?:<[^<>\n]*>|[^\s<]\S*)"   # [name]: address "title"
                  rf"(?:[ \t]*[ \t\n][ \t]*{TITLE})?[ \t]*(?=\n|\Z)")
 LABEL = re.compile(rf"\[((?:{WORDS}|\[[^\[\]\n]*\])+)\](?:\[({WORDS}*)\])?(?!\()")   # [text][name], [name][] or [name]
+# What prose() smooths at the end, so a phrase reads the same in bold or over a line break: a line break inside a paragraph
+# becomes a space (unless a tag may follow it), and the marks around a bold or italic word go. A tag stays as written.
+PLAIN = re.compile(r"(\((?:reserved|escalated):[^)]*\))|(?<=\S)[ \t]*\n[ \t]*(?=[^\s(])|(?<![^\W_])[*_]+(?=[^\W_])|(?<=[^\W_])[*_]+(?![^\W_])")
 SHELLS = ("Bash", "mcp__remote-devices__device_bash", "mcp__remote-devices__Desktop_Commander__start_process")
 MESSAGES = ("mcp__hearthbot__post_message", "SendUserMessage")
 
@@ -347,7 +350,7 @@ def prose(text):
         open_paragraph = not (opens or underline or APART.match(bare, begins))
         out.append(line)
     text = LABEL.sub(lambda m: "\0" if name(m[2] or m[1]) in names else m[0], "\n".join(out))
-    return QUOTED.sub("\0", text)
+    return PLAIN.sub(lambda m: m[1] or (" " if "\n" in m[0] else ""), QUOTED.sub("\0", text))
 
 
 def at_column(text, at, column):
