@@ -14,9 +14,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import goal_spend as gs  # noqa: E402
 import peer_review as pr  # noqa: E402
-import test_openrouter_transport as tot  # noqa: E402  its stub server and canned replies
+import test_aigateway_transport as tot  # noqa: E402  its stub server and canned replies
 
-BRIEF = "## Spend cap\n$5\n\n## Provider budgets\n- openrouter: $3\n- gemini: $2\n\n## Max calls\n10\n"
+BRIEF = "## Spend cap\n$5\n\n## Provider budgets\n- aigateway: $3\n- gemini: $2\n\n## Max calls\n10\n"
 
 
 class Status(unittest.TestCase):
@@ -28,13 +28,13 @@ class Status(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def add(self, provider, cost, transport="openrouter", n=1):
+    def add(self, provider, cost, transport="aigateway", n=1):
         with open(self.ledger, "a") as f:
             for _ in range(n):
                 f.write(json.dumps({"provider": provider, "cost": cost, "transport": transport}) + "\n")
 
     def test_under_eighty_percent_continues(self):
-        self.add("openrouter", "1.00"); self.add("gemini", "0.50"); self.add("codex", None, "subscription", 3)
+        self.add("aigateway", "1.00"); self.add("gemini", "0.50"); self.add("codex", None, "subscription", 3)
         stop, reasons, t = gs.status(self.ledger, BRIEF)
         self.assertEqual((stop, reasons), (False, []))
         self.assertEqual((t["entries"], t["total"], t["calls"]), (5, "1.50", 3))
@@ -50,13 +50,13 @@ class Status(unittest.TestCase):
         self.assertTrue(stop)
         self.assertEqual(reasons, ["gemini spent $1.60 of its $2 budget (stop at 80%)"])
         self.ledger.write_text("")
-        self.add("openrouter", "2.40")
-        self.assertEqual(gs.status(self.ledger, BRIEF)[1], ["openrouter spent $2.40 of its $3 budget (stop at 80%)"])
+        self.add("aigateway", "2.40")
+        self.assertEqual(gs.status(self.ledger, BRIEF)[1], ["aigateway spent $2.40 of its $3 budget (stop at 80%)"])
 
     def test_max_calls_counts_subscriptions_and_unpriced_calls(self):
         self.add("codex", None, "subscription", 7)
         self.assertFalse(gs.status(self.ledger, BRIEF)[0])
-        self.add("openrouter", None)                                       # metered, no cost reported
+        self.add("aigateway", None)                                       # metered, no cost reported
         stop, reasons, _ = gs.status(self.ledger, BRIEF)
         self.assertTrue(stop)
         self.assertEqual(reasons, ["8 of 10 Max calls used (stop at 80%)"])
@@ -65,10 +65,19 @@ class Status(unittest.TestCase):
         self.add("anthropic", "0.01")
         self.assertEqual(gs.status(self.ledger, BRIEF)[1], ["anthropic was charged $0.01 and has no Provider budget"])
 
+    def test_a_goal_approved_with_an_openrouter_budget_spends_it_through_the_gateway(self):
+        """XE-089: both routes count against the one budget the goal was approved with."""
+        old = BRIEF.replace("- aigateway: $3", "- openrouter: $3")
+        self.assertNotEqual(old, BRIEF)
+        self.add("openrouter", "1.00"); self.add("aigateway", "1.00")
+        self.assertFalse(gs.status(self.ledger, old)[0])
+        self.add("aigateway", "0.40")
+        self.assertEqual(gs.status(self.ledger, old)[1], ["openrouter spent $2.40 of its $3 budget (stop at 80%)"])
+
     def test_a_ledger_that_cant_be_read_stops(self):
-        for text in ("not json\n", json.dumps({"provider": "openrouter"}) + "\n",
-                     json.dumps({"provider": "openrouter", "cost": "-1", "transport": "openrouter"}) + "\n",
-                     json.dumps({"provider": "openrouter", "cost": "NaN", "transport": "openrouter"}) + "\n"):
+        for text in ("not json\n", json.dumps({"provider": "aigateway"}) + "\n",
+                     json.dumps({"provider": "aigateway", "cost": "-1", "transport": "aigateway"}) + "\n",
+                     json.dumps({"provider": "aigateway", "cost": "NaN", "transport": "aigateway"}) + "\n"):
             with self.subTest(text=text):
                 self.ledger.write_text(text)
                 stop, reasons, _ = gs.status(self.ledger, BRIEF)
@@ -111,15 +120,15 @@ class Recording(unittest.TestCase):
         cls.srv = HTTPServer(("127.0.0.1", 0), Slow)
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         cls.tmp = tempfile.TemporaryDirectory()
-        key = Path(cls.tmp.name, "key.env"); key.write_text('OPENROUTER_API_KEY="sk-test-not-a-real-key"\n')
-        cls.saved = {k: os.environ.get(k) for k in ("GSTACK_OPENROUTER_ENV", gs.LEDGER_ENV)}
-        os.environ["GSTACK_OPENROUTER_ENV"] = str(key)
-        cls.url, pr.OPENROUTER_URL = pr.OPENROUTER_URL, f"http://127.0.0.1:{cls.srv.server_port}/v1/chat/completions"
+        key = Path(cls.tmp.name, "key.env"); key.write_text('AI_GATEWAY_API_KEY="sk-test-not-a-real-key"\n')
+        cls.saved = {k: os.environ.get(k) for k in ("GSTACK_AIGATEWAY_ENV", gs.LEDGER_ENV)}
+        os.environ["GSTACK_AIGATEWAY_ENV"] = str(key)
+        cls.url, pr.AIGATEWAY_URL = pr.AIGATEWAY_URL, f"http://127.0.0.1:{cls.srv.server_port}/v1/chat/completions"
 
     @classmethod
     def tearDownClass(cls):
         cls.srv.shutdown()
-        pr.OPENROUTER_URL = cls.url
+        pr.AIGATEWAY_URL = cls.url
         for k, v in cls.saved.items():
             os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
         cls.tmp.cleanup()
@@ -137,21 +146,21 @@ class Recording(unittest.TestCase):
     def lines(self):
         return [json.loads(x) for x in self.ledger.read_text().splitlines()]
 
-    def test_an_openrouter_review_records_its_reported_cost(self):
+    def test_an_aigateway_review_records_its_reported_cost(self):
         tot.NEXT.update(status=200, body=tot.ok('{"x": 1}', usage={"total_tokens": 3, "cost": 0.0123}))
-        pr.run_openrouter("openrouter-deepseek", "p", self.surface(), 30, {"type": "object"})
+        pr.run_aigateway("aigateway-deepseek", "p", self.surface(), 30, {"type": "object"})
         self.assertEqual(tot.SEEN.get("usage"), {"include": True})
-        self.assertEqual(self.lines(), [{"provider": "openrouter", "cost": "0.0123", "transport": "openrouter"}])
+        self.assertEqual(self.lines(), [{"provider": "aigateway", "cost": "0.0123", "transport": "aigateway"}])
 
     def test_a_reply_with_no_cost_is_recorded_as_unpriced(self):
         tot.NEXT.update(status=200, body=tot.ok('{"x": 1}'))
-        pr.run_openrouter("openrouter-deepseek", "p", self.surface(), 30, {"type": "object"})
+        pr.run_aigateway("aigateway-deepseek", "p", self.surface(), 30, {"type": "object"})
         self.assertEqual(self.lines()[0]["cost"], None)
 
     def test_a_refused_reply_is_still_counted(self):
         tot.NEXT.update(status=200, body={"error": {"message": "nope"}, "usage": {"cost": 0.002}})
         with self.assertRaises(pr.ReviewError):
-            pr.run_openrouter("openrouter-deepseek", "p", self.surface(), 30, {"type": "object"})
+            pr.run_aigateway("aigateway-deepseek", "p", self.surface(), 30, {"type": "object"})
         self.assertEqual(self.lines()[0]["cost"], "0.002")
 
     def test_the_reducer_records_and_cant_swallow_a_ledger_failure(self):
@@ -178,13 +187,13 @@ class Recording(unittest.TestCase):
     def test_a_review_call_that_times_out_still_counts(self):  # review F1
         MODE.update(delay=3)
         with self.assertRaises(pr.ReviewError):
-            pr.run_openrouter("openrouter-deepseek", "p", self.surface(), 1, {"type": "object"})
-        self.assertEqual(self.lines(), [{"provider": "openrouter", "cost": None, "transport": "openrouter"}])
+            pr.run_aigateway("aigateway-deepseek", "p", self.surface(), 1, {"type": "object"})
+        self.assertEqual(self.lines(), [{"provider": "aigateway", "cost": None, "transport": "aigateway"}])
 
     def test_a_reply_that_doesnt_decode_still_counts(self):  # review F1
         MODE.update(raw=b"<html>gateway error</html>")
         with self.assertRaises(ValueError):
-            pr.run_openrouter("openrouter-deepseek", "p", self.surface(), 30, {"type": "object"})
+            pr.run_aigateway("aigateway-deepseek", "p", self.surface(), 30, {"type": "object"})
         with self.assertRaises(RuntimeError):
             pr.reducer_ask("i", "r")
         self.assertEqual([x["cost"] for x in self.lines()], [None, None])
@@ -203,7 +212,7 @@ class Recording(unittest.TestCase):
     def test_outside_a_goal_run_nothing_is_written(self):
         os.environ.pop(gs.LEDGER_ENV)
         tot.NEXT.update(status=200, body=tot.ok('{"x": 1}', usage={"total_tokens": 3, "cost": 0.5}))
-        pr.run_openrouter("openrouter-deepseek", "p", self.surface(), 30, {"type": "object"})
+        pr.run_aigateway("aigateway-deepseek", "p", self.surface(), 30, {"type": "object"})
         self.assertFalse(self.ledger.exists())
 
 
