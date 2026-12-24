@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "13ac6a4fa94d4783b7de7da82ad098f9",
+  "review_id": "f4ba7093b7cd4567a1f21f450f8c80e8",
   "doc": "DESIGN.md",
   "item": "XE-084",
-  "scope_sha256": "795ea19740bf2b306a57812ac66dfeca2feba72f1ff5ca67cd77fdd525329ec1",
-  "reviewed_at": "2026-12-24T01:41:50+00:00",
+  "scope_sha256": "d88cb9044223dd36592902fdb0769b2c80bc60857620cdc51ca120bbe2bb8556",
+  "reviewed_at": "2026-12-24T02:42:21+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 3553,
+      "output_tokens": 3732,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 8990,
+      "cache_creation_input_tokens": 9000,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8990,
+        "ephemeral_5m_input_tokens": 9000,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 8990,
-      "cache_creation_input_tokens": 3593,
+      "cache_read_input_tokens": 9000,
+      "cache_creation_input_tokens": 3772,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 3593,
+        "ephemeral_5m_input_tokens": 3772,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 11186,
-      "output_tokens": 3740,
+      "input_tokens": 11217,
+      "output_tokens": 3539,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,47 +45,30 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1517,
-      "cache_read_input_tokens": 12583,
-      "cache_creation_input_tokens": 525,
+      "output_tokens": 1152,
+      "cache_read_input_tokens": 12772,
+      "cache_creation_input_tokens": 417,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 525,
+        "ephemeral_5m_input_tokens": 417,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 21573,
-    "write": 13108
+    "read": 21772,
+    "write": 13189
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "XE-084.1",
-        "XE-084.2",
-        "XE-084.3"
-      ],
-      "question": "Criteria 1 and 2 say a paragraph with a `(reserved: release)` or `(escalated: <id>)` tag 'anywhere in it' passes. Criterion 3 says text in quotation marks, a `>` quote and code count for none of the three checks. Does a tag that sits inside quoted text, a `>` quote or code still exempt the paragraph?"
-    },
-    {
-      "id": "A2",
-      "requirements": [
-        "XE-084.3",
-        "XE-084.1",
-        "XE-084.2"
-      ],
-      "question": "Criterion 3 skips text in quotation marks 'on one line'. Is a quotation that spans several lines skipped or scanned? If it is scanned, a quoted multi-line message that contains 'merge' or 'park' next to a question mark would be refused."
-    },
-    {
-      "id": "A3",
-      "requirements": [
         "XE-084.6",
+        "XE-084.1",
         "The pre-merge gate is GitHub's, sized to the stakes"
       ],
-      "question": "The constraint says a change whose required checks can't pass (GO-029) is merged by Dorian under his own login. Criterion 6 lists the `release` entries: a closed-lane merge no approved goal covers, a Release Owner decision, a rounds exception and a CODEOWNERS approval. Which entry covers a question asking Dorian to make that merge? Without a covering entry, the question can't carry `(reserved: release)` and criterion 1 refuses it."
+      "question": "The gate constraint says a change whose required checks can't pass (like GO-029) is merged by Dorian under his own login. XE-084.6's `release` category lists only closed-lane merges no approved goal covers, a Release Owner decision (coverage exception included), a rounds exception and a CODEOWNERS approval. Is the checks-can't-pass merge a Release Owner decision, or does the category need a new entry? If neither, a question about it can't carry a truthful `(reserved: release)` tag, and XE-084.1 refuses it."
     }
   ]
 }
