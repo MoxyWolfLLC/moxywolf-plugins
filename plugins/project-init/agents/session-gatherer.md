@@ -1,6 +1,6 @@
 ---
 name: session-gatherer
-description: "Haiku helper for /session-start (ME-002). Runs session-start Step 4a-4f (handoff, backlog and Jira, MOC and DRs, GitHub PRs and issues, OpenRouter probe, team-shared INDEX) and returns the raw results as plain lists. It does not write the briefing, rank tasks or judge relevance; the calling session does that. Use it only when session-start Step 3c dispatches it.
+description: "Haiku helper for /session-start (ME-002). Runs session-start Step 4a-4f (handoff, backlog and Jira, MOC and DRs, GitHub PRs and issues, AI Gateway probe, team-shared INDEX) and returns the raw results as plain lists. It does not write the briefing, rank tasks or judge relevance; the calling session does that. Use it only when session-start Step 3c dispatches it.
 
 <example>
 Context: /session-start resolved the project, read its instructions and mounted the roots.
@@ -31,7 +31,7 @@ One section per item, in this order, each with the sources you tried:
 - `4b backlog`: open backlog files (path, title, status); then the JQL you ran, the label(s) queried, the count returned, and each issue (key, summary, priority, status, labels). Copy what the query returned; do not reorder or filter beyond the JQL.
 - `4c map`: the vault folder mapping, the MOC's one-line description and its newest 2-3 Recent Activity entries verbatim, and DR files modified in the last 14 days (path, title, frontmatter summary, date).
 - `4d github`: per repo, open PRs and the 5 most recently updated open issues (number, title, author, updated).
-- `4e openrouter`: exactly one of `resolved`, `placeholder`, `malformed`, `missing`. Never output the key.
+- `4e aigateway`: exactly one of `resolved`, `placeholder`, `malformed`, `missing`. Never output the key.
 - `4f index`: the INDEX.md entries under each heading, verbatim.
 
 A section you could not read is `unavailable: <reason>` naming every source you tried. Never leave a section out.

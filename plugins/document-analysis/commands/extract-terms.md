@@ -25,7 +25,7 @@ Parse `$ARGUMENTS`: the input markdown path, `--framework`, `--source-slug`, opt
 pip install pydantic pyyaml --break-system-packages -q
 ```
 
-(Deterministic extraction — tables, definition lists, inline forms — needs no key. To also cover prose definition sections, export `OPENROUTER_API_KEY` first; the LLM lane is wired against OpenRouter at temperature 0. Resolve the team key from the vault: `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/openrouter.env`.)
+(Deterministic extraction — tables, definition lists, inline forms — needs no key. To also cover prose definition sections, export `AI_GATEWAY_API_KEY` first; the LLM lane is wired against AI Gateway at temperature 0. Resolve the team key from the vault: `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env`.)
 
 ## Step 3: Run the extractor
 

@@ -2,7 +2,7 @@
 name: import-bibtex
 description: >
   Full BibTeX import and abstract enrichment pipeline running entirely in Cowork. Parses
-  BibTeX files, creates research libraries, enriches missing abstracts via OpenRouter/Gemini,
+  BibTeX files, creates research libraries, enriches missing abstracts via AI Gateway/Gemini,
   deduplicates, and inserts structured citations into Supabase.
   Use this skill whenever the user says "import my BibTeX," "upload my bibliography,"
   "import this into my research library," "process this BibTeX," "add these papers,"
@@ -22,7 +22,7 @@ within Cowork.
 
 - **Supabase MCP** — for creating libraries and inserting citations
 - **Google Drive MCP** — for uploading the annotated bibliography
-- **OpenRouter API key** — for calling OpenRouter (abstract enrichment via Gemini). Shares Council's `scripts/openrouter_dispatch.py`, which resolves the key via `scripts/openrouter_key.py` — first the `OPENROUTER_API_KEY` env var, then the team-shared file at `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/openrouter.env`. Requires Council v0.7.0+ installed.
+- **AI Gateway API key** — for calling AI Gateway (abstract enrichment via Gemini). Shares Council's `scripts/gateway_dispatch.py`, which resolves the key via `scripts/gateway_key.py` — first the `AI_GATEWAY_API_KEY` env var, then the team-shared file at `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env`. Requires Council v0.27.0+ installed.
 
 ## Step 1: Receive the File
 
@@ -82,7 +82,7 @@ a unique `id` like `"batch-001"`. Then dispatch all batches in parallel via
 Council's helper:
 
 ```bash
-python3 "${COUNCIL_PLUGIN}/scripts/openrouter_dispatch.py" \
+python3 "${COUNCIL_PLUGIN}/scripts/gateway_dispatch.py" \
     --jobs "${WORKSPACE_OUTPUTS}/bibtex-${LIBRARY_ID}/enrich-jobs.json" \
     --out  "${WORKSPACE_OUTPUTS}/bibtex-${LIBRARY_ID}/enriched" \
     --timeout 180
@@ -93,7 +93,7 @@ Each job shape:
 ```json
 {
   "id": "batch-001",
-  "model": "google/gemini-3-pro-preview",
+  "model": "google/gemini-3.1-pro-preview",
   "messages": [
     {"role": "system", "content": "...enrichment prompt..."},
     {"role": "user", "content": "...batch of entries as JSON..."}
@@ -226,7 +226,7 @@ while enrichment continues.
 
 - If a BibTeX entry can't be parsed (malformed braces, etc.), skip it and log the
   citation key in a "skipped entries" list
-- If OpenRouter/Gemini is unavailable, insert entries without enrichment and mark
+- If AI Gateway/Gemini is unavailable, insert entries without enrichment and mark
   them for later processing
 - If Supabase insert fails for a specific entry, log it and continue with the rest
 - Always report what worked and what didn't at the end

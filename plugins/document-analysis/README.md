@@ -2,7 +2,7 @@
 
 **Author:** MoxyWolf LLC
 **Wraps:** [MarkItDown](https://github.com/microsoft/markitdown) by Microsoft (MIT License)
-**Requires:** Python 3.10+ (Cowork sandbox has it). Optional: team OpenRouter key for LLM image descriptions + OCR.
+**Requires:** Python 3.10+ (Cowork sandbox has it). Optional: team AI Gateway key for LLM image descriptions + OCR.
 
 ## Overview
 
@@ -14,7 +14,7 @@ MarkItDown converts PDF, Word, PowerPoint, Excel, HTML, CSV/JSON/XML, and EPub i
 
 | Command | Description |
 |---------|-------------|
-| `/markitdown-setup` | Install MarkItDown + document-set extras + `markitdown-ocr` + `openai`; verify the toolchain; resolve the OpenRouter key. Run once per session. |
+| `/markitdown-setup` | Install MarkItDown + document-set extras + `markitdown-ocr` + `openai`; verify the toolchain; resolve the AI Gateway key. Run once per session. |
 | `/markitdown-convert` | Convert a file or folder → mirrored Markdown tree with frontmatter + manifest. Flags: `--out`, `--formats`, `--use-llm`, `--force`, `--no-recursive`. |
 | `/extract-terms` | Extract glossary terms from converted Markdown into a lexicon `/glossary-promote` package. Thin wrapper over the `document-analysis` repo's `docanalysis` extractor (the code GitHub Actions runs). See DR-003. |
 
@@ -25,7 +25,7 @@ MarkItDown converts PDF, Word, PowerPoint, Excel, HTML, CSV/JSON/XML, and EPub i
 - **Idempotent manifest** — re-runs skip a file only when its source hash *and* conversion settings (`ocr`/`llm_model`/`converter_version`) are unchanged, so a later `--use-llm` run re-OCRs previously text-only files instead of silently skipping them (`--force` overrides). Cheap to re-run on a growing corpus.
 - **Per-file timeout** — `--timeout` (default 300s) stops one hung document or stalled vision call from freezing the whole batch.
 - **Per-file error isolation** — a corrupt file is logged in the manifest and the batch continues; the report lists every failure.
-- **LLM image descriptions + OCR** — `--use-llm` routes an OpenAI-compatible client at OpenRouter (team key) for image descriptions and `markitdown-ocr` embedded-image OCR, so scanned PDFs and image-heavy decks produce real text.
+- **LLM image descriptions + OCR** — `--use-llm` routes an OpenAI-compatible client at AI Gateway (team key) for image descriptions and `markitdown-ocr` embedded-image OCR, so scanned PDFs and image-heavy decks produce real text.
 
 ## Default output
 
@@ -57,6 +57,7 @@ Wraps [MarkItDown](https://github.com/microsoft/markitdown) by Microsoft, MIT Li
 
 ## Version History
 
+- **0.2.0** — XE-090: image descriptions and OCR go through Vercel's AI Gateway instead of OpenRouter. The key is `AI_GATEWAY_API_KEY`, and `convert.py --openrouter-env` is now `--gateway-env`.
 - **0.1.7** — The GitHub root moved again, to `Shared drives/GitHub` on the MoxyWolf Google shared drive (2026-11-03, loader-stub directive D5).
 - **0.1.6** — The GitHub root moved out of iCloud: `~/Documents/GitHub` is now `~/GitHub` (2026-10-01, loader-stub directive D4).
 - **0.1.4** — `/extract-terms` note corrected: the repo's LLM prose lane is now wired (document-analysis repo v0.2.0), so prose definition sections extract when `OPENROUTER_API_KEY` is set (no longer a stub).

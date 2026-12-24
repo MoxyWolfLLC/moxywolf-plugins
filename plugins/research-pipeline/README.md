@@ -8,7 +8,7 @@ article with bibliography.
 
 Takes you from a research question to a published, voice-injected article:
 
-1. **Discover** — Search academic + industry + government sources via API engine AND multi-model swarm (Perplexity, Gemini, DeepSeek via OpenRouter)
+1. **Discover** — Search academic + industry + government sources via API engine AND multi-model swarm (Perplexity, Gemini, DeepSeek via AI Gateway)
 2. **Verify** — 4-layer citation verification (DOI, arXiv, semantic, LLM relevance)
 3. **Synthesize** — Build Mermaid thematic maps + define your writing perspective
 4. **Write** — Sorkin DOB narrative arc + MoxyWolf voice + voice injection interview + Chicago bibliography
@@ -66,7 +66,7 @@ Already done. The Supabase project `research-pipeline` is live at
 - **Supabase MCP** — already connected
 - **Google Drive MCP** — for file uploads
 - **Mermaid MCP** — for diagram validation/rendering
-- **OpenRouter API key** — for the multi-model literature swarm. Stored as a team-shared `.env` file in the vault at `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/openrouter.env` (one line, `OPENROUTER_API_KEY=sk-or-v1-...`). research-pipeline delegates to Council's `scripts/openrouter_dispatch.py` and `scripts/openrouter_key.py`, both of which auto-discover the file in the Cowork bash sandbox vault mount or a native macOS Google Drive mount — no shell-rc edits needed. Requires Council v0.7.0+ installed alongside.
+- **AI Gateway API key** — for the multi-model literature swarm. Stored as a team-shared `.env` file in the vault at `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env` (one line, `AI_GATEWAY_API_KEY=vck_...`). research-pipeline delegates to Council's `scripts/gateway_dispatch.py` and `scripts/gateway_key.py`, both of which auto-discover the file in the Cowork bash sandbox vault mount or a native macOS Google Drive mount — no shell-rc edits needed. Requires Council v0.27.0+ installed alongside.
 - Built-in **WebSearch** + **WebFetch** for general web; **Apify** MCP for heavier scraping if needed
 
 ## Architecture
@@ -77,7 +77,7 @@ Already done. The Supabase project `research-pipeline` is live at
   v
 /discover-literature
   |-- API Engine: OpenAlex + Semantic Scholar + arXiv + Web Search
-  |-- Multi-Model Swarm: Perplexity + Gemini + DeepSeek (via OpenRouter)
+  |-- Multi-Model Swarm: Perplexity + Gemini + DeepSeek (via AI Gateway)
   |-- Merge, deduplicate, score by cross-model agreement
       |-- Creates library -> Ingests approved sources
           |
@@ -103,3 +103,7 @@ All files -> Google Drive
 ## Composio fallback
 
 For apps with no native MCP connector, this plugin can reach them through Composio's Tool Router when the Composio connector is installed. See the `composio` plugin.
+
+## Version history
+
+- **0.4.0**: XE-090. The literature swarm, BibTeX enrichment and the n8n workflow use Vercel's AI Gateway instead of OpenRouter. The gateway has no `perplexity/sonar-pro`, `deepseek/deepseek-chat` or `google/gemini-3-pro-preview`, so they are now `perplexity/sonar`, `deepseek/deepseek-v3.1` and `google/gemini-3.1-pro-preview`. An n8n copy imported before this version needs a "Vercel AI Gateway" credential and the workflow imported again.

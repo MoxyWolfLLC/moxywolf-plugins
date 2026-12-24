@@ -196,30 +196,30 @@ d. **Open GitHub PRs and recent issues** — For each repo in the parsed GitHub 
    - All open PRs (title, author, last-updated)
    - Top 5 most-recently-updated open issues (title, author, last-updated)
 
-e. **Shared team services probe** — Check the team-shared OpenRouter API key file at `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/openrouter.env`. The canonical setup is documented in [[DR-010-openrouter-key-vault-file]]; it's read by Council, research-pipeline, and product-orchestrator. Surface one of four states in the briefing:
+e. **Shared team services probe** — Check the team-shared AI Gateway API key file at `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env`. The canonical setup is documented in [[DR-010-openrouter-key-vault-file]]; it's read by Council, research-pipeline, and product-orchestrator. Surface one of four states in the briefing:
 
-   - **resolved** — file exists and contains a value matching `^sk-or-v1-` (real OpenRouter key prefix). Status line: `OpenRouter key: ✓ resolved from vault`.
-   - **placeholder** — file exists but the value is still `REPLACE_WITH_TEAM_SHARED_KEY` (or any value containing `REPLACE` / `PLACEHOLDER`). Status line: `OpenRouter key: ⚠ placeholder — ask Dorian for the real key`.
-   - **malformed** — file exists but no `OPENROUTER_API_KEY=` line, or value doesn't match the `sk-or-v1-` prefix. Status line: `OpenRouter key: ⚠ file present but key value looks wrong — check format`.
-   - **missing** — file doesn't exist at the canonical path. Status line: `OpenRouter key: ⚠ not found — see DR-010 for the canonical location`.
+   - **resolved** — file exists and contains a value matching `^vck_` (real AI Gateway key prefix). Status line: `AI Gateway key: ✓ resolved from vault`.
+   - **placeholder** — file exists but the value is still `REPLACE_WITH_TEAM_SHARED_KEY` (or any value containing `REPLACE` / `PLACEHOLDER`). Status line: `AI Gateway key: ⚠ placeholder — ask Dorian for the real key`.
+   - **malformed** — file exists but no `AI_GATEWAY_API_KEY=` line, or value doesn't match the `vck_` prefix. Status line: `AI Gateway key: ⚠ file present but key value looks wrong — check format`.
+   - **missing** — file doesn't exist at the canonical path. Status line: `AI Gateway key: ⚠ not found — see DR-010 for the canonical location`.
 
    Probe implementation (run via `mcp__workspace__bash`, in the same parallel batch as the other reads):
 
    ```bash
-   KEY_FILE="$(ls -d /sessions/*/mnt/MoxyWolf\ Vault 2>/dev/null | head -1)/_Shared Knowledge/Agents and Plugins/openrouter.env"
+   KEY_FILE="$(ls -d /sessions/*/mnt/MoxyWolf\ Vault 2>/dev/null | head -1)/_Shared Knowledge/Agents and Plugins/aigateway.env"
    if [ ! -f "$KEY_FILE" ]; then
        echo "missing"
    else
-       VAL=$(grep -E '^[[:space:]]*(export[[:space:]]+)?OPENROUTER_API_KEY[[:space:]]*=' "$KEY_FILE" \
+       VAL=$(grep -E '^[[:space:]]*(export[[:space:]]+)?AI_GATEWAY_API_KEY[[:space:]]*=' "$KEY_FILE" \
            | head -1 | sed -E 's/^[^=]*=[[:space:]]*//; s/^["'\'']//; s/["'\'']$//')
        if [ -z "$VAL" ]; then echo "malformed"
        elif echo "$VAL" | grep -qE 'REPLACE|PLACEHOLDER'; then echo "placeholder"
-       elif echo "$VAL" | grep -qE '^sk-or-v1-'; then echo "resolved"
+       elif echo "$VAL" | grep -qE '^vck_'; then echo "resolved"
        else echo "malformed"; fi
    fi
    ```
 
-   This probe is project-agnostic — the OpenRouter key is shared infrastructure that every council/research-pipeline/product-orchestrator invocation needs regardless of which project session-start was called from. The cost is one bash call and a few-line file read, so run it unconditionally. The probe doesn't read or echo the key value itself — only the resolution status — so the key never leaves the file via the briefing.
+   This probe is project-agnostic — the AI Gateway key is shared infrastructure that every council/research-pipeline/product-orchestrator invocation needs regardless of which project session-start was called from. The cost is one bash call and a few-line file read, so run it unconditionally. The probe doesn't read or echo the key value itself — only the resolution status — so the key never leaves the file via the briefing.
 
 f. **Team-shared behavioral memory (authoritative rules)** — Read `GitHub/Projects/_shared-memory/INDEX.md` and parse the entries listed under each section heading. This directory is the canonical source for cross-plugin team-wide behavioral rules — Git/commit workflow, lockfile precautions, plain-text commit-message formatting, the moxywolf-plugins-Claude-authors-commit rule, etc. Surface the parsed entries in the Step 5 briefing under a "Team-shared rules in effect" section so next-Claude SEES the rules rather than having to remember to look them up.
 
@@ -243,7 +243,7 @@ g. **Behavioural hook liveness** — Some plugins inject a ruleset at session st
 
    Whatever the state, the checks themselves are always readable: `gstack-execution/skills/gstack-execution/references/verification-checks.md` inside the plugin's install directory (the synced snapshot lives under `~/.claude/plugins/synced/<id>/`). When the line reads NOT LOADED, read that file in the same turn so the checks are in force for this session regardless.
 
-   Apply the same two states to ponytail if its activation block is present or absent; report it on the same line. Never gate the session on either — this is a heads-up, exactly like the OpenRouter probe.
+   Apply the same two states to ponytail if its activation block is present or absent; report it on the same line. Never gate the session on either — this is a heads-up, exactly like the AI Gateway probe.
 
 h. **Model economy (ME-001)**. Dorian's standing rule (2026-11-02): a cheaper main model with a stronger advisor, never the strongest model running throughout. Read `model` and `advisorModel` from `~/.claude/settings.json`, then from the project's `.claude/settings.json` if it exists; the project's value wins. In a cloud session, read the files where the session runs. A file that's missing or unreadable counts as unset for that key.
 
@@ -338,7 +338,7 @@ Output a structured briefing in chat. The session handoff (if found) is the most
 [If the team-shared INDEX is missing, downgrade this section to plain transcription of the handoff's reminders, with a note that no cross-check was possible.]
 
 **Shared services**
-- OpenRouter key: [✓ resolved from vault | ⚠ placeholder — ask Dorian for the real key | ⚠ file present but key value looks wrong — check format | ⚠ not found — see DR-010 for the canonical location]
+- AI Gateway key: [✓ resolved from vault | ⚠ placeholder — ask Dorian for the real key | ⚠ file present but key value looks wrong — check format | ⚠ not found — see DR-010 for the canonical location]
 - Verification discipline: [✓ active | ⚠ NOT LOADED — gstack-execution [version] — [remedy]]   ·   Ponytail: [✓ active | ⚠ not loaded]
 - Model economy: [✓ sonnet main + [advisor] advisor | ⚠ NOT SET (main=[x], advisor=[y]), remedy on the next line][, advisor off: [env var] is set]
 - Gathering: [Haiku (session-gatherer) | inline ([reason])]
@@ -396,8 +396,8 @@ If no handoff was found, options pull from the project-scoped task board only:
 - **Vault-only project.** Read the Project Instructions from `MoxyWolf Vault/Projects/[PROJECT_NAME]/00 – Project Hub/cowork-project-instructions.md` instead. Look for the handoff and the `04 – Backlog & Sprints/` folder at the same vault path.
 - **Project Instructions file is malformed (can't parse the workspace or GitHub repo list).** Surface the parse failure to the user and ask them to either edit the file by hand or rerun `/init-project`. Don't proceed with a guessed config.
 - **Verification discipline reports `NOT LOADED`.** Surface it and carry on — it is a heads-up, not a gate. But do not quietly drop the line on later sessions if it stays absent: a warning that decays into silence is how the original problem returns. The checks themselves live in `gstack-execution`'s `skills/gstack-execution/references/verification-checks.md`; if the hook cannot be made to fire, read that file directly rather than working without them.
-- **OpenRouter key probe returns `placeholder` or `missing`.** Surface the warning in the Shared services line but do not block the session — most projects don't use OpenRouter on every task. If the user invokes anything that touches Council, research-pipeline, or product-orchestrator later, those skills do their own preflight check (`python3 plugins/council/scripts/openrouter_key.py --where`) and will halt with an actionable error then. The session-start briefing is a heads-up, not a gate.
-- **OpenRouter key probe returns `resolved` but a council/research-pipeline/product-orchestrator skill still errors out later in the session.** The probe only verifies the file exists at the canonical path with a valid-looking value. It doesn't verify the key is actually accepted by OpenRouter (no network call — that would slow down session-start and cost tokens). If the resolved key gets rejected by OpenRouter (rotated, revoked), the user should ask Dorian to update `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/openrouter.env` per DR-010.
+- **AI Gateway key probe returns `placeholder` or `missing`.** Surface the warning in the Shared services line but do not block the session — most projects don't use AI Gateway on every task. If the user invokes anything that touches Council, research-pipeline, or product-orchestrator later, those skills do their own preflight check (`python3 plugins/council/scripts/gateway_key.py --where`) and will halt with an actionable error then. The session-start briefing is a heads-up, not a gate.
+- **AI Gateway key probe returns `resolved` but a council/research-pipeline/product-orchestrator skill still errors out later in the session.** The probe only verifies the file exists at the canonical path with a valid-looking value. It doesn't verify the key is actually accepted by AI Gateway (no network call — that would slow down session-start and cost tokens). If the resolved key gets rejected by AI Gateway (rotated, revoked), the user should ask Dorian to update `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env` per DR-010.
 
 ## Notes
 

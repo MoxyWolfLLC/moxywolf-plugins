@@ -66,18 +66,18 @@
     },
     {
       "parameters": {
-        "model": "google/gemini-3-pro-preview",
+        "model": "google/gemini-3.1-pro-preview",
         "options": {}
       },
-      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "type": "@n8n/n8n-nodes-langchain.lmChatVercelAiGateway",
       "typeVersion": 1,
       "position": [1320, 200],
       "id": "model-001",
-      "name": "OpenRouter Gemini",
+      "name": "AI Gateway Gemini",
       "credentials": {
-        "openRouterApi": {
-          "id": "iJJgotNZpq3QxrEd",
-          "name": "OpenRouter account"
+        "vercelAiGatewayApi": {
+          "id": "",
+          "name": "Vercel AI Gateway account"
         }
       }
     },
@@ -210,7 +210,7 @@
     "Abstract Agent": {
       "main": [[{ "node": "Loop Over Items", "type": "main", "index": 0 }]]
     },
-    "OpenRouter Gemini": {
+    "AI Gateway Gemini": {
       "ai_languageModel": [[{ "node": "Abstract Agent", "type": "ai_languageModel", "index": 0 }]]
     },
     "Abstract Formatter": {

@@ -111,7 +111,7 @@ Called automatically by the deliberation-engine after Stage 3 completes (Step 8)
        "openai/gpt-4o": false,
        "anthropic/claude-sonnet-4": true,
        "google/gemini-2.0-flash": false,
-       "x-ai/grok-3": false
+       "spacexai/grok-3": false
      }
    }
    ```
@@ -158,12 +158,12 @@ Called automatically by the deliberation-engine after Stage 3 completes (Step 8)
        "keywords": ["compare", "tradeoffs"],
        "protocol_used": "voting"
      },
-     "models_used": ["openai/gpt-4o", "anthropic/claude-sonnet-4", "google/gemini-2.0-flash", "x-ai/grok-3"],
+     "models_used": ["openai/gpt-4o", "anthropic/claude-sonnet-4", "google/gemini-2.0-flash", "spacexai/grok-3"],
      "rankings": {
        "openai/gpt-4o": 2,
        "anthropic/claude-sonnet-4": 1,
        "google/gemini-2.0-flash": 4,
-       "x-ai/grok-3": 3
+       "spacexai/grok-3": 3
      },
      "chairman": "anthropic/claude-sonnet-4",
      "confidence": 0.82,
@@ -288,7 +288,7 @@ Model Performance:
 ├──────────────────────────┼──────┼──────────┼──────────┼───────────────┤
 │ anthropic/claude-sonnet-4│ 1.4  │ 43%      │ 10       │ 8%            │
 │ openai/gpt-4o            │ 1.8  │ 30%      │ 7        │ 13%           │
-│ x-ai/grok-3              │ 2.6  │ 17%      │ 4        │ 4%            │
+│ spacexai/grok-3              │ 2.6  │ 17%      │ 4        │ 4%            │
 │ google/gemini-2.0-flash  │ 3.2  │ 9%       │ 2        │ 22%           │
 └──────────────────────────┴──────┴──────────┴──────────┴───────────────┘
 

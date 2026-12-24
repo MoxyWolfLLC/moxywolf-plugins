@@ -1,13 +1,10 @@
-# OpenRouter Multi-Model Swarm Configuration
+# AI Gateway Multi-Model Swarm Configuration
 
 ## API Basics
 
 ```
-Endpoint: https://openrouter.ai/api/v1/chat/completions
-Auth: Bearer token (OPENROUTER_API_KEY)
-Required headers:
-  - HTTP-Referer: https://moxywolf.com
-  - X-Title: MoxyWolf Research Pipeline
+Endpoint: https://ai-gateway.vercel.sh/v1/chat/completions
+Auth: Bearer token (AI_GATEWAY_API_KEY)
 ```
 
 ## Model Roster
@@ -16,35 +13,35 @@ Required headers:
 
 | Model | ID | Why | Cost (input/output per M tokens) |
 |-------|-----|-----|------|
-| Perplexity Sonar Pro | `perplexity/sonar-pro` | Live web search, returns cited URLs. Best ROI — most real sources per dollar. Irreplaceable. | $3/$15 |
+| Perplexity Sonar | `perplexity/sonar` | Live web search. The gateway has no Sonar Pro. The URLs come only in the answer text: the reply has no `citations` field. In a one-prompt check on 2026-12-24, all 5 URLs existed, but only 2 of the 5 sources were on the exact topic, so judge relevance. | $0.25/$2.50 plus a search fee |
 
 ### Tier 2: Pair with Perplexity
 
 | Model | ID | Why | Cost |
 |-------|-----|-----|------|
-| Google Gemini 2.5 Flash | `google/gemini-2.5-flash-preview-05-20` | Fast, strong on government/standards docs. Use Flash not Pro — Pro burns tokens on reasoning before output. | $0.15/$0.60 |
+| Google Gemini 2.5 Flash | `google/gemini-2.5-flash` | Fast, strong on government/standards docs. Use Flash not Pro — Pro burns tokens on reasoning before output. | $0.30/$2.50 |
 | Anthropic Claude Sonnet | `anthropic/claude-sonnet-5` | Deep reasoning, honest about uncertainty, strong cross-domain connections. Good complement to Perplexity. | $2/$10 |
-| DeepSeek Chat | `deepseek/deepseek-chat` | Cheap, fast, good at academic literature. Default DeepSeek pick for everyday use; switch to R1 when deep reasoning is worth the latency. | $0.14/$0.28 |
+| DeepSeek V3.1 | `deepseek/deepseek-v3.1` | Cheap, fast, good at academic literature. Default DeepSeek pick for everyday use; switch to R1 when deep reasoning is worth the latency. | $0.25/$0.95 |
 
 ### Models to Avoid
 
 | Model | ID | Why |
 |-------|-----|-----|
 | OpenAI GPT-4o | `openai/gpt-4o` | **Fabricates URLs.** Every URL it returned in testing was `example.com`. Cannot be trusted for source discovery. |
-| DeepSeek R1 | `deepseek/deepseek-r1` | Slower than chat variants — reasoning phase routinely runs 30-90s. Usable now that the dispatch helper has a 180s timeout, but default to `deepseek-chat` unless reasoning depth matters. |
-| Google Gemini 2.5 Pro | `google/gemini-2.5-pro-preview-05-06` | Spends most of its 3000-token budget on internal reasoning, hits max_tokens before generating output. Use Flash. |
+| DeepSeek R1 | `deepseek/deepseek-r1` | Slower than chat variants — reasoning phase routinely runs 30-90s. Usable now that the dispatch helper has a 180s timeout, but default to `deepseek/deepseek-v3.1` unless reasoning depth matters. |
+| Google Gemini 2.5 Pro | `google/gemini-2.5-pro` | Spends most of its 3000-token budget on internal reasoning, hits max_tokens before generating output. Use Flash. |
 
 ### Tier 3: Specialist (Use for Specific Needs)
 
 | Model | ID | Why | Cost |
 |-------|-----|-----|------|
-| Meta Llama 4 Scout | `meta-llama/llama-4-scout` | 10M context. Use for processing very large documents or comparing multiple standards simultaneously. | $0.15/$0.40 |
+| Meta Llama 4 Scout | `meta/llama-4-scout` | 128K context on the gateway. Use for comparing several standards at once; for a very large document use Gemini 2.5 Flash (1M). | $0.17/$0.66 |
 
 ## Prompt Variants
 
 ### Claude 5-class parameter exception
 
-The request templates below include `temperature`. **For any `anthropic/claude-*-5*` slug (claude-sonnet-5, claude-fable-5), omit `temperature` entirely** – Claude 5-class models return HTTP 400 on non-default sampling parameters (new for Sonnet-class as of Sonnet 5). Also give the Claude slot ~30% more `max_tokens` than the template value: Sonnet 5's adaptive thinking counts against `max_tokens` and its tokenizer runs denser. All other providers use the templates as written.
+The request templates below include `temperature`. **For any `anthropic/claude-*-5*` slug (claude-sonnet-5, claude-fable-5), omit `temperature` entirely** – Anthropic's API refuses non-default sampling parameters on Claude 5-class models. The gateway accepts them, but Sonnet 5 seems to ignore them. Also give the Claude slot ~30% more `max_tokens` than the template value: Sonnet 5's adaptive thinking counts against `max_tokens` and its tokenizer runs denser. All other providers use the templates as written.
 
 ### Standard Discovery Prompt
 
@@ -152,11 +149,11 @@ For sources found by only 1 model:
 
 ## Rate Limits and Parallelism
 
-OpenRouter handles rate limiting per-model. Dispatch all models in one batch
-via Council's `scripts/openrouter_dispatch.py`:
+AI Gateway handles rate limiting per-model. Dispatch all models in one batch
+via Council's `scripts/gateway_dispatch.py`:
 
 ```bash
-python3 "${COUNCIL_PLUGIN}/scripts/openrouter_dispatch.py" \
+python3 "${COUNCIL_PLUGIN}/scripts/gateway_dispatch.py" \
     --jobs swarm-jobs.json --out swarm/ --timeout 180 --max-workers 6
 ```
 
@@ -164,15 +161,7 @@ The helper's 180s default timeout and 6-worker pool comfortably handles 2-3 mode
 in parallel. Failed models write `ok: false` to their `{id}.json` — read the
 `_summary.json` for the per-model picture and proceed with whichever returned.
 
-## Example Cost Breakdown
+## Example Cost
 
-Actual costs from live testing (March 2026, 2 models):
-
-| Model | Input Cost | Output Cost | Total |
-|-------|-----------|-------------|-------|
-| Perplexity Sonar Pro | $0.0004 | $0.024 | $0.024 |
-| Gemini 2.5 Flash | $0.0003 | $0.007 | $0.007 |
-| **Total** | | | **$0.031** |
-
-About 3 cents per discovery run. For weekly scheduled runs across 3 libraries,
-that's ~$0.36/month.
+One Perplexity Sonar call that returned 5 sources cost $0.003 through the gateway (2026-12-24). A full run with two or
+three models should stay under $0.10. For the actual figure, add up `response.usage.cost` in the result files.

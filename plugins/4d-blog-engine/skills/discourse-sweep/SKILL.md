@@ -132,7 +132,7 @@ ranked, themed brief with 3-5 themes." --input "<piece>/03-discernment/discourse
 
 Capture Council's output to `<piece>/03-discernment/discourse-themed.md`. This becomes the file the writer (research-pipeline/content-writer) reads when drafting.
 
-If Council is unavailable (no OpenRouter key, etc.), log the degradation in `sources-verification.md` and use the unfiltered `discourse.md` directly. State this clearly.
+If Council is unavailable (no AI Gateway key, etc.), log the degradation in `sources-verification.md` and use the unfiltered `discourse.md` directly. State this clearly.
 
 ### Step 5 — Apply source-quality tiers
 

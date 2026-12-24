@@ -129,7 +129,7 @@ gateway error all land here. Fall through to Step 3b and record the routing sour
 heuristic, so a later reader can tell a heuristic route from a calibrated one. The
 script never guesses a route it did not get an answer for.
 
-The key resolves the way DR-010 resolves the OpenRouter key: `AI_GATEWAY_API_KEY`,
+The key resolves the way every Council call does (`scripts/gateway_key.py`): `AI_GATEWAY_API_KEY`,
 then `AIGATEWAY_KEY_FILE`, then the vault's `aigateway.env` through the sandbox and
 native Drive globs. `jev_route.py --where` prints which one answered.
 
@@ -225,7 +225,7 @@ Assemble the final response object:
   "recommended_models": [
     "anthropic/claude-sonnet-5",
     "openai/gpt-4o",
-    "x-ai/grok-4.3",
+    "spacexai/grok-4.3",
     "google/gemini-2.5-flash"
   ],
   "excluded_models": [],
