@@ -106,4 +106,4 @@ For apps with no native MCP connector, this plugin can reach them through Compos
 
 ## Version history
 
-- **0.4.0**: XE-090. The literature swarm, BibTeX enrichment and the n8n workflow use Vercel's AI Gateway instead of OpenRouter. The gateway has no `perplexity/sonar-pro`, `deepseek/deepseek-chat` or `google/gemini-3-pro-preview`, so they are now `perplexity/sonar`, `deepseek/deepseek-v3.1` and `google/gemini-3.1-pro-preview`. An n8n copy imported before this version needs a "Vercel AI Gateway" credential and the workflow imported again.
+- **0.4.0**: XE-090. The literature swarm, BibTeX enrichment and the n8n workflow use Vercel's AI Gateway instead of OpenRouter. The gateway has no `perplexity/sonar-pro`, `deepseek/deepseek-chat` or `google/gemini-3-pro-preview`, so they are now `perplexity/sonar`, `deepseek/deepseek-v3.1` and `google/gemini-3.1-pro-preview`. An n8n copy imported before this version needs a "Vercel AI Gateway" credential and the workflow imported again. The choices and their reasons are in `docs/evidence/xe-090-model-choices-2026-12-24.md`.
