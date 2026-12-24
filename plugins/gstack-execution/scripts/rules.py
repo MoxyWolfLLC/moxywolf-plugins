@@ -55,11 +55,13 @@ STATUSES = {"enforced", "planned", "prose-only"}
 PLACES = (":(glob)plugins/*/commands/*.md", ":(glob)plugins/*/skills/**/*.md")
 FENCE = re.compile(r"^(```|~~~).*?^\1", re.S | re.M)
 # XE-084: what a message check leaves out: code (matching backtick runs, inside one paragraph), a quoted line, quoted words on
-# one line (an apostrophe sits inside a word), a link with its text, and a web address up to its closing punctuation.
+# one line (an apostrophe sits inside a word), a link with its text, and a web address. As in GitHub's Markdown, punctuation that
+# ends an address belongs to the sentence, so "Is it https://a.com/b?c=1?" asks; a last ? that the sentence runs on from
+# (a lowercase word or more punctuation follows) is the address's own.
 QUOTED = re.compile(r"""(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)|^[ \t]*>.*$|"[^"\n]*"|\u201c[^\u201d\n]*\u201d"""
                     r"""|\u2018(?:[^\u2019\n]|\u2019(?=\w))*\u2019|(?<!\w)'(?:[^'\n]|(?<=\w)'(?=\w))*'(?!\w)"""
                     r"""|\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\((?:[^()\n]|\([^()\n]*\))*\)"""
-                    r"""|(?:https?://|(?<![\w.-])[\w-]+(?:\.[\w-]+)+/)\S*[^\s?.,!;:*_)\]"'\u201d\u2019]""", re.M)
+                    r"""|(?:https?://|(?<![\w.-])[\w-]+(?:\.[\w-]+)+/)\S*(?:[^\s?.,!;:*_)\]"'\u201d\u2019]|\?(?=[.,;:]|[ \t]+[a-z]))""", re.M)
 SHELLS = ("Bash", "mcp__remote-devices__device_bash", "mcp__remote-devices__Desktop_Commander__start_process")
 MESSAGES = ("mcp__hearthbot__post_message", "SendUserMessage")
 
