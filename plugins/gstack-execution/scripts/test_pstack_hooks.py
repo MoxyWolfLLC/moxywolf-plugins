@@ -374,6 +374,9 @@ class Prompt(unittest.TestCase):
                          ["That's bullshit. Use the other one"])
         self.assertEqual(logged(wake % ("peer", "I told you to bump it")), [])
         self.assertEqual(logged(wake % ("principal", "looks good")), [])
+        for missed in ("Again, *why* are you asking me to merge? I thought we corrected this?",  # XE-084
+                       "How is this correction going to go in the system so you stop being stupid?"):
+            self.assertEqual(logged(wake % ("principal", missed)), [missed])
         note = "<note>I told you to leave it unmerged</note>"
         for machine in (
                 f"A message from another thread.\n<coordinator-relay>\n<relay from=\"thread\">{note}</relay>\n</coordinator-relay>",
