@@ -377,10 +377,10 @@ def refused(rules, hook):
         kind, path, text = "file", inp.get("file_path") or "", inp.get("content" if tool == "Write" else "new_string") or ""
     elif tool in MESSAGES:
         kind, path, text = "message", "", inp.get("text") or inp.get("message") or ""
-    elif tool in CARDS:   # one paragraph that asks. ask_gate.py checks a card's own mark, so its `?`s are left to it
+    elif tool in CARDS:   # one paragraph that asks: the dots keep a blank field or a leading "#" from ending it. The `?`s are ask_gate.py's to check
         options = [o.get(k) for o in inp.get("options") or () for k in ("label", "consequence")]
         said = [inp.get("question"), inp.get("context"), *options, inp.get("reason"), "Please answer."]
-        kind, path, text = "message", "", "\n".join(" ".join(s.split()) for s in said if s).replace("?", ".")
+        kind, path, text = "message", "", "\n".join(" ".join([".", *s.split()]) for s in said if s).replace("?", ".")
     elif tool == "mcp__hearthbot__start_thread":   # `instructions` is written for the thread's Claude
         kind, path, text = "message", "", "\n\n".join(inp.get(k) or "" for k in ("title", "project_ack", "thread_ack"))
     else:
