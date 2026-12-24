@@ -237,6 +237,23 @@ $8 is spent; I expect about $15. I recommend yes, though nothing breaks if it wa
     def test_the_post_that_offered_to_leave_it_parked_is_refused(self):
         self.assertIn(self.PARK, self.post(self.PARKED))
 
+    def test_a_question_about_another_review_round_is_refused(self):  # XE-085: the card of 2026-12-23
+        rounds = "rules/run-the-next-review-round-never-ask-dorian-for-it.md"
+        for bad in ("""Allow one more code review round for the sign-in part? (reserved: waiver)
+
+- Yes, one more round: about $3, inside your $50. I add the two missing pieces of evidence.
+- Accept it as it stands: no more review of that part.
+- Stop that part: the site stays offline.
+
+All 3 rounds in your plan are used. The one real fault is fixed.""",
+                    "Can I run another review? (reserved: spend)", "Please approve two more review rounds.",
+                    "I need your go-ahead for a fourth round."):
+            self.assertIn(rounds, self.post(bad), bad)
+        for ok in ("The last round found one gap. I fixed it, and another review round is running.",
+                   "Can I spend $5 past your limit? (reserved: spend)", "Tell me more about the review you want.",
+                   "After nine rounds one finding is still open. Merge it as it stands? (reserved: release)"):
+            self.assertNotIn(rounds, self.post(ok), ok)
+
     def test_an_untagged_question_is_refused_and_a_quoted_one_is_not(self):
         self.assertIn(self.COUNCIL, self.post("The two layouts both work. Which one do you prefer?"))
         for ok in ('You asked "why is it slow?" The index was missing.', "It's at https://example.com/a?b=1 now.",
