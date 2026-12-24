@@ -71,13 +71,13 @@ Run the `/gstack-review` checklist against this branch. Route findings through t
 
 ## Step 4.5: Peer Review Checkpoint (cross-tool)
 
-The branch is now a completed implementation checkpoint. Run `/gstack-peer-review --builder <claude|codex>` with the builder named explicitly (this pipeline running in Claude Code or Cowork means `claude`); the packet names the accountable human's GitHub login as `release_owner`; its `tests` field carries Step 2's actual commands and results, `exclusions` carries the settled decisions from the plan. Blocking findings route through the Fix Contract above, in the worktree, and the dispatcher's fix-verification rounds check them; `follow_up` and `separate` findings go into the PR body as known gaps. `review_unavailable` (the other tool is not installed) is recorded on the Ship Report as such; it is not a pass. A draft PR may be prepared, but release readiness remains blocked. `rounds_exhausted` blocks: present the escalation and stop.
+The branch is now a completed implementation checkpoint. Run `/gstack-peer-review --builder <claude|codex>` with the builder named explicitly (this pipeline running in Claude Code or Cowork means `claude`); the packet names the accountable human's GitHub login as `release_owner`; its `tests` field carries Step 2's actual commands and results, `exclusions` carries the settled decisions from the plan. Blocking findings route through the Fix Contract above, in the worktree, and the dispatcher's fix-verification rounds check them; `follow_up` and `separate` findings go into the PR body as known gaps. `review_unavailable` (the other tool is not installed) is recorded on the Ship Report as such; it is not a pass. A draft PR may be prepared, but release readiness remains blocked. `rounds_exhausted` blocks: fix or disprove what is open and open a new review without asking, until the tool refuses a tenth round on the change (XE-085).
 
 ## Step 5: Prepare PR
 
 **Gate:** Never auto-push to a protected branch. A named human owns the outcome; under DR-113 the agent merges the reviewed head once the review passes and `tests` is green, and GitHub holds a `CODEOWNERS` path for that human's approval.
 
-Routine feature-branch commits and pushes remain authorized. After a passing peer review, use `peer_review.py release <review-id>` for the revision-bound handoff. Its `awaiting_human_release` nonzero exit is intentional: no merge occurred. The agent then merges the reviewed head (DR-113) unless the handoff's `lane_in_force` is `closed`, in which case it stops and the Release Owner merges or instructs (GA-010; into a goal branch a closed lane is in force as wide, GA-011, and so is a goal's pull request into main that the goal's approval covers, GA-014); otherwise the Release Owner may also merge; `record-release <review-id> --repo <path> --pr <number>` subsequently checks and records that merge. Follow the [release boundary](../skills/gstack-execution/references/peer-review-contract.md#release-boundary), including external branch protection and withholding human merge credentials from agents.
+Routine feature-branch commits and pushes remain authorized. After a passing peer review, use `peer_review.py release <review-id>` for the revision-bound handoff. It never merges. Exit 0 with `merge_by: agent` means the agent merges the reviewed head now (DR-113) and asks for no words. A nonzero `awaiting_human_release` means the Release Owner still has something to do, which it names (XE-087). The agent doesn't merge when the handoff's `lane_in_force` is `closed`, in which case it stops and the Release Owner merges or instructs (GA-010; into a goal branch a closed lane is in force as wide, GA-011, and so is a goal's pull request into main that the goal's approval covers, GA-014); otherwise the Release Owner may also merge; `record-release <review-id> --repo <path> --pr <number>` subsequently checks and records that merge. Follow the [release boundary](../skills/gstack-execution/references/peer-review-contract.md#release-boundary), including external branch protection and withholding human merge credentials from agents.
 
 Build the PR:
 - **Title:** Concise description of what this PR does (under 70 characters)
@@ -109,7 +109,7 @@ Worktree: removed
 PR: {URL or "ready to create manually"}
 Verified: {what was exercised, and through which path}
 Unverified: {what was not, and why — "none" only if that is true}
-Status: ready_for_human_release | BLOCKED (reason)
+Status: agent_merge_autonomous | ready_for_human_release | BLOCKED (reason)
 Release Owner: {named human GitHub login}
 ```
 

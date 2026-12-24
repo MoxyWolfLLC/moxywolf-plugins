@@ -1209,7 +1209,7 @@ class FinalizedRelease(unittest.TestCase):
         self.seed_plans(items)
         self.packet["model_selection"] = {"status": "checked", "mode": "shadow"}
         self.open(); self.response(); self.round()
-        self.call("release", self.rid)            # exits awaiting_human_release by design; the handoff is the point
+        self.call("release", self.rid)            # writes the handoff; the exit code says who merges (XE-087)
         self.assertTrue((self.root / "reviews" / self.rid / "release.json").is_file(), "the release handoff was written")
         for rel, text in (("goal-runs/g1/RESULT.md", "record\n"), ("goal-runs/g1/holdout.py", "x = 1\n")):
             p = self.repo / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text)
@@ -1332,7 +1332,7 @@ class EndToEndDemonstration(RunnerFixture):
         r = run("round", rid); self.assertEqual(json.loads(r.stdout).get("outcome"), "no_blocking_findings", r.stdout[-800:] + r.stderr[-800:])
         was = self.git("rev-parse", "--abbrev-ref", "HEAD")
         self.git("checkout", "-q", "--detach", head)      # release reads the working copy at the reviewed head
-        r = run("release", rid, "--target", "main")    # exits awaiting_human_release by design; the handoff is the point
+        r = run("release", rid, "--target", "main")    # writes the handoff; the exit code says who merges (XE-087)
         self.git("checkout", "-q", was)
         self.assertTrue(Path(self.env["GSTACK_PEER_REVIEW_DIR"], rid, "release.json").is_file(), r.stdout[-600:] + r.stderr[-600:])
         return rid

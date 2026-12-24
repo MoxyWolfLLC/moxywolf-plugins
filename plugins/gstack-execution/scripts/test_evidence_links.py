@@ -193,9 +193,7 @@ class LinkTests(unittest.TestCase):
         finally:
             os.environ.pop("GSTACK_PEER_REVIEW_FAKE_CMD", None)
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            with self.assertRaises(pr.ReviewError) as cm:
-                pr.cmd_release(self.ns(review_id=rid, target="main", coverage_exception=None, observation=None))
-        self.assertEqual(cm.exception.outcome, "awaiting_human_release", cm.exception)
+            pr.cmd_release(self.ns(review_id=rid, target="main", coverage_exception=None, observation=None))
         rel = pr.load(d, "release.json")
         self.assertEqual((rel["links"]["outcome"], rel["links"]["mis_cited_fixed"]), ("links_unverifiable", 1))
 
@@ -288,9 +286,7 @@ class LinkTests(unittest.TestCase):
     def test_release_accepts_a_passing_review_that_names_an_unseen_file(self):
         rid = self.open_review()
         self.assertEqual(self.fake_round(rid, self._unseen_file_finding("separate")), "no_blocking_findings")
-        with self.assertRaises(pr.ReviewError) as caught:
-            pr.cmd_release(self.ns(review_id=rid, target="main", observation=None))
-        self.assertEqual(caught.exception.outcome, "awaiting_human_release")
+        pr.cmd_release(self.ns(review_id=rid, target="main", observation=None))
         self.assertEqual(pr.load(pr.rdir(rid), "release.json")["links"]["outcome"], "links_unverifiable")
 
     def test_an_unchecked_finding_does_not_hide_a_missing_record_entry(self):
@@ -341,9 +337,7 @@ class LinkTests(unittest.TestCase):
             self.assertEqual(pr.cmd_round(self.ns(review_id=rid, head=[f"{self.repo}={self.sh('rev-parse', 'HEAD')}"])), "fixes_verified")
         finally:
             os.environ.pop("GSTACK_PEER_REVIEW_FAKE_CMD", None)
-        with self.assertRaises(pr.ReviewError) as caught:
-            pr.cmd_release(self.ns(review_id=rid, target="main", observation=["the suite ran clean :: git -C %s log -1 --format=%%H" % self.repo]))
-        self.assertEqual(caught.exception.outcome, "awaiting_human_release")
+        pr.cmd_release(self.ns(review_id=rid, target="main", observation=["the suite ran clean :: git -C %s log -1 --format=%%H" % self.repo]))
         release = pr.load(d, "release.json")
         claims = [o["claim"] for o in release["observations"]]
         self.assertTrue(any("is the reviewed head" in c for c in claims), claims)
