@@ -108,6 +108,7 @@ class Covers(Fixture):
                           (CI + "        env:\n          ALL: ${{ toJSON(secrets) }}\n", "secrets"),
                           (CI + "  other:\n    uses: ./x.yml\n    secrets: inherit\n", "secrets"),
                           (CI.replace("npm test", "vercel deploy --prod"), "change what's live"),
+                          (CI.replace("npm test", "echo 'step # 1' && vercel --prod"), "change what's live"),
                           (CI.replace("runs-on", "environment: production\n    runs-on"), "change what's live")):
             with self.subTest(why):
                 self.setUp()
