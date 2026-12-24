@@ -263,10 +263,21 @@ $8 is spent; I expect about $15. I recommend yes, though nothing breaks if it wa
                    "See [the report](https://example.com/a?-b) for it.",
                    "The result is at https://example.com/search?q=why? now.", "It's at https://example.com/search?? now.",
                    "The result is at https://example.com/search?q=why?.",
-                   "The result is at https://example.com/search?q=why?\nwith full details."):
+                   "The result is at https://example.com/search?q=why?\nwith full details.",
+                   "[Please reply][r]. I merge PR 12 now.\n\n[r]: https://example.com",
+                   "[Please reply][]. I merge PR 12 now.\n\n[please reply]: https://example.com",
+                   "[Please reply]. I merge PR 12 now.\n\n[Please reply]: https://example.com/a?-b",
+                   "    Which option?\n", "The code:\n\n    Please approve the merge.\n\n    a ? b : c\n\nIt runs.",
+                   "\tWhich option?", "- One\n\n      Which option?"):
             self.assertEqual(self.post(ok), "", ok)
         for bad, rule in (("Please approve the merge. [notes (reserved: release)](https://example.com)", self.MERGE),
                           ("Please approve the merge, as in `(reserved: release)`.", self.MERGE),
+                          ("Please approve the merge. [notes (reserved: release)][r]\n\n[r]: https://example.com", self.MERGE),
+                          ("Please confirm it stays parked. [notes (escalated: unrun)][r]\n\n[r]: https://example.com", self.PARK),
+                          ("Please approve the merge. [Notes (reserved: release)]\n\n[notes (reserved: release)]: https://example.com", self.MERGE),
+                          ("Please approve the [merge].", self.MERGE), ("Please approve\n    the merge.", self.MERGE),
+                          ("Please approve the merge.\n\n    (reserved: release)", self.MERGE),
+                          ("1. The import works.\n\n    Can I go on?", self.COUNCIL), ("- One\n    - Can I go on?", self.COUNCIL),
                           ("Please confirm that PR 12 stays parked. [notes (escalated: unrun)](https://example.com)", self.PARK),
                           ("Please look at this\n> quoted line\nand tell me if I merge it.", self.MERGE),
                           ("Is it https://example.com/a?", self.COUNCIL), ("Is it https://example.com/a?b=1? I can't tell.", self.COUNCIL),
