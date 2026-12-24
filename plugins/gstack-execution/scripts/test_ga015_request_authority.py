@@ -98,6 +98,13 @@ class Covers(Fixture):
                           (CI.replace("permissions:\n  contents: read\n", ""), "top-level `permissions:`"),
                           (CI.replace("  pull_request:", "  pull_request_target:"), "pull_request_target"),
                           (CI.replace("ubuntu-latest", "self-hosted"), "self-hosted"),
+                          (CI.replace("contents: read", "contents: &w write"), "&w"),
+                          (CI.replace("contents: read", "contents: ! write"), "contents: !"),
+                          (CI.replace("contents: read", "contents: >-\n    write"), "write"),
+                          (CI.replace("name:", "name: &w write #", 1) + "    permissions:\n      contents: *w\n", "*w"),
+                          (CI.replace("ubuntu-latest", "our-mac"), "our-mac"),
+                          (CI.replace("ubuntu-latest", "[our-mac]"), "our-mac"),
+                          (CI.replace("ubuntu-latest", "\n      group: ours"), "group"),
                           (CI + "        env:\n          ALL: ${{ toJSON(secrets) }}\n", "secrets"),
                           (CI + "  other:\n    uses: ./x.yml\n    secrets: inherit\n", "secrets"),
                           (CI.replace("npm test", "vercel deploy --prod"), "change what's live"),
@@ -107,6 +114,11 @@ class Covers(Fixture):
                 self.refused(self.work({WF: text}), why)
         self.setUp()
         self.refused(self.work({WF: CI}, on_main={WF: CI.replace("npm test", "vercel deploy --prod")}), "change what's live")
+        self.setUp()
+        for runner in ("macos-15", "'windows-latest'", "${{ matrix.os }}"):
+            with self.subTest(runner):
+                self.setUp()
+                self.covered(self.work({WF: CI.replace("ubuntu-latest", runner)}))
         self.setUp()
         self.covered(self.work({WF: CI.replace("npm test", "echo reviewed before production  # not a deploy\n        env:\n          NODE_ENV: production")}))
 
