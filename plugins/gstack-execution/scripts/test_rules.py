@@ -42,6 +42,27 @@ class Bundle(unittest.TestCase):
     def test_no_rule_or_link_is_broken(self):
         self.assertEqual(R.check(R.load()), [])
 
+    def test_the_hook_works_on_an_installed_copy(self):
+        """XE-088. Claude's installer rewrites the lists in some rule files, and one such file stopped every rule."""
+        event_ = json.dumps({"tool_name": "Bash", "tool_input": {"command": '. "$HOME/MoxyWolf Vault/apollo.env"'}})
+        with tempfile.TemporaryDirectory() as d:
+            copy = Path(d) / "gstack-execution"
+            for part in ("scripts", "rules"):
+                shutil.copytree(PLUGIN / part, copy / part)
+            run = lambda: subprocess.run([sys.executable, str(copy / "scripts/rules.py"), "hook"], input=event_, capture_output=True, text=True).stdout
+            for p in (copy / "rules").glob("*.md"):   # every file, not only the one it rewrote
+                p.write_text(re.sub(r'^([\w-]+): (\[.+\])$', lambda m: m[1] + ":" + "".join(f"\n- {json.dumps(v, ensure_ascii=False)}" for v in json.loads(m[2])),
+                                    p.read_text(encoding="utf-8"), flags=re.M), encoding="utf-8")
+            self.assertIn('\nx-moxywolf-terms:\n- "allowed_tools"\n', (copy / "rules/a-review-that-can-t-use-codex-uses-openrouter.md").read_text(encoding="utf-8"))
+            self.assertEqual(R.load(copy / "rules"), R.load())
+            self.assertIn("parse-vault-env-files-never-source-them.md", run())
+            (copy / "rules/broken.md").write_text("---\ntype: >\n  Rule\n---\n")
+            out = json.loads(run())
+            self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")   # one bad file costs one rule
+            self.assertIn("broken.md", out["systemMessage"])
+            with self.assertRaisesRegex(ValueError, "broken.md"):
+                R.load(copy / "rules")
+
     def test_the_table_is_generated_from_the_rule_files(self):
         self.assertEqual((ROOT / "docs/corrections.md").read_text(encoding="utf-8"), R.table(R.load()),
                          "edit the rule files, or `rules.py absorb docs/corrections.md`, then `rules.py table > docs/corrections.md`")
