@@ -308,11 +308,15 @@ def prose(text):
             fence = None
         if fence:
             closes = bare.strip()
-            fence = None if len(closes) >= len(fence) and not closes.strip(fence[0]) else fence
+            fence = None if len(closes) >= len(fence) and not closes.strip(fence[0]) and indent < inside + 4 else fence
             out.append("\0")
             continue
         if not bare.strip():
             open_paragraph = False
+            out.append(line)
+            continue
+        column = lists[-1] if lists else 0
+        if open_paragraph and indent >= column + 4:   # still the paragraph, whatever the line looks like
             out.append(line)
             continue
         if not open_paragraph or any(p.match(bare) for p in (ITEM, OPENS, APART)):
@@ -330,7 +334,7 @@ def prose(text):
             if code:
                 line = bare = bare[:begins] + "\0"
             item = ITEM.match(bare, begins)
-        found = None if open_paragraph and not begins else REF.match(text, end - len(bare) + begins)
+        found = None if open_paragraph and not begins else REF.match(text, at_column(text, start, begins))
         if found:
             names.add(name(found[1]))
             out.append("\0")
@@ -344,6 +348,15 @@ def prose(text):
         out.append(line)
     text = LABEL.sub(lambda m: "\0" if name(m[2] or m[1]) in names else m[0], "\n".join(out))
     return QUOTED.sub("\0", text)
+
+
+def at_column(text, at, column):
+    """The place in the text where a line that starts at `at` reaches a column, tabs counted."""
+    seen = 0
+    while seen < column:
+        seen += 4 - seen % 4 if text[at] == "\t" else 1
+        at += 1
+    return at
 
 
 def name(label):
