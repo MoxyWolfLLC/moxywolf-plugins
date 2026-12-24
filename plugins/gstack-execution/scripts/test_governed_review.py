@@ -212,6 +212,7 @@ class GovernedReview(unittest.TestCase):
         r = self.call("release", self.rid)
         shown = json.loads(r.stdout)
         self.assertEqual((r.returncode, shown["merge_by"], shown.get("outcome"), shown["requested_at"]), (0, "agent", None, "2026-01-01T00:00:00Z"))
+        self.assertEqual(json.loads(f.read_text()), shown, "the file says what the output says")
 
     def test_release_without_checked_coverage_is_refused_unless_the_owner_excepts_it(self):
         """XE-014.12: an open review with no coverage record releases only on an exception in the
