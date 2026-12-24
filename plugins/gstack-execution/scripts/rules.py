@@ -54,17 +54,25 @@ RETIRED = re.compile(r'retired: ".+" \(\d{4}-\d{2}-\d{2}\)')  # XE-083: the owne
 STATUSES = {"enforced", "planned", "prose-only"}
 PLACES = (":(glob)plugins/*/commands/*.md", ":(glob)plugins/*/skills/**/*.md")
 FENCE = re.compile(r"^(```|~~~).*?^\1", re.S | re.M)
+# A line break that stays inside one block: no blank line, list item, heading, quote, fence or masked text comes next.
+SOFT = r"\n(?![ \t]*(?:\n|\Z|(?:[-*+>]|1[.)])[ \t]|#{1,6}[ \t]|```|~~~|(?:---|===)[-=]*[ \t]*(?:\n|\Z)|\0))"
 # XE-084: what a message check leaves out: code (matching backtick runs, inside one paragraph), a quoted line, quoted words on
 # one line (an apostrophe sits inside a word), a link with its text, and a web address. As in GitHub's Markdown, punctuation that
 # ends an address belongs to the sentence, so "Is it https://a.com/b?c=1?" asks; a last ? that the sentence runs on from
 # (a lowercase word or more punctuation follows) is the address's own.
-QUOTED = re.compile(r"""(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)|^[ \t]*>.*$|"[^"\n]*"|\u201c[^\u201d\n]*\u201d"""
+QUOTED = re.compile(rf"""(?<!`)(`+)(?!`)(?:.|{SOFT})*?(?<!`)\1(?!`)|""" r"""^[ \t]*>.*$|"[^"\n]*"|\u201c[^\u201d\n]*\u201d"""
                     r"""|\u2018(?:[^\u2019\n]|\u2019(?=\w))*\u2019|(?<!\w)'(?:[^'\n]|(?<=\w)'(?=\w))*'(?!\w)"""
-                    r"""|\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\((?:[^()\n]|\([^()\n]*\))*\)"""
+                    rf"""|\[(?:\\.|[^\[\]\\\n]|{SOFT}|\[[^\[\]\n]*\])*\]\((?:\\.|[^()\\\n]|{SOFT}|\([^()\n]*\))*\)"""
                     r"""|(?:https?://|(?<![\w.-])[\w-]+(?:\.[\w-]+)+/)\S*(?:[^\s?.,!;:*_)\]"'\u201d\u2019]|\?(?=[.,;:]|(?:[ \t]+|[ \t]*\n[ \t]*)[a-z]))""", re.M)
-ITEM = re.compile(r" *(?:[-*+]|\d+[.)]) +")
-REF = re.compile(r"""^ {0,3}\[([^\[\]\n]+)\]:[ \t]*\S+(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*$""", re.M)   # [name]: address "title"
-LABEL = re.compile(r"\[([^\[\]\n]+)\](?:\[([^\[\]\n]*)\])?(?!\()")   # [text][name], [name][] or [name]
+# The pieces of Markdown that prose() reads.
+WORDS = rf"(?:\\.|[^\[\]\\\n]|{SOFT})"
+TITLE = rf"""(?:"(?:[^"\n]|{SOFT})*"|'(?:[^'\n]|{SOFT})*'|\((?:[^()\n]|{SOFT})*\))"""
+ITEM = re.compile(r"( *(?:[-*+]|\d{1,9}[.)]))( +)")
+OPENS = re.compile(r" *(`{3,}(?=[^`]*$)|~{3,})")
+APART = re.compile(r" *(?:#{1,6}(?: |$)|(?:- *)+$|(?:\* *){3,}$|(?:_ *){3,}$|\0)")   # a heading, a rule or masked text: no paragraph goes on after it
+REF = re.compile(rf"[ \t]*\[({WORDS}+)\]:[ \t]*(?:{SOFT}[ \t]*)?(?:<[^<>\n]*>|[^\s<]\S*)"   # [name]: address "title"
+                 rf"(?:[ \t]*[ \t\n][ \t]*{TITLE})?[ \t]*(?=\n|\Z)")
+LABEL = re.compile(rf"\[((?:{WORDS}|\[[^\[\]\n]*\])+)\](?:\[({WORDS}*)\])?(?!\()")   # [text][name], [name][] or [name]
 SHELLS = ("Bash", "mcp__remote-devices__device_bash", "mcp__remote-devices__Desktop_Commander__start_process")
 MESSAGES = ("mcp__hearthbot__post_message", "SendUserMessage")
 
@@ -288,24 +296,58 @@ def apply(shared, proposals, items_path, bundle=BUNDLE, out=TABLE):
 
 
 def prose(text):
-    """XE-084: the text with \\0 for whatever isn't the writer's own words: indented code and reference links here, the rest in QUOTED."""
-    out, column, blank, code = [], 0, True, False   # column: where the open list item's own text starts
-    for line in text.split("\n"):
+    """XE-084: the text with \\0 for whatever isn't the writer's own words. Code blocks and reference links go here, line by
+    line, because they depend on what is open above them; QUOTED takes the rest."""
+    out, names, lists, open_paragraph, fence, inside, at = [], set(), [], False, None, 0, 0   # lists: where each open item's own text starts
+    while at < len(text):
+        end = text.find("\n", at) % (len(text) + 1)
+        line, start, at = text[at:end], at, end + 1
         bare = line.expandtabs(4)
-        indent, item = len(bare) - len(bare.lstrip()), ITEM.match(bare)
+        indent = len(bare) - len(bare.lstrip())
+        if fence and bare.strip() and indent < inside:   # the list item that holds the block is over
+            fence = None
+        if fence:
+            closes = bare.strip()
+            fence = None if len(closes) >= len(fence) and not closes.strip(fence[0]) else fence
+            out.append("\0")
+            continue
         if not bare.strip():
-            blank = True
-        elif indent >= column + 4 and (blank or code):
-            line, blank, code = "\0", False, True
-        else:
-            column = item.end() if item else column if indent >= column or not blank else 0
-            blank = code = False
+            open_paragraph = False
+            out.append(line)
+            continue
+        if not open_paragraph or any(p.match(bare) for p in (ITEM, OPENS, APART)):
+            while lists and indent < lists[-1]:
+                lists.pop()
+        column = lists[-1] if lists else 0
+        if indent >= column + 4 and not open_paragraph:
+            out.append("\0")
+            continue
+        item, begins = ITEM.match(bare), 0
+        while item:
+            code = len(item[2]) > 4   # five spaces after the marker: one, then indented code
+            begins = item.end(1) + 1 if code else item.end()
+            lists.append(begins)
+            if code:
+                line = bare = bare[:begins] + "\0"
+            item = ITEM.match(bare, begins)
+        found = None if open_paragraph and not begins else REF.match(text, end - len(bare) + begins)
+        if found:
+            names.add(name(found[1]))
+            out.append("\0")
+            open_paragraph, at = False, found.end() + 1
+            continue
+        opens = OPENS.match(bare, begins)
+        if opens:
+            fence, line, inside = opens[1], "\0", lists[-1] if lists else 0
+        underline = open_paragraph and not bare.strip().strip("=")
+        open_paragraph = not (opens or underline or APART.match(bare, begins))
         out.append(line)
-    text = "\n".join(out)
-    names = {" ".join(n.lower().split()) for n in REF.findall(text)}
-    text = REF.sub("\0", text)
-    text = LABEL.sub(lambda m: "\0" if " ".join((m[2] or m[1]).lower().split()) in names else m[0], text)
+    text = LABEL.sub(lambda m: "\0" if name(m[2] or m[1]) in names else m[0], "\n".join(out))
     return QUOTED.sub("\0", text)
+
+
+def name(label):
+    return " ".join(label.casefold().split())
 
 
 def refused(rules, hook):
@@ -323,7 +365,7 @@ def refused(rules, hook):
     for n, r in rules.items():
         f = r.get(X + "forbids")
         if f and f["in"] == kind and re.search(f.get("path", ""), path):
-            seen = FENCE.sub("", text) if f.get("skip-fences") else text
+            seen = FENCE.sub("", text) if f.get("skip-fences") and not f.get("skip-quotes") else text   # prose() reads fences itself
             if re.search(f["pattern"], prose(seen) if f.get("skip-quotes") else seen, re.M):
                 hits.append((n, r))
     return hits
