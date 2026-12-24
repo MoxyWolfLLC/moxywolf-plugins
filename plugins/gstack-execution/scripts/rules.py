@@ -23,7 +23,8 @@ relationships to extension keys, and a consumer must accept broken links and unk
 own words retiring it, a check still to build, or `judgment`, meaning code can't enforce it.
 
 `forbids` is {"in": "command"|"file"|"message", "pattern": <regex>, "path": <regex, for file>, "miss": <a
-call it must refuse>, "ok": <a near call it must allow>}. test_rules.py fires every miss and ok through
+call it must refuse>, "ok": <a near call it must allow>, "skip-fences" and "skip-quotes": true to leave out
+fenced code, and inline code and quoted words}. test_rules.py fires every miss and ok through
 hooks.json.
 
 ponytail: each frontmatter value is JSON on one line, which is valid YAML 1.2, so no YAML library; the hook
@@ -53,6 +54,7 @@ RETIRED = re.compile(r'retired: ".+" \(\d{4}-\d{2}-\d{2}\)')  # XE-083: the owne
 STATUSES = {"enforced", "planned", "prose-only"}
 PLACES = (":(glob)plugins/*/commands/*.md", ":(glob)plugins/*/skills/**/*.md")
 FENCE = re.compile(r"^(```|~~~).*?^\1", re.S | re.M)
+QUOTED = re.compile(r'`[^`\n]*`|^[ \t]*>.*$|"[^"\n]*"|\u201c[^\u201d\n]*\u201d', re.M)  # XE-084: somebody else's words, or code
 SHELLS = ("Bash", "mcp__remote-devices__device_bash", "mcp__remote-devices__Desktop_Commander__start_process")
 MESSAGES = ("mcp__hearthbot__post_message", "SendUserMessage")
 
@@ -289,7 +291,8 @@ def refused(rules, hook):
     for n, r in rules.items():
         f = r.get(X + "forbids")
         if f and f["in"] == kind and re.search(f.get("path", ""), path):
-            if re.search(f["pattern"], FENCE.sub("", text) if f.get("skip-fences") else text, re.M):
+            seen = FENCE.sub("", text) if f.get("skip-fences") else text
+            if re.search(f["pattern"], QUOTED.sub("", seen) if f.get("skip-quotes") else seen, re.M):
                 return n, r
     return None
 
