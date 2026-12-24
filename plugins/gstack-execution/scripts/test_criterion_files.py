@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import peer_review as pr
 
-API = "openrouter-gpt"
+API = "aigateway-gpt"
 LINE = "x" * 99 + "\n"                                        # 100 characters
 NAMED = [f"plugins/p{i}/check{i}.py" for i in range(9)]       # CS-001 named nine
 MENTIONED = [f"docs/mentioned{i:02}.md" for i in range(30)]   # more than the 25-file cap
@@ -161,7 +161,7 @@ class CriterionFilesTests(unittest.TestCase):
         pk = {"outcome": "o", "acceptance_criteria": criteria, "repos": self.repos, "changed_behavior": "b",
               "exclusions": [], "tests": {}, "release_owner": "dorianatmoxywolf", "coverage": {"status": "checked", "criteria": [{"item": "fixture", "criterion_no": 1, "declared": "fixture", "probability": 1.0}]},
               "data_use": {"owner": "dorianatmoxywolf", "classification": "internal", "allow_repository": True,
-                       "allow_history": True, "allowed_tools": ["codex", "claude", "openrouter-gpt"], "no_fallback": "fixture"}}
+                       "allow_history": True, "allowed_tools": ["codex", "claude", "aigateway-gpt"], "no_fallback": "fixture"}}
         f = self.tmp / "packet.json"; f.write_text(json.dumps(pk))
         root = Path(tempfile.mkdtemp(prefix="reviews-", dir=self.tmp))
         env = {k: v for k, v in os.environ.items() if k != "GSTACK_REVIEWER"} | ({"GSTACK_REVIEWER": reviewer} if reviewer else {})
