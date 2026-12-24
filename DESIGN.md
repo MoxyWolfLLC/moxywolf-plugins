@@ -4844,7 +4844,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-090 – Every plugin outside gstack-execution uses Vercel's AI Gateway, not OpenRouter
 
-**Status:** done on merge of #PRNUM. The Release Owner, 2026-12-24: "Change all plugins that use OpenRouter". XE-089 covers gstack-execution.
+**Status:** done on merge of #567. The Release Owner, 2026-12-24: "Change all plugins that use OpenRouter". XE-089 covers gstack-execution.
 
 **Spec:** Council, document-analysis, graphify and research-pipeline send model calls to OpenRouter with the team's OpenRouter key. OpenRouter refuses some models for our account, and the team already pays for a gateway account that serves them. After this item those four plugins call Vercel's AI Gateway with the team's gateway key, and nothing in them reads an OpenRouter key or falls back to it. Four more plugins (project-init, github-repo-analyzer, product-orchestrator and 4d-blog-engine) only name OpenRouter in their instructions, and they name the gateway instead.
 
