@@ -182,6 +182,7 @@ Optional versioned context now complements the existing executable workflows. No
 
 ## Version history
 
+- **0.171.0**: XE-091. The correction hook no longer logs another session's message that arrives without its outer tag. Test: `test_pstack_hooks.py`.
 - **0.169.0**: XE-087. `peer_review.py release` exits 0 and names the authority when the agent makes the merge (DR-113, or a goal's approval). It exits nonzero with `awaiting_human_release` only when the Release Owner still has to act: a closed lane, a recorded exception or a `CODEOWNERS` path. The handoff says which in `merge_by`. Test: `test_governed_review.py`.
 - **0.168.0**: XE-085. A review that runs out of rounds goes on in a new review without asking the owner. `peer_review.py open` and `round` refuse a tenth round on one change and name what is still open. A goal brief's Max review rounds bounds one review, and `swarm.py` stops an item at nine. The shared rule hook refuses a post that asks the owner for another round. Test: `test_xe085_rounds.py`, `test_rules.py`.
 - **0.167.0**: XE-088. The shared rule hook works on an installed copy. Claude's installer rewrites one rule file, and from 0.162.0 that stopped every rule without a word. A file the hook can't read now costs only its own rule, and the hook names it. Test: `test_rules.py` (`Bundle`).
