@@ -4899,12 +4899,6 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Spec:** XE-082 criterion 8 says a relay logs nothing. The hook knows a relay by its outer tag, and relays now also arrive without that tag, so the words they carry or quote were logged as if a person had just typed them. After this item both forms log nothing.
 
-### XE-090 – Every plugin outside gstack-execution uses Vercel's AI Gateway, not OpenRouter
-
-**Status:** done on merge of #567. The Release Owner, 2026-12-24: "Change all plugins that use OpenRouter". XE-089 covers gstack-execution.
-
-**Spec:** Council, document-analysis, graphify and research-pipeline send model calls to OpenRouter with the team's OpenRouter key. OpenRouter refuses some models for our account, and the team already pays for a gateway account that serves them. After this item those four plugins call Vercel's AI Gateway with the team's gateway key, and nothing in them reads an OpenRouter key or falls back to it. Four more plugins (project-init, github-repo-analyzer, product-orchestrator and 4d-blog-engine) only name OpenRouter in their instructions, and they name the gateway instead. This item owns the change in all eight plugins; none of them needs an item of its own for it.
-
 **Complexity:**
 
 - Future-proofing: none.
@@ -4921,6 +4915,16 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 **Limits:** a new kind of envelope is still logged until it's added to the list. A person who pastes a relay into a plain prompt has that prompt skipped, as already happens with the outer tag.
 
 **Not in this item:** rows already in the shared inbox.
+
+### XE-090 – Every plugin outside gstack-execution uses Vercel's AI Gateway, not OpenRouter
+
+**Status:** done on merge of #567. The Release Owner, 2026-12-24: "Change all plugins that use OpenRouter". XE-089 covers gstack-execution.
+
+**Spec:** Council, document-analysis, graphify and research-pipeline send model calls to OpenRouter with the team's OpenRouter key. OpenRouter refuses some models for our account, and the team already pays for a gateway account that serves them. After this item those four plugins call Vercel's AI Gateway with the team's gateway key, and nothing in them reads an OpenRouter key or falls back to it. Four more plugins (project-init, github-repo-analyzer, product-orchestrator and 4d-blog-engine) only name OpenRouter in their instructions, and they name the gateway instead. This item owns the change in all eight plugins; none of them needs an item of its own for it.
+
+**Complexity:**
+
+- Future-proofing: none.
 - Direct use: Council's dispatcher and key loader, `convert.py`'s client, graphify's custom provider block and the n8n workflow's model node, each pointed at the gateway. `jev_route.py` drops its own key parser for the shared loader.
 - Interfaces: `openrouter_dispatch.py` and `openrouter_key.py` become `gateway_dispatch.py` and `gateway_key.py` with the same arguments and output files. `convert.py --openrouter-env` becomes `--gateway-env`. graphify's backend name becomes `aigateway`.
 
