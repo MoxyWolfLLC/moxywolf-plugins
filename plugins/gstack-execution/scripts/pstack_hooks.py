@@ -60,7 +60,7 @@ REMINDER = re.compile(r"^<system-reminder>.*?</system-reminder>\n?|<system-remin
 # XE-082: a Project session's prompts also carry other sessions' messages and tool reports. Dorian's own
 # message arrives in a wake, marked human and principal; what a relay cites was logged where he typed it.
 # ponytail: a list of the envelopes seen. A new kind would be logged until it is added here.
-MACHINE = re.compile(r"<(coordinator-relay|task-notification|cross-session-message)\b"
+MACHINE = re.compile(r"<(coordinator-relay|relay(?= from=)|task-notification|cross-session-message)\b"
                      r"|\[(SYSTEM NOTIFICATION|MESSAGE FROM NON-USER SOURCE)")
 MESSAGE = re.compile(r'<message\b(?=[^>]*\bfrom="human")(?=[^>]*\btrust="principal")(?=[^>]*\btrigger="true")[^>]*>'
                      r"(.*?)</message>", re.S)
