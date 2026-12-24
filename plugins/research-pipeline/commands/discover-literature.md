@@ -6,18 +6,18 @@ argument-hint: [library-name or topic]
 Load the literature-discovery skill and run both discovery engines:
 1. API Engine — OpenAlex, Semantic Scholar, arXiv, web search
 2. Multi-Model Swarm — fan out to Perplexity, Gemini, GPT-4o, and DeepSeek
-   via OpenRouter, then merge and deduplicate results
+   via AI Gateway, then merge and deduplicate results
 
 If "$ARGUMENTS" matches a library name, expand that library. If it looks like
 a topic string, create a new library and run initial discovery.
 
-For the swarm configuration, read `references/openrouter-swarm.md` in the
+For the swarm configuration, read `references/gateway-swarm.md` in the
 literature-discovery skill directory.
 
 Steps:
 1. Create library (if new topic) or assess existing library state
 2. Run API searches across academic databases
-3. Run multi-model swarm via OpenRouter (parallel calls to 3-4 models)
+3. Run multi-model swarm via AI Gateway (parallel calls to 3-4 models)
 4. Merge and deduplicate: API results + swarm results + existing library
 5. Score by cross-model agreement (high/medium/low confidence)
 6. Validate low-confidence URLs

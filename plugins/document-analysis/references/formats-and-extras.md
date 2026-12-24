@@ -33,7 +33,7 @@ pip install 'markitdown[pdf,docx,pptx,xlsx]' markitdown-ocr openai
 
 ## OCR and high-fidelity options
 
-- **`markitdown-ocr` (installed):** LLM-vision OCR of images embedded in PDF/DOCX/PPTX/XLSX. Activated by `--use-llm` (needs the OpenRouter key + `enable_plugins=True`). No extra ML/binary deps. If no LLM client resolves, OCR is silently skipped and the standard converter runs.
+- **`markitdown-ocr` (installed):** LLM-vision OCR of images embedded in PDF/DOCX/PPTX/XLSX. Activated by `--use-llm` (needs the AI Gateway key + `enable_plugins=True`). No extra ML/binary deps. If no LLM client resolves, OCR is silently skipped and the standard converter runs.
 - **LLM image descriptions (built-in):** the same `--use-llm` path describes images in PPTX and image files.
 - **Azure Document Intelligence (not wired):** MarkItDown supports `-d -e <endpoint>` / `docintel_endpoint=` for high-fidelity PDF. Out of scope for this plugin; wire it later if a corpus needs layout-faithful extraction beyond LLM-OCR.
 

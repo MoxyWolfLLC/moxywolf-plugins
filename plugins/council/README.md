@@ -6,27 +6,27 @@ Council gives any Cowork user access to structured multi-model deliberation. Ins
 
 The smart router learns which questions actually benefit from full deliberation. The autoresearch loop systematically improves deliberation prompts from your actual usage data. And starting in v0.6.0, the Obsidian vault integration means Council reads organizational context before deliberating and writes decision records back to the vault afterward. Verification becomes institutional knowledge.
 
-No backend required. Council dispatches directly to OpenRouter via its public API from within Cowork's bash sandbox.
+No backend required. Council dispatches directly to AI Gateway through its OpenAI-compatible API from within Cowork's bash sandbox.
 
 ## Setup
 
 1. Install the plugin in Cowork.
-2. Make sure the team-shared OpenRouter key file exists in the MoxyWolf Vault at
-   `_Shared Knowledge/Agents and Plugins/openrouter.env` with a single line:
+2. Make sure the team-shared AI Gateway key file exists in the MoxyWolf Vault at
+   `_Shared Knowledge/Agents and Plugins/aigateway.env` with a single line:
    ```
-   OPENROUTER_API_KEY=sk-or-v1-...
+   AI_GATEWAY_API_KEY=vck_...
    ```
    Ask Dorian if the placeholder is still in the file. The vault must be mounted
-   in your Cowork session. Council's `scripts/openrouter_key.py` auto-discovers
+   in your Cowork session. Council's `scripts/gateway_key.py` auto-discovers
    the file in either the Cowork bash sandbox mount or a native macOS Google
    Drive mount — no shell-rc edits required.
 3. Run `/deliberate` with any question.
 
 **Lookup order** when the dispatch script resolves the key:
 
-1. `OPENROUTER_API_KEY` env var, if you've exported it for the session.
-2. File at `$OPENROUTER_KEY_FILE`, if set.
-3. `$MOXYWOLF_VAULT/_Shared Knowledge/Agents and Plugins/openrouter.env`.
+1. `AI_GATEWAY_API_KEY` env var, if you've exported it for the session.
+2. File at `$AIGATEWAY_KEY_FILE`, then `$GSTACK_AIGATEWAY_ENV`, if set.
+3. `$MOXYWOLF_VAULT/_Shared Knowledge/Agents and Plugins/aigateway.env`.
 4. Cowork bash sandbox vault mount (`/sessions/*/mnt/MoxyWolf Vault/...`).
 5. macOS Google Drive vault mount (`~/Library/CloudStorage/GoogleDrive-*/Shared drives/MoxyWolf Shared Files/MoxyWolf Vault/...`).
 
@@ -36,7 +36,7 @@ tried.
 **Quick sanity check** from any bash call:
 
 ```bash
-python3 "${COUNCIL_PLUGIN}/scripts/openrouter_key.py" --where
+python3 "${COUNCIL_PLUGIN}/scripts/gateway_key.py" --where
 ```
 
 prints the source label and path the loader resolved.
@@ -77,7 +77,7 @@ prints the source label and path the loader resolved.
 
 ```
 /council-config show                              # View current settings
-/council-config set analyst meta-llama/llama-3.3-70b-instruct  # Swap a model
+/council-config set analyst meta/llama-3.3-70b  # Swap a model
 /council-config set router always_deliberate      # Change router mode
 /council-config rebuild-router                    # Manually rebuild routing rules
 /council-config reset-router                      # Clear routing rules (keep history)
@@ -178,9 +178,9 @@ The router automatically reduces cost by routing simple queries to single models
 | Analyst | `openai/gpt-4o` | OpenAI |
 | Strategist | `anthropic/claude-sonnet-5` | Anthropic |
 | Challenger | `google/gemini-2.5-flash` | Google |
-| Synthesist | `x-ai/grok-4.3` | xAI |
+| Synthesist | `spacexai/grok-4.3` | xAI |
 
-Customize via `/council-config set analyst meta-llama/llama-3.3-70b-instruct` or any OpenRouter model ID. The router also learns which models perform best for different query categories and adjusts recommendations automatically.
+Customize via `/council-config set analyst meta/llama-3.3-70b` or any AI Gateway model ID. The router also learns which models perform best for different query categories and adjusts recommendations automatically.
 
 ## Router Modes
 
@@ -215,6 +215,7 @@ The store is found on the workspace or Google Drive mount, or given with `--stor
 
 ## Version History
 
+- **0.27.0**: XE-090. Council runs on Vercel's AI Gateway instead of OpenRouter, with no OpenRouter fallback. `openrouter_dispatch.py` and `openrouter_key.py` are now `gateway_dispatch.py` and `gateway_key.py`, the key is `AI_GATEWAY_API_KEY` from the vault's `aigateway.env`, and saved `x-ai/` and `meta-llama/` model names still resolve. `load-openrouter-key.sh` is gone. Tests: `scripts/test_gateway_dispatch.py`.
 - **0.26.1**: XE-085. The `spend` category is a purchase or a cost past a limit the owner set, never another review round. `release` covers a merge with a review finding still open in place of a rounds exception. Test: `scripts/test_ask_gate.py`.
 - **0.26.0**: XE-086. The ask gate also runs on the project chat's decision card (`mcp__hearthbot__ask_decision`). Test: `scripts/test_ask_gate.py`.
 - **0.25.1**: XE-084. The `release` category covers a merge only when no approved goal does. Test: `scripts/test_ask_gate.py`.
