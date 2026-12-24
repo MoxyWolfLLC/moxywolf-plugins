@@ -181,6 +181,9 @@ class Replay(Fixture):
         rec = self.release(p)
         self.assertEqual((rec["release_lane"]["lane"], rec["lane_in_force"]), ("closed", "wide"), rec["instruction"])
         self.assertNotIn("does not merge", rec["instruction"])
+        self.assertEqual((rec["merge_by"], rec.get("outcome")), ("agent", None))   # XE-087
+        import peer_review
+        self.assertIn("approval of goal app in pull request #2", peer_review.agent_release_line(rec["goal_authority"]))
         self.assertIn("approval of goal app (pull request #2) is the instruction to merge it", rec["instruction"])
         self.assertEqual(sorted(self.asked), sorted(["value is after"] + [f"{f} can't change or erase data already stored" for f in MIGRATIONS]))
         self.assertEqual(json.loads((self.root / "reviews" / self.rid / "round-1.json").read_text())["shortfall"]["reasons"], ["migration"])

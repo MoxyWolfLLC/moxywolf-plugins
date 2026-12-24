@@ -4791,6 +4791,32 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** the project chat's own card tool, edited messages and thread openings. No hook matches those tools yet, and `hooks.json` is a protected file, so they come in their own pull request.
 
+### XE-087 – A clean release says the agent merges now, not that it waits for a person
+
+**Status:** building.
+
+**Spec:** On 2026-12-23 a session reviewed a pull request cleanly, in a lane DR-113 lets the agent merge, and then didn't merge it. The owner had to press Allow and type an instruction, and asked why they had to sit and wait to click. Two things stopped it. A permission check refused the `release` command. Then the session itself declined the merge, because the owner's words had reached it as another session's quotes. `release` had just told it `awaiting_human_release`, with a nonzero exit, which it prints on every success, and which GA-009 criterion 4 kept when it gave the agent the merge. That the wording caused the refusal is likely, not proven. After this item `release` waits for a person only when one has something to do, and otherwise names the owner's standing authorization, which is recorded in this document and needs no quote.
+
+**Complexity:**
+
+- Future-proofing: none.
+- Direct use: one function and one field in `peer_review.py`, and the sentences that described the old exit.
+- Interfaces: `release` exits 0 when the agent makes the merge. Its handoff gains `merge_by`, and `outcome` is in it only when a person still has to act. Nothing in the repository reads `outcome` from a handoff.
+- Vocabulary: no new term. The definition of `awaiting_human_release` is corrected.
+
+**Links introduced:** none. The merge-to-authority link is GA-009's.
+
+**Acceptance criteria**
+
+1. When the lane in force isn't `closed`, no exception is recorded and no changed path has an owner in `CODEOWNERS` or the lane table, `release` writes the handoff with `merge_by: agent` and no `outcome`, exits 0, and prints that the agent makes this merge. It names the authority: DR-113 with the owner's own words and where this document records them, or the goal's approval when GA-014 covers the merge.
+2. When the lane in force is `closed`, a coverage or rounds exception included, `release` exits nonzero with `awaiting_human_release` as before, with `merge_by: release_owner`. When a changed path has an owner, it does the same with `merge_by: agent_after_owner_approval`, names the path, and says the agent merges once the owner's approving review is at the head.
+3. A handoff written by an older version, released again at the same heads, keeps its `requested_at` and says who merges as in criteria 1 and 2.
+4. The printed line says it doesn't answer a permission check, and that a refusal is reported, not worked around. No permission setting, hook, gate, lane or `record-release` rule changes.
+5. `/gstack-build`, `/gstack-ship`, the peer-review contract, `scripts/docs.md` and the vocabulary say the same. This replaces the sentence of GA-009 criterion 4 that kept the outcome name on every release.
+6. `test_governed_review.py` covers criteria 1 to 3 and fails against `peer_review.py` without the change.
+
+**Limits:** a permission check in the session can still refuse `release` or the merge. Letting it through is a setting on the owner's machine, which only the owner makes.
+
 ### XE-079 – A review whose first reviewer can't run goes to OpenRouter, or never opens
 
 **Status:** done on merge of #553. Approved by the Release Owner 2026-12-23: find why the XE-049.19 rule was ignored and correct it.
@@ -5596,3 +5622,4 @@ Opened 2026-12-23 on Dorian's words (11:57 AM PT): "We are going with LeadFeeder
 - 2026-12-23: XE-079 added: a review that could not fall back to OpenRouter is refused at open, and a second reviewer and a lane review fall back too.
 - 2026-12-23: GA-014 added: the Release Owner's approval of a goal is the instruction to merge its reviewed pull requests into `main`, migrations and the goal's own deletions included, and drafting refuses a plan line that waits on him without naming which of his own calls it is. It amends GA-010 criterion 1, GA-011 criterion 4 and GO-011 criterion 2. Dorian, 2026-12-23: “why would I have to do that if the rule is that I set the goal and then test production afterward?” and “Again, how is that rule going to be fixed permanently for all future goals and all future projects in the plugin?” The design was checked by gpt-6.3-astra, which asked for the brief's own word on production and for the test of who made a deleted file. Merging this pull request with his approving review is his approval of the two protections it loosens.
 - 2026-12-23: GO-039 added: a goal build that goes wrong is kept as a version and started over once, on Dorian's words that day ("How about versioning a project and starting over instead of deleting it"). XE-049.6 is unchanged: a failed holdout, a spend stop and a review out of rounds still end the goal.
+- 2026-12-24: XE-087 added: `release` reports `awaiting_human_release` only when the Release Owner still has to act, and otherwise exits 0 naming the authority the agent merges on. It amends GA-009 criterion 4. It follows Dorian's objection of 2026-12-23 to waiting at the Mac to click for a merge DR-113 already covers.
