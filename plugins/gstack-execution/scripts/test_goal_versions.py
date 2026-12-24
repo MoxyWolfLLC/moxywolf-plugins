@@ -317,6 +317,17 @@ class Local(Fixture):
         self.assertIn("refs/remotes/origin/item/x", self.notes(spent="1"))
         self.assertEqual(self.git("rev-parse", "refs/remotes/origin/item/x").strip(), lost)
 
+    def test_a_failed_item_that_changed_the_goal_folder_is_refused_until_its_put_back(self):
+        self.local(); self.build(); brief = (Path(self.repo) / "goals/g1/GOAL.md").read_text()
+        for name, files in (("edited", {"goals/g1/GOAL.md": brief + "more\n"}), ("added", {"goals/g1/new.md": "x"})):
+            self.git("switch", "-q", "-c", f"item/{name}", "goal/g1"); sha = self.commit(name, files)
+            self.git("push", "-q", "origin", f"item/{name}"); self.git("switch", "-q", "main")
+            with self.subTest(name):
+                self.refused("isn't the one on main", spent="1", dropped=sha)
+        self.git("switch", "-q", "item/edited"); sha = self.commit("put back", {"goals/g1/GOAL.md": brief})
+        self.git("push", "-q", "origin", "item/edited"); self.git("switch", "-q", "main")
+        self.assertEqual(self.restart(spent="1", dropped=sha)["commit"], sha)
+
     def test_no_git_read_comes_after_the_push(self):
         self.local(); self.build(); real, after = gv.git, []
 
