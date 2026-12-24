@@ -4823,6 +4823,57 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** the project chat's own card tool, edited messages and thread openings. No hook matches those tools yet, and `hooks.json` is a protected file, so they come in their own pull request.
 
+### XE-086 – Decision cards, edited messages and widgets are held to the same rules as a post
+
+**Status:** done on merge of #562. The Release Owner, 2026-12-23: "Again, how is that rule going to be fixed permanently for all future goals and all future projects in the plugin?"
+
+**Spec:** XE-084 refuses a Project post that asks the owner about a merge, offers to leave the work unfinished, or asks a question that isn't marked as the owner's. The same words still reach the owner through the other tools of a claude.ai Project, because no hook matches those tools: a decision card, an edit of a message, the line that goes with a widget, and the opening lines of a new thread. The project chat's own card tool also misses DC-010's gate, which matches only the card tool that a thread has. After this item the shared hook reads all of them, and the ask gate runs on both card tools.
+
+**Complexity:**
+
+- Future-proofing: none.
+- Direct use: tool names in two `hooks.json` matchers, one constant in `ask_gate.py`, and two branches in `rules.py` that say which fields of a tool call the owner reads. No rule's pattern changes.
+- Interfaces: none new. The marks are DC-009's tags.
+
+**Links introduced:** none.
+
+**Acceptance criteria**
+
+1. The three checks of XE-084 run on `text` in `mcp__hearthbot__edit_message` and `mcp__hearthbot__post_widget`, as they do on a post.
+2. The merge check and the park check of XE-084 run on a decision card, from `mcp__hearthbot__request_decision` or `mcp__hearthbot__ask_decision`. They read the question, the context, the reason, and each option's label and consequence as one paragraph that asks something, because a card always asks. So a card that names a merge in any of these is refused unless it carries `(reserved: release)`, and one that offers to park the work is refused unless it carries `(escalated: <id>)`. XE-084's third check doesn't run on a card, because the ask gate already checks its mark. The two checks are separate, as in XE-084: a card that does both needs both marks, in either order, and the ask gate accepts either one at the end of the question. So the card of XE-049.2, which asks the owner to merge with a finding still open, carries `(reserved: release)`.
+3. DC-010's gate refuses an unmarked `mcp__hearthbot__ask_decision` card, and passes a marked one, as it does for `mcp__hearthbot__request_decision`.
+4. The three checks of XE-084 run on the `title`, `project_ack` and `thread_ack` of `mcp__hearthbot__start_thread`, and none runs on its `instructions`, which are written for the new thread's Claude.
+5. The tests in `plugins/gstack-execution/scripts/test_rules.py` and `plugins/council/scripts/test_ask_gate.py` run each tool call through the shipped `hooks.json`. The refusals of criteria 1 to 4 fail at `609889bb` and pass now. A card with either mark that names no merge and doesn't offer to park the work passes, and so do an approval card for a protected file that names the merge and is marked `(reserved: release)`, a card that does both and carries both marks, and a widget's plain line.
+
+**Limits:** XE-084's limits hold here too: the hook matches words, and a mark is trusted, not judged. A widget's own content isn't read, because it can be a draft to someone else whose questions are theirs. A card that names a merge only to report it in the present tense is refused as well. A running session keeps the hooks it started with.
+
+**Not in this item:** the terminal's `AskUserQuestion` card and a session's own reply, which DC-004 and DC-009 hold to a mark but which nothing checks for a merge or an offer to park. Messages between Claude sessions, a link's title, a thread's new name and a proposed project setup aren't read either.
+
+### XE-088 – The rule hook works on an installed copy, and says so when it can't read a rule
+
+**Status:** done on merge of #565. The Release Owner, 2026-12-23: "How is this correction going to go in the system so you stop being stupid?" On 2026-12-24 the hook was first tried on an installed copy, and it refused nothing.
+
+**Spec:** Claude's plugin installer rewrites the frontmatter of some files. In one rule file it wrote each list with one item to a line, which is the same YAML but not the one JSON value per line that the hook reads. Reading that file failed, the hook treats any error as "allow", and so the shared hook checked nothing on every installed copy, from 0.162.0 to 0.166.0. The tests ran on the repository's files and passed. After this item both forms load, an unreadable file costs only its own rule, and the hook names it.
+
+**Complexity:**
+
+- Future-proofing: none.
+- Direct use: `parse()`, `load()` and `hook_main()` in `rules.py`.
+- Interfaces: `rules.py hook` can add `systemMessage` to its output. Its refusal keeps its shape.
+
+**Links introduced:** none. XE-082's link between the rule files and `rules.py` now also allows a list under a bare `key:`, one `- ` item to a line, each item a JSON value.
+
+**Acceptance criteria**
+
+1. `rules.py` reads a frontmatter list written one item to a line as the same list on one line.
+2. When a rule file can't be read, the hook still applies every other rule, and its output has a `systemMessage` that names the file and the error, next to a refusal if there is one. Every other `rules.py` command stops on such a file and names it, because `load()` does.
+3. A tool call that the hook can't read is still allowed, with a note on stderr, as in XE-082. The output then has criterion 2's `systemMessage` only if a rule file can't be read either.
+4. A test in `plugins/gstack-execution/scripts/test_rules.py` copies the scripts and rules, rewrites every list the way the installer does, and runs the hook on that copy. The refusal in it fails at `4a63e631` and passes now.
+
+**Limits:** the installer's rewrite was seen in one rule file, on two machines, for lists only. A value that it writes another way, such as a folded string, still can't be read, and criterion 2 is what makes that visible. Whether a claude.ai Project shows a `systemMessage` to a person isn't known.
+
+**Not in this item:** other files the installer rewrites, such as command and skill frontmatter, which Claude reads as YAML.
+
 ### XE-079 – A review whose first reviewer can't run goes to OpenRouter, or never opens
 
 **Status:** done on merge of #553. Approved by the Release Owner 2026-12-23: find why the XE-049.19 rule was ignored and correct it.
@@ -5624,6 +5675,8 @@ Opened 2026-12-23 on Dorian's words (11:57 AM PT): "We are going with LeadFeeder
 - 2026-12-22: SM-016 added: project init and session start send questions to Codex, not Dorian. Dorian: “It needs to go into project init as well and session start as well.” The wiring follows Codex's answer (`pi-codex-first-001`), except its advice to change the team rule.
 - 2026-12-23: DC-010 and XE-080 proposed: the ask gate runs on a Project's decision card, and a repeated correction needs a replay of its miss before it counts as enforced. They wait for approval on their pull request, with XE-082.
 - 2026-12-23: XE-082 added: the standing rules move from a table to one OKF file each, with a lookup by action, one shared check and `/correct` writing the files.
+- 2026-12-24: XE-088 added: the shared rule hook reads rule files as Claude's installer writes them, and names a file it can't read.
+- 2026-12-23: XE-086 added: the shared hook and the ask gate also read a Project's decision cards, edited messages, widget lines and thread openings.
 - 2026-12-23: XE-084 added: the shared hook refuses a post that asks the owner about a merge, offers to park the work, or asks an unmarked question.
 - 2026-12-23: XE-083 added: the owner retired twelve rules, so a rule file can record a retirement with their words and the lookup leaves it out.
 - 2026-12-23: SM-017 added: Claude and Codex read one shared rules file in each repository and project folder. Dorian: “yes”, to the offer quoted in the item.

@@ -62,7 +62,7 @@
         ]
       },
       {
-        "matcher": "Bash|Write|Edit|SendUserMessage|mcp__hearthbot__post_message|mcp__remote-devices__device_bash|mcp__remote-devices__Desktop_Commander__start_process",
+        "matcher": "Bash|Write|Edit|SendUserMessage|mcp__hearthbot__post_message|mcp__hearthbot__edit_message|mcp__hearthbot__post_widget|mcp__hearthbot__request_decision|mcp__hearthbot__ask_decision|mcp__hearthbot__start_thread|mcp__remote-devices__device_bash|mcp__remote-devices__Desktop_Commander__start_process",
         "hooks": [
           {
             "type": "command",

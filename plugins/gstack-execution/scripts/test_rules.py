@@ -42,6 +42,27 @@ class Bundle(unittest.TestCase):
     def test_no_rule_or_link_is_broken(self):
         self.assertEqual(R.check(R.load()), [])
 
+    def test_the_hook_works_on_an_installed_copy(self):
+        """XE-088. Claude's installer rewrites the lists in some rule files, and one such file stopped every rule."""
+        event_ = json.dumps({"tool_name": "Bash", "tool_input": {"command": '. "$HOME/MoxyWolf Vault/apollo.env"'}})
+        with tempfile.TemporaryDirectory() as d:
+            copy = Path(d) / "gstack-execution"
+            for part in ("scripts", "rules"):
+                shutil.copytree(PLUGIN / part, copy / part)
+            run = lambda: subprocess.run([sys.executable, str(copy / "scripts/rules.py"), "hook"], input=event_, capture_output=True, text=True).stdout
+            for p in (copy / "rules").glob("*.md"):   # every file, not only the one it rewrote
+                p.write_text(re.sub(r'^([\w-]+): (\[.+\])$', lambda m: m[1] + ":" + "".join(f"\n- {json.dumps(v, ensure_ascii=False)}" for v in json.loads(m[2])),
+                                    p.read_text(encoding="utf-8"), flags=re.M), encoding="utf-8")
+            self.assertIn('\nx-moxywolf-terms:\n- "allowed_tools"\n', (copy / "rules/a-review-that-can-t-use-codex-uses-openrouter.md").read_text(encoding="utf-8"))
+            self.assertIn("parse-vault-env-files-never-source-them.md", run())
+            self.assertEqual(R.load(copy / "rules"), R.load())
+            (copy / "rules/broken.md").write_text("---\ntype: >\n  Rule\n---\n")
+            out = json.loads(run())
+            self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")   # one bad file costs one rule
+            self.assertIn("broken.md", out["systemMessage"])
+            with self.assertRaisesRegex(ValueError, "broken.md"):
+                R.load(copy / "rules")
+
     def test_the_table_is_generated_from_the_rule_files(self):
         self.assertEqual((ROOT / "docs/corrections.md").read_text(encoding="utf-8"), R.table(R.load()),
                          "edit the rule files, or `rules.py absorb docs/corrections.md`, then `rules.py table > docs/corrections.md`")
@@ -236,6 +257,47 @@ $8 is spent; I expect about $15. I recommend yes, though nothing breaks if it wa
 
     def test_the_post_that_offered_to_leave_it_parked_is_refused(self):
         self.assertIn(self.PARK, self.post(self.PARKED))
+
+    # XE-086: the same words reach the owner through other tools. No hook matched them, so nothing read them.
+    CARDS = ("mcp__hearthbot__request_decision", "mcp__hearthbot__ask_decision")
+
+    def card(self, question, *options, **more):
+        return [fire({"tool_name": t, "tool_input": {"question": question, "recommended": 0, "update_type": "needs_you", **more, "options": [
+            {"label": a, "consequence": b} for a, b in options or (("Go on", "I run it now."), ("Stop", "It ends here."))]}}) for t in self.CARDS]
+
+    def test_a_card_that_asks_about_the_merge_or_offers_to_park_is_refused(self):
+        spend = "Raise the limit for PR 12 to $20? (reserved: spend)"
+        for got in (self.card(spend, ("Yes, up to $20", "One review, then I merge it."), ("No", "I look for a cheaper way.")),
+                    self.card("Merge PR 12 (reserved: spend)"), self.card(spend, reason="The review is clean, so it can merge."),
+                    self.card("Merge PR 12? (reserved: spend)", reason=" "), self.card(spend, ("# Merge", "- I run it."), ("No", "> It ends."))):
+            for r in got:
+                self.assertIn(self.MERGE, r)
+        for got in (self.card(spend, ("Yes, up to $20", "I finish it."), ("No", "It stays parked, and nothing breaks.")),
+                    self.card(spend, context="It is unfinished.")):
+            for r in got:
+                self.assertIn(self.PARK, r)
+
+    def test_an_ordinary_card_goes_through(self):
+        for got in (self.card("Raise the limit for PR 12 to $20? (reserved: spend)"), self.card("Which one? Pick a layout. (escalated: 1a2b3c)", ("Flat?", "Why not?")),
+                    self.card("Approve PR 12, which changes a protected file? (reserved: release)", ("Approve", "I merge it after that.")),
+                    self.card("Merge PR 12 with the finding open? (reserved: release) (escalated: 1a2b3c)", ("No", "It stays parked."))):
+            self.assertEqual(got, ["", ""])
+
+    def test_an_edited_message_and_the_line_on_a_widget_are_read_like_a_post(self):
+        for tool in ("mcp__hearthbot__edit_message", "mcp__hearthbot__post_widget"):
+            say = lambda text: fire({"tool_name": tool, "tool_input": {"message_id": "m1", "text": text,
+                                     "input": {"kind": "email", "variants": [{"label": "a", "body": "Can you merge it?"}]}}})
+            self.assertIn(self.MERGE, say(self.TYPED), tool)
+            self.assertIn(self.PARK, say(self.PARKED), tool)
+            self.assertIn(self.COUNCIL, say("Which one do you prefer?"), tool)
+            self.assertEqual(say("A draft to the vendor is ready for you to read."), "", tool)
+
+    def test_what_the_owner_reads_of_a_new_thread_is_read_and_its_instructions_are_not(self):
+        start = lambda **f: fire({"tool_name": "mcp__hearthbot__start_thread", "tool_input": {"title": "Fix the import", "instructions": "Ask me: which one?", **f}})
+        self.assertIn(self.MERGE, start(project_ack="Started. Tell me when to merge."))
+        self.assertIn(self.PARK, start(thread_ack="It stays parked. If you do want it finished, say so."))
+        self.assertIn(self.COUNCIL, start(title="Which layout?"))
+        self.assertEqual(start(project_ack="I'm on it.", thread_ack="Building it now."), "")
 
     def test_an_untagged_question_is_refused_and_a_quoted_one_is_not(self):
         self.assertIn(self.COUNCIL, self.post("The two layouts both work. Which one do you prefer?"))

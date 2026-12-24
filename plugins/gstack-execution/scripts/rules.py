@@ -77,16 +77,24 @@ LABEL = re.compile(rf"\[((?:{WORDS}|\[[^\[\]\n]*\])+)\](?:\[({WORDS}*)\])?(?!\()
 # becomes a space (unless a tag may follow it), and the marks around a bold or italic word go. A tag stays as written.
 PLAIN = re.compile(r"(\((?:reserved|escalated):[^)]*\))|(?<=\S)[ \t]*\n[ \t]*(?=[^\s(])|(?<![^\W_])[*_]+(?=[^\W_])|(?<=[^\W_])[*_]+(?![^\W_])")
 SHELLS = ("Bash", "mcp__remote-devices__device_bash", "mcp__remote-devices__Desktop_Commander__start_process")
-MESSAGES = ("mcp__hearthbot__post_message", "SendUserMessage")
+MESSAGES = ("mcp__hearthbot__post_message", "mcp__hearthbot__edit_message", "mcp__hearthbot__post_widget",
+            "SendUserMessage")
+CARDS = ("mcp__hearthbot__request_decision", "mcp__hearthbot__ask_decision")
 
 
 def parse(text):
     lines = text.split("\n")
     if lines[0] != "---" or "---" not in lines[1:]:
         raise ValueError("no frontmatter")
-    out = {}
+    out, k = {}, None
+    # XE-088: Claude's installer writes some lists one item to a line, under a bare `key:`
     for line in lines[1:lines.index("---", 1)]:
+        if line.startswith("- ") and isinstance(out.get(k), list):
+            out[k].append(json.loads(line[2:]))
+            continue
         k, _, v = line.partition(": ")
+        if line.endswith(":") and not v:
+            k, v = line[:-1], "[]"
         if k in out:
             raise ValueError(f"repeated key {k}")
         out[k] = json.loads(v)
@@ -97,8 +105,18 @@ def render(r):
     return "---\n" + "".join(f"{k}: {json.dumps(v, ensure_ascii=False)}\n" for k, v in r.items()) + "---\n"
 
 
-def load(bundle=BUNDLE):
-    return {p.stem: parse(p.read_text(encoding="utf-8")) for p in sorted(Path(bundle).glob("*.md")) if p.name != "index.md"}
+def load(bundle=BUNDLE, broken=None):
+    """Every rule by name. A file that can't be read is an error, or is left out and named in `broken` when that's given."""
+    out = {}
+    for p in sorted(Path(bundle).glob("*.md")):
+        if p.name != "index.md":
+            try:
+                out[p.stem] = parse(p.read_text(encoding="utf-8"))
+            except ValueError as e:
+                if broken is None:
+                    raise ValueError(f"{p.name}: {e}") from e
+                broken.append(f"{p.name}: {e}")
+    return out
 
 
 def links(r, k):
@@ -375,6 +393,12 @@ def refused(rules, hook):
         kind, path, text = "file", inp.get("file_path") or "", inp.get("content" if tool == "Write" else "new_string") or ""
     elif tool in MESSAGES:
         kind, path, text = "message", "", inp.get("text") or inp.get("message") or ""
+    elif tool in CARDS:   # one paragraph that asks: the dots keep a blank field or a leading "#" from ending it. The `?`s are ask_gate.py's to check
+        options = [o.get(k) for o in inp.get("options") or () for k in ("label", "consequence")]
+        said = [inp.get("question"), inp.get("context"), *options, inp.get("reason"), "Please answer."]
+        kind, path, text = "message", "", "\n".join(" ".join([".", *s.split()]) for s in said if s).replace("?", ".")
+    elif tool == "mcp__hearthbot__start_thread":   # `instructions` is written for the thread's Claude
+        kind, path, text = "message", "", "\n\n".join(inp.get(k) or "" for k in ("title", "project_ack", "thread_ack"))
     else:
         return []
     hits = []
@@ -388,16 +412,20 @@ def refused(rules, hook):
 
 
 def hook_main():
+    broken, hits, out = [], [], {}
     try:
-        hits = refused(load(), json.loads(sys.stdin.read()))
+        hits = refused(load(broken=broken), json.loads(sys.stdin.read()))
     except Exception as e:  # a broken gate must not stop a session
         print(f"rules hook: {e!r}", file=sys.stderr)
-        return 0
+    if broken:   # XE-088: once, one unreadable file stopped every rule and nothing said so
+        out["systemMessage"] = "gstack-execution can't read these standing rules, so it isn't checking them: " + "; ".join(broken)
     if hits:
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+        out["hookSpecificOutput"] = {"hookEventName": "PreToolUse", "permissionDecision": "deny",
               "permissionDecisionReason": "\n".join(
                   f"Standing rule: {r['title']}. {r[X + 'forbids']['do']} (plugins/gstack-execution/rules/{n}.md; "
-                  "if the rule is wrong here, its pattern is what to fix.)" for n, r in hits)}}))
+                  "if the rule is wrong here, its pattern is what to fix.)" for n, r in hits)}
+    if out:
+        print(json.dumps(out))
     return 0
 
 
