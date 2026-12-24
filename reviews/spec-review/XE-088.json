@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "ec77bef8f86a49c8af047242fa6d4cff",
+  "review_id": "8d6f12c1ecd14c6aafeb20682a96aa07",
   "doc": "DESIGN.md",
   "item": "XE-088",
-  "scope_sha256": "9522126ea36bc2f30ecd342a4425c6d6018388b70e4731964621f5ce50d9143d",
-  "reviewed_at": "2026-12-24T15:46:10+00:00",
+  "scope_sha256": "c142dbfa8a0527634670255d95928c1b3fcabd107cb3686ae7479df46616039f",
+  "reviewed_at": "2026-12-24T15:52:02+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 1490,
+      "output_tokens": 1872,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 8299,
+      "cache_creation_input_tokens": 8290,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8299,
+        "ephemeral_5m_input_tokens": 8290,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 8299,
-      "cache_creation_input_tokens": 1530,
+      "cache_read_input_tokens": 8290,
+      "cache_creation_input_tokens": 1912,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 1530,
+        "ephemeral_5m_input_tokens": 1912,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 10290,
-      "output_tokens": 1913,
+      "input_tokens": 10578,
+      "output_tokens": 2124,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,19 +45,19 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 527,
-      "cache_read_input_tokens": 9829,
-      "cache_creation_input_tokens": 400,
+      "output_tokens": 645,
+      "cache_read_input_tokens": 10202,
+      "cache_creation_input_tokens": 84,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 400,
+        "ephemeral_5m_input_tokens": 84,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 18128,
-    "write": 10229
+    "read": 18492,
+    "write": 10286
   },
   "contradictions": [],
   "ambiguities": []
