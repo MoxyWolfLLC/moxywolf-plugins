@@ -4795,8 +4795,9 @@ def cmd_release(a):
         print(agent_release_line(authority), file=sys.stderr)
         return
     raise ReviewError("awaiting_human_release", "handoff written; no merge executed. " + (
+        "The Release Owner makes this merge, as the handoff's instruction says; then run record-release" if words or rounds_words else
         "The Release Owner merges or instructs, as the handoff's instruction says; then run record-release" if in_force == "closed" else
-        f"CODEOWNERS path(s) {', '.join(held[:5])}{' and more' if len(held) > 5 else ''} need the Release Owner's approving review on "
+        f"Owned path(s) {', '.join(held[:5])}{' and more' if len(held) > 5 else ''} need the Release Owner's approving review on "
         "GitHub at this head. Once it's there the agent merges on its own under DR-113, then runs record-release"))
 
 
