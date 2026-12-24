@@ -268,6 +268,22 @@ $8 is spent; I expect about $15. I recommend yes, though nothing breaks if it wa
             self.assertEqual("the-agent-merges" not in hits, mark.lstrip("*\" \t\n").startswith("(reserved:")
                              and mark.split(":")[1].strip(" \t\n)") == "release", repr(text))
 
+    def test_a_question_mark_with_no_space_after_it_still_asks(self):
+        for bad, rule in (("Can I proceed?Thanks.", self.COUNCIL), ("Should I merge?Thanks.", self.MERGE),
+                          ("Should it stay parked?Thanks.", self.PARK), ("Yes?/No", self.COUNCIL), ("Really?1 or 2", self.COUNCIL)):
+            self.assertIn(rule, self.post(bad), bad)
+        for ok in ("The path is /search?q=x now.", "It's at example.com?q=x&why=1 now.", "It's at localhost:3000/a?b=1%20c."):
+            self.assertEqual(self.post(ok), "", ok)
+
+    def test_a_phrase_counts_over_a_line_break_and_in_bold(self):
+        for bad, rule in (("Please\napprove the merge.", self.MERGE), ("Please **approve** the merge.", self.MERGE),
+                          ("I need your _yes_ for the _merge_.", self.MERGE), ("Tell\n  me, then I **merge**.", self.MERGE),
+                          ("It stays **parked**. **If you do want it\nfinished**, say so.", self.PARK),
+                          ("Nothing\nbreaks, so let *me* know.", self.PARK)):
+            self.assertIn(rule, self.post(bad), bad)
+        for ok in ("Please\n\napprove PR 12 on GitHub. It's a protected file.", "I emerge now. Tell me more about it."):
+            self.assertEqual(self.post(ok), "", ok)
+
     def test_links_addresses_code_and_quotes_count_for_no_check(self):
         for ok in ("[Please reply](https://example.com). I merge PR 12 now.",
                    "[Please reply](https://example.com). The old plan said to abandon it.",
