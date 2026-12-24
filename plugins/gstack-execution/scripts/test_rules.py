@@ -247,7 +247,8 @@ $8 is spent; I expect about $15. I recommend yes, though nothing breaks if it wa
     def test_a_card_that_asks_about_the_merge_or_offers_to_park_is_refused(self):
         spend = "Raise the limit for PR 12 to $20? (reserved: spend)"
         for got in (self.card(spend, ("Yes, up to $20", "One review, then I merge it."), ("No", "I look for a cheaper way.")),
-                    self.card("Merge PR 12 (reserved: spend)"), self.card(spend, reason="The review is clean, so it can merge.")):
+                    self.card("Merge PR 12 (reserved: spend)"), self.card(spend, reason="The review is clean, so it can merge."),
+                    self.card("Merge PR 12? (reserved: spend)", reason=" "), self.card(spend, ("# Merge", "- I run it."), ("No", "> It ends."))):
             for r in got:
                 self.assertIn(self.MERGE, r)
         for got in (self.card(spend, ("Yes, up to $20", "I finish it."), ("No", "It stays parked, and nothing breaks.")),
