@@ -63,7 +63,7 @@ QUOTED = re.compile(r"""(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)|^
                     r"""|\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\((?:[^()\n]|\([^()\n]*\))*\)"""
                     r"""|(?:https?://|(?<![\w.-])[\w-]+(?:\.[\w-]+)+/)\S*(?:[^\s?.,!;:*_)\]"'\u201d\u2019]|\?(?=[.,;:]|(?:[ \t]+|[ \t]*\n[ \t]*)[a-z]))""", re.M)
 ITEM = re.compile(r" *(?:[-*+]|\d+[.)]) +")
-REF = re.compile(r"^ {0,3}\[([^\[\]\n]+)\]:[ \t]*\S+(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*$", re.M)   # [name]: address "title"
+REF = re.compile(r"""^ {0,3}\[([^\[\]\n]+)\]:[ \t]*\S+(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*$""", re.M)   # [name]: address "title"
 LABEL = re.compile(r"\[([^\[\]\n]+)\](?:\[([^\[\]\n]*)\])?(?!\()")   # [text][name], [name][] or [name]
 SHELLS = ("Bash", "mcp__remote-devices__device_bash", "mcp__remote-devices__Desktop_Commander__start_process")
 MESSAGES = ("mcp__hearthbot__post_message", "SendUserMessage")
