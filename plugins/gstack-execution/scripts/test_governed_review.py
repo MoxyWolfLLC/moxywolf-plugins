@@ -226,6 +226,8 @@ class GovernedReview(unittest.TestCase):
         words = "Scorer is down today; ship it. \u2014 D"
         r = self.call("release", self.rid, "--coverage-exception", words)
         self.assertIn("awaiting_human_release", r.stdout + r.stderr)
+        self.assertIn("The Release Owner makes this merge", r.stderr)   # XE-087: never "or instructs" on an exception
+        self.assertNotIn("instructs", r.stderr)
         self.assertEqual(r.stderr.splitlines()[0], f"coverage: not_run (exception: {words})")
         rec = json.loads((self.root / "reviews" / self.rid / "release.json").read_text())
         self.assertEqual(rec["coverage"]["exception"]["words"], words)
@@ -773,7 +775,7 @@ class ReleaseLanes(GovernedReview):
         r = self.call("release", self.rid)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("awaiting_human_release", r.stderr)
-        self.assertIn("gate.txt need the Release Owner's approving review", r.stderr)
+        self.assertIn("handoff written; no merge executed. Owned path(s) gate.txt need the Release Owner's approving review", r.stderr)
         rec = json.loads((self.root / "reviews" / self.rid / "release.json").read_text())
         self.assertEqual((rec["merge_by"], rec["lane_in_force"]), ("agent_after_owner_approval", "contained"))
 
