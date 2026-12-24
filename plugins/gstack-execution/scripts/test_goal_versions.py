@@ -241,6 +241,85 @@ class Onboarded(Fixture):
         self.local(); self.build()
         self.refused("runs goals through goal_run.py", spent="0")
 
+    def test_a_failed_item_that_never_reached_the_goal_branch_starts_over_in_a_run_from_where_main_is_now(self):
+        self.onboarded(); self.git("switch", "-q", "-c", "item/1", "goal/g1"); sha = self.commit("half", {"half.txt": "1"})
+        self.git("push", "-q", "origin", "item/1"); self.git("switch", "-q", "main"); self.commit("moved", {"x.txt": "x"}); self.git("push", "-q", "origin", "main")
+        gr.save({**gr.load("g1"), "passing": ["t"], "brief_checks": {"1": {"entries": []}}}); gr.failed("g1", 1, "x", "build")
+        self.refused("with --head"); self.restart(dropped=sha); now, main = gr.load("g1"), self.git("rev-parse", "main")
+        self.assertEqual(self.remote("attempt/g1/1^{commit}"), sha)
+        self.assertEqual((now["passing"], now["brief_checks"], now["main_at_start"], now["delivery"]["changes"]["final"]["base"], now["reason"], now["may_restart"]),
+                         ([], {}, main, main, None, False))
+
+    def test_a_plan_that_ran_out_starts_over_and_one_with_items_left_does_not(self):
+        self.onboarded(); self.build(); good = gr.load("g1")
+        gr.save({**good, "done": [i["n"] for i in good["items"]]})
+        self.assertEqual(self.next()[1]["outcome"], "exhausted"); self.restart()
+        self.setUp(); self.onboarded(); self.build(); good = gr.load("g1")
+        gr.save({**good, "done": [1], "max_items": 1, "items": [{"n": 1, "title": "a"}, {"n": 2, "title": "b"}]})
+        self.assertEqual(self.next()[1]["outcome"], "exhausted"); self.refused("doesn't start over")
+
+    def test_the_run_cap_a_waiting_call_and_an_open_goal_pull_request_refuse(self):
+        self.onboarded(); self.build(); gr.failed("g1", 1, "x", "build"); good = gr.load("g1")
+        with mock.patch.object(gr, "runs_in_progress", return_value=["a", "b", "c"]):
+            self.refused("3 goal runs are in progress")
+        with mock.patch.object(gr.gcalls, "waiting", return_value=[{"n": 1}]):
+            self.refused("judgment call")
+        gr.save({**good, "final_pr": 9}); self.refused("already finalized"); gr.save(good)
+        with mock.patch.object(gr, "runs_in_progress", return_value=["a", "b", "g1"]):
+            self.restart()                                     # a run counts once, however many attempts it had
+
+    def test_a_goal_changed_on_both_branches_isnt_the_runs_goal(self):
+        self.onboarded(); self.build(); self.commit("x", {"goals/g1/tests/test_g.py": "pass\n"}); self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "goal/g1"); self.git("merge", "-q", "--no-edit", "main"); self.git("push", "-q", "origin", "goal/g1"); self.git("switch", "-q", "main")
+        self.refused("isn't the goal this run was started on")
+
+    def stopped_before_the_state(self):
+        with mock.patch.object(gr, "save", side_effect=gr.Refused("disk")), self.assertRaisesRegex(gr.Refused, "disk"):
+            self.restart()
+
+    def test_the_try_that_finishes_pushes_nothing_and_refuses_nothing_for_unpushed_work(self):
+        self.onboarded(); self.build(); self.git("branch", "item/2", "goal/g1"); self.git("push", "-q", "origin", "item/2"); self.stopped_before_the_state()
+        self.git("switch", "-q", "item/2"); self.commit("mine", {"m.txt": "m"}); real, pushed = gv.git, []
+
+        def git(repo, *a, **kw):
+            pushed.extend(a[:1] if a[0] == "push" else ())
+            return real(repo, *a, **kw)
+        with mock.patch.object(gv, "git", git):
+            notes = " ".join(self.restart()["notes"])
+        self.assertEqual((pushed, len(gr.load("g1")["attempts"])), ([], 1))
+        self.assertIn("refs/heads/item/2", notes); self.assertNotIn("built on this attempt", notes)
+
+    def test_a_first_try_whose_tag_or_commit_is_gone_isnt_finished(self):
+        for name in ("tag", "commit"):
+            with self.subTest(name):
+                self.setUp(); self.onboarded(); bad = self.build(); self.stopped_before_the_state()
+                if name == "tag":
+                    self.git("push", "-q", "origin", "--delete", "attempt/g1/1")
+                else:
+                    self.git("push", "-q", "--force", "origin", f"{bad}:refs/heads/goal/g1")
+                self.refused("already started over once")
+
+    def test_a_state_that_changed_meanwhile_is_left_for_the_next_try(self):
+        self.onboarded(); self.build(); real, reads = gr.load, []
+
+        def load(goal):
+            reads.append(goal)
+            return {**real(goal), **({"reason": "moved"} if len(reads) > 1 else {})}
+        with mock.patch.object(gr, "load", load), self.assertRaisesRegex(gr.Refused, "changed while it was starting over"):
+            self.restart()
+        self.assertNotIn("attempts", gr.load("g1")); self.restart()
+
+    def test_the_commands_record_the_cause(self):
+        self.onboarded(); self.build(); good = gr.load("g1")
+        for cmd, cause, want in (("failed", [], False), ("failed", ["--cause", "build"], True), ("blocked", [], "other"), ("blocked", ["--cause", "build"], "build")):
+            with self.subTest(cmd + " ".join(cause)), mock.patch("builtins.print"):
+                gr.save({**good, "parallel": {"1": {"id": "a", "integrate_after": []}}})
+                self.assertEqual(gr.main([cmd, "g1", "--item", "1", "--reason", "x", *cause]), int(cmd == "failed")); now = gr.load("g1")
+                self.assertEqual(now["may_restart"] if cmd == "failed" else now["blocked"]["1"], want)
+        gr.save(good); gr.failed("g1", 1, "x", "rounds_exhausted"); self.assertIn("review_cap", [m.get("trigger") for m in gr.load("g1")["messages"]])
+        gr.save({**good, "parallel": {"1": {"id": "a", "integrate_after": []}}}); gr.blocked("g1", 1, "x"); self.refused("item 1 is blocked")
+        gr.failed("g1", 1, "x", "build"); self.restart()       # the item's last word is the one that counts
+
 
 class Local(Fixture):
     def test_the_same_record_and_list_without_a_run_state(self):
@@ -327,6 +406,61 @@ class Local(Fixture):
         self.git("switch", "-q", "item/edited"); sha = self.commit("put back", {"goals/g1/GOAL.md": brief})
         self.git("push", "-q", "origin", "item/edited"); self.git("switch", "-q", "main")
         self.assertEqual(self.restart(spent="1", dropped=sha)["commit"], sha)
+
+    def failed_item(self, files, at="goal/g1"):
+        """A pushed item branch that never reached the goal branch."""
+        self.git("switch", "-q", "-c", "item/1", at); sha = self.commit("item", files)
+        self.git("push", "-q", "origin", "item/1"); self.git("switch", "-q", "main")
+        return sha
+
+    def test_what_holds_for_the_goal_branch_holds_for_the_failed_items_commit(self):
+        self.local(); sha = self.failed_item({"supabase/migrations/1_a.sql": "create table a ();\n"})
+        self.refused("migration", spent="1", dropped=sha, resources=())
+        self.build(); self.refused("doesn't hold everything on goal/g1", spent="1", dropped=sha)
+        self.setUp(); self.local(); sha = self.failed_item({"one.txt": "1"})
+        self.git("merge", "-q", "--squash", "item/1"); self.git("commit", "-q", "-m", "squashed"); self.git("push", "-q", "origin", "main")
+        self.refused("nothing main doesn't", spent="1", dropped=sha)
+
+    def test_a_failed_items_commit_must_be_pushed_and_a_branch_off_its_first_commit_is_named(self):
+        self.local(); self.failed_item({"one.txt": "1"})
+        self.git("switch", "-q", "item/1"); sha = self.commit("more", {"two.txt": "2"}); self.git("switch", "-q", "main")
+        self.refused("isn't on origin", spent="1", dropped=sha)
+        self.git("push", "-q", "origin", "item/1")
+        self.git("switch", "-q", "-c", "side", "item/1~1"); self.commit("side", {"s.txt": "s"}); self.git("push", "-q", "origin", "side"); self.git("switch", "-q", "main")
+        self.assertIn("side", self.notes(spent="1", dropped=sha))
+
+    def test_a_failed_items_commit_that_holds_a_restart_gives_no_second_try(self):
+        self.local(); self.build(); self.restart(spent="1"); self.git("fetch", "-q", "origin")
+        sha = self.failed_item({"z.txt": "z"}, "origin/goal/g1")
+        self.git("push", "-q", "--force", "origin", "main:goal/g1"); self.git("push", "-q", "origin", "--delete", "attempt/g1/1")
+        self.refused("already started over once", spent="1", dropped=sha)
+
+    def test_a_goal_on_another_base_starts_over_from_that_base(self):
+        brief = (Path(self.repo) / "goals/g1/GOAL.md").read_text()
+        self.commit("base", {"goals/g1/GOAL.md": brief + "\n## Base branch\n\ndevelop\n"}); self.git("branch", "develop")
+        self.local(); self.git("push", "-q", "origin", "develop"); self.build()
+        self.git("switch", "-q", "develop"); self.commit("later", {"dev.txt": "d"}); self.git("push", "-q", "origin", "develop"); self.git("switch", "-q", "main")
+        self.restart(spent="1")
+        self.assertEqual(self.remote("goal/g1^{tree}"), self.remote("develop^{tree}"))
+
+    def test_what_isnt_said_or_isnt_there_is_refused(self):
+        self.local(); self.build()
+        for words, res in (("isn't an amount", ("a", "-1", "test")), ("`test` or `retained`", ("a", "1", "prod")), ("has no name", (" ", "1", "test"))):
+            with self.subTest(res):
+                self.refused(words, spent="1", resources=[res])
+        for goal, why, then, words in (("g1", " ", "x", "say what went wrong"), ("g1", "x", "", "say what went wrong"), ("../g", "x", "x", "not a goal id"), ("g9", "x", "x", "origin has no")):
+            with self.subTest(goal + why + then), self.assertRaisesRegex(gr.Refused, words):
+                gv.restart(self.repo, goal, why, then, [], spent="1")
+
+    def test_a_tag_without_this_scripts_record_stops_both_commands(self):
+        self.local(); self.build()
+        good = {"goal": "other", "attempt": 1, "why": "w", "next": "n", "base": "b", "start": "s", "spent_usd": "1", "spend_lines": None, "resources": []}
+        for name, text in (("not a record", "[]"), ("a field missing", json.dumps({k: v for k, v in good.items() if k != "why"})), ("another goal's", json.dumps({**good, "goal": "g7"}))):
+            with self.subTest(name):
+                self.git("tag", "-f", "-a", "-m", text, "attempt/other/1", "main"); self.git("push", "-q", "-f", "origin", "attempt/other/1")
+                self.refused("attempt/other/1 on origin carries no record", spent="1")
+                with self.assertRaisesRegex(gr.Refused, "carries no record"):
+                    gv.listing(self.repo)
 
     def test_no_git_read_comes_after_the_push(self):
         self.local(); self.build(); real, after = gv.git, []
