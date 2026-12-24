@@ -131,7 +131,7 @@ The `ask_gate` outcome is `{"chosen": {...}, "reversed": true|false}`: what was 
 
 **Questions in a reply (DC-009).** A `Stop` hook runs `ask_gate.py stop` when a turn ends. It reads the turn's last assistant message, and each question in it (a sentence ending in `?` outside code and quotes) needs a visible tag right after its `?`: `(reserved: <category>)` from the same list, or `(escalated: <line id>)` (`unrun` when `ask` couldn't run). A tag covers only the question it follows. A reply with an untagged question is held once, with the council steps a denied card gets; the second stop always goes through, and a broken gate lets the stop through. Inside an approved goal the prose check reads only the tags. `GSTACK_ASK_GATE=off` turns it off too.
 
-In a claude.ai Project the card is `request_decision`, and the same gate runs on it (DC-010). That card has no metadata field, so mark it at the end of the question text: `(reserved: <category>)` or `(escalated: <line id>)`. A question posted as a Project message needs the same tag: gstack-execution's rules hook refuses the post without it (XE-084).
+In a claude.ai Project the card is `request_decision`, or `ask_decision` in the project chat, and the same gate runs on it (DC-010). That card has no metadata field, so mark it at the end of the question text: `(reserved: <category>)` or `(escalated: <line id>)`. A question posted as a Project message needs the same tag: gstack-execution's rules hook refuses the post without it (XE-084).
 
 ## Lead mode (DC-005)
 
@@ -215,6 +215,7 @@ The store is found on the workspace or Google Drive mount, or given with `--stor
 
 ## Version History
 
+- **0.26.0**: XE-086. The ask gate also runs on the project chat's decision card (`mcp__hearthbot__ask_decision`). Test: `scripts/test_ask_gate.py`.
 - **0.25.1**: XE-084. The `release` category covers a merge only when no approved goal does. Test: `scripts/test_ask_gate.py`.
 - **0.25.0**: DC-010. The ask gate runs on a claude.ai Project's decision card (`mcp__hearthbot__request_decision`), which it never saw before. The card has no metadata, so its mark is `(reserved: <category>)` or `(escalated: <line id>)` at the end of the question. Test: `scripts/test_ask_gate.py`, fired through `hooks.json`.
 - **0.24.0**: DC-009. The ask gate reads a reply's prose questions: a `Stop` hook runs `ask_gate.py stop`, which holds a reply once when a question in it has no `(reserved: <category>)` or `(escalated: <line id>)` tag. Test: `scripts/test_ask_gate.py` (`StopGate`).

@@ -77,7 +77,9 @@ LABEL = re.compile(rf"\[((?:{WORDS}|\[[^\[\]\n]*\])+)\](?:\[({WORDS}*)\])?(?!\()
 # becomes a space (unless a tag may follow it), and the marks around a bold or italic word go. A tag stays as written.
 PLAIN = re.compile(r"(\((?:reserved|escalated):[^)]*\))|(?<=\S)[ \t]*\n[ \t]*(?=[^\s(])|(?<![^\W_])[*_]+(?=[^\W_])|(?<=[^\W_])[*_]+(?![^\W_])")
 SHELLS = ("Bash", "mcp__remote-devices__device_bash", "mcp__remote-devices__Desktop_Commander__start_process")
-MESSAGES = ("mcp__hearthbot__post_message", "SendUserMessage")
+MESSAGES = ("mcp__hearthbot__post_message", "mcp__hearthbot__edit_message", "mcp__hearthbot__post_widget",
+            "SendUserMessage")
+CARDS = ("mcp__hearthbot__request_decision", "mcp__hearthbot__ask_decision")
 
 
 def parse(text):
@@ -375,6 +377,12 @@ def refused(rules, hook):
         kind, path, text = "file", inp.get("file_path") or "", inp.get("content" if tool == "Write" else "new_string") or ""
     elif tool in MESSAGES:
         kind, path, text = "message", "", inp.get("text") or inp.get("message") or ""
+    elif tool in CARDS:   # one paragraph that asks: the dots keep a blank field or a leading "#" from ending it. The `?`s are ask_gate.py's to check
+        options = [o.get(k) for o in inp.get("options") or () for k in ("label", "consequence")]
+        said = [inp.get("question"), inp.get("context"), *options, inp.get("reason"), "Please answer."]
+        kind, path, text = "message", "", "\n".join(" ".join([".", *s.split()]) for s in said if s).replace("?", ".")
+    elif tool == "mcp__hearthbot__start_thread":   # `instructions` is written for the thread's Claude
+        kind, path, text = "message", "", "\n\n".join(inp.get(k) or "" for k in ("title", "project_ack", "thread_ack"))
     else:
         return []
     hits = []
