@@ -137,6 +137,7 @@ After install, run `/4d-blog-engine:blog-init` once to set up your blog project.
 
 ## Version history
 
+- **0.24.1**: XE-090. Text only: AI Gateway instead of OpenRouter.
 - **0.24.0**: XE-072. `scripts/rewrite_guard.py` saves a document before a rewrite (`save`, into a `versions` folder beside it) and checks the rewrite against it (`check`): it fails when an item of the approved content map is missing, or the rewrite is more than 10% shorter without Dorian's words in `--trim-approved`. The 4D skill runs it on every rewrite of an existing document. Test: `scripts/test_rewrite_guard.py`.
 - **0.23.2**: SM-013: Taskade is retired; paths that pointed into Taskade now point at the project's GitHub/Projects folder.
 - **0.23.1**: this version history starts; no behaviour change.

@@ -1490,7 +1490,7 @@ ME-003 is exempt from *Test the boundaries before adding item IDs*, by Dorian's 
 
 Kept on Dorian's ruling against the evidence that it may not pay: every council call is one-shot, Stage 2 switches to a different system prompt than Stage 1, and `anthropic/claude-sonnet-5` caches nothing under 1,024 tokens. A cache write that's never read costs 1.25x the input price. This item makes the cost visible so the next decision is measured, and the decision stays Dorian's. ME-004 is exempt from *Test the boundaries before adding item IDs*, by Dorian's ruling on 2026-11-11 ("Waive for all three", covering ME-002, ME-003 and ME-004 only).
 
-1. `openrouter_dispatch.py` adds top-level `"cache_control": {"type": "ephemeral"}` to a job whose `model` starts with `anthropic/`, unless the job sets `"cache": false`. Other providers' payloads are unchanged.
+1. (Replaced by XE-090 criterion 4, 2026-12-24.) `openrouter_dispatch.py` adds top-level `"cache_control": {"type": "ephemeral"}` to a job whose `model` starts with `anthropic/`, unless the job sets `"cache": false`. Other providers' payloads are unchanged.
 2. Each successful result records `cache: {read, write}` from `usage.prompt_tokens_details.cached_tokens` and `cache_write_tokens`; each absent field is `null`, and `cache.reason` says which (EV-001). `cache.requested` says whether the job sent `cache_control`, so criterion 4's report can tell the two kinds of job apart. A non-Anthropic or `"cache": false` job records the same fields from whatever OpenRouter returns. `_summary.json` carries each job's `cache`.
 3. A test with a stubbed `urlopen` shows the field on an Anthropic job, its absence on a non-Anthropic job and on `"cache": false`, and the recorded numbers from a stubbed response.
 4. One live deliberation's `_summary.json` is quoted with its cache numbers and reported to Dorian. These readings apply only to a job that sent `cache_control`: reads of 0 with writes above 0 are reported as a cost with no saving; reads and writes both 0 are reported as below the cache minimum; reads above 0 are reported as the saving; `null` is reported as unverified. A job that didn't send it is reported as caching not requested, whatever its numbers. Both fields sit under `usage.prompt_tokens_details`, per OpenRouter's documentation. Nothing switches caching off automatically: whether to set `"cache": false` in the deliberation engine's jobs is Dorian's call.
@@ -4899,6 +4899,12 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Spec:** XE-082 criterion 8 says a relay logs nothing. The hook knows a relay by its outer tag, and relays now also arrive without that tag, so the words they carry or quote were logged as if a person had just typed them. After this item both forms log nothing.
 
+### XE-090 – Every plugin outside gstack-execution uses Vercel's AI Gateway, not OpenRouter
+
+**Status:** done on merge of #567. The Release Owner, 2026-12-24: "Change all plugins that use OpenRouter". XE-089 covers gstack-execution.
+
+**Spec:** Council, document-analysis, graphify and research-pipeline send model calls to OpenRouter with the team's OpenRouter key. OpenRouter refuses some models for our account, and the team already pays for a gateway account that serves them. After this item those four plugins call Vercel's AI Gateway with the team's gateway key, and nothing in them reads an OpenRouter key or falls back to it. Four more plugins (project-init, github-repo-analyzer, product-orchestrator and 4d-blog-engine) only name OpenRouter in their instructions, and they name the gateway instead. This item owns the change in all eight plugins; none of them needs an item of its own for it.
+
 **Complexity:**
 
 - Future-proofing: none.
@@ -4915,6 +4921,22 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 **Limits:** a new kind of envelope is still logged until it's added to the list. A person who pastes a relay into a plain prompt has that prompt skipped, as already happens with the outer tag.
 
 **Not in this item:** rows already in the shared inbox.
+- Direct use: Council's dispatcher and key loader, `convert.py`'s client, graphify's custom provider block and the n8n workflow's model node, each pointed at the gateway. `jev_route.py` drops its own key parser for the shared loader.
+- Interfaces: `openrouter_dispatch.py` and `openrouter_key.py` become `gateway_dispatch.py` and `gateway_key.py` with the same arguments and output files. `convert.py --openrouter-env` becomes `--gateway-env`. graphify's backend name becomes `aigateway`.
+
+**Links introduced:** `RENAMED` in `gateway_dispatch.py`, which maps the model names that a saved Council config or learned router rule may still hold (`x-ai/`, two `meta-llama/` names) to the gateway's names. The dispatcher is its only reader.
+
+**Acceptance criteria**
+
+1. No script, command, skill, agent, workflow or manifest outside gstack-execution calls OpenRouter or reads `OPENROUTER_API_KEY`. Version histories, migration notes, evidence files and a third party's logo catalog keep the name as history. The ban is on calls and key reads: a line that only names OpenRouter and does neither is allowed.
+2. `gateway_key.py` reads `AI_GATEWAY_API_KEY` from the environment, then `AIGATEWAY_KEY_FILE`, `GSTACK_AIGATEWAY_ENV` and the vault's `aigateway.env`. It never reads Council's budgeted key (`GSTACK_COUNCIL_AIGATEWAY_ENV`, DC-003), which stays with `decider_council.py`. `convert.py` ships in another plugin and keeps its own small loader: `AI_GATEWAY_API_KEY` from the environment, then the file `--gateway-env` names, which the command points at the vault's `aigateway.env`.
+3. A model that the gateway serves under another name keeps its place under that name. A model that it doesn't serve is replaced, in the config of the plugin that uses it, by the model that the item's outside adviser chose from the gateway's list: the same maker and line where one is served. `RENAMED` holds only new names for the same model, never a replacement. research-pipeline's version history names each replacement.
+4. ME-004 criterion 1 now reads: `gateway_dispatch.py` adds `"providerOptions": {"gateway": {"caching": "auto"}}` to an `anthropic/` job unless the job sets `"cache": false`. Criterion 2's numbers come from the gateway's `usage.prompt_tokens_details.cached_tokens` (read) and `usage.cache_creation_input_tokens` (write). The rest of ME-004 holds.
+5. Tests: `test_gateway_dispatch.py` holds the address, the old model names, the caching field and criterion 2, and `test_convert_key.py` holds `convert.py`'s address and key. Each changed plugin moves its version at its sites, and the marketplace version moves.
+
+**Limits:** an n8n copy of the workflow that was imported earlier keeps calling OpenRouter until someone imports the new file and gives it a gateway credential. A `~/.graphify/providers.json` written earlier has only an `openrouter` entry; the graphify skill adds the new one the next time it runs, and leaves the old one.
+
+**Not in this item:** gstack-execution (XE-089); daily-briefings, whose one mention only says which vault folder a file sits in; removing the OpenRouter key from the vault; the glossary extractor's own repository, which moves in its own pull request.
 
 ### XE-089 – Reviews go through Vercel's AI Gateway, and gstack no longer uses OpenRouter
 
@@ -5754,6 +5776,7 @@ Opened 2026-12-23 on Dorian's words (11:57 AM PT): "We are going with LeadFeeder
 - 2026-12-23: DC-010 and XE-080 proposed: the ask gate runs on a Project's decision card, and a repeated correction needs a replay of its miss before it counts as enforced. They wait for approval on their pull request, with XE-082.
 - 2026-12-23: XE-082 added: the standing rules move from a table to one OKF file each, with a lookup by action, one shared check and `/correct` writing the files.
 - 2026-12-24: XE-091 added: a relay without its outer tag logs no correction, as XE-082 criterion 8 says.
+- 2026-12-24: XE-090 added: every plugin outside gstack-execution moves from OpenRouter to Vercel's AI Gateway. It replaces ME-004 criterion 1 and the field names in criterion 2.
 - 2026-12-24: XE-088 added: the shared rule hook reads rule files as Claude's installer writes them, and names a file it can't read.
 - 2026-12-24: XE-089 added: gstack's API reviews, log receipts and goal readings move from OpenRouter to Vercel's AI Gateway, on the Release Owner's words that day. It amends XE-013, XE-027, XE-049.19, XE-074, XE-075, XE-079 and GO-007.
 - 2026-12-23: XE-086 added: the shared hook and the ask gate also read a Project's decision cards, edited messages, widget lines and thread openings.

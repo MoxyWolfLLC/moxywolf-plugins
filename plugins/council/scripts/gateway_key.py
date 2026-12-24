@@ -1,30 +1,33 @@
 #!/usr/bin/env python3
 """
-Shared OpenRouter API key loader for MoxyWolf plugins.
+Shared Vercel AI Gateway key loader for MoxyWolf plugins (XE-090; replaces openrouter_key.py).
 
 Resolves the key in this priority order:
-    1. OPENROUTER_API_KEY env var (set by the caller — wins if present)
-    2. OPENROUTER_KEY_FILE env var pointing to a .env-style file
-    3. MOXYWOLF_VAULT env var + "_Shared Knowledge/Agents and Plugins/openrouter.env"
+    1. AI_GATEWAY_API_KEY env var (set by the caller — wins if present)
+    2. AIGATEWAY_KEY_FILE, then GSTACK_AIGATEWAY_ENV, each naming a .env-style file
+    3. MOXYWOLF_VAULT env var + "_Shared Knowledge/Agents and Plugins/aigateway.env"
     4. Glob for the vault file inside the Cowork bash sandbox:
-         /sessions/*/mnt/MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/openrouter.env
+         /sessions/*/mnt/MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env
     5. Glob for the vault file under a native macOS Google Drive mount:
          ~/Library/CloudStorage/GoogleDrive-*/Shared drives/MoxyWolf Shared Files/
-            MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/openrouter.env
+            MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env
 
 The file format is standard .env — one KEY=value per line, with `#` comments and
-optional surrounding quotes. Only the OPENROUTER_API_KEY line is required.
+optional surrounding quotes. Only the AI_GATEWAY_API_KEY line is required.
+
+The council's budgeted key (GSTACK_COUNCIL_AIGATEWAY_ENV, DC-003) is never read here: decider_council.py
+alone spends through it.
 
 Designed to be imported by other plugin scripts:
 
-    from openrouter_key import load_key, KeyNotFoundError
+    from gateway_key import load_key, KeyNotFoundError
     api_key = load_key()  # raises KeyNotFoundError with actionable message
 
 Or run directly to print the resolved key (useful for shell sourcing):
 
-    python3 openrouter_key.py --print            # prints just the key
-    python3 openrouter_key.py --export           # prints `export OPENROUTER_API_KEY=...`
-    python3 openrouter_key.py --where            # prints the file path the key came from
+    python3 gateway_key.py --print            # prints just the key
+    python3 gateway_key.py --export           # prints `export AI_GATEWAY_API_KEY=...`
+    python3 gateway_key.py --where            # prints the file path the key came from
 """
 from __future__ import annotations
 
@@ -35,7 +38,7 @@ import re
 import sys
 from pathlib import Path
 
-VAULT_REL_PATH = "_Shared Knowledge/Agents and Plugins/openrouter.env"
+VAULT_REL_PATH = "_Shared Knowledge/Agents and Plugins/aigateway.env"
 
 # Search globs in priority order. Each entry is a (description, glob_pattern) pair.
 SANDBOX_GLOBS = [
@@ -59,7 +62,7 @@ HOST_GLOBS = [
 
 
 class KeyNotFoundError(RuntimeError):
-    """Raised when no usable OpenRouter key can be located."""
+    """Raised when no usable AI Gateway key can be located."""
 
 
 def _parse_env_file(path: Path) -> dict[str, str]:
@@ -85,9 +88,10 @@ def _candidate_files() -> list[tuple[str, Path]]:
     """Return ordered list of (source-label, path) pairs to try."""
     candidates: list[tuple[str, Path]] = []
 
-    explicit = os.environ.get("OPENROUTER_KEY_FILE")
-    if explicit:
-        candidates.append(("OPENROUTER_KEY_FILE env var", Path(explicit)))
+    for var in ("AIGATEWAY_KEY_FILE", "GSTACK_AIGATEWAY_ENV"):
+        explicit = os.environ.get(var)
+        if explicit:
+            candidates.append((f"{var} env var", Path(explicit)))
 
     vault = os.environ.get("MOXYWOLF_VAULT")
     if vault:
@@ -104,14 +108,14 @@ def _candidate_files() -> list[tuple[str, Path]]:
 
 def load_key(*, return_source: bool = False) -> str | tuple[str, str]:
     """
-    Resolve the OpenRouter API key.
+    Resolve the AI Gateway API key.
 
     Returns the key string. If return_source=True, returns (key, source_description).
     Raises KeyNotFoundError with an actionable message if no key is found.
     """
-    direct = os.environ.get("OPENROUTER_API_KEY")
+    direct = os.environ.get("AI_GATEWAY_API_KEY")
     if direct:
-        return (direct, "OPENROUTER_API_KEY env var") if return_source else direct
+        return (direct, "AI_GATEWAY_API_KEY env var") if return_source else direct
 
     tried: list[str] = []
     for label, path in _candidate_files():
@@ -123,27 +127,27 @@ def load_key(*, return_source: bool = False) -> str | tuple[str, str]:
         except OSError as e:
             tried.append(f"    (read error: {e})")
             continue
-        key = env.get("OPENROUTER_API_KEY")
+        key = env.get("AI_GATEWAY_API_KEY")
         if key:
             source = f"{label} ({path})"
             return (key, source) if return_source else key
-        tried.append(f"    (file exists but no OPENROUTER_API_KEY line)")
+        tried.append(f"    (file exists but no AI_GATEWAY_API_KEY line)")
 
     msg = (
-        "OPENROUTER_API_KEY not found.\n\n"
+        "AI_GATEWAY_API_KEY not found.\n\n"
         "Searched:\n"
-        f"  - OPENROUTER_API_KEY env var (unset)\n"
+        f"  - AI_GATEWAY_API_KEY env var (unset)\n"
         + ("\n".join(tried) if tried else "  (no candidate file paths)")
         + "\n\nFix: ask Dorian for the team-shared key, then add this line to\n"
         f"  MoxyWolf Vault/{VAULT_REL_PATH}\n"
-        "    OPENROUTER_API_KEY=sk-or-v1-...\n"
-        "Or set the OPENROUTER_API_KEY env var directly before running."
+        "    AI_GATEWAY_API_KEY=vck_...\n"
+        "Or set the AI_GATEWAY_API_KEY env var directly before running."
     )
     raise KeyNotFoundError(msg)
 
 
 def _main(argv: list[str]) -> int:
-    p = argparse.ArgumentParser(description="OpenRouter key loader")
+    p = argparse.ArgumentParser(description="AI Gateway key loader")
     g = p.add_mutually_exclusive_group()
     g.add_argument(
         "--print", action="store_true", help="Print the resolved key to stdout"
@@ -151,7 +155,7 @@ def _main(argv: list[str]) -> int:
     g.add_argument(
         "--export",
         action="store_true",
-        help="Print `export OPENROUTER_API_KEY=...` for shell eval",
+        help="Print `export AI_GATEWAY_API_KEY=...` for shell eval",
     )
     g.add_argument(
         "--where",
@@ -173,7 +177,7 @@ def _main(argv: list[str]) -> int:
     elif args.export:
         # Shell-safe single-quote escaping
         safe = key.replace("'", "'\\''")
-        print(f"export OPENROUTER_API_KEY='{safe}'")
+        print(f"export AI_GATEWAY_API_KEY='{safe}'")
     elif args.where:
         print(source)
     return 0

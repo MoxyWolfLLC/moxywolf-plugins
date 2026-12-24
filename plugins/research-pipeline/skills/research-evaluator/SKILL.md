@@ -66,7 +66,7 @@ Each claim gets exactly one verdict:
 
 `PARTIAL` is the verdict that earns this skill its keep. Outright fabrication is rare in a pipeline that discovers before it writes. Quiet overstatement — the hedge dropped, the "suggests" upgraded to "shows" — is common, survives every other check, and is exactly what a hostile reader goes after.
 
-**Judge with a different model than the one that wrote it.** Route the grading through Council's OpenRouter dispatch (`plugins/council/scripts/openrouter_dispatch.py`, key auto-resolved by `openrouter_key.py`) so the grader isn't the author marking its own homework. When OpenRouter is unavailable, grade with a fresh-context sub-agent that gets the claim and the source text and nothing else — no article, no author framing, no knowledge of what the claim is supposed to prove. Context isolation is the cheap approximation of a second model, and the isolation matters more than the model does.
+**Judge with a different model than the one that wrote it.** Route the grading through Council's AI Gateway dispatch (`plugins/council/scripts/gateway_dispatch.py`, key auto-resolved by `gateway_key.py`) so the grader isn't the author marking its own homework. When AI Gateway is unavailable, grade with a fresh-context sub-agent that gets the claim and the source text and nothing else — no article, no author framing, no knowledge of what the claim is supposed to prove. Context isolation is the cheap approximation of a second model, and the isolation matters more than the model does.
 
 ## Step 4: Compute and report
 
@@ -109,11 +109,11 @@ Write the summary numbers to the library metadata so grounding rate is tracked a
 
 ## Cost
 
-A full pass is one judge call per load-bearing claim plus source fetches — a 3,000-word article runs 40 to 70 claims, roughly $0.30 to $0.80 through OpenRouter, a few minutes. A focused pass on one section or one contested claim is cents. Declare the estimate before a full run, the same as deep research does.
+A full pass is one judge call per load-bearing claim plus source fetches — a 3,000-word article runs 40 to 70 claims, roughly $0.30 to $0.80 through AI Gateway, a few minutes. A focused pass on one section or one contested claim is cents. Declare the estimate before a full run, the same as deep research does.
 
 ## Prerequisites
 
 - The article and its bibliography
 - **Supabase MCP** for a research-pipeline library, or the `.bib` for an academic-pipeline run
 - **`WebFetch`** for retrieving source text
-- **OpenRouter key + Council v0.7.0+** for model-diverse judging (falls back to isolated-context sub-agents)
+- **AI Gateway key + Council v0.27.0+** for model-diverse judging (falls back to isolated-context sub-agents)
