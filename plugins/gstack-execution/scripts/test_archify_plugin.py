@@ -70,7 +70,6 @@ class ArchifyPlugin(unittest.TestCase):
         market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
         ver = {p["name"]: p["version"] for p in market["plugins"]}
         self.assertEqual(ver.get("archify"), "0.2.0")
-        self.assertEqual(ver["github-repo-analyzer"], "0.16.0")
         self.assertGreaterEqual(tuple(map(int, ver["gstack-execution"].split("."))), (0, 145, 0))
         self.assertGreaterEqual(tuple(map(int, market["version"].split("."))), (1, 231, 0))  # later items move it on
         for plugin, v in (("github-repo-analyzer", "0.16.0"), ("gstack-execution", "0.145.0")):
