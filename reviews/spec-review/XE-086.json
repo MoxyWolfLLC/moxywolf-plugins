@@ -1,0 +1,81 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "a845fe56c67a4e5587e740bf650680c7",
+  "doc": "DESIGN.md",
+  "item": "XE-086",
+  "scope_sha256": "ab13d369d37e913922c1dfc58bd42ed6f3d3c2df1ef4a59277c9c54b177c6ed3",
+  "reviewed_at": "2026-12-24T05:37:38+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 2984,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8694,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8694,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8694,
+      "cache_creation_input_tokens": 3024,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3024,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11062,
+      "output_tokens": 2048,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 930,
+      "cache_read_input_tokens": 11718,
+      "cache_creation_input_tokens": 366,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 366,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 20412,
+    "write": 12084
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-086.2",
+        "XE-086.3"
+      ],
+      "question": "Where must (reserved: release) and (escalated: <id>) sit on a card? The merge and park checks read the question, context, reason and options, and say a card 'carries' the mark. The ask gate accepts a mark only 'at the end of the question'. Does a mark in the context, the reason or an option satisfy the merge and park checks?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-086.2",
+        "XE-086 Limits"
+      ],
+      "question": "Limits says a card that names a merge only to report it in the present tense 'is refused as well'. XE-086.2 says a card naming a merge is refused unless it carries (reserved: release). Does the mark let a report-only card pass, or is such a card refused even with the mark? Criterion 5 has no test case for it."
+    }
+  ]
+}
