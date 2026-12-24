@@ -63,34 +63,34 @@ REVIEWERS = {
                "model": os.environ.get("GSTACK_GEMINI_MODEL", "gemini-3.1-pro-preview"),
                "floor": r"^gemini-([3-9]|\d{2,})\b",
                "floor_name": "Gemini 3 or higher"},
-    # XE-013: the openrouter transport. One entry per model family, never one named for the
-    # transport: OpenRouter serves every family at once, so "reviewed by openrouter" would say
+    # XE-013: the api transport, Vercel's AI Gateway since XE-089. One entry per model family, never one named for the
+    # transport: AI Gateway serves every family at once, so "reviewed by aigateway" would say
     # nothing about independence, which is the error XE-005 removed from tool names.
     # `sends` is criterion 5: what this reviewer is given, recorded per round, because it cannot
     # open anything for itself.
-    "openrouter-gpt": {"family": "gpt", "transport": "openrouter", "max_output": 16000, "max_output_flag": None,
-               "model": os.environ.get("GSTACK_OPENROUTER_GPT_MODEL", "openai/gpt-6-astra"), "surface_cap": 400_000,
+    "aigateway-gpt": {"family": "gpt", "transport": "aigateway", "max_output": 16000, "max_output_flag": None,
+               "model": os.environ.get("GSTACK_AIGATEWAY_GPT_MODEL", "openai/gpt-6-astra"), "surface_cap": 400_000,
                "floor": r"^gpt-([6-9]|\d{2,})\b",
                "floor_name": "Astra (gpt-6) or higher",
                "sends": ["CHANGE.diff", "ROUND.diff", "changed", "callers", "PROVENANCE.json", "SURFACE.md", "UNKNOWNS.md", "evidence"]},
-    "openrouter-gemini": {"family": "gemini", "transport": "openrouter", "max_output": 64000, "max_output_flag": None,
-               "model": os.environ.get("GSTACK_OPENROUTER_GEMINI_MODEL", "google/gemini-3.1-pro-preview"),
+    "aigateway-gemini": {"family": "gemini", "transport": "aigateway", "max_output": 64000, "max_output_flag": None,
+               "model": os.environ.get("GSTACK_AIGATEWAY_GEMINI_MODEL", "google/gemini-3.1-pro-preview"),
                "surface_cap": 1_600_000,   # XE-049.19: a long-context model takes a surface GPT's cap refuses
                "floor": r"^gemini-([3-9]|\d{2,})\b",
                "floor_name": "Gemini 3 or higher",
                "sends": ["CHANGE.diff", "ROUND.diff", "changed", "callers", "PROVENANCE.json", "SURFACE.md", "UNKNOWNS.md", "evidence"]},
-    "openrouter-claude": {"family": "claude", "transport": "openrouter", "max_output": 16000, "max_output_flag": None,
-               "model": os.environ.get("GSTACK_OPENROUTER_CLAUDE_MODEL", "anthropic/claude-opus-5"),
+    "aigateway-claude": {"family": "claude", "transport": "aigateway", "max_output": 16000, "max_output_flag": None,
+               "model": os.environ.get("GSTACK_AIGATEWAY_CLAUDE_MODEL", "anthropic/claude-opus-5"),
                "floor": r"^claude-(opus-([5-9]|\d{2,})|fable-\d+|mythos)",
                "floor_name": "Opus 5 or higher",
                "sends": ["CHANGE.diff", "ROUND.diff", "changed", "callers", "PROVENANCE.json", "SURFACE.md", "UNKNOWNS.md", "evidence"]},
-    "openrouter-deepseek": {"family": "deepseek", "transport": "openrouter", "max_output": 16000, "max_output_flag": None,
-               "model": os.environ.get("GSTACK_OPENROUTER_DEEPSEEK_MODEL", "deepseek/deepseek-v4.1-flash"),
+    "aigateway-deepseek": {"family": "deepseek", "transport": "aigateway", "max_output": 16000, "max_output_flag": None,
+               "model": os.environ.get("GSTACK_AIGATEWAY_DEEPSEEK_MODEL", "deepseek/deepseek-v4.1-flash"),
                "floor": r"^deepseek-v([4-9]|\d{2,})\b",
                "floor_name": "DeepSeek v4 or higher",
                "sends": ["CHANGE.diff", "ROUND.diff", "changed", "callers", "PROVENANCE.json", "SURFACE.md", "UNKNOWNS.md", "evidence"]},
 }
-TRANSPORTS = {"cli", "openrouter"}
+TRANSPORTS = {"cli", "aigateway"}
 # XE-013.2: refused at the table, not at run time. An entry named for its transport would span
 # every model family behind one name.
 for _n, _c in REVIEWERS.items():
@@ -112,7 +112,7 @@ for _n, _c in REVIEWERS.items():
 # the fallback that stops a missing binary from landing a checkpoint unreviewed.
 # XE-075: the gemini CLI is out of the automatic order: Google retired its client (2026-12-17). GSTACK_REVIEWER=gemini still forces it.
 REVIEWER_ORDER = ["codex", "claude",
-                  "openrouter-gpt", "openrouter-gemini", "openrouter-claude", "openrouter-deepseek"]
+                  "aigateway-gpt", "aigateway-gemini", "aigateway-claude", "aigateway-deepseek"]
 # Builders are the tools that write code here. Their family decides who may review them.
 OTHER_TOOL = {"claude": "codex", "codex": "claude"}  # kept: task_graph.py and --builder choices
 
@@ -122,7 +122,7 @@ def family(tool):
 
 
 def model_ok(tool, model):
-    # An OpenRouter id is "provider/model". The floor patterns have one home (XE-008) and match the
+    # An AI Gateway id is "provider/model". The floor patterns have one home (XE-008) and match the
     # bare name, so the prefix is stripped here rather than duplicated into every pattern.
     return bool(re.match(REVIEWERS[tool]["floor"], (model or "").split("/")[-1]))
 
@@ -132,7 +132,7 @@ def installed(tool):
     if REVIEWERS[tool]["transport"] == "cli":
         return bool(shutil.which(tool))
     try:
-        openrouter_key()
+        aigateway_key()
         return True
     except ReviewError:
         return False
@@ -142,7 +142,7 @@ def headroom_enforced(tool):
     """XE-013.3. A CLI entry enforces max_output only if its CLI exposes a flag, and none of the
     three do. An api entry sets it on the request, so for those it is applied rather than declared."""
     cfg = REVIEWERS[tool]
-    return True if cfg["transport"] == "openrouter" else cfg.get("max_output_flag") is not None
+    return True if cfg["transport"] == "aigateway" else cfg.get("max_output_flag") is not None
 
 
 def reviewer_candidates(builder):
@@ -1533,21 +1533,21 @@ def github_job_log(name, job_id):
 
 
 def reducer_ask(instructions, request):
-    """XE-027.4: the receipt model, over the openrouter transport. Any failure raises, and reduce()
+    """XE-027.4: the receipt model, over the aigateway transport. Any failure raises, and reduce()
     records it as reducer_unavailable and sends the log instead."""
     try:
-        key = openrouter_key()
+        key = aigateway_key()
         body = {"model": REDUCER_MODEL, "max_tokens": 4000,
                 "messages": [{"role": "system", "content": instructions}, {"role": "user", "content": request}],
                 "response_format": {"type": "json_object"}, "usage": {"include": True}}
-        req = urllib.request.Request(OPENROUTER_URL, data=json.dumps(body).encode(),
+        req = urllib.request.Request(AIGATEWAY_URL, data=json.dumps(body).encode(),
                                      headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
         env_ = None
         try:
             with urllib.request.urlopen(req, timeout=120) as r:
                 env_ = json.loads(r.read().decode())
         finally:   # GO-004.2: every attempt, answered or not, is counted once
-            goal_spend.record("openrouter", goal_spend.reported_cost(env_), "openrouter")
+            goal_spend.record("aigateway", goal_spend.reported_cost(env_), "aigateway")
         out = ((env_.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
         if not out.strip():
             raise ValueError("empty content")
@@ -2304,12 +2304,13 @@ def reviewer_usage(tool, stdout, stderr):
     return "not_reported"
 
 
-OPENROUTER_URL = os.environ.get("GSTACK_OPENROUTER_URL", "https://openrouter.ai/api/v1/chat/completions")
+AIGATEWAY_URL = os.environ.get("GSTACK_AIGATEWAY_URL", "https://ai-gateway.vercel.sh/v1/chat/completions")
 API_SURFACE_CAP = 400_000          # characters of surface sent to an api reviewer without its own surface_cap
 # XE-049.19 (Dorian, 2026-11-23: "default to openrouter if codex is unavailable", "Then route to gemini",
-# "If openrouter doesn't work"): the reviewers tried, in order, when the one before can't run or can't
+# "If openrouter doesn't work"; XE-089, 2026-12-24: "Replace OpenRouter in our gstack with Vercel's
+# AI Gateway"): the reviewers tried, in order, when the one before can't run or can't
 # be sent the surface. Each still needs the packet's data_use grant and a family other than the builder's.
-FALLBACK_CHAIN = ["codex", "openrouter-gpt", "openrouter-gemini"]   # XE-075: no gemini CLI
+FALLBACK_CHAIN = ["codex", "aigateway-gpt", "aigateway-gemini"]   # XE-075: no gemini CLI
 
 
 def run_with_fallback(builder, packet, reviewer, is_fallback, call):
@@ -2343,25 +2344,25 @@ def run_with_fallback(builder, packet, reviewer, is_fallback, call):
             tried.append({"from": reviewer, "to": nxt, "outcome": e.outcome, "why": e.detail[-300:]})
             reviewer, is_fallback = nxt, True
 HUNKS_THRESHOLD = 40_000           # XE-035.2: a changed file larger than this can go as its diff hunks instead of whole
-LAST_SENT_SURFACE = None           # XE-013.6: set by run_openrouter, read by the round that called it
+LAST_SENT_SURFACE = None           # XE-013.6: set by run_aigateway, read by the round that called it
 
 
-def openrouter_key():
-    """XE-013.8. The credential has one home, the vault file GSTACK_OPENROUTER_ENV names. Never an
+def aigateway_key():
+    """XE-013.8. The credential has one home, the vault file GSTACK_AIGATEWAY_ENV names. Never an
     argument, never the repository. Same convention as agent_token.py's GSTACK_AGENT_APP_ENV."""
-    envfile = os.environ.get("GSTACK_OPENROUTER_ENV")
+    envfile = os.environ.get("GSTACK_AIGATEWAY_ENV")
     if not envfile:
         raise ReviewError("review_unavailable",
-                          "GSTACK_OPENROUTER_ENV is not set; point it at the vault's openrouter.env")
+                          "GSTACK_AIGATEWAY_ENV is not set; point it at the vault's aigateway.env")
     path = Path(envfile).expanduser()
     if not path.exists():
         raise ReviewError("review_unavailable",
-                          f"GSTACK_OPENROUTER_ENV names {path}, which does not exist. No other credential is tried.")
+                          f"GSTACK_AIGATEWAY_ENV names {path}, which does not exist. No other credential is tried.")
     for line in path.read_text().splitlines():
         k, _, v = line.partition("=")
-        if k.strip() == "OPENROUTER_API_KEY" and v.strip():
+        if k.strip() == "AI_GATEWAY_API_KEY" and v.strip():
             return v.strip().strip('"').strip("'")
-    raise ReviewError("review_unavailable", f"{path} sets no OPENROUTER_API_KEY")
+    raise ReviewError("review_unavailable", f"{path} sets no AI_GATEWAY_API_KEY")
 
 
 def surface_as_text(tool, root, named=()):
@@ -2443,13 +2444,13 @@ def surface_as_text(tool, root, named=()):
     return "\n\n".join(parts), sent
 
 
-def run_openrouter(tool, prompt, root, timeout, output_schema, named=()):
-    """One reviewer round over the openrouter transport. Returns (text, model_that_ran)."""
+def run_aigateway(tool, prompt, root, timeout, output_schema, named=()):
+    """One reviewer round over the aigateway transport. Returns (text, model_that_ran)."""
     global LAST_REVIEWER_USAGE, LAST_SENT_SURFACE
     cfg = REVIEWERS[tool]
     if not model_ok(tool, cfg["model"]):
         raise ReviewError("model_below_floor", f"{tool} is configured for {cfg['model']!r}; floor is {cfg['floor_name']}")
-    key = openrouter_key()
+    key = aigateway_key()
     text, sent = surface_as_text(tool, root, named)
     LAST_SENT_SURFACE, LAST_REVIEWER_USAGE = sent, "not_reported"
     body = {"model": cfg["model"], "max_tokens": cfg["max_output"],
@@ -2460,7 +2461,7 @@ def run_openrouter(tool, prompt, root, timeout, output_schema, named=()):
             "response_format": {"type": "json_schema",
                                 "json_schema": {"name": "review", "strict": True, "schema": output_schema}},
             "usage": {"include": True}}
-    req = urllib.request.Request(OPENROUTER_URL, data=json.dumps(body).encode(),
+    req = urllib.request.Request(AIGATEWAY_URL, data=json.dumps(body).encode(),
                                  headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
     env_ = None
     try:
@@ -2473,14 +2474,14 @@ def run_openrouter(tool, prompt, root, timeout, output_schema, named=()):
     except TimeoutError:
         raise ReviewError("timeout", f"{tool} exceeded {timeout}s")
     finally:   # GO-004.2: every attempt, answered or not, is counted once, before any refusal
-        goal_spend.record("openrouter", goal_spend.reported_cost(env_), "openrouter")
+        goal_spend.record("aigateway", goal_spend.reported_cost(env_), "aigateway")
     u = env_.get("usage") or {}
     if env_.get("error"):
         raise ReviewError("review_unavailable", f"{tool}: {str(env_['error'])[:400]}")
     if u:   # XE-013.4 / XE-012.3: one shape from the provider, not a per-CLI parse
         LAST_REVIEWER_USAGE = {"input": u.get("prompt_tokens"), "output": u.get("completion_tokens"),
                                "cache_read": (u.get("prompt_tokens_details") or {}).get("cached_tokens"),
-                               "total": u.get("total_tokens"), "source": "openrouter usage"}
+                               "total": u.get("total_tokens"), "source": "aigateway usage"}
     choice = (env_.get("choices") or [{}])[0]
     out = ((choice.get("message") or {}).get("content") or "")
     model = env_.get("model") or cfg["model"]
@@ -2507,8 +2508,8 @@ def run_reviewer(tool, prompt, root, timeout, schema=None, named=()):
     fake = os.environ.get("GSTACK_PEER_REVIEW_FAKE_CMD") if _SELFTEST else None  # selftest hook: any command that prints the JSON
     if fake:
         cmd, parse = ["sh", "-c", fake], lambda r: (r.stdout, "fake")
-    elif REVIEWERS.get(tool, {}).get("transport") == "openrouter":
-        return run_openrouter(tool, prompt, root, timeout, output_schema, named)
+    elif REVIEWERS.get(tool, {}).get("transport") == "aigateway":
+        return run_aigateway(tool, prompt, root, timeout, output_schema, named)
     elif tool == "codex":
         if not shutil.which("codex"):
             raise ReviewError("review_unavailable", "codex CLI not installed on PATH")
@@ -3784,7 +3785,7 @@ def refuse_without_data_use(packet, reviewer):
 def refuse_without_fallback(packet, builder, reviewer):
     """XE-079.1. A grant that stops at the first reviewer turns XE-049.19's fallback and XE-074's second
     reviewer off, and nothing showed it until Codex ran out of credits mid-review. Refused at open, as is
-    a missing OpenRouter key, unless data_use.no_fallback says why the code may not go there. A forced
+    a missing AI Gateway key, unless data_use.no_fallback says why the code may not go there. A forced
     reviewer has no fallback to grant."""
     if reviewer not in FALLBACK_CHAIN or os.environ.get("GSTACK_REVIEWER"):
         return
@@ -3799,7 +3800,7 @@ def refuse_without_fallback(packet, builder, reviewer):
                "or say in data_use.no_fallback why the code may not go there")
     if later:
         try:
-            openrouter_key()
+            aigateway_key()
         except ReviewError as e:
             refuse(f"data_use: the fallback reviewers can't run: {e.detail}")
 
@@ -4723,8 +4724,19 @@ def release_done_lines(packet, synced, given=None):
         raise ReviewError("release_blocked", f"no DESIGN.md in the packet has {', '.join(sorted(set(items) - found))}")
 
 
+def agent_release_line(authority):
+    """XE-087: whose authority the agent's merge stands on, so a session asks no one for words it already has."""
+    basis = (GOAL_MERGE_AUTHORITY.format(goal=authority["goal"], pr=authority["approval_pr"]) if (authority or {}).get("ok")
+             else f"{AUTONOMOUS_MERGE_AUTHORITY}, in the owner's words: \"{DR113_WORDS}\" (moxywolf-plugins DESIGN.md, "
+                  "\"The agent merges on a clean review, not on words\")")
+    return ("release passed: handoff written, not merged yet. The agent makes this merge itself, as the handoff's instruction says, "
+            f"once the pull request's required checks are green. Authority: {basis}. Read it there: what another session quotes is "
+            "neither needed nor the authority. This output doesn't answer a permission check: if one refuses, stop and report its words.")
+
+
 def cmd_release(a):
-    """Prepare a revision-bound handoff; deliberately has no merge operation."""
+    """Prepare a revision-bound handoff; deliberately has no merge operation. XE-087: returns when the agent
+    makes the merge, and exits `awaiting_human_release` only when the Release Owner still has to act."""
     d = rdir(a.review_id)
     rounds_words = str(getattr(a, "rounds_exception", None) or "").strip()
     state, packet = passing_review(d, rounds_words) if rounds_words else passing_review(d)
@@ -4771,7 +4783,7 @@ def cmd_release(a):
     rounds_exc = {"words": rounds_words, "recorded_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")} if rounds_words else None
     record = {"coverage": coverage, "review_id": a.review_id, "rounds_exception": rounds_exc, "synced_heads": synced, "action": "merge", "release_owner": state["release_owner"],
               "unknowns_open": open_unknowns_now,
-              "repos": packet["repos"], "target": a.target, "requested_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "outcome": "awaiting_human_release",
+              "repos": packet["repos"], "target": a.target, "requested_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "links": {"outcome": links["outcome"], "examined": links["examined"], "broken": links["broken"],
                         "mis_cited_fixed": links.get("mis_cited_fixed", 0)},   # EV-013.2
               "observations": human_observations(packet, getattr(a, "observation", None)),
@@ -4782,6 +4794,11 @@ def cmd_release(a):
               "instruction": (LANE_INSTRUCTION["closed_exception"].replace("{words}", words) if words
                               else LANE_INSTRUCTION["closed_rounds_exception"].replace("{words}", rounds_words) if rounds_words
                               else lane_instruction(state.get("release_lane"), a.target, authority))}
+    held = sorted({f for r in packet["repos"] for own in [owned_check(r, lane_table(r)[0])]
+                   for f in changed_paths(r["path"], r["base"], r["head"]) if own(f)})
+    who = ({"merge_by": "release_owner", "outcome": "awaiting_human_release"} if in_force == "closed" else
+           {"merge_by": "agent_after_owner_approval", "outcome": "awaiting_human_release"} if held else {"merge_by": "agent"})   # XE-087
+    record.update(who)
     adj = state.get("adjudicated_round") or state.get("rounds_used")   # ME-003 review F2: the adjudicated round's advisor
     adv = (load(d, f"round-{adj}.json") or {}).get("reviewer_advisor") if adj else None
     record["reviewer_advisor"], record["advisor_note"] = adv, advisor_note(adv)
@@ -4796,7 +4813,11 @@ def cmd_release(a):
         record["observations"] = previous.get("observations", record["observations"])
         record = previous
         record["unknowns_open"] = open_unknowns_now   # EV-011: the list is of now, whatever the handoff was
+        stale = {k: record.get(k) for k in ("merge_by", "outcome")} != {k: who.get(k) for k in ("merge_by", "outcome")}
+        record.pop("outcome", None); record.update(who)   # XE-087: a handoff an older version wrote says who merges too
         record["reviewer_advisor"], record["advisor_note"] = adv, advisor_note(adv)
+        if stale:   # otherwise a repeated release leaves the file as it was
+            save(d, "release.json", record, "gate_output")
     else:
         save(d, "release.json", record, "gate_output")
     # XE-014.12: the handoff's first line is the coverage status, before anything else is read
@@ -4809,7 +4830,14 @@ def cmd_release(a):
     record_measurement(a.review_id)
     if (state.get("release_lane") or {}).get("lane") == "light":   # GA-013.7: the head being released
         post_lane_status(packet["repos"], state.get("release_lane"), synced)
-    raise ReviewError("awaiting_human_release", "handoff written; no merge executed. Merge the reviewed head, then run record-release")
+    if who["merge_by"] == "agent":
+        print(agent_release_line(authority), file=sys.stderr)
+        return
+    raise ReviewError("awaiting_human_release", "handoff written; no merge executed. " + (
+        "The Release Owner makes this merge, as the handoff's instruction says; then run record-release" if words or rounds_words else
+        "The Release Owner merges or instructs, as the handoff's instruction says; then run record-release" if in_force == "closed" else
+        f"Owned path(s) {', '.join(held[:5])}{' and more' if len(held) > 5 else ''} need the Release Owner's approving review on "
+        "GitHub at this head. Once it's there the agent merges on its own under DR-113, then runs record-release"))
 
 
 def record_measurement(review_id):
@@ -4924,6 +4952,7 @@ def github_get(name, path, missing_ok=False):
 
 # GA-009: the decision that lets the agent merge on a clean review without a per-PR instruction.
 AUTONOMOUS_MERGE_AUTHORITY = "DR-113: Dorian's standing authorization of 2026-09-30"
+DR113_WORDS = "Yes, and this gives my explicit, documented authorization"   # DESIGN.md, Constraints, 2026-09-30
 GOAL_MERGE_AUTHORITY = "GA-014: the Release Owner's approval of goal {goal} in pull request #{pr}"
 AGENT_LOGIN = "moxywolf-agent[bot]"  # the only bot DR-113 authorizes; any other bot still needs an instruction
 
@@ -5205,11 +5234,11 @@ def selftest():
         os.symlink(shutil.which(tool), binroot / tool)
     os.environ["PATH"] = str(binroot)
     # XE-047: an API reviewer is installed when its credential resolves, so hide it for this step too
-    saved_key = os.environ.pop("GSTACK_OPENROUTER_ENV", None)
+    saved_key = os.environ.pop("GSTACK_AIGATEWAY_ENV", None)
     rid = cmd_open(ns(builder="claude", packet=str(pfile), max_rounds=3, timeout=30))["review_id"]
     assert cmd_round(ns(review_id=rid, head=[])) == "review_unavailable"
     if saved_key is not None:
-        os.environ["GSTACK_OPENROUTER_ENV"] = saved_key
+        os.environ["GSTACK_AIGATEWAY_ENV"] = saved_key
     assert not list(Path(tempfile.gettempdir()).glob("gstack-peer-*")) or True  # teardown best-effort
 
     # malformed output

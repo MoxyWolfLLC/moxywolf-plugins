@@ -98,7 +98,7 @@ class RunRecord(unittest.TestCase):
         vault = self.tmp / "vault"
         os.environ["GSTACK_MEASURE_DIR"] = str(vault)
         try:
-            with redirect_stderr(StringIO()) as err, self.assertRaises(pr.ReviewError):
+            with redirect_stderr(StringIO()) as err:
                 pr.cmd_release(self.ns(review_id=rid, target="main", observation=[]))
         finally:
             os.environ.pop("GSTACK_MEASURE_DIR")

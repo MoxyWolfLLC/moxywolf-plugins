@@ -69,7 +69,7 @@ CHECK_ENVS = {"goal-holdout"}
 TRIGGERS = {"push", "pull_request", "pull_request_target", "workflow_run", "merge_group"}
 UNREADABLE_ON = "an unreadable on: block"
 ENV_USE = re.compile(r"^\s*environment:\s*(?:\n\s*name:\s*)?['\"]?([\w.-]+)", re.M)
-# Hosts each reviewer reaches: OpenRouter for the openrouter transport, the vendor for a CLI.
+# Hosts each reviewer reaches: AI Gateway for the aigateway transport, the vendor for a CLI.
 CLI_HOSTS = {"gpt": ["api.openai.com", "chatgpt.com"], "claude": ["api.anthropic.com"],
              "gemini": ["generativelanguage.googleapis.com"]}
 
@@ -89,7 +89,7 @@ def reviewers(builder):
     for name, cfg in peer_review.REVIEWERS.items():
         if cfg["family"] == fam:
             continue
-        hosts = ["openrouter.ai"] if cfg["transport"] == "openrouter" else CLI_HOSTS.get(cfg["family"], [])
+        hosts = ["ai-gateway.vercel.sh"] if cfg["transport"] == "aigateway" else CLI_HOSTS.get(cfg["family"], [])
         out.append((name, cfg["model"], cfg["family"], hosts))
     return out
 

@@ -53,11 +53,11 @@ class ChooseSecond(unittest.TestCase):
             return pr.choose_second_reviewer("claude", first, p or packet(risky=True))
 
     def test_first_installed_third_family(self):
-        self.assertEqual(self.choose(set(ALL))[0], "openrouter-gemini")
-        self.assertEqual(self.choose({"codex", "openrouter-gemini", "openrouter-deepseek"})[0], "openrouter-gemini")
+        self.assertEqual(self.choose(set(ALL))[0], "aigateway-gemini")
+        self.assertEqual(self.choose({"codex", "aigateway-gemini", "aigateway-deepseek"})[0], "aigateway-gemini")
 
     def test_only_builder_and_first_families_is_a_shortfall(self):
-        second, tried = self.choose({"codex", "openrouter-gpt", "claude"})
+        second, tried = self.choose({"codex", "aigateway-gpt", "claude"})
         self.assertIsNone(second)
         self.assertEqual(tried, ["deepseek", "gemini"])
 
@@ -67,8 +67,8 @@ class ChooseSecond(unittest.TestCase):
         self.assertIn("gemini", tried)
 
     def test_a_tool_the_grant_leaves_out_is_not_eligible(self):
-        self.assertEqual(self.choose(set(ALL), packet(risky=True, tools=["codex", "openrouter-gemini"]))[0],
-                         "openrouter-gemini")
+        self.assertEqual(self.choose(set(ALL), packet(risky=True, tools=["codex", "aigateway-gemini"]))[0],
+                         "aigateway-gemini")
 
 
 class Combine(unittest.TestCase):
@@ -121,14 +121,14 @@ class Round(unittest.TestCase):
     def test_risky_runs_two(self):
         bad = json.dumps(out([f("F1", "a.py", 1, "blocking")]))
         record, raw, ran = self.run_step(packet(risky=True), set(ALL), bad)
-        self.assertEqual(ran, ["openrouter-gemini"])
+        self.assertEqual(ran, ["aigateway-gemini"])
         self.assertEqual([(r["tool"], r["reasons"]) for r in record["reviewers"]],
-                         [("codex", ["base"]), ("openrouter-gemini", ["risky"])])
+                         [("codex", ["base"]), ("aigateway-gemini", ["risky"])])
         self.assertEqual(pr.validate(raw, packet(risky=True))["verdict"], "blocking_findings")
 
     def test_trust_boundary_runs_two_and_both_reasons_are_listed(self):
         record, _, ran = self.run_step(packet(trust=True), set(ALL), json.dumps(out()))
-        self.assertEqual((ran, record["reviewers"][1]["reasons"]), (["openrouter-gemini"], ["trust_boundary"]))
+        self.assertEqual((ran, record["reviewers"][1]["reasons"]), (["aigateway-gemini"], ["trust_boundary"]))
         record, _, _ = self.run_step(packet(risky=True, trust=True), set(ALL), json.dumps(out()))
         self.assertEqual(record["reviewers"][1]["reasons"], ["risky", "trust_boundary"])
 
@@ -184,7 +184,7 @@ class Round1Fixes(unittest.TestCase):
         with mock.patch.object(pr, "installed", lambda t: True), mock.patch.object(pr, "model_ok", lambda t, m: True):
             with self.assertRaises(pr.ReviewError):
                 pr.add_second_reviewer(record, packet(risky=True), "claude", "codex", call, json.dumps(out()), None, {})
-        self.assertEqual([(r["tool"], r["model"]) for r in record["reviewers"][1:]], [("openrouter-gemini", None)])
+        self.assertEqual([(r["tool"], r["model"]) for r in record["reviewers"][1:]], [("aigateway-gemini", None)])
 
     def test_a_second_reviewer_that_opened_nothing_fails_the_round(self):
         nothing = {"read_tracking": "measured", "offered_count": 3, "examined_count": 0, "examined": []}
@@ -210,13 +210,13 @@ class Round2Fixes(unittest.TestCase):
         full = {"read_tracking": "available", "examined_count": 4, "offered_count": 4}
         part = {"read_tracking": "available", "examined_count": 1, "offered_count": 4}
         record = self.step(full, part)
-        self.assertEqual(record["weakest_coverage"], {"tool": "openrouter-gemini", "examined": 1, "offered": 4})
+        self.assertEqual(record["weakest_coverage"], {"tool": "aigateway-gemini", "examined": 1, "offered": 4})
         self.assertEqual(self.step(part, full)["weakest_coverage"], {"tool": "codex", "examined": 1, "offered": 4})
 
     def test_an_api_reviewers_sent_surface_counts(self):
         full = {"read_tracking": "available", "examined_count": 4, "offered_count": 4}
         sent = {"read_tracking": "not_applicable", "sent": {"sent_count": 2, "offered_count": 4}}
-        self.assertEqual(self.step(full, sent)["weakest_coverage"], {"tool": "openrouter-gemini", "examined": 2, "offered": 4})
+        self.assertEqual(self.step(full, sent)["weakest_coverage"], {"tool": "aigateway-gemini", "examined": 2, "offered": 4})
 
     def test_unmeasurable_coverage_is_said_so(self):
         na = {"read_tracking": "unavailable"}
@@ -230,9 +230,9 @@ class Round3Fixes(unittest.TestCase):
     def test_lanes_sent_list_is_the_second_reviewers(self):
         lanes_sent = [{"path": "a.py", "sent": True}, {"path": "b.py", "sent": False}]
         with mock.patch.object(pr, "LAST_SENT_SURFACE", [{"path": "stale.py", "sent": True}]):
-            _, ex = pr.examine_reviewer("openrouter-gemini", lambda: ("raw", "m", {}, lanes_sent, None, []), None)
+            _, ex = pr.examine_reviewer("aigateway-gemini", lambda: ("raw", "m", {}, lanes_sent, None, []), None)
             self.assertEqual((ex["sent"]["sent_count"], ex["sent"]["offered_count"]), (1, 2))
-            _, ex = pr.examine_reviewer("openrouter-gemini", lambda: ("raw", "m"), None)
+            _, ex = pr.examine_reviewer("aigateway-gemini", lambda: ("raw", "m"), None)
             self.assertEqual((ex["sent"]["sent_count"], ex["sent"]["offered_count"]), (1, 1))
 
 
@@ -292,13 +292,13 @@ class Xe075(unittest.TestCase):
     def test_the_retired_gemini_tool_is_out_of_the_automatic_order(self):
         self.assertNotIn("gemini", pr.REVIEWER_ORDER)
         self.assertNotIn("gemini", pr.FALLBACK_CHAIN)
-        self.assertIn("openrouter-gemini", pr.REVIEWER_ORDER)
+        self.assertIn("aigateway-gemini", pr.REVIEWER_ORDER)
         self.assertIn("gemini", pr.REVIEWERS)
 
 
 class Xe075Round(unittest.TestCase):
     """XE-075 review 20261218-094733-ccee263-ah3syioo F1 and F2: a real round, in process, with a fake codex
-    on PATH as the first reviewer and openrouter-gemini (its transport mocked) as the second."""
+    on PATH as the first reviewer and aigateway-gemini (its transport mocked) as the second."""
     CLEAN = json.dumps({"verdict": "no_blocking_findings", "acceptance": [{"criterion": "c", "met": True, "evidence": "e"}],
                         "findings": [], "blocker_resolutions": []})
 
@@ -323,7 +323,7 @@ class Xe075Round(unittest.TestCase):
                "prior_findings": [], "repos": [{"path": str(repo), "base": base, "head": head}],
                "model_selection": {"booleans": {"risky": True}},
                "data_use": {"owner": "dorianatmoxywolf", "classification": "internal", "allow_repository": True,
-                            "allow_history": True, "allowed_tools": ["codex", "openrouter-gemini"], "no_fallback": "fixture",
+                            "allow_history": True, "allowed_tools": ["codex", "aigateway-gemini"], "no_fallback": "fixture",
                             "allowed_commands": [], "output_roots": [str(self.tmp)]}}
         (self.tmp / "packet.json").write_text(json.dumps(pkt))
         self.env = mock.patch.dict(os.environ, {"GSTACK_PEER_REVIEW_DIR": str(self.tmp),
@@ -356,8 +356,8 @@ class Xe075Round(unittest.TestCase):
         return json.loads(text[text.index("{"):]) if "{" in text else {}
 
     def round(self, **patches):
-        with mock.patch.object(pr, "installed", lambda t: t in ("codex", "openrouter-gemini")), \
-                mock.patch.object(pr, "run_openrouter", lambda *a, **k: (self.CLEAN, "google/gemini-3.1-pro-preview")), \
+        with mock.patch.object(pr, "installed", lambda t: t in ("codex", "aigateway-gemini")), \
+                mock.patch.object(pr, "run_aigateway", lambda *a, **k: (self.CLEAN, "google/gemini-3.1-pro-preview")), \
                 mock.patch.multiple(pr, **patches):
             return self.cli(["round", self.rid]), self.tmp / self.rid
 
@@ -374,7 +374,7 @@ class Xe075Round(unittest.TestCase):
         out, d = self.round(_age_atimes=lambda surf: (calls.append("age"), real_age(surf))[1],
                             second_surface=lambda s, p: (calls.append("copy"), real_surface(s, p))[1])
         self.assertEqual(calls[:2], ["copy", "age"], calls)
-        self.assertEqual([r["tool"] for r in out.get("reviewers", [])], ["codex", "openrouter-gemini"], out)
+        self.assertEqual([r["tool"] for r in out.get("reviewers", [])], ["codex", "aigateway-gemini"], out)
         self.assertEqual(json.loads((d / "round-1-raw-2.txt").read_text()), json.loads(self.CLEAN))
 
 if __name__ == "__main__":
