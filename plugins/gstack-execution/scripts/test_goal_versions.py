@@ -310,6 +310,13 @@ class Local(Fixture):
                 self.assertIn(want, notes)
         self.assertNotIn("goal/g1", notes)
 
+    def test_work_only_the_record_of_origin_still_has_is_named(self):
+        self.local(); self.build(); self.git("switch", "-q", "--detach", "main"); lost = self.commit("overwritten", {"o.txt": "o"})
+        self.git("push", "-q", "origin", "HEAD:refs/heads/item/x"); self.git("switch", "-q", "main")
+        subprocess.run(["git", "-C", str(self.bare), "update-ref", "refs/heads/item/x", self.remote("main")], check=True)
+        self.assertIn("refs/remotes/origin/item/x", self.notes(spent="1"))
+        self.assertEqual(self.git("rev-parse", "refs/remotes/origin/item/x").strip(), lost)
+
     def test_no_git_read_comes_after_the_push(self):
         self.local(); self.build(); real, after = gv.git, []
 
