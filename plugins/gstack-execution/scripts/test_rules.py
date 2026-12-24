@@ -230,6 +230,9 @@ $8 is spent; I expect about $15. I recommend yes, though nothing breaks if it wa
         self.assertIn("rules/", self.post(self.QUESTION))
         self.assertIn(self.MERGE, self.post(self.QUESTION.replace("starts over?", "starts over? (reserved: spend)")))
         self.assertIn(self.MERGE, self.post(self.TYPED))
+        for other in ("It changes no code and is ready for you to review and merge.",
+                      "Two things still wait on you:\n- Review and merge PR 12.\n- Pick a date."):
+            self.assertIn(self.MERGE, self.post(other), other)
 
     def test_the_post_that_offered_to_leave_it_parked_is_refused(self):
         self.assertIn(self.PARK, self.post(self.PARKED))
@@ -244,6 +247,8 @@ $8 is spent; I expect about $15. I recommend yes, though nothing breaks if it wa
         for ok in ("Can I spend up to $20 in total on PR 12, past your $10 limit? (reserved: spend) $8 is spent.",
                    "[Stop goals asking me to merge](#t2): can I spend $5 past your limit? (reserved: spend)",
                    "PR 12 is merged. The import is live.",
+                   "The import waits on the vendor's file. I'll tell you when it's in.",
+                   "Once PR 12's review is clean, I merge it myself.",
                    "I merge PR 12 once its review is clean.\n\nCan I spend $5 past your limit? (reserved: spend)",
                    "Please approve PR 12 on GitHub, because it changes a protected file. I merge it after that. (reserved: release)"):
             self.assertEqual(self.post(ok), "", ok)

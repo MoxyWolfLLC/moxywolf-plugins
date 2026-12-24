@@ -4738,6 +4738,33 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 3. A repeat of a retired rule, applied by `rules.py apply` through `plugins/gstack-execution/scripts/corrections.py`, puts it back in force: status `planned`, outcome `check-to-build`, and the retirement text cleared.
 4. The twelve rules that were `retire-proposed` when the owner answered are `retired`, and no other rule's outcome changes.
 
+### XE-084 – A post that asks the owner about a merge, or offers to park the work, is refused
+
+**Status:** done on merge of its pull request. The Release Owner, 2026-12-23: "Again, *why* are you asking me to merge? I thought we corrected this?", then: "How is this correction going to go in the system so you stop being stupid?"
+
+**Spec:** GA-014 made an approved goal cover its merges, but nothing read the questions themselves. A session posted a question about money that listed the merge as part of the yes, and then offered to leave the work parked. XE-082's shared hook already reads posts in a claude.ai Project, but no rule told it what to look for. After this item the hook refuses such a post before the owner sees it, and refuses a question in a post that isn't marked as the owner's, as DC-009 does for a reply and DC-010 for a card. A marked question about spending goes through.
+
+**Complexity:**
+
+- Future-proofing: none.
+- Direct use: `forbids` on three rule files, one new option (`skip-quotes`) in `rules.py`, two more wordings in the correction detector.
+- Interfaces: none. The marks are DC-009's tags.
+
+**Links introduced:** none.
+
+**Acceptance criteria**
+
+1. A post is refused when one paragraph both asks the owner for something and names a merge that hasn't happened. A paragraph that carries `(reserved: release)` passes: the owner's own GitHub approval is still theirs. A link's text doesn't count.
+2. A post is refused when one paragraph both asks the owner for something and offers to leave the work, in the wordings the rule's pattern lists. A paragraph that carries `(escalated: <why>)` passes.
+3. A post is refused when a question in it has no `(reserved: <category>)` or `(escalated: <id>)` right after its `?`. Quoted words, code and links don't count.
+4. `test_rules.py` replays the three posts through `hooks.json`, with names, links and amounts replaced. They pass at `47fa697e` and are refused now. A marked spending question, a report of a finished merge and a request for a protected file's approval pass.
+5. The correction detector in `plugins/gstack-execution/scripts/pstack_hooks.py` logs both messages quoted in the status line. It missed them before.
+6. The `release` category in `plugins/council/scripts/ask_gate.py` no longer lists a goal's pull request into main, which GA-014 made the agent's to merge.
+
+**Limits:** the hook matches words. A merge question or an offer to park in a wording the patterns don't list passes criteria 1 and 2, and a mark is trusted, not judged. Whether a spending limit is the owner's or one the agent set for itself stays judgment. A running session keeps the hooks it started with.
+
+**Not in this item:** the project chat's own card tool, edited messages and thread openings. No hook matches those tools yet, and `hooks.json` is a protected file, so they come in their own pull request.
+
 ### XE-079 – A review whose first reviewer can't run goes to OpenRouter, or never opens
 
 **Status:** done on merge of #553. Approved by the Release Owner 2026-12-23: find why the XE-049.19 rule was ignored and correct it.
@@ -5537,6 +5564,7 @@ Opened 2026-12-23 on Dorian's words (11:57 AM PT): "We are going with LeadFeeder
 - 2026-12-22: SM-016 added: project init and session start send questions to Codex, not Dorian. Dorian: “It needs to go into project init as well and session start as well.” The wiring follows Codex's answer (`pi-codex-first-001`), except its advice to change the team rule.
 - 2026-12-23: DC-010 and XE-080 proposed: the ask gate runs on a Project's decision card, and a repeated correction needs a replay of its miss before it counts as enforced. They wait for approval on their pull request, with XE-082.
 - 2026-12-23: XE-082 added: the standing rules move from a table to one OKF file each, with a lookup by action, one shared check and `/correct` writing the files.
+- 2026-12-23: XE-084 added: the shared hook refuses a post that asks the owner about a merge, offers to park the work, or asks an unmarked question.
 - 2026-12-23: XE-083 added: the owner retired twelve rules, so a rule file can record a retirement with their words and the lookup leaves it out.
 - 2026-12-23: SM-017 added: Claude and Codex read one shared rules file in each repository and project folder. Dorian: “yes”, to the offer quoted in the item.
 - 2026-12-23: XE-079 added: a review that could not fall back to OpenRouter is refused at open, and a second reviewer and a lane review fall back too.

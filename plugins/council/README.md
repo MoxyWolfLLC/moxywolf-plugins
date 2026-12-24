@@ -131,7 +131,7 @@ The `ask_gate` outcome is `{"chosen": {...}, "reversed": true|false}`: what was 
 
 **Questions in a reply (DC-009).** A `Stop` hook runs `ask_gate.py stop` when a turn ends. It reads the turn's last assistant message, and each question in it (a sentence ending in `?` outside code and quotes) needs a visible tag right after its `?`: `(reserved: <category>)` from the same list, or `(escalated: <line id>)` (`unrun` when `ask` couldn't run). A tag covers only the question it follows. A reply with an untagged question is held once, with the council steps a denied card gets; the second stop always goes through, and a broken gate lets the stop through. Inside an approved goal the prose check reads only the tags. `GSTACK_ASK_GATE=off` turns it off too.
 
-In a claude.ai Project the card is `request_decision`, and the same gate runs on it (DC-010). That card has no metadata field, so mark it at the end of the question text: `(reserved: <category>)` or `(escalated: <line id>)`. A question posted as a Project message isn't checked.
+In a claude.ai Project the card is `request_decision`, and the same gate runs on it (DC-010). That card has no metadata field, so mark it at the end of the question text: `(reserved: <category>)` or `(escalated: <line id>)`. A question posted as a Project message needs the same tag: gstack-execution's rules hook refuses the post without it (XE-084).
 
 ## Lead mode (DC-005)
 

@@ -278,7 +278,7 @@ def apply(shared, proposals, items_path, bundle=BUNDLE, out=TABLE):
 
 
 def refused(rules, hook):
-    """The (rule name, rule) that this tool call breaks, or None."""
+    """Every (rule name, rule) that this tool call breaks, so one rewrite can mend them all."""
     tool, inp = hook.get("tool_name") or "", hook.get("tool_input") or {}
     if tool in SHELLS:
         kind, path, text = "command", "", inp.get("command") or ""
@@ -287,27 +287,28 @@ def refused(rules, hook):
     elif tool in MESSAGES:
         kind, path, text = "message", "", inp.get("text") or inp.get("message") or ""
     else:
-        return None
+        return []
+    hits = []
     for n, r in rules.items():
         f = r.get(X + "forbids")
         if f and f["in"] == kind and re.search(f.get("path", ""), path):
             seen = FENCE.sub("", text) if f.get("skip-fences") else text
             if re.search(f["pattern"], QUOTED.sub("", seen) if f.get("skip-quotes") else seen, re.M):
-                return n, r
-    return None
+                hits.append((n, r))
+    return hits
 
 
 def hook_main():
     try:
-        hit = refused(load(), json.loads(sys.stdin.read()))
+        hits = refused(load(), json.loads(sys.stdin.read()))
     except Exception as e:  # a broken gate must not stop a session
         print(f"rules hook: {e!r}", file=sys.stderr)
         return 0
-    if hit:
-        n, r = hit
+    if hits:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-              "permissionDecisionReason": f"Standing rule: {r['title']}. {r[X + 'forbids']['do']} (plugins/gstack-execution/rules/{n}.md; "
-                                          "if the rule is wrong here, its pattern is what to fix.)"}}))
+              "permissionDecisionReason": "\n".join(
+                  f"Standing rule: {r['title']}. {r[X + 'forbids']['do']} (plugins/gstack-execution/rules/{n}.md; "
+                  "if the rule is wrong here, its pattern is what to fix.)" for n, r in hits)}}))
     return 0
 
 
