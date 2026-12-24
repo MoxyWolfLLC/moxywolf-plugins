@@ -45,7 +45,8 @@ CORRECTION = re.compile(
     r"|\bwhat part of\b.{0,120}?\b(did you miss|don[\'\u2019]?t you get)\b"
     r"|\bstop (this|that|asking|stopping)\b"
     r"|\bi(?:[\'\u2019]?ve| have)?(?: already)? approved\b"
-    r"|\bwhy\b\W{1,3}(did|do|are|would) you\b"
+    r"|\bwhy\b\W{1,3}(?:the \w+ )?(did|do|are|would) you\b"
+    r"|\bwhy do we keep\b|\byou were supposed to have\b"  # XE-085
     r"|\bstop being\b|\bi thought we (corrected|fixed|settled)\b"  # XE-084
     r"|\byou need to\b"
     r"|\bagain\?\s*$"

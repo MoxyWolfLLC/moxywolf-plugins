@@ -105,11 +105,11 @@ class RoundsPerChange(unittest.TestCase):
 class NothingTellsTheAgentToAsk(unittest.TestCase):
     def test_no_instruction_still_asks_when_rounds_run_out(self):
         plugin = HERE.parent
-        for name in ("commands/gstack-build.md", "commands/gstack-peer-review.md", "commands/gstack-goal.md",
+        for name in ("commands/gstack-build.md", "commands/gstack-peer-review.md", "commands/gstack-goal.md", "commands/gstack-ship.md",
                      "skills/gstack-execution/references/peer-review-contract.md", "scripts/peer_review.py"):
             text = (plugin / name).read_text()
             for old in ("fix and run one more round, merge as it stands, or stop", "ask Dorian: fix, merge as it stands",
-                        "present it to the user as the exact disagreement", "Three blocking review rounds on one item escalate",
+                        "present it to the user as the exact disagreement", "blocks: present the escalation and stop", "Three blocking review rounds on one item escalate",
                         "ran out with a blocker open: ask the Release Owner"):
                 self.assertNotIn(old, text, name)
 
