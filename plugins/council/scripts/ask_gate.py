@@ -83,7 +83,7 @@ If any question here IS his (one of: {cats}), re-send just those questions as th
 7. If Dorian later reverses a council decision: python3 "$DC" outcome --line <id> --result '{{"chosen": {{"q1": "<his pick>"}}, "reversed": true}}'"""
 
 
-PROJECT_CARD = "mcp__hearthbot__request_decision"   # DC-010; hooks.json names it too
+PROJECT_CARDS = ("mcp__hearthbot__request_decision", "mcp__hearthbot__ask_decision")   # DC-010, XE-086; hooks.json names them too
 PROJECT_NOTE = """DC-010: this is a Project's decision card, which has no metadata. Where the steps below say metadata.source, end the question text with "(reserved: <category>)" or "(escalated: <line id>)" instead. If this project's instructions name who answers these questions (Codex, say), ask them instead of the council.
 
 """
@@ -147,7 +147,7 @@ def decide(hook):
     """Returns None to allow, or the deny reason."""
     if os.environ.get("GSTACK_ASK_GATE") == "off":
         return None
-    if hook.get("tool_name") == PROJECT_CARD:
+    if hook.get("tool_name") in PROJECT_CARDS:
         tag = END_TAG.search((hook.get("tool_input") or {}).get("question") or "")
         if tag and valid(tag):
             return None
