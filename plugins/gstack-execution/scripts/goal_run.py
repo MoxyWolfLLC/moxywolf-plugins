@@ -27,10 +27,10 @@
   goal_run.py why <id> --failure <text> --answer <text> [--item N] [--family <answering agent's family>]
         XE-049.17: the failing agent's answer to "why did you make that choice?", with the failure it quotes; it
         goes into the run record, to Dorian, and into the brief of any later attempt at the item
-  goal_run.py blocked <id> --item N --reason <text> [--cause build|rounds_exhausted|review_unavailable|other]
+  goal_run.py blocked <id> --item N --reason <text> [--cause build|rounds_exhausted|other]
         GO-017, a parallel run only: item N can't go on; Dorian is told at once (a review cap escalates as
         review_cap) and independent items continue. failed ends the run once nothing else can proceed
-  goal_run.py failed <id> --item N --reason <text> [--cause <the same four>]
+  goal_run.py failed <id> --item N --reason <text> [--cause <the same three>]
         item N's build ended without a merge (rounds_exhausted, review_unavailable, ...): the run
         stops with that reason
   goal_run.py call <id> --question <text> --options <json list> --proposed-by <fam/model>
@@ -796,7 +796,7 @@ def current_item(state, item, merging=True):
     return remaining
 
 
-CAUSES = ("build", "rounds_exhausted", "review_unavailable", "other")   # GO-039: only build may start over
+CAUSES = ("build", "rounds_exhausted", "other")   # GO-039: only build may start over
 
 
 def failed(goal_id, item, reason, cause="other"):

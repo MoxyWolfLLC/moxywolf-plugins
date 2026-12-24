@@ -200,7 +200,7 @@ class Onboarded(Fixture):
         self.assertIsNone(gr.load("g1")["outcome"])
         self.assertEqual(gr.load("g1")["messages"][-1]["trigger"], "review_cap")
         self.refused("review rounds ran out")
-        for cause in ("rounds_exhausted", "review_unavailable", "other"):
+        for cause in ("rounds_exhausted", "other"):
             with self.subTest(cause):
                 gr.save(good); gr.failed("g1", 1, "x", cause); self.refused("doesn't start over")
         gr.save(good)
