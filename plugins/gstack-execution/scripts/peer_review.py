@@ -4774,8 +4774,11 @@ def cmd_release(a):
         record["observations"] = previous.get("observations", record["observations"])
         record = previous
         record["unknowns_open"] = open_unknowns_now   # EV-011: the list is of now, whatever the handoff was
+        stale = {k: record.get(k) for k in ("merge_by", "outcome")} != {k: who.get(k) for k in ("merge_by", "outcome")}
         record.pop("outcome", None); record.update(who)   # XE-087: a handoff an older version wrote says who merges too
         record["reviewer_advisor"], record["advisor_note"] = adv, advisor_note(adv)
+        if stale:   # otherwise a repeated release leaves the file as it was
+            save(d, "release.json", record, "gate_output")
     else:
         save(d, "release.json", record, "gate_output")
     # XE-014.12: the handoff's first line is the coverage status, before anything else is read
