@@ -15,7 +15,7 @@ Build a graphify knowledge graph of an Obsidian vault and land the Obsidian-form
    - Copy `.md` files from the scope. Add a `.graphifyignore` excluding `_Templates/`, `99 – Archive/`, `.obsidian/`, and any generated graph output folders (`Vault Graph/`, `graphs/`) so the graph never ingests itself.
    - The vault is cloud-synced: if many files are cloud-only, tell the user what will be downloaded and why before copying in bulk.
 
-4. **Run the docs-first protocol** with the mandatory docs-corpus defaults from graphify-core: `graphify extract <corpus> --backend openrouter --mode deep --token-budget 4000 --max-concurrency 16 --no-cluster` (provider-default model is fine; the small chunk budget is the load-bearing fix). There is no keyless fallback for docs. Mind the cache trap: after changing mode/model/budget, `rm -rf <corpus>/graphify-out` before re-running. **Whole-vault runs (hundreds of notes) must run host-side via Desktop Commander** — the sandbox time box kills the cache between calls. Then `cluster-only` + `label` per the core protocol.
+4. **Run the docs-first protocol** with the mandatory docs-corpus defaults from graphify-core: `graphify extract <corpus> --backend aigateway --mode deep --token-budget 4000 --max-concurrency 16 --no-cluster` (provider-default model is fine; the small chunk budget is the load-bearing fix). There is no keyless fallback for docs. Mind the cache trap: after changing mode/model/budget, `rm -rf <corpus>/graphify-out` before re-running. **Whole-vault runs (hundreds of notes) must run host-side via Desktop Commander** — the sandbox time box kills the cache between calls. Then `cluster-only` + `label` per the core protocol.
 
 5. **Export and place** (unless `--no-obsidian-export`): generate the Obsidian-format output from `graph.json` per graphify-core's *Export surfaces* (the headless CLI has no `--obsidian` flag) and copy it per the core routing convention:
    - Whole-vault corpus → `MoxyWolf Vault/_Shared Knowledge/Vault Graph/`
@@ -29,4 +29,4 @@ Build a graphify knowledge graph of an Obsidian vault and land the Obsidian-form
 
 - Generated graph notes use `[[wikilinks]]` and will appear in Obsidian's graph view alongside real notes — that's the point, but they live in their own subfolder so they're filterable.
 - Generated notes are derived artifacts: obsidian-update / memory extraction must not mine them as session knowledge.
-- Re-runs are cheap-ish (semantic chunk cache) but not free — the keyed pass costs OpenRouter tokens proportional to changed notes. Use upstream `--update` semantics on re-runs where possible.
+- Re-runs are cheap-ish (semantic chunk cache) but not free — the keyed pass costs AI Gateway tokens proportional to changed notes. Use upstream `--update` semantics on re-runs where possible.
