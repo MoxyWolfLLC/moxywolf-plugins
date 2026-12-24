@@ -311,7 +311,7 @@ All 3 rounds in your plan are used. The one real fault is fixed.""",
                 self.assertIn(self.PARK, r)
 
     def test_an_ordinary_card_goes_through(self):
-        for got in (self.card("Raise the limit for PR 12 to $20? (reserved: spend)"), self.card("Which one? Pick a layout. (escalated: 1a2b3c)", ("Flat?", "Why not?")),
+        for got in (self.card("Raise Vercel's monthly limit to $1,000? (reserved: spend)"), self.card("Which one? Pick a layout. (escalated: 1a2b3c)", ("Flat?", "Why not?")),
                     self.card("Approve PR 12, which changes a protected file? (reserved: release)", ("Approve", "I merge it after that.")),
                     self.card("Merge PR 12 with the finding open? (reserved: release) (escalated: 1a2b3c)", ("No", "It stays parked."))):
             self.assertEqual(got, ["", ""])

@@ -76,7 +76,7 @@ class AskGate(unittest.TestCase):
         reason = self.assertDenied(run(json.dumps(card())))
         self.assertIn("DC-004.10", reason)
         self.assertIn("approved goal", reason)
-        for stop in ("his own GitHub login", "outside the approved goal", "irreversible", "spend stop"):
+        for stop in ("his own GitHub login", "outside the approved goal", "irreversible", "a monthly limit he set"):
             self.assertIn(stop, reason)
         self.assertIn("ask_gate.py approval --scope", reason)
 

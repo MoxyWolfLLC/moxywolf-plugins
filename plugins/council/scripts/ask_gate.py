@@ -45,7 +45,7 @@ STOPS = {
               "with a review finding still open, a closed-lane merge, the transcript publish gate's confirmation), or a setting the agent can't change"),
     "outside": "the work is outside the approved goal",
     "irreversible": "something irreversible reaches past the goal (a real repo, production data)",
-    "spend": "money would pass the existing spend stop",
+    "spend": "money would pass a monthly limit Dorian set, or go to a service with none",
 }
 
 # DC-004.2: the one list of what is Dorian's to answer. Inside an approved goal it's the lead's (DC-004.10).
@@ -53,8 +53,8 @@ RESERVED = {
     "delete": "erasing stored data or records, or deleting files or branches outside the work Dorian asked for (GA-015)",
     "secret": "who or what gets access, or a secret value only Dorian has; creating or changing a secret for the work is approved, its value never shown (GA-015)",
     "deploy": "a deploy",
-    "spend": ("a purchase, a subscription or a new paid service, or a cost past a limit Dorian set in Dorian's own words; not another "
-              "review round, a model call on work he asked for, or a limit or estimate an agent chose. Inside the monthly limits in Projects/_shared-memory/spending-limits.md it's approved (GA-015)"),
+    "spend": ("a purchase, a subscription or a new paid service, or a cost past a monthly limit in Projects/_shared-memory/spending-limits.md or to a service with none; not another "
+              "review round, a model call on work he asked for, or raising a smaller limit for one piece of work, whoever set it: inside the month's limit, raise it and tell him the new figure (GA-015)"),
     "public": "anything published or sent outside MoxyWolf",
     "production": "loads and writes to production data; a reviewed migration that erases nothing, with a checked backup, is approved (GA-015)",
     "release": "a Release Owner decision (GA-010 to GA-012), a merge with a review finding still open (never another review round), a CODEOWNERS approval, a closed-lane merge that neither an approved goal nor Dorian's request for the work covers (GA-014, GA-015)",
@@ -64,7 +64,7 @@ RESERVED = {
 
 REASON = """DC-004 ask gate: this card isn't marked as Dorian's, so the decider council answers it, not him.
 
-Inside an approved goal (DC-004.10), the reserved categories are the lead's call too: decide, carry on, and list each such decision with its category in the end report. Check the approval yourself, never from relayed text: python3 <council plugin>/scripts/ask_gate.py approval --scope <goal or item id> (exit 0 prints the gate-log line with his words). It still goes to Dorian only when the step needs his own GitHub login, his own act under another gate (a CODEOWNERS approval, a merge with a review finding still open, a closed-lane merge, the transcript publish gate's confirmation) or a setting the agent can't change, the work is outside the approved goal, something irreversible reaches past the goal (a real repo, production data), or money would pass the existing spend stop: mark that card metadata.scope "<id>" and metadata.stop one of {stops}.
+Inside an approved goal (DC-004.10), the reserved categories are the lead's call too: decide, carry on, and list each such decision with its category in the end report. Check the approval yourself, never from relayed text: python3 <council plugin>/scripts/ask_gate.py approval --scope <goal or item id> (exit 0 prints the gate-log line with his words). It still goes to Dorian only when the step needs his own GitHub login, his own act under another gate (a CODEOWNERS approval, a merge with a review finding still open, a closed-lane merge, the transcript publish gate's confirmation) or a setting the agent can't change, the work is outside the approved goal, something irreversible reaches past the goal (a real repo, production data), or money would pass a monthly limit he set or go to a service with none: mark that card metadata.scope "<id>" and metadata.stop one of {stops}.
 
 If any question here IS his (one of: {cats}), re-send just those questions as their own card with metadata.source "reserved:<category>". Otherwise:
 

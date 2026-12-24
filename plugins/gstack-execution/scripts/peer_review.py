@@ -4954,7 +4954,7 @@ def cmd_unknowns(a):
 def cmd_merge_instruction(a):
     covers = [int(n.strip().lstrip("#")) for n in a.covers.split(",") if n.strip()]
     text, given_at = str(a.text or ""), a.given_at
-    if a.from_record and covers:   # GA-015: the words stay in the private log; the comment says where they are
+    if getattr(a, "from_record", None) and covers:   # GA-015: the words stay in the private log; the comment says where they are
         import goal_guard
         # a line of its own: a request for the work isn't a word on a merge the request doesn't cover
         lines = [goal_guard.on_record(f"{a.from_record}#{n} merge") for n in covers]

@@ -449,16 +449,24 @@ NEEDS_BACKUP = "take a backup, check it with `check_ledger.py run`, and pass tha
 ASK_GATE = Path(__file__).resolve().parents[2] / "council" / "scripts" / "ask_gate.py"
 
 
-def on_record(scope):
-    """The Release Owner's standing line for `scope` in the private approval log, as where to find it: never
-    its words, which a pull request or a handoff may publish. None when there's no line or a later one stops it."""
+def _gate():
     spec = importlib.util.spec_from_file_location("ask_gate", ASK_GATE)
     gate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gate)
-    log = gate.gate_log()
+    return gate
+
+
+def approval_log():
+    log = _gate().gate_log()
     if not log or not Path(log).is_file():
         raise Refused("there's no approval log here; set GSTACK_GATE_LOG to Projects/_gate-log/gate-decisions.jsonl")
-    hit = gate.approval(scope, log)
+    return Path(log)
+
+
+def on_record(scope):
+    """The Release Owner's standing line for `scope` in the private approval log, as where to find it: never
+    its words, which a pull request or a handoff may publish. None when there's no line or a later one stops it."""
+    hit = _gate().approval(scope, str(approval_log()))
     return {"scope": scope, "line": hit["line"], "said_at": hit.get("requested_at")} if hit else None
 
 

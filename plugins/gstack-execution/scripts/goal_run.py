@@ -409,7 +409,8 @@ def end(state, outcome, reason, may_restart=False):
     """`may_restart`: the build itself went wrong, so goal_versions.py restart may start it over (GO-039)."""
     d = run_dir(state["goal"])
     stop, reasons, _ = gs.status(d / "spend.jsonl", (d / "goal" / "GOAL.md").read_text())
-    if stop and not any(m["trigger"] == "spend" for m in state.get("messages", [])):
+    if stop and not any(m["trigger"] == "spend" for m in state.get("messages", [])) \
+            and not gs.can_raise(d / "spend.jsonl", (d / "goal" / "GOAL.md").read_text()):
         escalate(state, "spend", "Spend reached its stop: " + "; ".join(reasons))   # whichever path ends the run
     state["outcome"], state["reason"], state["may_restart"] = outcome, reason, may_restart
     last = next((r for r in reversed(state["results"]) if r.get("unsure")), {})
@@ -469,6 +470,9 @@ def next_step(repo, goal_id, base="origin/main"):
     except SystemExit as e:
         return False, end(state, "stopped", str(e))
     stop, reasons, totals = gs.status(d / "spend.jsonl", (d / "goal" / "GOAL.md").read_text())
+    if stop and gs.can_raise(d / "spend.jsonl", (d / "goal" / "GOAL.md").read_text()):   # GA-015: the agent's own call
+        return None, {"step": "raise-limit", "why": reasons, "run": "goal_spend.py raise " + f"{d / 'spend.jsonl'} {d / 'goal' / 'GOAL.md'} "
+                      "<provider> <new Spend cap> --month-spent <what the service cost this month> --why <reason>; then next again"}
     if stop:
         escalate(state, "spend", "Spend reached its stop: " + "; ".join(reasons))
         return False, end(state, "stopped", "; ".join(reasons))
@@ -675,6 +679,8 @@ def act(repo, goal_id, klass, resource, environments, base="origin/main", head=N
     refuse_if_held(state)
     d = run_dir(goal_id)
     stop, reasons, _ = gs.status(d / "spend.jsonl", (d / "goal" / "GOAL.md").read_text())
+    if stop and gs.can_raise(d / "spend.jsonl", (d / "goal" / "GOAL.md").read_text()):   # GA-015: the agent's own call
+        raise Refused("raise the limit first (goal_spend.py raise, GA-015): " + "; ".join(reasons))
     if stop:                                          # GO-006.2: at once, not at the next item
         escalate(state, "spend", "Spend reached its stop: " + "; ".join(reasons))
         end(state, "stopped", "; ".join(reasons))
