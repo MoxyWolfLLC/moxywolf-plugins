@@ -4834,8 +4834,8 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 **Acceptance criteria**
 
 1. `rules.py` reads a frontmatter list written one item to a line as the same list on one line.
-2. When a rule file can't be read, the hook still applies every other rule, and its output has a `systemMessage` that names the file and the error. Every other `rules.py` command stops on such a file and names it.
-3. A tool call that the hook can't read is still allowed, with a note on stderr only, as in XE-082.
+2. When a rule file can't be read, the hook still applies every other rule, and its output has a `systemMessage` that names the file and the error, next to a refusal if there is one. Every other `rules.py` command stops on such a file and names it, because `load()` does.
+3. A tool call that the hook can't read is still allowed, with a note on stderr, as in XE-082. The output then has criterion 2's `systemMessage` only if a rule file can't be read either.
 4. A test in `plugins/gstack-execution/scripts/test_rules.py` copies the scripts and rules, rewrites every list the way the installer does, and runs the hook on that copy. The refusal in it fails at `4a63e631` and passes now.
 
 **Limits:** the installer's rewrite was seen in one rule file, on two machines, for lists only. A value that it writes another way, such as a folded string, still can't be read, and criterion 2 is what makes that visible. Whether a claude.ai Project shows a `systemMessage` to a person isn't known.
