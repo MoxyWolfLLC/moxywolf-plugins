@@ -78,7 +78,7 @@ class AIGatewayTransport(unittest.TestCase):
         doctored.write_text(src)
         r = subprocess.run([sys.executable, "-c", f"import importlib.util as u;"
                             f"s=u.spec_from_file_location('d',r'{doctored}');m=u.module_from_spec(s);s.loader.exec_module(m)"],
-                           capture_output=True, text=True)
+                           capture_output=True, text=True, cwd=Path(pr.__file__).parent)   # so its own imports resolve
         self.assertNotEqual(r.returncode, 0, "an entry named for a transport must refuse to load")
         self.assertIn("named for a transport", r.stderr)
 
