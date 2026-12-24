@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "a845fe56c67a4e5587e740bf650680c7",
+  "review_id": "6bfba1d0dd8a428ab734cf9fa9976cf7",
   "doc": "DESIGN.md",
   "item": "XE-086",
-  "scope_sha256": "ab13d369d37e913922c1dfc58bd42ed6f3d3c2df1ef4a59277c9c54b177c6ed3",
-  "reviewed_at": "2026-12-24T05:37:38+00:00",
+  "scope_sha256": "33a1c94a1ed3889cbaddf18bab0f5f36775f9c2e9ec7c3164acfb9dbf92ed511",
+  "reviewed_at": "2026-12-24T05:51:23+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 2984,
+      "output_tokens": 2558,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 8694,
+      "cache_creation_input_tokens": 8740,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8694,
+        "ephemeral_5m_input_tokens": 8740,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 8694,
-      "cache_creation_input_tokens": 3024,
+      "cache_read_input_tokens": 8740,
+      "cache_creation_input_tokens": 2598,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 3024,
+        "ephemeral_5m_input_tokens": 2598,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 11062,
-      "output_tokens": 2048,
+      "input_tokens": 11000,
+      "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,37 +45,37 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 930,
-      "cache_read_input_tokens": 11718,
-      "cache_creation_input_tokens": 366,
+      "output_tokens": 714,
+      "cache_read_input_tokens": 11338,
+      "cache_creation_input_tokens": 376,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 366,
+        "ephemeral_5m_input_tokens": 376,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 20412,
-    "write": 12084
+    "read": 20078,
+    "write": 11714
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "XE-086.2",
-        "XE-086.3"
+        "XE-086.4",
+        "XE-086 Not in this item"
       ],
-      "question": "Where must (reserved: release) and (escalated: <id>) sit on a card? The merge and park checks read the question, context, reason and options, and say a card 'carries' the mark. The ask gate accepts a mark only 'at the end of the question'. Does a mark in the context, the reason or an option satisfy the merge and park checks?"
+      "question": "Is `mcp__hearthbot__start_thread`'s `title` the same thing as the 'thread's new name' that 'Not in this item' excludes? If it is, the criterion contradicts the exclusion. If it isn't, the plan should say how the two differ."
     },
     {
       "id": "A2",
       "requirements": [
-        "XE-086.2",
-        "XE-086 Limits"
+        "XE-086 Complexity",
+        "XE-086.2"
       ],
-      "question": "Limits says a card that names a merge only to report it in the present tense 'is refused as well'. XE-086.2 says a card naming a merge is refused unless it carries (reserved: release). Does the mark let a report-only card pass, or is such a card refused even with the mark? Criterion 5 has no test case for it."
+      "question": "Can the card branch treat every card as a paragraph that asks, and skip XE-084's third check, without changing any rule's pattern or how the rules are applied? The Complexity paragraph says only the fields read change. The plan must say which of these XE-086.2 does."
     }
   ]
 }
