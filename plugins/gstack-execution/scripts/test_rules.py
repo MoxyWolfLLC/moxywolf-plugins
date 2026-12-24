@@ -262,7 +262,8 @@ $8 is spent; I expect about $15. I recommend yes, though nothing breaks if it wa
                    "It's at https://example.com/report?-view=full now.", "It's at example.com/report?-view=full now.",
                    "See [the report](https://example.com/a?-b) for it.",
                    "The result is at https://example.com/search?q=why? now.", "It's at https://example.com/search?? now.",
-                   "The result is at https://example.com/search?q=why?."):
+                   "The result is at https://example.com/search?q=why?.",
+                   "The result is at https://example.com/search?q=why?\nwith full details."):
             self.assertEqual(self.post(ok), "", ok)
         for bad, rule in (("Please approve the merge. [notes (reserved: release)](https://example.com)", self.MERGE),
                           ("Please approve the merge, as in `(reserved: release)`.", self.MERGE),
