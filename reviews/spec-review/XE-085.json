@@ -1,0 +1,104 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "058620de5ddf4890896014d2f7ae2222",
+  "doc": "DESIGN.md",
+  "item": "XE-085",
+  "scope_sha256": "60c7772f0f8f129c7025061b9d29a653c60c3823bc1ecf255cc077c3de703d6a",
+  "reviewed_at": "2026-12-24T16:05:54+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 4317,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9242,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9242,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9242,
+      "cache_creation_input_tokens": 4357,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 4357,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11314,
+      "output_tokens": 3660,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 988,
+      "cache_read_input_tokens": 13599,
+      "cache_creation_input_tokens": 481,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 481,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 22841,
+    "write": 14080
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-085.4",
+        "XE-085 Limits"
+      ],
+      "question": "How is it decided that a limit was set by the owner in his own words, as opposed to one an agent chose? This decides whether a question counts as `spend` (reserved) or is refused. It also covers whether a goal's approved spend cap counts as the owner's limit."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-085.5"
+      ],
+      "question": "XE-085.5 relies on 'as XE-086 reads them' and 'as in XE-084.1', and neither is stated in this plan. What exactly does the hook treat as asking the owner, and as a card or edited message?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-085.1",
+        "XE-085.2"
+      ],
+      "question": "What does 'opens a review of the new head' mean when every open finding is disproved with evidence and no commit moves the head? Does a review open on the same head, and does it count toward the nine?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-085.2",
+        "Constraints and settled decisions (Preserve cross-tool review, pinned commits, bounded review rounds)"
+      ],
+      "question": "`review_unavailable` rounds don't count toward the nine, and no other bound on them is stated. Is there a limit on consecutive unavailable rounds, or can they repeat without end?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "XE-085.2",
+        "XE-085.3"
+      ],
+      "question": "Which rounds does `swarm.py` count as blocking, and does that count exclude sync rounds and `review_unavailable` rounds the way the count in criterion 2 does?"
+    }
+  ]
+}

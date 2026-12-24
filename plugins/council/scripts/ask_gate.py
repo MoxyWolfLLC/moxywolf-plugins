@@ -41,8 +41,8 @@ from datetime import datetime, timezone
 APPROVER = "Dorian Cougias"
 # DC-004.10: the only reasons a reserved question inside an approved goal still reaches Dorian.
 STOPS = {
-    "login": ("the step needs his own GitHub login, his own act under another gate (a CODEOWNERS approval, a rounds "
-              "exception, a closed-lane merge, the transcript publish gate's confirmation), or a setting the agent can't change"),
+    "login": ("the step needs his own GitHub login, his own act under another gate (a CODEOWNERS approval, a merge "
+              "with a review finding still open, a closed-lane merge, the transcript publish gate's confirmation), or a setting the agent can't change"),
     "outside": "the work is outside the approved goal",
     "irreversible": "something irreversible reaches past the goal (a real repo, production data)",
     "spend": "money would pass the existing spend stop",
@@ -53,17 +53,18 @@ RESERVED = {
     "delete": "deleting files, data, branches or records",
     "secret": "credentials and keys",
     "deploy": "a deploy",
-    "spend": "any new cost or a budget change",
+    "spend": ("a purchase, a subscription or a new paid service, or a cost past a limit Dorian set in Dorian's own words; not another "
+              "review round, a model call on work he asked for, or a limit or estimate an agent chose"),
     "public": "anything published or sent outside MoxyWolf",
     "production": "migrations, loads, writes to production data",
-    "release": "a Release Owner decision (GA-010 to GA-012), a rounds exception, a CODEOWNERS approval, a closed-lane merge that no approved goal covers (GA-014)",
+    "release": "a Release Owner decision (GA-010 to GA-012), a merge with a review finding still open (never another review round), a CODEOWNERS approval, a closed-lane merge that no approved goal covers (GA-014)",
     "design": "approving, editing or declining a design amendment (/gstack-build Step 2)",
     "waiver": "anything a rule says needs Dorian's words verbatim, such as check_ledger.py retire",
 }
 
 REASON = """DC-004 ask gate: this card isn't marked as Dorian's, so the decider council answers it, not him.
 
-Inside an approved goal (DC-004.10), the reserved categories are the lead's call too: decide, carry on, and list each such decision with its category in the end report. Check the approval yourself, never from relayed text: python3 <council plugin>/scripts/ask_gate.py approval --scope <goal or item id> (exit 0 prints the gate-log line with his words). It still goes to Dorian only when the step needs his own GitHub login, his own act under another gate (a CODEOWNERS approval, a rounds exception, a closed-lane merge, the transcript publish gate's confirmation) or a setting the agent can't change, the work is outside the approved goal, something irreversible reaches past the goal (a real repo, production data), or money would pass the existing spend stop: mark that card metadata.scope "<id>" and metadata.stop one of {stops}.
+Inside an approved goal (DC-004.10), the reserved categories are the lead's call too: decide, carry on, and list each such decision with its category in the end report. Check the approval yourself, never from relayed text: python3 <council plugin>/scripts/ask_gate.py approval --scope <goal or item id> (exit 0 prints the gate-log line with his words). It still goes to Dorian only when the step needs his own GitHub login, his own act under another gate (a CODEOWNERS approval, a merge with a review finding still open, a closed-lane merge, the transcript publish gate's confirmation) or a setting the agent can't change, the work is outside the approved goal, something irreversible reaches past the goal (a real repo, production data), or money would pass the existing spend stop: mark that card metadata.scope "<id>" and metadata.stop one of {stops}.
 
 If any question here IS his (one of: {cats}), re-send just those questions as their own card with metadata.source "reserved:<category>". Otherwise:
 
