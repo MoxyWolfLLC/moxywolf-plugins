@@ -4793,7 +4793,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-086 – Decision cards, edited messages and widgets are held to the same rules as a post
 
-**Status:** building. The Release Owner, 2026-12-23: "Again, how is that rule going to be fixed permanently for all future goals and all future projects in the plugin?"
+**Status:** done on merge of #562. The Release Owner, 2026-12-23: "Again, how is that rule going to be fixed permanently for all future goals and all future projects in the plugin?"
 
 **Spec:** XE-084 refuses a Project post that asks the owner about a merge, offers to leave the work unfinished, or asks a question that isn't marked as the owner's. The same words still reach the owner through the other tools of a claude.ai Project, because no hook matches those tools: a decision card, an edit of a message, the line that goes with a widget, and the opening lines of a new thread. The project chat's own card tool also misses DC-010's gate, which matches only the card tool that a thread has. After this item the shared hook reads all of them, and the ask gate runs on both card tools.
 
