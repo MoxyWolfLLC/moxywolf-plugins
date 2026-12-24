@@ -253,6 +253,21 @@ $8 is spent; I expect about $15. I recommend yes, though nothing breaks if it wa
                    "Please approve PR 12 on GitHub, because it changes a protected file. I merge it after that. (reserved: release)"):
             self.assertEqual(self.post(ok), "", ok)
 
+    def test_a_tag_is_read_as_the_ask_gate_reads_it(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "council" / "scripts"))
+        import ask_gate
+        bundle = R.load()
+        marks = [f"{close}{gap}({kind}:{a}{value}{b})" for close in ("", "**", '"') for gap in ("", " ", "\t", "\n")
+                 for kind in ("reserved", "escalated", "Reserved") for a in ("", " ", "\t ", "\n")
+                 for value in ("spend", "release", "Release", "money", "unrun", "") for b in ("", " ", "\n")]
+        for mark in marks:
+            text = "Can I spend $5 on the merge?" + mark
+            tag = ask_gate.TAG.match(text, text.index("?") + 1)
+            hits = " ".join(n for n, _ in R.refused(bundle, event("mcp__hearthbot__post_message", "message", text, "")))
+            self.assertEqual("questions-that-aren-t" not in hits, bool(tag and ask_gate.valid(tag)), repr(text))
+            self.assertEqual("the-agent-merges" not in hits, mark.lstrip("*\" \t\n").startswith("(reserved:")
+                             and mark.split(":")[1].strip(" \t\n)") == "release", repr(text))
+
     def test_links_addresses_code_and_quotes_count_for_no_check(self):
         for ok in ("[Please reply](https://example.com). I merge PR 12 now.",
                    "[Please reply](https://example.com). The old plan said to abandon it.",
