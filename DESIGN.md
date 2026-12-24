@@ -4895,7 +4895,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-091 – A relay without its outer tag isn't logged as a correction
 
-**Status:** building. Reported 2026-12-24: the correction hook told a session to save another session's message to the shared inbox as a new correction.
+**Status:** done on merge of #568. Reported 2026-12-24: the correction hook told a session to save another session's message to the shared inbox as a new correction.
 
 **Spec:** XE-082 criterion 8 says a relay logs nothing. The hook knows a relay by its outer tag, and relays now also arrive without that tag, so the words they carry or quote were logged as if a person had just typed them. After this item both forms log nothing.
 
