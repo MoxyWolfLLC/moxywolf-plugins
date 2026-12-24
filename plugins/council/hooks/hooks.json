@@ -2,7 +2,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "AskUserQuestion|mcp__hearthbot__request_decision",
+        "matcher": "AskUserQuestion|mcp__hearthbot__request_decision|mcp__hearthbot__ask_decision",
         "hooks": [
           {
             "type": "command",
