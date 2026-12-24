@@ -4897,7 +4897,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Status:** done on merge of #567. The Release Owner, 2026-12-24: "Change all plugins that use OpenRouter". XE-089 covers gstack-execution.
 
-**Spec:** Council, document-analysis, graphify and research-pipeline send model calls to OpenRouter with the team's OpenRouter key. OpenRouter refuses some models for our account, and the team already pays for a gateway account that serves them. After this item those four plugins call Vercel's AI Gateway with the team's gateway key, and nothing in them reads an OpenRouter key or falls back to it. Four more plugins (project-init, github-repo-analyzer, product-orchestrator and 4d-blog-engine) only name OpenRouter in their instructions, and they name the gateway instead.
+**Spec:** Council, document-analysis, graphify and research-pipeline send model calls to OpenRouter with the team's OpenRouter key. OpenRouter refuses some models for our account, and the team already pays for a gateway account that serves them. After this item those four plugins call Vercel's AI Gateway with the team's gateway key, and nothing in them reads an OpenRouter key or falls back to it. Four more plugins (project-init, github-repo-analyzer, product-orchestrator and 4d-blog-engine) only name OpenRouter in their instructions, and they name the gateway instead. This item owns the change in all eight plugins; none of them needs an item of its own for it.
 
 **Complexity:**
 
@@ -4909,9 +4909,9 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Acceptance criteria**
 
-1. No script, command, skill, agent, workflow or manifest outside gstack-execution calls OpenRouter or reads `OPENROUTER_API_KEY`. Version histories, migration notes, evidence files and a third party's logo catalog keep the name as history.
-2. `gateway_key.py` reads `AI_GATEWAY_API_KEY` from the environment, then `AIGATEWAY_KEY_FILE`, `GSTACK_AIGATEWAY_ENV` and the vault's `aigateway.env`. It never reads Council's budgeted key (`GSTACK_COUNCIL_AIGATEWAY_ENV`, DC-003), which stays with `decider_council.py`.
-3. A model that the gateway serves under another name keeps its place under that name. A model that it doesn't serve is replaced by the closest one, and research-pipeline's version history names each replacement.
+1. No script, command, skill, agent, workflow or manifest outside gstack-execution calls OpenRouter or reads `OPENROUTER_API_KEY`. Version histories, migration notes, evidence files and a third party's logo catalog keep the name as history. The ban is on calls and key reads: a line that only names OpenRouter and does neither is allowed.
+2. `gateway_key.py` reads `AI_GATEWAY_API_KEY` from the environment, then `AIGATEWAY_KEY_FILE`, `GSTACK_AIGATEWAY_ENV` and the vault's `aigateway.env`. It never reads Council's budgeted key (`GSTACK_COUNCIL_AIGATEWAY_ENV`, DC-003), which stays with `decider_council.py`. `convert.py` ships in another plugin and keeps its own small loader: `AI_GATEWAY_API_KEY` from the environment, then the file `--gateway-env` names, which the command points at the vault's `aigateway.env`.
+3. A model that the gateway serves under another name keeps its place under that name. A model that it doesn't serve is replaced, in the config of the plugin that uses it, by the model that the item's outside adviser chose from the gateway's list: the same maker and line where one is served. `RENAMED` holds only new names for the same model, never a replacement. research-pipeline's version history names each replacement.
 4. ME-004 criterion 1 now reads: `gateway_dispatch.py` adds `"providerOptions": {"gateway": {"caching": "auto"}}` to an `anthropic/` job unless the job sets `"cache": false`. Criterion 2's numbers come from the gateway's `usage.prompt_tokens_details.cached_tokens` (read) and `usage.cache_creation_input_tokens` (write). The rest of ME-004 holds.
 5. Tests: `test_gateway_dispatch.py` holds the address, the old model names, the caching field and criterion 2, and `test_convert_key.py` holds `convert.py`'s address and key. Each changed plugin moves its version at its sites, and the marketplace version moves.
 
