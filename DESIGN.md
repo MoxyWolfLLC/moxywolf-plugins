@@ -4740,7 +4740,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-084 – A post that asks the owner about a merge, or offers to park the work, is refused
 
-**Status:** done on merge of its pull request. The Release Owner, 2026-12-23: "Again, *why* are you asking me to merge? I thought we corrected this?", then: "How is this correction going to go in the system so you stop being stupid?"
+**Status:** done on merge of #561. The Release Owner, 2026-12-23: "Again, *why* are you asking me to merge? I thought we corrected this?", then: "How is this correction going to go in the system so you stop being stupid?"
 
 **Spec:** GA-014 made an approved goal cover its merges, but nothing read the questions themselves. A session posted a question about money that listed the merge as part of the yes, and then offered to leave the work parked. XE-082's shared hook already reads posts in a claude.ai Project, but no rule told it what to look for. After this item the hook refuses such a post before the owner sees it, and refuses a question in a post that isn't marked as the owner's, as DC-009 does for a reply and DC-010 for a card. A marked question about spending goes through.
 
