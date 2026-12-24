@@ -187,7 +187,7 @@ def test_a_passing_jobs_report_lines_reach_the_surface_as_ci_log():
         cite = {"ok": False, "kind": "unverifiable", "link": "round 1 F1 -> evidence/ci-7-job-9.summary.txt:3"}
         assert pr.wide_links_hold({"outcome": "links_unverifiable", "checks": [cite]}, pr.ci_shown(rd))
         # the API reviewer is sent evidence/ ahead of callers
-        sends = pr.REVIEWERS["openrouter-gpt"]["sends"]
+        sends = pr.REVIEWERS["aigateway-gpt"]["sends"]
         assert "evidence" in sends and "SURFACE.md" in sends and "UNKNOWNS.md" in sends
     finally:
         pr.github_get, pr.github_job_log, pr.github_name = saved

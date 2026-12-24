@@ -41,7 +41,7 @@ def record(provider, cost, transport):
 
 
 def reported_cost(reply):
-    """usage.cost from an OpenRouter reply, or None when the reply never arrived, didn't decode,
+    """usage.cost from an AI Gateway reply, or None when the reply never arrived, didn't decode,
     or carried no cost: an attempt that can't be priced still counts against Max calls."""
     usage = reply.get("usage") if isinstance(reply, dict) else None
     return usage.get("cost") if isinstance(usage, dict) else None
@@ -82,6 +82,9 @@ def status(ledger, brief_text):
                 spent[e["provider"]] = spent.get(e["provider"], Decimal(0)) + c
     except (OSError, ValueError, KeyError, TypeError, InvalidOperation) as e:
         return True, [f"the spend ledger {ledger} can't be read ({e}); a run that can't count stops"], {}
+    # XE-089: a goal approved before the move named its budget openrouter; the same calls now go through aigateway
+    if "aigateway" in spent and "aigateway" not in budgets and "openrouter" in budgets:
+        spent["openrouter"] = spent.get("openrouter", Decimal(0)) + spent.pop("aigateway")
     reasons = []
     for p, amount in sorted(spent.items()):
         if p not in budgets:

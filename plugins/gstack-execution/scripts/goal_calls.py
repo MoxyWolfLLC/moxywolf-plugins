@@ -160,7 +160,7 @@ def new_call(n, question, options, proposed_by, framed_by, kind, reasons, commit
 
 PROVIDERS = {"claude": "claude", "anthropic": "claude", "gpt": "gpt", "openai": "gpt",
              "gemini": "gemini", "google": "gemini", "deepseek": "deepseek"}
-TRANSPORT_PREFIXES = {"openrouter"}
+TRANSPORT_PREFIXES = {"aigateway", "openrouter"}   # openrouter: calls recorded before XE-089
 MODEL_FAMILY = re.compile(r"^(?:(claude)-|(gpt)-|(gemini)-|(deepseek)-)")
 
 

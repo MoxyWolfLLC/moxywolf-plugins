@@ -247,7 +247,7 @@ class ReviewLanes(unittest.TestCase):
 
 
 class ReviewerFallback(unittest.TestCase):
-    """XE-049.19: codex -> openrouter-gpt -> openrouter-gemini (XE-075: the gemini CLI is retired), each needing the data_use grant."""
+    """XE-049.19: codex -> aigateway-gpt -> aigateway-gemini (XE-075: the gemini CLI is retired), each needing the data_use grant."""
     def packet(self, tools):
         return {"release_owner": "o", "data_use": {"owner": "o", "classification": "internal", "allow_repository": True, "allow_history": True,
                              "allowed_tools": tools, "allowed_commands": [], "output_roots": []}}
@@ -268,34 +268,34 @@ class ReviewerFallback(unittest.TestCase):
         if self.forced is not None:
             os.environ["GSTACK_REVIEWER"] = self.forced
 
-    def test_codex_out_of_credits_goes_to_openrouter_gpt(self):
+    def test_codex_out_of_credits_goes_to_aigateway_gpt(self):
         call, ran = self.call({"codex": "review_unavailable"})
-        tool, fb, out, tried = pr.run_with_fallback("claude", self.packet(["codex", "openrouter-gpt", "openrouter-gemini"]), "codex", False, call)
-        self.assertEqual((tool, fb, out, ran), ("openrouter-gpt", True, "ok", ["codex", "openrouter-gpt"]))
-        self.assertEqual(tried[0]["to"], "openrouter-gpt")
+        tool, fb, out, tried = pr.run_with_fallback("claude", self.packet(["codex", "aigateway-gpt", "aigateway-gemini"]), "codex", False, call)
+        self.assertEqual((tool, fb, out, ran), ("aigateway-gpt", True, "ok", ["codex", "aigateway-gpt"]))
+        self.assertEqual(tried[0]["to"], "aigateway-gpt")
 
     def test_a_surface_too_big_for_gpt_goes_to_gemini(self):
-        call, ran = self.call({"codex": "review_unavailable", "openrouter-gpt": "unusable", "gemini": "review_unavailable"})
-        tool, fb, out, tried = pr.run_with_fallback("claude", self.packet(["codex", "openrouter-gpt", "gemini", "openrouter-gemini"]), "codex", False, call)
-        self.assertEqual(tool, "openrouter-gemini")
-        self.assertEqual(ran, ["codex", "openrouter-gpt", "openrouter-gemini"])   # XE-075: the gemini CLI is out of the chain
+        call, ran = self.call({"codex": "review_unavailable", "aigateway-gpt": "unusable", "gemini": "review_unavailable"})
+        tool, fb, out, tried = pr.run_with_fallback("claude", self.packet(["codex", "aigateway-gpt", "gemini", "aigateway-gemini"]), "codex", False, call)
+        self.assertEqual(tool, "aigateway-gemini")
+        self.assertEqual(ran, ["codex", "aigateway-gpt", "aigateway-gemini"])   # XE-075: the gemini CLI is out of the chain
 
     def test_a_tool_the_grant_leaves_out_is_skipped(self):
         call, ran = self.call({"codex": "review_unavailable"})
-        tool, *_ = pr.run_with_fallback("claude", self.packet(["codex", "openrouter-gemini"]), "codex", False, call)
-        self.assertEqual((tool, ran), ("openrouter-gemini", ["codex", "openrouter-gemini"]))
+        tool, *_ = pr.run_with_fallback("claude", self.packet(["codex", "aigateway-gemini"]), "codex", False, call)
+        self.assertEqual((tool, ran), ("aigateway-gemini", ["codex", "aigateway-gemini"]))
 
     def test_nothing_left_raises_and_other_failures_never_fall_back(self):
         call, _ = self.call({"codex": "review_unavailable"})
         with self.assertRaises(pr.ReviewError):
             pr.run_with_fallback("claude", self.packet(["codex"]), "codex", False, call)
-        call, _ = self.call({"codex": "review_unavailable", "openrouter-gpt": "review_unavailable"})
+        call, _ = self.call({"codex": "review_unavailable", "aigateway-gpt": "review_unavailable"})
         with self.assertRaises(pr.ReviewError) as cm:
-            pr.run_with_fallback("claude", self.packet(["codex", "openrouter-gpt"]), "codex", False, call)
-        self.assertEqual([t["to"] for t in cm.exception.tried], ["openrouter-gpt"])
+            pr.run_with_fallback("claude", self.packet(["codex", "aigateway-gpt"]), "codex", False, call)
+        self.assertEqual([t["to"] for t in cm.exception.tried], ["aigateway-gpt"])
         call, ran = self.call({"codex": "timeout"})
         with self.assertRaises(pr.ReviewError):
-            pr.run_with_fallback("claude", self.packet(["codex", "openrouter-gpt"]), "codex", False, call)
+            pr.run_with_fallback("claude", self.packet(["codex", "aigateway-gpt"]), "codex", False, call)
         self.assertEqual(ran, ["codex"])
 
     def test_a_forced_reviewer_is_never_swapped(self):
@@ -303,14 +303,14 @@ class ReviewerFallback(unittest.TestCase):
         try:
             call, ran = self.call({"codex": "review_unavailable"})
             with self.assertRaises(pr.ReviewError):
-                pr.run_with_fallback("claude", self.packet(["codex", "openrouter-gpt"]), "codex", False, call)
+                pr.run_with_fallback("claude", self.packet(["codex", "aigateway-gpt"]), "codex", False, call)
             self.assertEqual(ran, ["codex"])
         finally:
             del os.environ["GSTACK_REVIEWER"]
 
     def test_gemini_gets_the_larger_surface_cap(self):
-        self.assertGreater(pr.REVIEWERS["openrouter-gemini"]["surface_cap"], 800_000)
-        self.assertEqual(pr.REVIEWERS["openrouter-gpt"]["surface_cap"], pr.API_SURFACE_CAP)
+        self.assertGreater(pr.REVIEWERS["aigateway-gemini"]["surface_cap"], 800_000)
+        self.assertEqual(pr.REVIEWERS["aigateway-gpt"]["surface_cap"], pr.API_SURFACE_CAP)
 
 
 if __name__ == "__main__":

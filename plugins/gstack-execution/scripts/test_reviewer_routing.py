@@ -12,7 +12,7 @@ def _on_path(*tools):
     """Pretend exactly these CLIs are installed, and no API reviewer's credential resolves (XE-047)."""
     with mock.patch.object(pr.shutil, "which", lambda t: f"/usr/bin/{t}" if t in tools else None), \
             mock.patch.dict(os.environ):
-        os.environ.pop("GSTACK_OPENROUTER_ENV", None)
+        os.environ.pop("GSTACK_AIGATEWAY_ENV", None)
         yield
 
 
@@ -109,13 +109,13 @@ def test_validate_reports_truncation_through_the_real_entry_point():
             assert e.outcome == want, f"{body[:30]!r} -> {e.outcome}, wanted {want}"
 
 
-def test_no_reviewer_holds_with_an_openrouter_credential_set():
-    """XE-047: the review-host env files set GSTACK_OPENROUTER_ENV, and an api reviewer counts as
+def test_no_reviewer_holds_with_an_aigateway_credential_set():
+    """XE-047: the review-host env files set GSTACK_AIGATEWAY_ENV, and an api reviewer counts as
     installed once its key resolves. Pretending nothing is installed must hide that too."""
     with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ):
-        key = Path(d) / "openrouter.env"
-        key.write_text("OPENROUTER_API_KEY=sk-or-test\n")
-        os.environ["GSTACK_OPENROUTER_ENV"] = str(key)
+        key = Path(d) / "aigateway.env"
+        key.write_text("AI_GATEWAY_API_KEY=sk-or-test\n")
+        os.environ["GSTACK_AIGATEWAY_ENV"] = str(key)
         with _on_path():
             try:
                 pr.choose_reviewer("claude")

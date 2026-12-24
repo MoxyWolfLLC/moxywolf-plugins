@@ -4893,6 +4893,44 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** other files the installer rewrites, such as command and skill frontmatter, which Claude reads as YAML.
 
+### XE-089 – Reviews go through Vercel's AI Gateway, and gstack no longer uses OpenRouter
+
+**Status:** done on merge of #566. Decided by the Release Owner, 2026-12-24: "Replace OpenRouter in our gstack with Vercel's AI Gateway" and "I think we should change the actual plugin to no longer use openrouter."
+
+**Spec:** When Codex is out of credits, a review falls back to GPT and then Gemini over an API. On 2026-12-24 OpenRouter began to refuse GPT for the team's account, so risky changes were being read by Gemini alone. One small request each to GPT, Gemini, DeepSeek and Claude through Vercel's AI Gateway was answered the same day, in the reply shape and with the reported cost this plugin already reads. From this version on, every API call this plugin made to OpenRouter goes to AI Gateway, with the key gstack's scorers already use, and nothing falls back to OpenRouter.
+
+**Complexity:**
+
+- Future-proofing: none. There is one API transport, and it is replaced, not joined by a second.
+- Direct use: the existing transport, its key lookup, its spending record and its fallback chain, with a new host, key and name.
+- Interfaces: the reviewer names in `data_use.allowed_tools`, the environment settings, and a goal brief's `Provider budgets`. Links introduced lists each new name.
+
+**Links introduced:** the reviewer names `aigateway-gpt`, `aigateway-gemini`, `aigateway-claude` and `aigateway-deepseek`, which a packet's `data_use.allowed_tools` and a round record hold; the provider name `aigateway`, which a goal's spend ledger holds and its brief's `Provider budgets` names (a dollar amount, as for any provider). The host `ai-gateway.vercel.sh` as a `net.connect` grant row in a goal's grant ledger, in the shape `openrouter.ai` had there. Four optional environment settings, `GSTACK_AIGATEWAY_GPT_MODEL`, `GSTACK_AIGATEWAY_GEMINI_MODEL`, `GSTACK_AIGATEWAY_CLAUDE_MODEL` and `GSTACK_AIGATEWAY_DEEPSEEK_MODEL`, each a gateway model id, default the reviewer's own model. `GSTACK_AIGATEWAY_URL`, a full URL, default the gateway's; it replaces `GSTACK_OPENROUTER_URL` and is there so tests can call a local server. `GSTACK_AIGATEWAY_ENV` and `AI_GATEWAY_API_KEY` exist already (XE-014).
+
+**Acceptance criteria**
+
+1. The API reviewers are `aigateway-gpt`, `aigateway-gemini`, `aigateway-claude` and `aigateway-deepseek`, with the models, floors, output limits and surface caps their `openrouter-` entries had. The `openrouter-` names are gone from the reviewer table, so a packet that grants only those is refused by `open` as a grant with no fallback (XE-079): the grant names where the code may go, and AI Gateway is another company.
+2. `run_aigateway` and `reducer_ask` in `peer_review.py`, and `aigateway` in `plugins/gstack-execution/scripts/goal_new.py`, all post to `https://ai-gateway.vercel.sh/v1/chat/completions` with the `AI_GATEWAY_API_KEY` in the file `GSTACK_AIGATEWAY_ENV` names. `aigateway_key` is the only lookup they use, and that file the only place it looks (XE-013.8). A missing file or key raises `review_unavailable` and names the setting.
+3. The fallback order is Codex, `aigateway-gpt`, `aigateway-gemini`. Each `GSTACK_OPENROUTER_<FAMILY>_MODEL` setting becomes `GSTACK_AIGATEWAY_<FAMILY>_MODEL`.
+4. Each reviewer and receipt call in a goal run is recorded in its spend ledger under the provider `aigateway`. In `plugins/gstack-execution/scripts/goal_spend.py`, when a brief has an `openrouter` budget and no `aigateway` budget, both providers' charges count together against the `openrouter` budget. Nothing else about budgets changes. In `plugins/gstack-execution/scripts/goal_guard.py`, `open_ledger`, which writes a goal's grants when its run starts, grants the `aigateway-` reviewers and `ai-gateway.vercel.sh`, and not `openrouter.ai`.
+5. No script, command, skill or reference file of gstack-execution names the OpenRouter host, key, settings or reviewers. A test checks this. What stays is history: earlier items in this document, README version notes, people's quoted words, criterion 4's budget name, and the `openrouter/` prefix `goal_calls.py` reads in votes recorded before this item.
+6. The rule "A review that can't use Codex uses OpenRouter" names AI Gateway instead, with its quote unchanged, and `docs/corrections.md` is generated from it.
+7. A review is run through the real `open` and `round` commands with GPT and Gemini on AI Gateway, and its record is kept. `GSTACK_REVIEWER=aigateway-gpt` picks GPT as its first reviewer where Codex could run. gstack-execution moves a minor version at its three sites, and the marketplace version moves.
+
+**Why it works this way:**
+
+- The shared budget is for two cases: a goal approved before this item, whose brief can only name `openrouter`, and a run under way whose ledger already holds `openrouter` charges when its scripts are updated.
+- A brief never names a reviewer or a host, so an earlier approval didn't choose OpenRouter. The Release Owner's decision, quoted under Status, is what lets a goal's review code go to AI Gateway in its place. A packet differs because it does name its reviewers.
+- A run started with an earlier version keeps the grants it has. After its scripts are updated, reaching AI Gateway needs a new grant row, as any new host does.
+- Reviews, the receipt and `/gstack-goal-new` run on the machine that reviews or drafts, never in GitHub's CI. Without the key a receipt is skipped and the log itself goes to the reviewer (XE-027.4), and `/gstack-goal-new` stops. Its reading happens before a goal has a ledger, so nothing records it there, as before.
+- `GSTACK_AIGATEWAY_URL` is for tests. Nothing sets it in a review or a goal run.
+
+**This item changes earlier ones:** where XE-013, XE-027, XE-049.19, XE-074, XE-075, XE-079 and GO-007 say OpenRouter, an `openrouter-` reviewer or a `GSTACK_OPENROUTER_` setting, read AI Gateway, the `aigateway-` reviewer and the `GSTACK_AIGATEWAY_` setting. That is about how the design reads, not about permission: a packet's own `data_use.allowed_tools` means exactly the names in it (criterion 1).
+
+**Limits:** every API reviewer now depends on one account's credit. When it runs out they all stop at once, and a review ends `review_unavailable`, as it did on OpenRouter. A review or goal run started with an earlier copy of the plugin finishes on that copy over OpenRouter, or its next review is opened with this version and a packet that names the `aigateway-` reviewers. Nothing converts an open review from one to the other.
+
+**Not in this item:** the other plugins that use OpenRouter, which are XE-090; removing the OpenRouter key from the vault, which is the Release Owner's; adding Gemma as a reviewer.
+
 ### XE-079 – A review whose first reviewer can't run goes to OpenRouter, or never opens
 
 **Status:** done on merge of #553. Approved by the Release Owner 2026-12-23: find why the XE-049.19 rule was ignored and correct it.
@@ -5693,6 +5731,7 @@ Opened 2026-12-23 on Dorian's words (11:57 AM PT): "We are going with LeadFeeder
 - 2026-12-23: DC-010 and XE-080 proposed: the ask gate runs on a Project's decision card, and a repeated correction needs a replay of its miss before it counts as enforced. They wait for approval on their pull request, with XE-082.
 - 2026-12-23: XE-082 added: the standing rules move from a table to one OKF file each, with a lookup by action, one shared check and `/correct` writing the files.
 - 2026-12-24: XE-088 added: the shared rule hook reads rule files as Claude's installer writes them, and names a file it can't read.
+- 2026-12-24: XE-089 added: gstack's API reviews, log receipts and goal readings move from OpenRouter to Vercel's AI Gateway, on the Release Owner's words that day. It amends XE-013, XE-027, XE-049.19, XE-074, XE-075, XE-079 and GO-007.
 - 2026-12-23: XE-086 added: the shared hook and the ask gate also read a Project's decision cards, edited messages, widget lines and thread openings.
 - 2026-12-23: XE-084 added: the shared hook refuses a post that asks the owner about a merge, offers to park the work, or asks an unmarked question.
 - 2026-12-23: XE-083 added: the owner retired twelve rules, so a rule file can record a retirement with their words and the lookup leaves it out.

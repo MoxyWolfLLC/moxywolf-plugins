@@ -1,0 +1,98 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "0e0fd8f123aa40dba26016cae0d4284b",
+  "doc": "DESIGN.md",
+  "item": "XE-089",
+  "scope_sha256": "8212da0237113fa7f44796e8dca1e3027e784882c1a1865b4d0ac25a07fa34f7",
+  "reviewed_at": "2026-12-24T21:03:19+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 4756,
+      "cache_read_input_tokens": 10098,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 10098,
+      "cache_creation_input_tokens": 4796,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 4796,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 12581,
+      "output_tokens": 3333,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1744,
+      "cache_read_input_tokens": 14894,
+      "cache_creation_input_tokens": 800,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 800,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 35090,
+    "write": 5596
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-089 Why it works this way",
+        "XE-089.4"
+      ],
+      "question": "The Release Owner's decision is said to be 'quoted under Status', but the plan has no Status section and no quote. Where is it, and what are its words?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-089.1",
+        "XE-089 Links introduced"
+      ],
+      "question": "Do 'the models ... their openrouter- entries had' mean the same model families or the same model id strings? Gateway ids may differ from OpenRouter's, so the criterion can't be checked as written."
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-089.4",
+        "XE-089 Why it works this way",
+        "XE-089 Limits"
+      ],
+      "question": "Can a goal run's scripts be updated mid-run? Limits say a run finishes on its earlier copy. Criterion 4 and 'Why' cover a run under way whose scripts are updated, and open_ledger writes grants only at run start."
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-089.2",
+        "XE-089 Why it works this way"
+      ],
+      "question": "reducer_ask raises review_unavailable on a missing file or key, but the receipt is 'skipped' without the key (XE-027.4). Does the receipt's caller catch the error and skip, or does the error propagate?"
+    }
+  ]
+}
