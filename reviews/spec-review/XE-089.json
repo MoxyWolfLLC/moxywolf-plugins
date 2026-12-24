@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "9e59d00b1efb4b88b64254b35dacc806",
+  "review_id": "0e0fd8f123aa40dba26016cae0d4284b",
   "doc": "DESIGN.md",
   "item": "XE-089",
-  "scope_sha256": "3e449d28c5d16d2c20334722212645807546f066918453927cb0274e4e279018",
-  "reviewed_at": "2026-12-24T17:21:41+00:00",
+  "scope_sha256": "8212da0237113fa7f44796e8dca1e3027e784882c1a1865b4d0ac25a07fa34f7",
+  "reviewed_at": "2026-12-24T21:03:19+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 5717,
-      "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 10073,
+      "output_tokens": 4756,
+      "cache_read_input_tokens": 10098,
+      "cache_creation_input_tokens": 0,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 10073,
+        "ephemeral_5m_input_tokens": 0,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 10073,
-      "cache_creation_input_tokens": 5757,
+      "cache_read_input_tokens": 10098,
+      "cache_creation_input_tokens": 4796,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 5757,
+        "ephemeral_5m_input_tokens": 4796,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 12383,
-      "output_tokens": 3025,
+      "input_tokens": 12581,
+      "output_tokens": 3333,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,62 +45,54 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1570,
-      "cache_read_input_tokens": 15830,
-      "cache_creation_input_tokens": 359,
+      "output_tokens": 1744,
+      "cache_read_input_tokens": 14894,
+      "cache_creation_input_tokens": 800,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 359,
+        "ephemeral_5m_input_tokens": 800,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 25903,
-    "write": 16189
+    "read": 35090,
+    "write": 5596
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "XE-089.4",
-        "XE-089 Complexity"
+        "XE-089 Why it works this way",
+        "XE-089.4"
       ],
-      "question": "Is the shared openrouter/aigateway budget a bridge that Complexity's \"Future-proofing: none\" excludes? Criterion 4 also says \"Nothing else about budgets changes\" while it adds an aigateway budget. Which reading holds?"
+      "question": "The Release Owner's decision is said to be 'quoted under Status', but the plan has no Status section and no quote. Where is it, and what are its words?"
     },
     {
       "id": "A2",
       "requirements": [
-        "XE-089.2",
-        "XE-089 Why it works this way"
+        "XE-089.1",
+        "XE-089 Links introduced"
       ],
-      "question": "Criterion 2 says a missing key or file raises review_unavailable. The Why section says the receipt is skipped and /gstack-goal-new stops. What does each caller (reviewer, reducer_ask, receipt, goal_new) do when the key is missing?"
+      "question": "Do 'the models ... their openrouter- entries had' mean the same model families or the same model id strings? Gateway ids may differ from OpenRouter's, so the criterion can't be checked as written."
     },
     {
       "id": "A3",
       "requirements": [
         "XE-089.4",
+        "XE-089 Why it works this way",
         "XE-089 Limits"
       ],
-      "question": "What do the spend ledger and the shared budget do in a run whose ledger holds openrouter charges and whose scripts are then updated, compared with a run left on the earlier copy that finishes over OpenRouter?"
+      "question": "Can a goal run's scripts be updated mid-run? Limits say a run finishes on its earlier copy. Criterion 4 and 'Why' cover a run under way whose scripts are updated, and open_ledger writes grants only at run start."
     },
     {
       "id": "A4",
       "requirements": [
-        "XE-089.1",
-        "XE-089.3",
-        "XE-089 Complexity"
+        "XE-089.2",
+        "XE-089 Why it works this way"
       ],
-      "question": "The fallback chain includes only GPT and Gemini, yet four reviewers keep entries. The Complexity Interfaces list omits the grant row and the spend-ledger provider that Links introduced adds. Which interface list governs?"
-    },
-    {
-      "id": "A5",
-      "requirements": [
-        "XE-089.5",
-        "XE-089 Links introduced"
-      ],
-      "question": "Which files may keep openrouter names (goal_spend.py budget name, goal_calls.py prefix), and how does the criterion 5 test tell these from violations?"
+      "question": "reducer_ask raises review_unavailable on a missing file or key, but the receipt is 'skipped' without the key (XE-027.4). Does the receipt's caller catch the error and skip, or does the error propagate?"
     }
   ]
 }
