@@ -156,7 +156,7 @@ def refuse_extra_stops(brief, plan):
     if re.search(r"\bmigrations?\b", plan, re.I) and not any(x.lower().startswith("production:") for x in non_goals):
         raise Refused("PLAN.md has migrations and GOAL.md's Non-goals have no `production:` line. Write `production: no "
                       "production deployment, database, address or data` when merging into main changes nothing in production; "
-                      "otherwise say what it changes there, and those merges are Dorian's (GA-014)")
+                      "otherwise say what it changes there, and those merges need a checked backup (GA-014, GA-015)")
     return kept
 
 

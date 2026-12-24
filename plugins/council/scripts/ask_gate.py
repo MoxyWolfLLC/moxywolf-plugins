@@ -50,14 +50,14 @@ STOPS = {
 
 # DC-004.2: the one list of what is Dorian's to answer. Inside an approved goal it's the lead's (DC-004.10).
 RESERVED = {
-    "delete": "deleting files, data, branches or records",
-    "secret": "credentials and keys",
+    "delete": "erasing stored data or records, or deleting files or branches outside the work Dorian asked for (GA-015)",
+    "secret": "who or what gets access, or a secret value only Dorian has; creating or changing a secret for the work is approved, its value never shown (GA-015)",
     "deploy": "a deploy",
     "spend": ("a purchase, a subscription or a new paid service, or a cost past a limit Dorian set in Dorian's own words; not another "
-              "review round, a model call on work he asked for, or a limit or estimate an agent chose"),
+              "review round, a model call on work he asked for, or a limit or estimate an agent chose. Inside the monthly limits in Projects/_shared-memory/spending-limits.md it's approved (GA-015)"),
     "public": "anything published or sent outside MoxyWolf",
-    "production": "migrations, loads, writes to production data",
-    "release": "a Release Owner decision (GA-010 to GA-012), a merge with a review finding still open (never another review round), a CODEOWNERS approval, a closed-lane merge that no approved goal covers (GA-014)",
+    "production": "loads and writes to production data; a reviewed migration that erases nothing, with a checked backup, is approved (GA-015)",
+    "release": "a Release Owner decision (GA-010 to GA-012), a merge with a review finding still open (never another review round), a CODEOWNERS approval, a closed-lane merge that neither an approved goal nor Dorian's request for the work covers (GA-014, GA-015)",
     "design": "approving, editing or declining a design amendment (/gstack-build Step 2)",
     "waiver": "anything a rule says needs Dorian's words verbatim, such as check_ledger.py retire",
 }
@@ -127,7 +127,7 @@ def approval(scope, log=None):
 
 def approve(scope, words, said_at, log):
     """Write the approval line through the team writer when it sits beside the log, else in its schema."""
-    row = {"skill": "council:lead", "tier": "high-stakes", "action": f"Approve goal {scope} (DC-004.10)",
+    row = {"skill": "council:lead", "tier": "high-stakes", "action": f"Approve {scope} (DC-004.10, GA-015)",
            "target": scope, "decision": "signed", "approver": APPROVER, "requested_at": said_at,
            "outcome": "reserved decisions inside the scope are the lead's", "note": words}
     os.makedirs(os.path.dirname(os.path.abspath(log)), exist_ok=True)

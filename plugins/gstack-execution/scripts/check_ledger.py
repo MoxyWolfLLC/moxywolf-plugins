@@ -341,13 +341,21 @@ def seal_receipt(log):
 def find_run(repo, run_id, root):
     """EV-014.3: (line, ledger file) for run_id on this repository's ledger, any branch, or (None, None).
     Matched on repo_id, not on the directory name, which can collide."""
+    return next(((r, f) for r, f in _runs(repo, root) if r.get("id") == run_id), (None, None))
+
+
+def runs_for(repo, root):
+    """GA-015: every run on this repository's ledger, any branch."""
+    return [r for r, _ in _runs(repo, root)]
+
+
+def _runs(repo, root):
     base = Path(root) / "ledger" / repo_key(repo)
     rid = repo_id(repo)
     for f in sorted(base.rglob("*.jsonl")) if base.is_dir() else ():
         for r in read(f):
-            if r.get("id") == run_id and r.get("repo") == rid and r.get("kind") != "retire":
-                return r, f
-    return None, None
+            if r.get("repo") == rid and r.get("kind") != "retire":
+                yield r, f
 
 
 def cmd_open_issues(repo, branch):
