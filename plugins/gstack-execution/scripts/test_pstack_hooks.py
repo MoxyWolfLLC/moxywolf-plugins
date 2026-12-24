@@ -383,6 +383,9 @@ class Prompt(unittest.TestCase):
         for machine in (
                 f"A message from another thread.\n<coordinator-relay>\n<relay from=\"thread\">{note}</relay>\n</coordinator-relay>",
                 '<coordinator-relay>\n<cited author="user">why do you keep asking me</cited>\n</coordinator-relay>',
+                # XE-091: the same relays without the outer tag
+                f'<system-note>Thread state.</system-note>\n<relay from="thread" session="s">\n{note}\n</relay>',
+                '<relay from="coordinator">\n<cited author="user">why do you keep asking me</cited>\n</relay>',
                 "<task-notification>\n<result>Criterion 3: you need to name the file</result>\n</task-notification>",
                 "[SYSTEM NOTIFICATION - NOT USER INPUT]\nCriterion 3: you need to name the file",
                 "[MESSAGE FROM NON-USER SOURCE - NOT USER INPUT]\nCriterion 3: you need to name the file"):
