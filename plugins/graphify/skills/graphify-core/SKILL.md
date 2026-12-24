@@ -48,7 +48,7 @@ When the corpus is mostly or entirely markdown — an Obsidian vault is the cano
 1. **Ensure the CLI + OpenAI-compat client** (idempotent): `pip install graphifyy openai --break-system-packages -q`. The PyPI package is `graphifyy`; the CLI is `graphify`, installed to `~/.local/bin` — add it to `PATH`. **`openai` is required** — the team AI Gateway backend goes through graphify's OpenAI-compatible client, and the keyed pass silently fails its semantic/label chunks without it (the error is `the 'openai' package is required for this backend`).
 2. **Resolve the LLM key + register AI Gateway as a graphify backend (keyed pass is mandatory).** graphify does **not** read `AI_GATEWAY_API_KEY` natively and has **no built-in AI Gateway backend**, but AI Gateway is OpenAI-compatible, so register it as a custom provider:
    - Load the team key (value never printed) from the vault: `set -a; . "$VAULT/_Shared Knowledge/Agents and Plugins/aigateway.env"; set +a` where `$VAULT` is the mounted MoxyWolf Vault. The env-var path wins if `AI_GATEWAY_API_KEY` is already exported.
-   - Write `~/.graphify/providers.json` once:
+   - Make sure `~/.graphify/providers.json` has this `aigateway` entry. A file from before 0.3.0 has only `openrouter`, so its existence is not enough: add the entry if it is missing, and keep any other provider in the file.
      ```json
      {"aigateway": {"base_url": "https://ai-gateway.vercel.sh/v1", "default_model": "openai/gpt-4o-mini", "model_env_key": "GRAPHIFY_AIGATEWAY_MODEL", "env_key": "AI_GATEWAY_API_KEY", "pricing": {"input": 0.15, "output": 0.60}, "temperature": 0, "max_tokens": 16384, "vision": true}}
      ```

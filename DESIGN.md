@@ -4864,7 +4864,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 4. ME-004 criterion 1 now reads: `gateway_dispatch.py` adds `"providerOptions": {"gateway": {"caching": "auto"}}` to an `anthropic/` job unless the job sets `"cache": false`. Criterion 2's numbers come from the gateway's `usage.prompt_tokens_details.cached_tokens` (read) and `usage.cache_creation_input_tokens` (write). The rest of ME-004 holds.
 5. Tests: `test_gateway_dispatch.py` holds the address, the old model names, the caching field and criterion 2, and `test_convert_key.py` holds `convert.py`'s address and key. Each changed plugin moves its version at its sites, and the marketplace version moves.
 
-**Limits:** an n8n copy of the workflow that was imported earlier keeps calling OpenRouter until someone imports the new file and gives it a gateway credential. A `~/.graphify/providers.json` written earlier keeps its old `openrouter` entry until the new block is written.
+**Limits:** an n8n copy of the workflow that was imported earlier keeps calling OpenRouter until someone imports the new file and gives it a gateway credential. A `~/.graphify/providers.json` written earlier has only an `openrouter` entry; the graphify skill adds the new one the next time it runs, and leaves the old one.
 
 **Not in this item:** gstack-execution (XE-089); daily-briefings, whose one mention only says which vault folder a file sits in; removing the OpenRouter key from the vault; the glossary extractor's own repository, which moves in its own pull request.
 
