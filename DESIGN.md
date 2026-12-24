@@ -4909,8 +4909,8 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Acceptance criteria**
 
-1. A prompt that carries a relay with a sender and no outer tag logs nothing, whether the relay holds another session's note or quotes a person. The test is in `plugins/gstack-execution/scripts/test_pstack_hooks.py`, and it fails at `9548a949`.
-2. A plain prompt, and the triggering message of a wake marked human and principal, are still logged as in XE-082.
+1. A prompt that isn't a wake and carries a relay with a sender and no outer tag logs nothing, whether the relay holds another session's note or quotes a person. The test is in `plugins/gstack-execution/scripts/test_pstack_hooks.py`, and it fails at `9548a949`.
+2. A plain prompt, and the triggering message of a wake marked human and principal, are still logged as in XE-082, whatever the wake also carries.
 
 **Limits:** a new kind of envelope is still logged until it's added to the list. A person who pastes a relay into a plain prompt has that prompt skipped, as already happens with the outer tag.
 
