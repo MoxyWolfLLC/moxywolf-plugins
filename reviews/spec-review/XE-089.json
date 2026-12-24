@@ -1,0 +1,81 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "72e6dac231dd4a7790106954bfaf1108",
+  "doc": "DESIGN.md",
+  "item": "XE-089",
+  "scope_sha256": "a55c5cd0303877f3c9347e17d6955e0cd540397c9f496411129891e746725950",
+  "reviewed_at": "2026-12-24T17:10:31+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 5052,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9975,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9975,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9975,
+      "cache_creation_input_tokens": 5092,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 5092,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 12479,
+      "output_tokens": 3533,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 939,
+      "cache_read_input_tokens": 15067,
+      "cache_creation_input_tokens": 530,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 530,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 25042,
+    "write": 15597
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-089.4",
+        "XE-089.1"
+      ],
+      "question": "Criterion 4 grants `ai-gateway.vercel.sh` and the `aigateway-` reviewers to every goal run started with this version. It relies on a Release Owner decision 'quoted under Status', and the plan has no Status section or quote. Criterion 1 says a grant names where code may go. What recorded authorization covers sending goal-run review code to AI Gateway, and where is it quoted?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-089.4",
+        "Limits"
+      ],
+      "question": "A goal run under way has its scripts updated to this version. The `openrouter-` reviewers are gone, and it has no AI Gateway grant until a new row is added. Does it finish 'on that copy over OpenRouter', as Limits says, or are its reviews unavailable until a grant row is added, as criterion 4 says?"
+    }
+  ]
+}
