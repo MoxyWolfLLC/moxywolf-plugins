@@ -4819,7 +4819,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-088 – The rule hook works on an installed copy, and says so when it can't read a rule
 
-**Status:** building. The Release Owner, 2026-12-23: "How is this correction going to go in the system so you stop being stupid?" On 2026-12-24 the hook was first tried on an installed copy, and it refused nothing.
+**Status:** done on merge of #565. The Release Owner, 2026-12-23: "How is this correction going to go in the system so you stop being stupid?" On 2026-12-24 the hook was first tried on an installed copy, and it refused nothing.
 
 **Spec:** Claude's plugin installer rewrites the frontmatter of some files. In one rule file it wrote each list with one item to a line, which is the same YAML but not the one JSON value per line that `rules.py` reads. `load()` raised on that file, `hook_main()` treats any error as "allow", and so the shared hook checked nothing on every installed copy, from 0.162.0 to 0.166.0. The tests ran on the repository's files and passed. After this item both forms load, an unreadable file costs only its own rule, and the hook names it.
 
