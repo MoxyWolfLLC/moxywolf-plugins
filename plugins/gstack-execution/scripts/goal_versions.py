@@ -164,6 +164,8 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
         raise Refused(f"{', '.join(held)} holds retained content: back it up and move it; a goal with it never starts over")
     if any(holds != "test" for _, _, holds in resources):
         raise Refused("each resource holds `test` or `retained` content")
+    if any(not n.strip() for n, _, _ in resources):
+        raise Refused("a resource has no name; name each one so it can be found")
     if len({n for n, _, _ in resources}) != len(resources):
         raise Refused("two resources have the same name; name each one so it can be found")
     if spent == "unknown":
@@ -212,6 +214,8 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
             raise Refused(f"{dropped} isn't on origin; push the failed item's branch first")
         if git(repo, "merge-base", "--is-ancestor", tip, old, ok=True) is None:
             raise Refused(f"{dropped} doesn't hold everything on {branch}; the kept version must")
+        if begun in git(repo, "log", "--format=%s", old).splitlines():
+            raise Refused(f"{goal_id} already started over once ({dropped} holds that restart); end the goal and report it")
         if git(repo, "rev-parse", "-q", "--verify", f"{old}:goals/{goal_id}", ok=True) != git(repo, "rev-parse", f"{start}:goals/{goal_id}"):
             raise Refused(f"goals/{goal_id}/ at {dropped or branch} isn't the one on {base}, and a build never edits its own goal; put it back in a new commit first")
         mine = [ref for ref in ("HEAD", f"refs/heads/{branch}") if git(repo, "rev-parse", "-q", "--verify", ref, ok=True)
