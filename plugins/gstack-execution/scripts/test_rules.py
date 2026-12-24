@@ -54,8 +54,8 @@ class Bundle(unittest.TestCase):
                 p.write_text(re.sub(r'^([\w-]+): (\[.+\])$', lambda m: m[1] + ":" + "".join(f"\n- {json.dumps(v, ensure_ascii=False)}" for v in json.loads(m[2])),
                                     p.read_text(encoding="utf-8"), flags=re.M), encoding="utf-8")
             self.assertIn('\nx-moxywolf-terms:\n- "allowed_tools"\n', (copy / "rules/a-review-that-can-t-use-codex-uses-openrouter.md").read_text(encoding="utf-8"))
-            self.assertEqual(R.load(copy / "rules"), R.load())
             self.assertIn("parse-vault-env-files-never-source-them.md", run())
+            self.assertEqual(R.load(copy / "rules"), R.load())
             (copy / "rules/broken.md").write_text("---\ntype: >\n  Rule\n---\n")
             out = json.loads(run())
             self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")   # one bad file costs one rule
