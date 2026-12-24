@@ -201,5 +201,140 @@ class Hook(unittest.TestCase):
         self.assertIn("rules hook", r.stderr)
 
 
+class AskedInAPost(unittest.TestCase):
+    """XE-084. The three posts that asked the owner about a merge and offered to leave work unfinished, with
+    names, links and amounts replaced and the wording kept."""
+    QUESTION = """**Still working**
+- [Build the import](#t1): stage 6 of 10. The screens are written and are being tested.
+
+**Needs you, no rush**
+- [Stop goals asking me to merge](#t2): can I spend up to $20 in total to finish [PR 12](https://example.com/12), which saves a failed build as a version and starts over?
+  - **If yes:** one design check, one last review, then the merge if the review is clean. $8 is spent, and I expect about $15 in all.
+  - **If no:** it stays unmerged, and nothing breaks.
+
+I recommend yes, because both earlier reviews found real problems and those are fixed. Please answer here in words."""
+    PARKED = """You did correct it, and the merge never needed you. I should have left it out of the question. Once PR 12's review is clean, I merge it myself.
+
+You don't have to answer. PR 12 stays parked at $8, nothing breaks without it, and the import carries on. If you do want it finished, just tell me I can spend up to $20 on it."""
+    TYPED = """Please reply "yes, up to $20" if you want [pull request 12](https://example.com/12) finished: one design check, one last review, and the merge if it's clean.
+
+$8 is spent; I expect about $15. I recommend yes, though nothing breaks if it waits. Please type it, because I can't pass on a tap."""
+    MERGE = "rules/the-agent-merges-the-reviewed-head.md"
+    PARK = "rules/finish-work-dorian-asked-for-never-offer-to-park-it.md"
+    COUNCIL = "rules/questions-that-aren-t-dorian-s-go-to-the-council-not-to-him.md"
+
+    def post(self, text):
+        return fire(event("mcp__hearthbot__post_message", "message", text, ""))
+
+    def test_the_post_that_asked_for_money_and_named_the_merge_is_refused(self):
+        self.assertIn("rules/", self.post(self.QUESTION))
+        self.assertIn(self.MERGE, self.post(self.QUESTION.replace("starts over?", "starts over? (reserved: spend)")))
+        self.assertIn(self.MERGE, self.post(self.TYPED))
+        for other in ("It changes no code and is ready for you to review and merge.",
+                      "Two things still wait on you:\n- Review and merge PR 12.\n- Pick a date."):
+            self.assertIn(self.MERGE, self.post(other), other)
+
+    def test_the_post_that_offered_to_leave_it_parked_is_refused(self):
+        self.assertIn(self.PARK, self.post(self.PARKED))
+
+    def test_an_untagged_question_is_refused_and_a_quoted_one_is_not(self):
+        self.assertIn(self.COUNCIL, self.post("The two layouts both work. Which one do you prefer?"))
+        for ok in ('You asked "why is it slow?" The index was missing.', "It's at https://example.com/a?b=1 now.",
+                   "> Which one?\n\nThe first one.", "The call is `x ? y : z`."):
+            self.assertEqual(self.post(ok), "", ok)
+
+    def test_an_ordinary_spending_question_and_a_plain_report_go_through(self):
+        for ok in ("Can I spend up to $20 in total on PR 12, past your $10 limit? (reserved: spend) $8 is spent.",
+                   "[Stop goals asking me to merge](#t2): can I spend $5 past your limit? (reserved: spend)",
+                   "PR 12 is merged. The import is live.",
+                   "The import waits on the vendor's file. I'll tell you when it's in.",
+                   "Once PR 12's review is clean, I merge it myself.",
+                   "I merge PR 12 once its review is clean.\n\nCan I spend $5 past your limit? (reserved: spend)",
+                   "Please approve PR 12 on GitHub, because it changes a protected file. I merge it after that. (reserved: release)"):
+            self.assertEqual(self.post(ok), "", ok)
+
+    def test_a_tag_is_read_as_the_ask_gate_reads_it(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "council" / "scripts"))
+        import ask_gate
+        bundle = R.load()
+        marks = [f"{close}{gap}({kind}:{a}{value}{b})" for close in ("", "**", '"') for gap in ("", " ", "\t", "\n")
+                 for kind in ("reserved", "escalated", "Reserved") for a in ("", " ", "\t ", "\n")
+                 for value in ("spend", "release", "Release", "money", "unrun", "") for b in ("", " ", "\n")]
+        for mark in marks:
+            text = "Can I spend $5 on the merge?" + mark
+            tag = ask_gate.TAG.match(text, text.index("?") + 1)
+            hits = " ".join(n for n, _ in R.refused(bundle, event("mcp__hearthbot__post_message", "message", text, "")))
+            self.assertEqual("questions-that-aren-t" not in hits, bool(tag and ask_gate.valid(tag)), repr(text))
+            self.assertEqual("the-agent-merges" not in hits, mark.lstrip("*\" \t\n").startswith("(reserved:")
+                             and mark.split(":")[1].strip(" \t\n)") == "release", repr(text))
+
+    def test_a_question_mark_with_no_space_after_it_still_asks(self):
+        for bad, rule in (("Can I proceed?Thanks.", self.COUNCIL), ("Should I merge?Thanks.", self.MERGE),
+                          ("Should it stay parked?Thanks.", self.PARK), ("Yes?/No", self.COUNCIL), ("Really?1 or 2", self.COUNCIL)):
+            self.assertIn(rule, self.post(bad), bad)
+        for ok in ("The path is /search?q=x now.", "It's at example.com?q=x&why=1 now.", "It's at localhost:3000/a?b=1%20c."):
+            self.assertEqual(self.post(ok), "", ok)
+
+    def test_a_phrase_counts_over_a_line_break_and_in_bold(self):
+        for bad, rule in (("Please\napprove the merge.", self.MERGE), ("Please **approve** the merge.", self.MERGE),
+                          ("I need your _yes_ for the _merge_.", self.MERGE), ("Tell\n  me, then I **merge**.", self.MERGE),
+                          ("It stays **parked**. **If you do want it\nfinished**, say so.", self.PARK),
+                          ("Nothing\nbreaks, so let *me* know.", self.PARK)):
+            self.assertIn(rule, self.post(bad), bad)
+        for ok in ("Please\n\napprove PR 12 on GitHub. It's a protected file.", "I emerge now. Tell me more about it."):
+            self.assertEqual(self.post(ok), "", ok)
+
+    def test_links_addresses_code_and_quotes_count_for_no_check(self):
+        for ok in ("[Please reply](https://example.com). I merge PR 12 now.",
+                   "[Please reply](https://example.com). The old plan said to abandon it.",
+                   "The call is ``x ? y : z``.", "The call is ``a `b` ? c``.",
+                   "You asked \u2018Which one?\u2019 I chose the first.", "You asked 'Which one?' I chose the first.",
+                   "You asked 'why don't we?' The index was missing.",
+                   "It's at https://example.com/report?-view=full now.", "It's at example.com/report?-view=full now.",
+                   "See [the report](https://example.com/a?-b) for it.",
+                   "The result is at https://example.com/search?q=why? now.", "It's at https://example.com/search?? now.",
+                   "The result is at https://example.com/search?q=why?.",
+                   "The result is at https://example.com/search?q=why?\nwith full details.",
+                   "[Please reply][r]. I merge PR 12 now.\n\n[r]: https://example.com",
+                   "[Please reply][]. I merge PR 12 now.\n\n[please reply]: https://example.com",
+                   "[Please reply]. I merge PR 12 now.\n\n[Please reply]: https://example.com/a?-b",
+                   "    Which option?\n", "The code:\n\n    Please approve the merge.\n\n    a ? b : c\n\nIt runs.",
+                   "\tWhich option?", "- One\n\n      Which option?",
+                   "# Example\n    Which option?\n", "# Example\n    Please approve the merge.\n", "Example\n---\n    Which option?",
+                   "- # Example\n      Which option?", "-     Which option?", "```\nx\n```\n    Which option?",
+                   "[r]: https://example.com\n    Which option?",
+                   "[Please reply][r]. I merge PR 12 now.\n\n[r]:\n  https://example.com",
+                   "[Please reply][r]. I merge PR 12 now.\n\n[a]: b\n[r]: <https://example.com/a b>\n  'A title'",
+                   "[Please\nreply][r]. I merge PR 12 now.\n\n- [r]: https://example.com",
+                   "[Please \\] reply][r]. I merge PR 12 now.\n\n[r]: https://example.com",
+                   "```\n    ```\nWhich option?\n```", "- a\n  ```\n      ```\n  Which option?\n  ```",
+                   "[Please reply][r]. I merge PR 12 now.\n\n-\t[r]:\thttps://example.com",
+                   "[Please\nreply](https://example.com). I merge PR 12 now."):
+            self.assertEqual(self.post(ok), "", ok)
+        for bad, rule in (("Please approve the merge. [notes (reserved: release)](https://example.com)", self.MERGE),
+                          ("Please approve the merge, as in `(reserved: release)`.", self.MERGE),
+                          ("Please approve the merge. [notes (reserved: release)][r]\n\n[r]: https://example.com", self.MERGE),
+                          ("Please approve the merge. [notes (reserved: release)][r]\n\n[r]:\nhttps://example.com", self.MERGE),
+                          ("Please approve the merge. [notes (reserved: release)][r]\n\n[r]:\thttps://example.com", self.MERGE),
+                          ("Please confirm it stays parked. [notes (escalated: unrun)][r]\n\n[r]:\thttps://example.com", self.PARK),
+                          ("One\n    ```\nCan I go on?", self.COUNCIL),
+                          ("Please approve the merge. [notes\n(reserved: release)](https://example.com)", self.MERGE),
+                          ("Please approve the merge.\n# Example\n    (reserved: release)", self.MERGE),
+                          ("Please approve the\n[merge]: now", self.MERGE),
+                          ("- One\n  - Two\n\n  Three.\n\n    Can I go on?", self.COUNCIL),
+                          ("Please confirm it stays parked. [notes (escalated: unrun)][r]\n\n[r]: https://example.com", self.PARK),
+                          ("Please approve the merge. [Notes (reserved: release)]\n\n[notes (reserved: release)]: https://example.com", self.MERGE),
+                          ("[Note]: please approve the merge.", self.MERGE), ("Please approve the [merge].", self.MERGE), ("Please approve\n    the merge.", self.MERGE),
+                          ("Please approve the merge.\n\n    (reserved: release)", self.MERGE),
+                          ("1. The import works.\n\n    Can I go on?", self.COUNCIL), ("- One\n    - Can I go on?", self.COUNCIL),
+                          ("Please confirm that PR 12 stays parked. [notes (escalated: unrun)](https://example.com)", self.PARK),
+                          ("Please look at this\n> quoted line\nand tell me if I merge it.", self.MERGE),
+                          ("Is it https://example.com/a?", self.COUNCIL), ("Is it https://example.com/a?b=1? I can't tell.", self.COUNCIL),
+                          ("Is it https://example.com/a?b=1?\nI can't tell.", self.COUNCIL), ("Is it [this one](https://example.com/a)?", self.COUNCIL),
+                          ("You asked 'why?' Which one do you want?", self.COUNCIL),
+                          ("It's the agents' choice. Isn't it?", self.COUNCIL)):
+            self.assertIn(rule, self.post(bad), bad)
+
+
 if __name__ == "__main__":
     unittest.main()
