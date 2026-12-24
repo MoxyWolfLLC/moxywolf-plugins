@@ -61,7 +61,7 @@ FENCE = re.compile(r"^(```|~~~).*?^\1", re.S | re.M)
 QUOTED = re.compile(r"""(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)|^[ \t]*>.*$|"[^"\n]*"|\u201c[^\u201d\n]*\u201d"""
                     r"""|\u2018(?:[^\u2019\n]|\u2019(?=\w))*\u2019|(?<!\w)'(?:[^'\n]|(?<=\w)'(?=\w))*'(?!\w)"""
                     r"""|\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\((?:[^()\n]|\([^()\n]*\))*\)"""
-                    r"""|(?:https?://|(?<![\w.-])[\w-]+(?:\.[\w-]+)+/)\S*(?:[^\s?.,!;:*_)\]"'\u201d\u2019]|\?(?=[.,;:]|[ \t]+[a-z]))""", re.M)
+                    r"""|(?:https?://|(?<![\w.-])[\w-]+(?:\.[\w-]+)+/)\S*(?:[^\s?.,!;:*_)\]"'\u201d\u2019]|\?(?=[.,;:]|(?:[ \t]+|[ \t]*\n[ \t]*)[a-z]))""", re.M)
 SHELLS = ("Bash", "mcp__remote-devices__device_bash", "mcp__remote-devices__Desktop_Commander__start_process")
 MESSAGES = ("mcp__hearthbot__post_message", "SendUserMessage")
 
