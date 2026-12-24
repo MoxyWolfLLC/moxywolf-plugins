@@ -275,7 +275,7 @@ $8 is spent; I expect about $15. I recommend yes, though nothing breaks if it wa
                           ("Please approve the merge. [notes (reserved: release)][r]\n\n[r]: https://example.com", self.MERGE),
                           ("Please confirm it stays parked. [notes (escalated: unrun)][r]\n\n[r]: https://example.com", self.PARK),
                           ("Please approve the merge. [Notes (reserved: release)]\n\n[notes (reserved: release)]: https://example.com", self.MERGE),
-                          ("Please approve the [merge].", self.MERGE), ("Please approve\n    the merge.", self.MERGE),
+                          ("[Note]: please approve the merge.", self.MERGE), ("Please approve the [merge].", self.MERGE), ("Please approve\n    the merge.", self.MERGE),
                           ("Please approve the merge.\n\n    (reserved: release)", self.MERGE),
                           ("1. The import works.\n\n    Can I go on?", self.COUNCIL), ("- One\n    - Can I go on?", self.COUNCIL),
                           ("Please confirm that PR 12 stays parked. [notes (escalated: unrun)](https://example.com)", self.PARK),

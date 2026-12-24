@@ -62,6 +62,9 @@ QUOTED = re.compile(r"""(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)|^
                     r"""|\u2018(?:[^\u2019\n]|\u2019(?=\w))*\u2019|(?<!\w)'(?:[^'\n]|(?<=\w)'(?=\w))*'(?!\w)"""
                     r"""|\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\((?:[^()\n]|\([^()\n]*\))*\)"""
                     r"""|(?:https?://|(?<![\w.-])[\w-]+(?:\.[\w-]+)+/)\S*(?:[^\s?.,!;:*_)\]"'\u201d\u2019]|\?(?=[.,;:]|(?:[ \t]+|[ \t]*\n[ \t]*)[a-z]))""", re.M)
+ITEM = re.compile(r" *(?:[-*+]|\d+[.)]) +")
+REF = re.compile(r"^ {0,3}\[([^\[\]\n]+)\]:[ \t]*\S+(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*$", re.M)   # [name]: address "title"
+LABEL = re.compile(r"\[([^\[\]\n]+)\](?:\[([^\[\]\n]*)\])?(?!\()")   # [text][name], [name][] or [name]
 SHELLS = ("Bash", "mcp__remote-devices__device_bash", "mcp__remote-devices__Desktop_Commander__start_process")
 MESSAGES = ("mcp__hearthbot__post_message", "SendUserMessage")
 
@@ -284,6 +287,27 @@ def apply(shared, proposals, items_path, bundle=BUNDLE, out=TABLE):
     return paths + [str(out)]
 
 
+def prose(text):
+    """XE-084: the text with \\0 for whatever isn't the writer's own words: indented code and reference links here, the rest in QUOTED."""
+    out, column, blank, code = [], 0, True, False   # column: where the open list item's own text starts
+    for line in text.split("\n"):
+        bare = line.expandtabs(4)
+        indent, item = len(bare) - len(bare.lstrip()), ITEM.match(bare)
+        if not bare.strip():
+            blank = True
+        elif indent >= column + 4 and (blank or code):
+            line, blank, code = "\0", False, True
+        else:
+            column = item.end() if item else column if indent >= column or not blank else 0
+            blank = code = False
+        out.append(line)
+    text = "\n".join(out)
+    names = {" ".join(n.lower().split()) for n in REF.findall(text)}
+    text = REF.sub("\0", text)
+    text = LABEL.sub(lambda m: "\0" if " ".join((m[2] or m[1]).lower().split()) in names else m[0], text)
+    return QUOTED.sub("\0", text)
+
+
 def refused(rules, hook):
     """Every (rule name, rule) that this tool call breaks, so one rewrite can mend them all."""
     tool, inp = hook.get("tool_name") or "", hook.get("tool_input") or {}
@@ -300,7 +324,7 @@ def refused(rules, hook):
         f = r.get(X + "forbids")
         if f and f["in"] == kind and re.search(f.get("path", ""), path):
             seen = FENCE.sub("", text) if f.get("skip-fences") else text
-            if re.search(f["pattern"], QUOTED.sub("\0", seen) if f.get("skip-quotes") else seen, re.M):
+            if re.search(f["pattern"], prose(seen) if f.get("skip-quotes") else seen, re.M):
                 hits.append((n, r))
     return hits
 
