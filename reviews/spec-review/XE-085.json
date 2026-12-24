@@ -1,0 +1,82 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "7d36622083c641a9ba301cb2d105c985",
+  "doc": "DESIGN.md",
+  "item": "XE-085",
+  "scope_sha256": "ca94e5e5357df18b9f6eea034a2e071317068d703b38ef1a5e6588f368146c96",
+  "reviewed_at": "2026-12-24T15:50:51+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 3152,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9230,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9230,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9230,
+      "cache_creation_input_tokens": 3192,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3192,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11571,
+      "output_tokens": 3342,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1777,
+      "cache_read_input_tokens": 12422,
+      "cache_creation_input_tokens": 695,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 695,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 21652,
+    "write": 13117
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-085 Complexity",
+        "XE-085.1",
+        "XE-085.4"
+      ],
+      "question": "Complexity's 'Direct use' omits the /gstack-* skills, the peer-review contract, and the council's lead.md and README.md that XE-085.1 and XE-085.4 edit. Is the Direct use list exhaustive? If it is, those criteria exceed it."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-085.3",
+        "XE-085.1"
+      ],
+      "question": "XE-085.3 says 'A goal still ends as before at either stop' while the brief's Max review rounds now bounds only one review. Which two stops end the goal? Is it the nine-round stop and the spend cap? Or is the brief's round number still a goal stop? 'A goal's stop in 3' (XE-085.1) is not defined."
+    }
+  ]
+}
