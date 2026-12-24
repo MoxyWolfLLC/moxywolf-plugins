@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "f4ba7093b7cd4567a1f21f450f8c80e8",
+  "review_id": "97d163dafc7046338eb97ad9b1774ad1",
   "doc": "DESIGN.md",
   "item": "XE-084",
-  "scope_sha256": "d88cb9044223dd36592902fdb0769b2c80bc60857620cdc51ca120bbe2bb8556",
-  "reviewed_at": "2026-12-24T02:42:21+00:00",
+  "scope_sha256": "a446ea534fcb4536f69461fe0da1151419783eb5eb530aac2cce334a275ec0ad",
+  "reviewed_at": "2026-12-24T03:02:01+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 3732,
+      "output_tokens": 4469,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 9000,
+      "cache_creation_input_tokens": 9071,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 9000,
+        "ephemeral_5m_input_tokens": 9071,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 9000,
-      "cache_creation_input_tokens": 3772,
+      "cache_read_input_tokens": 9071,
+      "cache_creation_input_tokens": 4509,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 3772,
+        "ephemeral_5m_input_tokens": 4509,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 11217,
-      "output_tokens": 3539,
+      "input_tokens": 11452,
+      "output_tokens": 3401,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,30 +45,46 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1152,
-      "cache_read_input_tokens": 12772,
-      "cache_creation_input_tokens": 417,
+      "output_tokens": 1434,
+      "cache_read_input_tokens": 13580,
+      "cache_creation_input_tokens": 553,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 417,
+        "ephemeral_5m_input_tokens": 553,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 21772,
-    "write": 13189
+    "read": 22651,
+    "write": 14133
   },
   "contradictions": [],
   "ambiguities": [
     {
-      "id": "A1",
+      "id": "A3",
       "requirements": [
-        "XE-084.6",
         "XE-084.1",
+        "XE-084.6"
+      ],
+      "question": "A (reserved: release) tag exempts any paragraph that names a merge, and marks are trusted, not judged. XE-084.6 narrows the release category to owner-only merges. Is the tag a valid exemption for a merge the agent makes itself under DR-113 or GA-014, or only for the merges XE-084.6 lists?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-084.4",
+        "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
+      ],
+      "question": "Are the three 2026-12-23 posts replayed in test_rules.py transcript-derived data? If so, replacing names, links and amounts is regex redaction, which the constraint calls best effort. Do the fixtures need the gitleaks run, the owner's confirmation and a manifest before they are committed, or are posts in a claude.ai Project outside that constraint?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "XE-084.1",
+        "XE-084.6",
         "The pre-merge gate is GitHub's, sized to the stakes"
       ],
-      "question": "The gate constraint says a change whose required checks can't pass (like GO-029) is merged by Dorian under his own login. XE-084.6's `release` category lists only closed-lane merges no approved goal covers, a Release Owner decision (coverage exception included), a rounds exception and a CODEOWNERS approval. Is the checks-can't-pass merge a Release Owner decision, or does the category need a new entry? If neither, a question about it can't carry a truthful `(reserved: release)` tag, and XE-084.1 refuses it."
+      "question": "The gate constraint says a change whose required checks can't pass (like GO-029) is merged by Dorian under his own login. XE-084.6 lists no release-category entry for that merge. May a post asking him to make it carry (reserved: release), or would the hook refuse it?"
     }
   ]
 }
