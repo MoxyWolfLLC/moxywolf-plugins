@@ -19,11 +19,12 @@
 Pinned to OKF 0.3 (open-knowledge-format/open-knowledge-format at dfef2d15). Its section 12.2 leaves typed
 relationships to extension keys, and a consumer must accept broken links and unknown keys, so our keys are
 `x-moxywolf-*` and `check` is what holds them. A rule enters by a person's correction, through
-/correct, never derived from other rules, and `check` refuses one with no outcome: a check that runs, a merge, a proposal to retire it,
-a check still to build, or `judgment`, meaning code can't enforce it.
+/correct, never derived from other rules, and `check` refuses one with no outcome: a check that runs, a merge, a proposal to retire it, the owner's
+own words retiring it, a check still to build, or `judgment`, meaning code can't enforce it.
 
 `forbids` is {"in": "command"|"file"|"message", "pattern": <regex>, "path": <regex, for file>, "miss": <a
-call it must refuse>, "ok": <a near call it must allow>}. test_rules.py fires every miss and ok through
+call it must refuse>, "ok": <a near call it must allow>, "skip-fences" and "skip-quotes": true to leave out
+fenced code, and inline code, quoted words, links and web addresses}. test_rules.py fires every miss and ok through
 hooks.json.
 
 ponytail: each frontmatter value is JSON on one line, which is valid YAML 1.2, so no YAML library; the hook
@@ -48,10 +49,33 @@ TABLE = BUNDLE.parent.parent.parent / "docs/corrections.md"
 X = "x-moxywolf-"
 ACTIONS = {"ask-owner", "build", "change-data", "commit", "debug", "deploy", "design", "merge", "open-review",
            "post", "report", "run-command", "run-goal", "run-review", "use-service", "write-code", "write-prose"}
-OUTCOMES = {"check", "check-to-build", "merged", "retire-proposed", "judgment"}
+OUTCOMES = {"check", "check-to-build", "merged", "retire-proposed", "retired", "judgment"}
+RETIRED = re.compile(r'retired: ".+" \(\d{4}-\d{2}-\d{2}\)')  # XE-083: the owner's words, then the date
 STATUSES = {"enforced", "planned", "prose-only"}
 PLACES = (":(glob)plugins/*/commands/*.md", ":(glob)plugins/*/skills/**/*.md")
 FENCE = re.compile(r"^(```|~~~).*?^\1", re.S | re.M)
+# A line break that stays inside one block: no blank line, list item, heading, quote, fence or masked text comes next.
+SOFT = r"\n(?![ \t]*(?:\n|\Z|(?:[-*+>]|1[.)])[ \t]|#{1,6}[ \t]|```|~~~|(?:---|===)[-=]*[ \t]*(?:\n|\Z)|\0))"
+# XE-084: what a message check leaves out: code (matching backtick runs, inside one paragraph), a quoted line, quoted words on
+# one line (an apostrophe sits inside a word), a link with its text, and a web address. As in GitHub's Markdown, punctuation that
+# ends an address belongs to the sentence, so "Is it https://a.com/b?c=1?" asks; a last ? that the sentence runs on from
+# (a lowercase word or more punctuation follows) is the address's own.
+QUOTED = re.compile(rf"""(?<!`)(`+)(?!`)(?:.|{SOFT})*?(?<!`)\1(?!`)|""" r"""^[ \t]*>.*$|"[^"\n]*"|\u201c[^\u201d\n]*\u201d"""
+                    r"""|\u2018(?:[^\u2019\n]|\u2019(?=\w))*\u2019|(?<!\w)'(?:[^'\n]|(?<=\w)'(?=\w))*'(?!\w)"""
+                    rf"""|\[(?:\\.|[^\[\]\\\n]|{SOFT}|\[[^\[\]\n]*\])*\]\((?:\\.|[^()\\\n]|{SOFT}|\([^()\n]*\))*\)"""
+                    r"""|(?:https?://|(?<![\w.-])[\w-]+(?:\.[\w-]+)+/)\S*(?:[^\s?.,!;:*_)\]"'\u201d\u2019]|\?(?=[.,;:]|(?:[ \t]+|[ \t]*\n[ \t]*)[a-z]))""", re.M)
+# The pieces of Markdown that prose() reads.
+WORDS = rf"(?:\\.|[^\[\]\\\n]|{SOFT})"
+TITLE = rf"""(?:"(?:[^"\n]|{SOFT})*"|'(?:[^'\n]|{SOFT})*'|\((?:[^()\n]|{SOFT})*\))"""
+ITEM = re.compile(r"( *(?:[-*+]|\d{1,9}[.)]))( +)")
+OPENS = re.compile(r" *(`{3,}(?=[^`]*$)|~{3,})")
+APART = re.compile(r" *(?:#{1,6}(?: |$)|(?:- *)+$|(?:\* *){3,}$|(?:_ *){3,}$|\0)")   # a heading, a rule or masked text: no paragraph goes on after it
+REF = re.compile(rf"[ \t]*\[({WORDS}+)\]:[ \t]*(?:{SOFT}[ \t]*)?(?:<[^<>\n]*>|[^\s<]\S*)"   # [name]: address "title"
+                 rf"(?:[ \t]*[ \t\n][ \t]*{TITLE})?[ \t]*(?=\n|\Z)")
+LABEL = re.compile(rf"\[((?:{WORDS}|\[[^\[\]\n]*\])+)\](?:\[({WORDS}*)\])?(?!\()")   # [text][name], [name][] or [name]
+# What prose() smooths at the end, so a phrase reads the same in bold or over a line break: a line break inside a paragraph
+# becomes a space (unless a tag may follow it), and the marks around a bold or italic word go. A tag stays as written.
+PLAIN = re.compile(r"(\((?:reserved|escalated):[^)]*\))|(?<=\S)[ \t]*\n[ \t]*(?=[^\s(])|(?<![^\W_])[*_]+(?=[^\W_])|(?<=[^\W_])[*_]+(?![^\W_])")
 SHELLS = ("Bash", "mcp__remote-devices__device_bash", "mcp__remote-devices__Desktop_Commander__start_process")
 MESSAGES = ("mcp__hearthbot__post_message", "SendUserMessage")
 
@@ -105,6 +129,9 @@ def check(rules):
             say("a merged rule, and only one, names merged-into")
         if (r.get(X + "outcome") == "check") != (r.get(X + "status") == "enforced") or (r.get(X + "outcome") == "check") > bool(r.get(X + "check")):
             say("outcome check, status enforced and a named check go together")
+        retired, words = r.get(X + "outcome") == "retired", r.get(X + "check") or ""
+        if retired != words.startswith("retired:") or retired and not (RETIRED.fullmatch(words) and r.get(X + "status") == "prose-only"):
+            say('a retired rule, and only one, is prose-only with the check `retired: "<the owner\'s words>" (<date>)`')
         f = r.get(X + "forbids")
         if f and (f["in"] not in ("command", "file", "message") or not f["miss"] or not f["ok"] or r[X + "status"] == "prose-only"):
             say("forbids needs in, pattern, miss and ok, on an enforced rule or one reopened by a repeat")
@@ -116,7 +143,7 @@ def lookup(rules, action, repo=None, ref=None):
         raise SystemExit(f"unknown action {action}; one of {', '.join(sorted(ACTIONS))}")
     out = []
     for n, r in rules.items():
-        if action not in r[X + "applies-to"] or r[X + "outcome"] == "merged":
+        if action not in r[X + "applies-to"] or r[X + "outcome"] in ("merged", "retired"):
             continue
         out.append(f"{r['title']} [{r[X + 'outcome']}] ({n}.md)")
         out += [f"  exception to: {rules[t]['title']}" for t in links(r, "exception-to")]
@@ -159,6 +186,8 @@ def absorb(text, bundle=BUNDLE):
         r = {**r, X + "source": source, X + "prose-home": home, X + "check": chk, X + "status": status}
         if status == "planned" and r[X + "outcome"] == "check":
             r[X + "outcome"] = "check-to-build"  # a repeat got past the check
+        if status == "planned" and chk.startswith("retired:"):  # on the text: `apply` absorbs the same row twice
+            r[X + "outcome"], r[X + "check"] = "check-to-build", ""  # corrected again, so back in force
         out[n] = render(r)
     for n, text in out.items():
         (Path(bundle) / f"{n}.md").write_text(text, encoding="utf-8")
@@ -269,8 +298,76 @@ def apply(shared, proposals, items_path, bundle=BUNDLE, out=TABLE):
     return paths + [str(out)]
 
 
+def prose(text):
+    """XE-084: the text with \\0 for whatever isn't the writer's own words. Code blocks and reference links go here, line by
+    line, because they depend on what is open above them; QUOTED takes the rest."""
+    out, names, lists, open_paragraph, fence, inside, at = [], set(), [], False, None, 0, 0   # lists: where each open item's own text starts
+    while at < len(text):
+        end = text.find("\n", at) % (len(text) + 1)
+        line, start, at = text[at:end], at, end + 1
+        bare = line.expandtabs(4)
+        indent = len(bare) - len(bare.lstrip())
+        if fence and bare.strip() and indent < inside:   # the list item that holds the block is over
+            fence = None
+        if fence:
+            closes = bare.strip()
+            fence = None if len(closes) >= len(fence) and not closes.strip(fence[0]) and indent < inside + 4 else fence
+            out.append("\0")
+            continue
+        if not bare.strip():
+            open_paragraph = False
+            out.append(line)
+            continue
+        column = lists[-1] if lists else 0
+        if open_paragraph and indent >= column + 4:   # still the paragraph, whatever the line looks like
+            out.append(line)
+            continue
+        if not open_paragraph or any(p.match(bare) for p in (ITEM, OPENS, APART)):
+            while lists and indent < lists[-1]:
+                lists.pop()
+        column = lists[-1] if lists else 0
+        if indent >= column + 4 and not open_paragraph:
+            out.append("\0")
+            continue
+        item, begins = ITEM.match(bare), 0
+        while item:
+            code = len(item[2]) > 4   # five spaces after the marker: one, then indented code
+            begins = item.end(1) + 1 if code else item.end()
+            lists.append(begins)
+            if code:
+                line = bare = bare[:begins] + "\0"
+            item = ITEM.match(bare, begins)
+        found = None if open_paragraph and not begins else REF.match(text, at_column(text, start, begins))
+        if found:
+            names.add(name(found[1]))
+            out.append("\0")
+            open_paragraph, at = False, found.end() + 1
+            continue
+        opens = OPENS.match(bare, begins)
+        if opens:
+            fence, line, inside = opens[1], "\0", lists[-1] if lists else 0
+        underline = open_paragraph and not bare.strip().strip("=")
+        open_paragraph = not (opens or underline or APART.match(bare, begins))
+        out.append(line)
+    text = LABEL.sub(lambda m: "\0" if name(m[2] or m[1]) in names else m[0], "\n".join(out))
+    return PLAIN.sub(lambda m: m[1] or (" " if "\n" in m[0] else ""), QUOTED.sub("\0", text))
+
+
+def at_column(text, at, column):
+    """The place in the text where a line that starts at `at` reaches a column, tabs counted."""
+    seen = 0
+    while seen < column:
+        seen += 4 - seen % 4 if text[at] == "\t" else 1
+        at += 1
+    return at
+
+
+def name(label):
+    return " ".join(label.casefold().split())
+
+
 def refused(rules, hook):
-    """The (rule name, rule) that this tool call breaks, or None."""
+    """Every (rule name, rule) that this tool call breaks, so one rewrite can mend them all."""
     tool, inp = hook.get("tool_name") or "", hook.get("tool_input") or {}
     if tool in SHELLS:
         kind, path, text = "command", "", inp.get("command") or ""
@@ -279,26 +376,28 @@ def refused(rules, hook):
     elif tool in MESSAGES:
         kind, path, text = "message", "", inp.get("text") or inp.get("message") or ""
     else:
-        return None
+        return []
+    hits = []
     for n, r in rules.items():
         f = r.get(X + "forbids")
         if f and f["in"] == kind and re.search(f.get("path", ""), path):
-            if re.search(f["pattern"], FENCE.sub("", text) if f.get("skip-fences") else text, re.M):
-                return n, r
-    return None
+            seen = FENCE.sub("", text) if f.get("skip-fences") and not f.get("skip-quotes") else text   # prose() reads fences itself
+            if re.search(f["pattern"], prose(seen) if f.get("skip-quotes") else seen, re.M):
+                hits.append((n, r))
+    return hits
 
 
 def hook_main():
     try:
-        hit = refused(load(), json.loads(sys.stdin.read()))
+        hits = refused(load(), json.loads(sys.stdin.read()))
     except Exception as e:  # a broken gate must not stop a session
         print(f"rules hook: {e!r}", file=sys.stderr)
         return 0
-    if hit:
-        n, r = hit
+    if hits:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-              "permissionDecisionReason": f"Standing rule: {r['title']}. {r[X + 'forbids']['do']} (plugins/gstack-execution/rules/{n}.md; "
-                                          "if the rule is wrong here, its pattern is what to fix.)"}}))
+              "permissionDecisionReason": "\n".join(
+                  f"Standing rule: {r['title']}. {r[X + 'forbids']['do']} (plugins/gstack-execution/rules/{n}.md; "
+                  "if the rule is wrong here, its pattern is what to fix.)" for n, r in hits)}}))
     return 0
 
 

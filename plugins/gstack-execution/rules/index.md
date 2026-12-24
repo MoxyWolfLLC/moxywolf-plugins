@@ -2,7 +2,7 @@
 okf_version: "0.3"
 title: "Standing rules"
 description: "Standing rules for agents using these plugins, by the action each applies to. Look one up before that action."
-x-moxywolf-not-corrections: {"85bdffecb229": "a question about a test, not a correction", "cf435562dd0b": "a relayed copy of a message already logged where it was typed", "e799844caa5f": "a relayed copy of a message already logged where it was typed", "c31db2506574": "a relayed copy of a message already logged where it was typed", "09e8696eb227": "a relayed copy of a message already logged where it was typed", "ac793c73b3ad": "another session's note, not the owner's words", "689c3da0df1a": "another session's note, not the owner's words"}
+x-moxywolf-not-corrections: {"85bdffecb229": "a question about a test, not a correction", "cf435562dd0b": "a relayed copy of a message already logged where it was typed", "e799844caa5f": "a relayed copy of a message already logged where it was typed", "c31db2506574": "a relayed copy of a message already logged where it was typed", "09e8696eb227": "a relayed copy of a message already logged where it was typed", "ac793c73b3ad": "another session's note, not the owner's words", "689c3da0df1a": "another session's note, not the owner's words", "526496da8222": "a relayed copy of a line already handled", "698e4e81c8b9": "a note from another session, not the owner"}
 ---
 # Corrections and the checks that enforce them
 

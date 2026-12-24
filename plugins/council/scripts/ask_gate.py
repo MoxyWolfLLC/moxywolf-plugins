@@ -56,7 +56,7 @@ RESERVED = {
     "spend": "any new cost or a budget change",
     "public": "anything published or sent outside MoxyWolf",
     "production": "migrations, loads, writes to production data",
-    "release": "a Release Owner decision (GA-010 to GA-012), a rounds exception, a CODEOWNERS approval, a goal PR into main",
+    "release": "a Release Owner decision (GA-010 to GA-012), a rounds exception, a CODEOWNERS approval, a closed-lane merge that no approved goal covers (GA-014)",
     "design": "approving, editing or declining a design amendment (/gstack-build Step 2)",
     "waiver": "anything a rule says needs Dorian's words verbatim, such as check_ledger.py retire",
 }
