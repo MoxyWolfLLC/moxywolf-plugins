@@ -4844,7 +4844,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-089 – Reviews go through Vercel's AI Gateway, and gstack no longer uses OpenRouter
 
-**Status:** done on merge of #PRNUM. The Release Owner, 2026-12-24: "Replace OpenRouter in our gstack with Vercel's AI Gateway" and "I think we should change the actual plugin to no longer use openrouter."
+**Status:** done on merge of #566. The Release Owner, 2026-12-24: "Replace OpenRouter in our gstack with Vercel's AI Gateway" and "I think we should change the actual plugin to no longer use openrouter."
 
 **Spec:** When Codex is out of credits, a review falls back to GPT and then Gemini over an API. On 2026-12-24 OpenRouter began to refuse GPT for the team's account, so risky changes were being read by Gemini alone. One small request each to GPT, Gemini, DeepSeek and Claude through Vercel's AI Gateway was answered the same day, in the reply shape and with the reported cost this plugin already reads. After this item every API call this plugin made to OpenRouter goes to AI Gateway, with the key gstack's scorers already use, and nothing falls back to OpenRouter.
 
