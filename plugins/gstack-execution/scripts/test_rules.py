@@ -276,12 +276,17 @@ $8 is spent; I expect about $15. I recommend yes, though nothing breaks if it wa
                    "[Please reply][r]. I merge PR 12 now.\n\n[a]: b\n[r]: <https://example.com/a b>\n  'A title'",
                    "[Please\nreply][r]. I merge PR 12 now.\n\n- [r]: https://example.com",
                    "[Please \\] reply][r]. I merge PR 12 now.\n\n[r]: https://example.com",
+                   "```\n    ```\nWhich option?\n```", "- a\n  ```\n      ```\n  Which option?\n  ```",
+                   "[Please reply][r]. I merge PR 12 now.\n\n-\t[r]:\thttps://example.com",
                    "[Please\nreply](https://example.com). I merge PR 12 now."):
             self.assertEqual(self.post(ok), "", ok)
         for bad, rule in (("Please approve the merge. [notes (reserved: release)](https://example.com)", self.MERGE),
                           ("Please approve the merge, as in `(reserved: release)`.", self.MERGE),
                           ("Please approve the merge. [notes (reserved: release)][r]\n\n[r]: https://example.com", self.MERGE),
                           ("Please approve the merge. [notes (reserved: release)][r]\n\n[r]:\nhttps://example.com", self.MERGE),
+                          ("Please approve the merge. [notes (reserved: release)][r]\n\n[r]:\thttps://example.com", self.MERGE),
+                          ("Please confirm it stays parked. [notes (escalated: unrun)][r]\n\n[r]:\thttps://example.com", self.PARK),
+                          ("One\n    ```\nCan I go on?", self.COUNCIL),
                           ("Please approve the merge. [notes\n(reserved: release)](https://example.com)", self.MERGE),
                           ("Please approve the merge.\n# Example\n    (reserved: release)", self.MERGE),
                           ("Please approve the\n[merge]: now", self.MERGE),
