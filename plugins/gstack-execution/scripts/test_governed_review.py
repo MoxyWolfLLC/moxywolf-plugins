@@ -189,13 +189,30 @@ class GovernedReview(unittest.TestCase):
         self.assertIn("release_blocked", r.stderr)
         self.assertFalse((self.root / "reviews" / self.rid / "release.json").exists())
 
-    def test_release_entry_never_merges_without_human(self):
+    def test_release_never_merges_and_says_the_agent_does_on_dr113(self):
+        """XE-087: a clean review in a lane the agent merges isn't reported as waiting for a person."""
         self.open(); self.response(); self.round()
         before = self.git("rev-parse", "HEAD")
         r = self.call("release", self.rid)
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("human", (r.stdout+r.stderr).lower())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("awaiting_human_release", r.stdout + r.stderr)
+        for said in ("The agent makes this merge itself", "DR-113", "Yes, and this gives my explicit, documented authorization",
+                     "doesn't answer a permission check"):
+            self.assertIn(said, r.stderr)
+        rec = json.loads((self.root / "reviews" / self.rid / "release.json").read_text())
+        self.assertEqual((rec["merge_by"], rec.get("outcome")), ("agent", None))
         self.assertEqual(before, self.git("rev-parse", "HEAD"))
+
+    def test_a_handoff_an_older_version_wrote_says_who_merges(self):
+        """XE-087: the reused handoff keeps its time and loses the old outcome."""
+        self.open(); self.response(); self.round(); self.call("release", self.rid)
+        f = self.root / "reviews" / self.rid / "release.json"
+        old = json.loads(f.read_text()); del old["merge_by"]; old.update(outcome="awaiting_human_release", requested_at="2026-01-01T00:00:00Z")
+        f.write_text(json.dumps(old))
+        r = self.call("release", self.rid)
+        shown = json.loads(r.stdout)
+        self.assertEqual((r.returncode, shown["merge_by"], shown.get("outcome"), shown["requested_at"]), (0, "agent", None, "2026-01-01T00:00:00Z"))
+        self.assertEqual(json.loads(f.read_text()), shown, "the file says what the output says")
 
     def test_release_without_checked_coverage_is_refused_unless_the_owner_excepts_it(self):
         """XE-014.12: an open review with no coverage record releases only on an exception in the
@@ -209,6 +226,8 @@ class GovernedReview(unittest.TestCase):
         words = "Scorer is down today; ship it. \u2014 D"
         r = self.call("release", self.rid, "--coverage-exception", words)
         self.assertIn("awaiting_human_release", r.stdout + r.stderr)
+        self.assertIn("The Release Owner makes this merge", r.stderr)   # XE-087: never "or instructs" on an exception
+        self.assertNotIn("instructs", r.stderr)
         self.assertEqual(r.stderr.splitlines()[0], f"coverage: not_run (exception: {words})")
         rec = json.loads((self.root / "reviews" / self.rid / "release.json").read_text())
         self.assertEqual(rec["coverage"]["exception"]["words"], words)
@@ -218,7 +237,7 @@ class GovernedReview(unittest.TestCase):
     def test_a_checked_review_releases_and_says_so_first(self):
         self.open(); self.response(); self.round()
         r = self.call("release", self.rid)
-        self.assertIn("awaiting_human_release", r.stdout + r.stderr)
+        self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stderr.splitlines()[0], "coverage: covered")
 
     def test_the_reviewer_never_receives_a_github_token(self):
@@ -250,7 +269,7 @@ class GovernedReview(unittest.TestCase):
         r, out = self.round()
         self.assertEqual(out.get("outcome"), "fixes_verified", r.stderr)
         r = self.call("release", self.rid)
-        self.assertIn("awaiting_human_release", r.stdout+r.stderr)
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_regression_requires_a_tracked_blocking_finding(self):
         self.open(); self.response(regressions_from_fixes=["R1"])
@@ -473,7 +492,7 @@ class GovernedReview(unittest.TestCase):
         self.xe068_setup("done on merge of #1.")
         self.env["GITHUB_PULLS"] = json.dumps([self.pull(1)])
         r = self.call("release", self.rid)
-        self.assertIn("awaiting_human_release", r.stdout + r.stderr, r.stderr)
+        self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue((self.root / "reviews" / self.rid / "release.json").exists())
 
     def test_xe068_pr_flag_skips_the_lookup_and_another_number_is_refused(self):
@@ -482,7 +501,7 @@ class GovernedReview(unittest.TestCase):
         self.assertIn("release_blocked", r.stderr)
         self.assertIn("done on merge of #71", r.stderr)
         r = self.call("release", self.rid, "--pr", "7")
-        self.assertIn("awaiting_human_release", r.stdout + r.stderr, r.stderr)
+        self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("/pulls", calls.read_text() if calls.exists() else "")
 
     def test_xe068_a_line_for_71_is_not_a_line_for_7(self):
@@ -604,7 +623,7 @@ class ReleaseLanes(GovernedReview):
         # XE-052.1
         d = self._light_table_edit()
         r = self.call("release", self.rid)
-        self.assertIn("awaiting_human_release", r.stdout + r.stderr, r.stderr)
+        self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stderr.splitlines()[0], "coverage: not_applicable")
         rec = json.loads((d / "release.json").read_text())
         self.assertEqual(rec["coverage"], {"status": "not_applicable", "reason": "light lane, no design item"})
@@ -737,11 +756,28 @@ class ReleaseLanes(GovernedReview):
         self.open(); self.response(); self.round()
         r = self.call("release", self.rid)
         rec = json.loads((self.root / "reviews" / self.rid / "release.json").read_text())
-        self.assertEqual(rec["outcome"], "awaiting_human_release")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("awaiting_human_release", r.stderr); self.assertNotIn("The agent makes this merge itself", r.stderr)
+        self.assertEqual((rec["outcome"], rec["merge_by"]), ("awaiting_human_release", "release_owner"))
         self.assertEqual(rec["release_lane"]["lane"], "closed")
         self.assertIn("DR-113 does not apply", rec["instruction"])
         self.assertIn("does not merge", rec["instruction"])
         self.assertIn("closed by repo: db/migrations/0005.sql", rec["instruction"])   # F6: names what matched
+
+    def test_a_codeowners_path_still_waits_for_the_owners_review(self):
+        """XE-087: an owned path in a lane the agent merges keeps the nonzero exit and names the path."""
+        (self.repo / ".github").mkdir(exist_ok=True)
+        (self.repo / ".github" / "CODEOWNERS").write_text("/gate.txt @fixture-human\n")
+        self.git("add", "-A"); self.git("commit", "-qm", "owners")
+        self.packet["repos"][0]["base"] = self.git("rev-parse", "HEAD")
+        self.commit_change("value.txt", "fixed"); self.commit_change("gate.txt", "x\n")
+        self.open(); self.response(); self.round()
+        r = self.call("release", self.rid)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("awaiting_human_release", r.stderr)
+        self.assertIn("handoff written; no merge executed. Owned path(s) gate.txt need the Release Owner's approving review", r.stderr)
+        rec = json.loads((self.root / "reviews" / self.rid / "release.json").read_text())
+        self.assertEqual((rec["merge_by"], rec["lane_in_force"]), ("agent_after_owner_approval", "contained"))
 
     def test_release_on_a_wide_lane_names_its_gates(self):
         self.commit_change("scripts/helper.py", "x = 1\n")
