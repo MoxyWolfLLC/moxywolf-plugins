@@ -322,12 +322,15 @@ def asked_of(f):
 
 
 # GA-015: what a workflow may not gain on an approval. A new secret's name may appear; a permission, a runner of our
-# own, or an event that runs with this repository's rights on someone else's change may not. An anchor, an alias or a
-# tag as a value can hide any of them, and a runner's label is ours unless it's one of GitHub's or an expression.
+# own, or an event that runs with this repository's rights on someone else's change may not. An anchor, an alias, a
+# tag, an escape or a line that runs on inside double quotes can hide any of them, and a runner's label is ours unless
+# it's one GitHub lists or an expression, alone.
+HOSTED = r"""(?:ubuntu-(?:latest|slim|\d\d\.04)(?:-arm)?|windows-(?:latest|20\d\d|2025-vs2026|11-arm)|macos-(?:latest|\d\d)(?:-(?:large|xlarge|intel))?)"""
 RIGHTS = re.compile(r"""[\w-]+["']?\s*:\s*(?:[|>][-+\d]*\s+)?["']?write(?:-all)?\b|\bpull_request_target\b|\bworkflow_run\b|\bself-hosted\b
                         |[\w<-]+["']?\s*:\s+[&*!]\S*
-                        |\bruns-on["']?\s*:\s*(?![\["'\s-]*(?:\$\{\{|(?:ubuntu|windows|macos)-[\w.-]+["'\s]*\]?\s*$))[^\n]*
-                        |\bsecrets\b(?!\s*\.\s*\w|["']?\s*:\s*(?:$|[#{]))|\\(?:x|u|U)[0-9a-fA-F]{2}|!![a-z]+""", re.X | re.M)
+                        |\bruns-on["']?\s*:\s*(?![\["'\s-]*(?:\$\{\{(?:(?!\}\}).)*\}\}|""" + HOSTED + r""")["'\s]*\]?\s*$(?!\n\s*-))[^\n]*
+                        |\bsecrets\b(?!\s*\.\s*\w|["']?\s*:\s*(?:$|[#{]))|\\(?:x|u|U)[0-9a-fA-F]{2}|!![a-z]+
+                        |^[^"\n]*(?:"[^"\n]*"[^"\n]*)*"[^"\n]*\\$""", re.X | re.M)
 LIVE = re.compile(r"\b(?:environment|env|target|name)\b[\s\"':=]*production\b|--prod\b|\bdeploy|\bdb push\b|\bpublish\b", re.I)
 
 
@@ -335,14 +338,46 @@ def is_workflow(f):
     return "/.github/workflows/" in f"/{f}".casefold()
 
 
+def _access(text):
+    """Every line of a workflow that RIGHTS finds something in, by the keys it sits under. A job that sets no
+    `permissions` of its own holds the top-level ones. Refused when the jobs aren't one block each."""
+    under, stack, at, own, jobs = [], [], 0, set(), set()
+    for ln in text.splitlines():
+        m = re.match(r"""((?:\s|-\s)*)["']?([\w-]+)["']?\s*:(?=\s|$)""", ln)
+        if m:
+            stack = [s for s in stack if s[0] < len(m[1])] + [(len(m[1]), m[2])]
+        keys = tuple(k for _, k in stack)
+        if ln[:1] in ("{", "?"):
+            raise Refused("its keys aren't one to a line, so what each part may do can't be read")
+        if keys[:1] == ("jobs",) and ln.strip() and not ln.lstrip().startswith("#"):
+            if len(keys) < 3 and not (m and ln.rstrip().endswith(":")):
+                raise Refused("its jobs aren't written as one block each, so what each may do can't be read")
+            jobs |= {keys[1]} if len(keys) > 1 else set()
+            own |= {keys[1]} if keys[2:] == ("permissions",) else set()
+        under.append((at, keys))
+        at += len(ln) + 1
+    found = Counter()
+    for m in RIGHTS.finditer(text):
+        keys = [k for start, k in under if start <= m.start()][-1]
+        a, z = text.rfind("\n", 0, m.start()) + 1, text.find("\n", m.end())
+        found[keys, " ".join(text[a:z if z >= 0 else None].split())] += 1
+    for (keys, line), n in list(found.items()):
+        if keys[0:1] == ("permissions",):
+            found.update({(("jobs", j) + keys, line): n for j in jobs - own})
+    return found
+
+
 def workflow_problem(path, fork, tip, f):
     """GA-015: why an approval can't open workflow `f`, from its text at the fork point and at `tip`, or None.
     ponytail: a reader of lines, not a YAML parser; the review answers `asked_of(f)` for what it can't see."""
     # a `#` after a quote may be inside it, so what follows is read, not dropped as a comment
     old, new = ("\n".join(ln if re.search(r"""["'].*\s#""", ln) else _code(ln) for ln in (ge.at(path, at, f) or "").splitlines()) for at in (fork, tip))
-    gained = Counter(" ".join(m.split()) for m in RIGHTS.findall(new)) - Counter(" ".join(m.split()) for m in RIGHTS.findall(old))
+    try:
+        gained = _access(new) - _access(old)
+    except Refused as e:
+        return f"{f} can't be judged: {e}, and access is the Release Owner's call"
     if gained:
-        return f"{f} gains {', '.join(sorted(gained))}, and access is the Release Owner's call"
+        return f"{f} gains {', '.join(sorted({line for _, line in gained}))}, and access is the Release Owner's call"
     if new and not re.search(r"^permissions\s*:", new, re.M) and (not old or re.search(r"^permissions\s*:", old, re.M)):
         return f"{f} doesn't say what its runs may do in a top-level `permissions:`, and access is the Release Owner's call"
     if live := LIVE.search(new) or LIVE.search(old):

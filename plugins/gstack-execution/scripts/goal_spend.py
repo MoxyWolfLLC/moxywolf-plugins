@@ -16,6 +16,7 @@ when it reported none) and the transport. A subscription CLI, and a metered call
 cost, count against Max calls. Outside a goal run GSTACK_GOAL_LEDGER is unset and record() does
 nothing. The team key's own credit limit at the provider stays the backstop outside the agent.
 """
+import fcntl
 import json
 import os
 import re
@@ -118,17 +119,20 @@ def raises(ledger):
 
 
 def can_raise(ledger, brief_text):
-    """Is this stop one the agent clears itself with `raise`, so nobody is asked?"""
+    """Is this stop one the agent tries `raise` on first? Until a refusal is kept, yes, unless it's Max calls."""
     stop, reasons, totals = status(ledger, brief_text)
-    if not stop or not totals or any("Max calls" in r for r in reasons) or any("refused" in r for r in raises(ledger)):
-        return False
-    try:
-        return all(month_limit(p) for p in totals["spent"])
-    except Refused:
-        return False
+    return bool(stop and totals and not any("Max calls" in r for r in reasons) and not any("refused" in r for r in raises(ledger)))
 
 
 def raise_limit(ledger, brief_text, provider, to, month_spent, why):
+    if not Path(ledger).is_file():
+        raise Refused(f"there's no spend ledger at {ledger}")
+    with open(f"{ledger}.raises", "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)                      # two at once would each find the same room in the month
+        return _raise_limit(f, ledger, brief_text, provider, to, month_spent, why)
+
+
+def _raise_limit(kept, ledger, brief_text, provider, to, month_spent, why):
     stop, reasons, totals = status(ledger, brief_text)
     if not totals:
         raise Refused("; ".join(reasons))
@@ -143,11 +147,9 @@ def raise_limit(ledger, brief_text, provider, to, month_spent, why):
     try:
         system, limit = room(provider, extra, month_spent)
     except Refused as e:
-        with open(f"{ledger}.raises", "a") as f:           # kept, so the run stops and asks instead of waiting here
-            f.write(json.dumps({**row, "refused": str(e)}) + "\n")
+        kept.write(json.dumps({**row, "refused": str(e)}) + "\n")   # so the run stops and asks instead of waiting here
         raise
-    with open(f"{ledger}.raises", "a") as f:
-        f.write(json.dumps({**row, "by": str(to - cap)}) + "\n")
+    kept.write(json.dumps({**row, "by": str(to - cap)}) + "\n")
     return (f"raised this work's limit from ${cap} to ${to}: ${totals['total']} of it is spent, and {system} is at ${month_spent} of "
             f"${limit} this month. Tell the owner the new figure in your next update; don't ask")
 

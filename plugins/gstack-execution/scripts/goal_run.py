@@ -636,8 +636,10 @@ def goal_approval(get, name, path, review, p):
     if others and len((review.get("packet") or {}).get("repos") or ()) > 1:   # one repository can sit in a worktree of another name
         return {"ok": False, "goal": None, "problems": [f"the review's lane is also closed by {', '.join(map(str, others))}"]}
     head = p["head"]["sha"]
-    return gguard.goal_authority({"path": str(path), "head": head}, name, p, get,
-                                 review.get("release_owner"), {head}, (review.get("packet") or {}).get("acceptance_criteria") or ())
+    f = Path(os.environ.get("GSTACK_PEER_REVIEW_DIR") or "", review.get("review_id") or "", "release.json")
+    backup = ((json.loads(f.read_text()) if f.is_file() else {}).get("goal_authority") or {}).get("backup")   # GA-015: what `release` checked
+    return gguard.goal_authority({"path": str(path), "head": head}, name, p, get, review.get("release_owner"), {head},
+                                 (review.get("packet") or {}).get("acceptance_criteria") or (), backup)
 
 
 def may_usage(opts):
