@@ -215,6 +215,7 @@ The store is found on the workspace or Google Drive mount, or given with `--stor
 
 ## Version History
 
+- **0.25.1**: XE-084. The `release` category covers a merge only when no approved goal does. Test: `scripts/test_ask_gate.py`.
 - **0.25.0**: DC-010. The ask gate runs on a claude.ai Project's decision card (`mcp__hearthbot__request_decision`), which it never saw before. The card has no metadata, so its mark is `(reserved: <category>)` or `(escalated: <line id>)` at the end of the question. Test: `scripts/test_ask_gate.py`, fired through `hooks.json`.
 - **0.24.0**: DC-009. The ask gate reads a reply's prose questions: a `Stop` hook runs `ask_gate.py stop`, which holds a reply once when a question in it has no `(reserved: <category>)` or `(escalated: <line id>)` tag. Test: `scripts/test_ask_gate.py` (`StopGate`).
 - **0.23.0**: DC-004.10. An approved goal covers its own reserved decisions. `ask_gate.py approve` writes Dorian's approval of a scope as a `council:lead` line in the shared gate log (through `record_decision.py`), `ask_gate.py approval` reads it back with its line id, and a `reserved:` card inside a recorded scope is refused as settled unless `metadata.stop` names one of the four stops. `lead.md`'s brief carries the scope and line id; its report shape adds `Decided:` lines and keeps `Reserved:` for the stops.
