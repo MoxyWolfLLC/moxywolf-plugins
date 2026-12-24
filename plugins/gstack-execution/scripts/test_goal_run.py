@@ -314,7 +314,11 @@ class Runner(RunnerFixture):
         self.start()
         ledger = Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1", "spend.jsonl")
         ledger.write_text(json.dumps({"provider": "aigateway", "cost": "2.40", "transport": "aigateway"}) + "\n")
-        ok, out = self.next()
+        with tempfile.TemporaryDirectory() as t, unittest.mock.patch.dict(os.environ, tgs.standing(Path(t), limits=None)):
+            self.assertEqual(self.next()[1]["step"], "raise-limit")      # GA-015: tried first, and refused with no limits to read
+            with self.assertRaisesRegex(gr.gs.Refused, "can't be read"):
+                gr.gs.raise_limit(ledger, (ledger.parent / "goal" / "GOAL.md").read_text(), "aigateway", "9", "1", "more")
+            ok, out = self.next()
         self.assertEqual((ok, out["outcome"]), (False, "stopped"))
         self.assertIn("aigateway spent $2.40 of its $3 budget", out["reason"])
 

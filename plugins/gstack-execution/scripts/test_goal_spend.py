@@ -157,9 +157,27 @@ class Raise(Ledger):
                                        ({"decision": "stopped"}, "standing:spending")]):
             with self.subTest(why):
                 self.live(standing(root / str(n), **kw))
-                self.assertFalse(gs.can_raise(self.ledger, self.WORK))
+                Path(f"{self.ledger}.raises").unlink(missing_ok=True)
+                self.assertTrue(gs.can_raise(self.ledger, self.WORK))      # nothing is refused yet, so the agent tries
                 with self.assertRaisesRegex(gs.Refused, why):
                     self.up()
+                self.assertFalse(gs.can_raise(self.ledger, self.WORK))     # and what refused it is kept
+
+    def test_two_raises_at_once_are_judged_one_after_the_other(self):
+        room, said = gs.room, []
+        def slow(*a):
+            time.sleep(0.3)                                                # both would have read the old limit by now
+            return room(*a)
+        def go():
+            try:
+                said.append(self.up(to="100", month="840.78"))             # leaves $59.22 to spend: exactly the month's $900
+            except gs.Refused as e:
+                said.append(str(e))
+        with mock.patch.object(gs, "room", slow):
+            both = [threading.Thread(target=go) for _ in range(2)]
+            [t.start() for t in both]; [t.join() for t in both]
+        self.assertEqual(sum("raised this work's limit" in s for s in said), 1, said)
+        self.assertEqual([r["by"] for r in gs.raises(self.ledger)], ["60"])
 
     def test_a_bad_amount_or_a_lower_limit_is_refused(self):
         for to, month in (("40", "1"), ("30", "1"), ("60", "-1"), ("60", "unknown"), ("NaN", "1"), ("60", "NaN")):

@@ -105,6 +105,10 @@ class Covers(Fixture):
                           (CI.replace("ubuntu-latest", "our-mac"), "our-mac"),
                           (CI.replace("ubuntu-latest", "[our-mac]"), "our-mac"),
                           (CI.replace("ubuntu-latest", "\n      group: ours"), "group"),
+                          (CI.replace("ubuntu-latest", "ubuntu-private"), "ubuntu-private"),
+                          (CI.replace("ubuntu-latest", "\n      - ubuntu-latest\n      - our-mac"), "runs-on"),
+                          (CI.replace("ubuntu-latest", "\n      - ${{ matrix.os }}\n      - our-mac"), "runs-on"),
+                          (CI.replace("contents: read", 'contents: "wr\\\n    ite"'), "contents:"),
                           (CI + "        env:\n          ALL: ${{ toJSON(secrets) }}\n", "secrets"),
                           (CI + "  other:\n    uses: ./x.yml\n    secrets: inherit\n", "secrets"),
                           (CI.replace("npm test", "vercel deploy --prod"), "change what's live"),
@@ -116,12 +120,34 @@ class Covers(Fixture):
         self.setUp()
         self.refused(self.work({WF: CI}, on_main={WF: CI.replace("npm test", "vercel deploy --prod")}), "change what's live")
         self.setUp()
-        for runner in ("macos-15", "'windows-latest'", "${{ matrix.os }}"):
+        for runner in ("macos-15", "'windows-latest'", "${{ matrix.os }}", "[ubuntu-24.04-arm]", "\n      - ubuntu-slim"):
             with self.subTest(runner):
                 self.setUp()
                 self.covered(self.work({WF: CI.replace("ubuntu-latest", runner)}))
         self.setUp()
         self.covered(self.work({WF: CI.replace("npm test", "echo reviewed before production  # not a deploy\n        env:\n          NODE_ENV: production")}))
+
+    def test_the_same_words_somewhere_else_can_be_more_access(self):
+        jobs = lambda top, a, b: (CI.split("permissions:")[0] + f"permissions:\n  contents: {top}\njobs:\n"
+                                  + "".join(f"  {n}:\n    runs-on: ubuntu-latest\n{own}    steps:\n      - run: npm test\n" for n, own in (("a", a), ("b", b))))
+        own = lambda right: f"    permissions:\n      contents: {right}\n"
+        flow = jobs("write", "", "").split("jobs:")[0] + "jobs: {a: {runs-on: ubuntu-latest, steps: [{run: npm test}]}}\n"
+        for why, old, new in (("a job's right moved to the top", jobs("read", own("write"), ""), jobs("write", own("read"), "")),
+                              ("a job's right moved to another job", jobs("read", own("write"), ""), jobs("read", "", own("write"))),
+                              ("a job no longer limits itself", jobs("write", "", own("read")), jobs("write", "", "")),
+                              ("a new job takes the top's right", jobs("write", "", own("read")), jobs("write", "", own("read")) + "  c:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm test\n"),
+                              ("a printed right became a real one", jobs("read", "", "").replace("npm test", "echo contents: write"), jobs("read", own("write"), "")),
+                              ("jobs on one line can't be told apart", jobs("write", "", ""), flow)):
+            with self.subTest(why):
+                self.setUp()
+                self.refused(self.work({WF: new}, on_main={WF: old}), "access is the Release Owner's call")
+        for why, old, new in (("another step", jobs("read", own("write"), ""), jobs("read", own("write"), "").replace("npm test", "npm run all")),
+                              ("the top's right narrowed to one job", jobs("write", "", ""), jobs("read", own("write"), ""))):
+            with self.subTest(why):
+                self.setUp()
+                self.covered(self.work({WF: new}, on_main={WF: old}))
+        self.setUp()
+        self.covered(self.work({WF: CI.replace("- run: npm test", '- run: |\n          npm test -- "a b" \\\n            --all')}))
 
     def test_new_tables(self):
         p = self.work({SQL: t14.ADDS}, on_main={"DESIGN.md": NO_PRODUCTION})

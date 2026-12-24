@@ -577,6 +577,18 @@ class Runner(unittest.TestCase):
         self.assertIn("doesn't cover it: it reaches production", ask({"ok": False, "problems": ["it reaches production"]}))
         self.assertIn("merge-instruction", ask(None))
 
+    def test_the_backup_release_checked_reaches_the_final_gate(self):   # GA-015
+        import goal_guard, goal_run
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.dict(os.environ, {"GSTACK_PEER_REVIEW_DIR": d}), \
+                unittest.mock.patch.object(goal_guard, "goal_authority") as judge:
+            ask = lambda: goal_run.goal_approval(None, NAME, "/work/r", {**self.REVIEW, "review_id": "r1"}, {"head": {"sha": "h"}}) and judge.call_args.args[-1]
+            self.assertIsNone(ask())
+            Path(d, "r1").mkdir()
+            Path(d, "r1", "release.json").write_text(json.dumps({"goal_authority": {"ok": True, "backup": {"run": "b1"}}}))
+            self.assertEqual(ask(), {"run": "b1"})
+            Path(d, "r1", "release.json").write_text(json.dumps({"goal_authority": None}))
+            self.assertIsNone(ask())
+
     def test_another_repositorys_closed_lane_is_not_opened(self):
         import goal_run
         a = goal_run.goal_approval(None, NAME, "/work/other", {**self.REVIEW, "packet": {"repos": [{}, {}]}}, {})
