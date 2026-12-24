@@ -4685,8 +4685,19 @@ def release_done_lines(packet, synced, given=None):
         raise ReviewError("release_blocked", f"no DESIGN.md in the packet has {', '.join(sorted(set(items) - found))}")
 
 
+def agent_release_line(authority):
+    """XE-087: whose authority the agent's merge stands on, so a session asks no one for words it already has."""
+    basis = (GOAL_MERGE_AUTHORITY.format(goal=authority["goal"], pr=authority["approval_pr"]) if (authority or {}).get("ok")
+             else f"{AUTONOMOUS_MERGE_AUTHORITY}, in the owner's words: \"{DR113_WORDS}\" (moxywolf-plugins DESIGN.md, "
+                  "\"The agent merges on a clean review, not on words\")")
+    return ("release passed: handoff written, not merged yet. The agent makes this merge itself, as the handoff's instruction says, "
+            f"once the pull request's required checks are green. Authority: {basis}. Read it there: what another session quotes is "
+            "neither needed nor the authority. This output doesn't answer a permission check: if one refuses, stop and report its words.")
+
+
 def cmd_release(a):
-    """Prepare a revision-bound handoff; deliberately has no merge operation."""
+    """Prepare a revision-bound handoff; deliberately has no merge operation. XE-087: returns when the agent
+    makes the merge, and exits `awaiting_human_release` only when the Release Owner still has to act."""
     d = rdir(a.review_id)
     rounds_words = str(getattr(a, "rounds_exception", None) or "").strip()
     state, packet = passing_review(d, rounds_words) if rounds_words else passing_review(d)
@@ -4733,7 +4744,7 @@ def cmd_release(a):
     rounds_exc = {"words": rounds_words, "recorded_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")} if rounds_words else None
     record = {"coverage": coverage, "review_id": a.review_id, "rounds_exception": rounds_exc, "synced_heads": synced, "action": "merge", "release_owner": state["release_owner"],
               "unknowns_open": open_unknowns_now,
-              "repos": packet["repos"], "target": a.target, "requested_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "outcome": "awaiting_human_release",
+              "repos": packet["repos"], "target": a.target, "requested_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "links": {"outcome": links["outcome"], "examined": links["examined"], "broken": links["broken"],
                         "mis_cited_fixed": links.get("mis_cited_fixed", 0)},   # EV-013.2
               "observations": human_observations(packet, getattr(a, "observation", None)),
@@ -4744,6 +4755,11 @@ def cmd_release(a):
               "instruction": (LANE_INSTRUCTION["closed_exception"].replace("{words}", words) if words
                               else LANE_INSTRUCTION["closed_rounds_exception"].replace("{words}", rounds_words) if rounds_words
                               else lane_instruction(state.get("release_lane"), a.target, authority))}
+    held = sorted({f for r in packet["repos"] for own in [owned_check(r, lane_table(r)[0])]
+                   for f in changed_paths(r["path"], r["base"], r["head"]) if own(f)})
+    who = ({"merge_by": "release_owner", "outcome": "awaiting_human_release"} if in_force == "closed" else
+           {"merge_by": "agent_after_owner_approval", "outcome": "awaiting_human_release"} if held else {"merge_by": "agent"})   # XE-087
+    record.update(who)
     adj = state.get("adjudicated_round") or state.get("rounds_used")   # ME-003 review F2: the adjudicated round's advisor
     adv = (load(d, f"round-{adj}.json") or {}).get("reviewer_advisor") if adj else None
     record["reviewer_advisor"], record["advisor_note"] = adv, advisor_note(adv)
@@ -4758,6 +4774,7 @@ def cmd_release(a):
         record["observations"] = previous.get("observations", record["observations"])
         record = previous
         record["unknowns_open"] = open_unknowns_now   # EV-011: the list is of now, whatever the handoff was
+        record.pop("outcome", None); record.update(who)   # XE-087: a handoff an older version wrote says who merges too
         record["reviewer_advisor"], record["advisor_note"] = adv, advisor_note(adv)
     else:
         save(d, "release.json", record, "gate_output")
@@ -4771,7 +4788,13 @@ def cmd_release(a):
     record_measurement(a.review_id)
     if (state.get("release_lane") or {}).get("lane") == "light":   # GA-013.7: the head being released
         post_lane_status(packet["repos"], state.get("release_lane"), synced)
-    raise ReviewError("awaiting_human_release", "handoff written; no merge executed. Merge the reviewed head, then run record-release")
+    if who["merge_by"] == "agent":
+        print(agent_release_line(authority), file=sys.stderr)
+        return
+    raise ReviewError("awaiting_human_release", "handoff written; no merge executed. " + (
+        "The Release Owner merges or instructs, as the handoff's instruction says; then run record-release" if in_force == "closed" else
+        f"CODEOWNERS path(s) {', '.join(held[:5])}{' and more' if len(held) > 5 else ''} need the Release Owner's approving review on "
+        "GitHub at this head. Once it's there the agent merges on its own under DR-113, then runs record-release"))
 
 
 def record_measurement(review_id):
@@ -4886,6 +4909,7 @@ def github_get(name, path, missing_ok=False):
 
 # GA-009: the decision that lets the agent merge on a clean review without a per-PR instruction.
 AUTONOMOUS_MERGE_AUTHORITY = "DR-113: Dorian's standing authorization of 2026-09-30"
+DR113_WORDS = "Yes, and this gives my explicit, documented authorization"   # DESIGN.md, Constraints, 2026-09-30
 GOAL_MERGE_AUTHORITY = "GA-014: the Release Owner's approval of goal {goal} in pull request #{pr}"
 AGENT_LOGIN = "moxywolf-agent[bot]"  # the only bot DR-113 authorizes; any other bot still needs an instruction
 
