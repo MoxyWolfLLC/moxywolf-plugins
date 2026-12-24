@@ -212,6 +212,8 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
             raise Refused(f"{dropped} isn't on origin; push the failed item's branch first")
         if git(repo, "merge-base", "--is-ancestor", tip, old, ok=True) is None:
             raise Refused(f"{dropped} doesn't hold everything on {branch}; the kept version must")
+        if git(repo, "rev-parse", "-q", "--verify", f"{old}:goals/{goal_id}", ok=True) != git(repo, "rev-parse", f"{start}:goals/{goal_id}"):
+            raise Refused(f"goals/{goal_id}/ at {dropped or branch} isn't the one on {base}, and a build never edits its own goal; put it back in a new commit first")
         mine = [ref for ref in ("HEAD", f"refs/heads/{branch}") if git(repo, "rev-parse", "-q", "--verify", ref, ok=True)
                 and git(repo, "rev-list", "-1", ref, "--not", f"--glob={HEADS}")]
         if mine:
