@@ -1,0 +1,122 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "ce0d383b3f6e4a57bc1397072a0234f7",
+  "doc": "DESIGN.md",
+  "item": "XE-087",
+  "scope_sha256": "6bcf4bf3fc0190e0f1fe0bca07d0d6a0602d1b13218d9311022523baf339e8fd",
+  "reviewed_at": "2026-12-24T16:35:40+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 2988,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8964,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8964,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8964,
+      "cache_creation_input_tokens": 3028,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3028,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11247,
+      "output_tokens": 3284,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1976,
+      "cache_read_input_tokens": 11992,
+      "cache_creation_input_tokens": 545,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 545,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 20956,
+    "write": 12537
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-087.1",
+        "The agent merges on a clean review, not on words"
+      ],
+      "question": "Which authority does a light-lane release name in the printed line? Criterion 1 says DR-113 with the owner's words, but a light-lane merge rests on XE-049.7 and has no review."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-087 Complexity",
+        "XE-087.3",
+        "XE-087.6"
+      ],
+      "question": "Does 'one function and one field in peer_review.py' cover criterion 3's migration of older handoffs and the tests criterion 6 requires? If not, what else may change?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-087.3",
+        "XE-087.2"
+      ],
+      "question": "Does 'an outcome it carried is removed when the agent merges' include merge_by agent_after_owner_approval? Criterion 2 keeps outcome awaiting_human_release on that exit."
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-087 Complexity",
+        "XE-087.1"
+      ],
+      "question": "How does release know GA-014 coverage by the goal's approval, or a recorded coverage or rounds exception, if it decides from the lane and changed paths alone and doesn't read GitHub's reviews? Is that input static or recorded, and where is it read from?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "XE-087.2",
+        "The pre-merge gate is GitHub's, sized to the stakes"
+      ],
+      "question": "Criterion 2 cites GA-010 for the owner instructing the agent to merge, but the constraint names GA-011 for the merge-instruction. Which governs?"
+    },
+    {
+      "id": "A6",
+      "requirements": [
+        "XE-087.1",
+        "The pre-merge gate is GitHub's, sized to the stakes"
+      ],
+      "question": "The printed line says the agent merges once the required checks are green. Does it also have to say a light-lane merge needs a clear check ledger?"
+    },
+    {
+      "id": "A7",
+      "requirements": [
+        "XE-087.6",
+        "XE-087.4"
+      ],
+      "question": "Criterion 6 covers criteria 1 to 3 only. Is the printed-line content and the 'reported, not worked around' wording of criterion 4 meant to be tested?"
+    }
+  ]
+}
