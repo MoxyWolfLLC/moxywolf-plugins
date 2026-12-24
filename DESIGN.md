@@ -4766,7 +4766,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-085 – A review out of rounds goes on without a question, up to nine rounds on one change
 
-**Status:** building. The Release Owner, 2026-12-23, on a card that asked for one more review round of about $3 inside an approved $200: "why ... are you asking me and not just doing it? Why do we keep coming back to the same problems you were supposed to have corrected." Then, on a spending limit an agent had set: "Set the limit appropriately".
+**Status:** done on merge of #563. The Release Owner, 2026-12-23, on a card that asked for one more review round of about $3 inside an approved $200: "why ... are you asking me and not just doing it? Why do we keep coming back to the same problems you were supposed to have corrected." Then, on a spending limit an agent had set: "Set the limit appropriately".
 
 **Spec:** XE-049.2 told the agent to ask the owner whenever a review ran out of rounds, the council gate listed "any new cost" as the owner's, and a goal's brief carries a round limit that read as the owner's too. So an agent that followed the rules asked about a few dollars on work the owner had already asked for. After this item the agent fixes the findings and runs the next review itself, and code stops it at nine rounds on one change. This replaces the question in XE-049.2 and the same ask in XE-049.6 and XE-049.11. "Merge as it stands" stays the owner's.
 
