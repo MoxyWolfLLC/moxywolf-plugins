@@ -24,7 +24,7 @@ own words retiring it, a check still to build, or `judgment`, meaning code can't
 
 `forbids` is {"in": "command"|"file"|"message", "pattern": <regex>, "path": <regex, for file>, "miss": <a
 call it must refuse>, "ok": <a near call it must allow>, "skip-fences" and "skip-quotes": true to leave out
-fenced code, and inline code and quoted words}. test_rules.py fires every miss and ok through
+fenced code, and inline code, quoted words, links and web addresses}. test_rules.py fires every miss and ok through
 hooks.json.
 
 ponytail: each frontmatter value is JSON on one line, which is valid YAML 1.2, so no YAML library; the hook
@@ -54,7 +54,12 @@ RETIRED = re.compile(r'retired: ".+" \(\d{4}-\d{2}-\d{2}\)')  # XE-083: the owne
 STATUSES = {"enforced", "planned", "prose-only"}
 PLACES = (":(glob)plugins/*/commands/*.md", ":(glob)plugins/*/skills/**/*.md")
 FENCE = re.compile(r"^(```|~~~).*?^\1", re.S | re.M)
-QUOTED = re.compile(r'`[^`\n]*`|^[ \t]*>.*$|"[^"\n]*"|\u201c[^\u201d\n]*\u201d', re.M)  # XE-084: somebody else's words, or code
+# XE-084: what a message check leaves out: code (matching backtick runs, inside one paragraph), a quoted line, quoted words on
+# one line (an apostrophe sits inside a word), a link with its text, and a web address up to its closing punctuation.
+QUOTED = re.compile(r"""(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)|^[ \t]*>.*$|"[^"\n]*"|\u201c[^\u201d\n]*\u201d"""
+                    r"""|\u2018(?:[^\u2019\n]|\u2019(?=\w))*\u2019|(?<!\w)'(?:[^'\n]|(?<=\w)'(?=\w))*'(?!\w)"""
+                    r"""|\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\((?:[^()\n]|\([^()\n]*\))*\)"""
+                    r"""|(?:https?://|(?<![\w.-])[\w-]+(?:\.[\w-]+)+/)\S*[^\s?.,!;:*_)\]"'\u201d\u2019]""", re.M)
 SHELLS = ("Bash", "mcp__remote-devices__device_bash", "mcp__remote-devices__Desktop_Commander__start_process")
 MESSAGES = ("mcp__hearthbot__post_message", "SendUserMessage")
 
@@ -293,7 +298,7 @@ def refused(rules, hook):
         f = r.get(X + "forbids")
         if f and f["in"] == kind and re.search(f.get("path", ""), path):
             seen = FENCE.sub("", text) if f.get("skip-fences") else text
-            if re.search(f["pattern"], QUOTED.sub("", seen) if f.get("skip-quotes") else seen, re.M):
+            if re.search(f["pattern"], QUOTED.sub("\0", seen) if f.get("skip-quotes") else seen, re.M):
                 hits.append((n, r))
     return hits
 
