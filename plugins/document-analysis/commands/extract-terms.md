@@ -1,7 +1,7 @@
 ---
 description: Extract glossary terms from converted Markdown into a lexicon /glossary-promote package
 allowed-tools: Bash, Read
-argument-hint: <markdown-file> --framework <NAME> --source-slug <slug> [--out <dir>] [--category <cat>]
+argument-hint: <markdown-file> --framework <NAME> --source-slug <slug> [--out <dir>] [--category <cat>] [--public]
 ---
 
 Interactive wrapper over the `document-analysis` repo's glossary extractor. Takes a converted Markdown file (from `/markitdown-convert`'s `sources-md/` tree), locates glossary/definition sections, extracts term/definition pairs, and writes a `/glossary-promote` package that lexicon-workbench's `import-glossary.ts` ingests.
@@ -17,15 +17,15 @@ REPO="$(ls -d /sessions/*/mnt/GitHub/document-analysis 2>/dev/null | head -1)"
 [ -z "$REPO" ] && { echo "document-analysis repo not mounted — add the GitHub folder in Cowork → Folders"; exit 1; }
 ```
 
-Parse `$ARGUMENTS`: the input markdown path, `--framework`, `--source-slug`, optional `--out` (default `$REPO/packages/<source-slug>`) and `--category` (default `regulatory_compliance`). Framework + source-slug are **operator-supplied** per source (DR-003) — don't infer them from the document.
+Parse `$ARGUMENTS`: the input markdown path, `--framework`, `--source-slug`, optional `--out` (default `$REPO/packages/<source-slug>`) and `--category` (default `regulatory_compliance`). Framework + source-slug are **operator-supplied** per source (DR-003) — don't infer them from the document. `--public` is theirs too: pass it only when the user says the source is public. Without it the source counts as licensed, its prose stays local, and only tables, lists and inline forms are extracted.
 
 ## Step 2: Ensure deps
 
 ```bash
-pip install pydantic pyyaml --break-system-packages -q
+pip install pydantic pyyaml openai --break-system-packages -q
 ```
 
-(Deterministic extraction — tables, definition lists, inline forms — needs no key. To also cover prose definition sections, export `AI_GATEWAY_API_KEY` first; the LLM lane is wired against AI Gateway at temperature 0. Resolve the team key from the vault: `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env`.)
+(Deterministic extraction — tables, definition lists, inline forms — needs no key. To also cover prose definition sections, export `AI_GATEWAY_API_KEY` first and pass `--public`; the LLM lane is wired against AI Gateway at temperature 0. Resolve the team key from the vault: `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env`.)
 
 ## Step 3: Run the extractor
 
@@ -34,12 +34,12 @@ PYTHONPATH="$REPO" python3 -m docanalysis.cli \
   --input "<markdown-file>" \
   --framework "<NAME>" \
   --source-slug "<slug>" \
-  --out "<out-dir>"
+  --out "<out-dir>"   # add --public only for a source the user says is public
 ```
 
 ## Step 4: Report
 
-Relay the CLI's summary: spans located, terms extracted, and the package path (`<source>--CONSOLIDATED--<date>.jsonl`, `manifest.json`, `promotion-signoff-<date>.md`). Exit-code meanings: `0` terms written; `3` a section was found but yielded no terms (prose — needs the LLM lane); `4` no glossary detected.
+Relay the CLI's summary: spans located, terms extracted, and the package path (`<source>--CONSOLIDATED--<date>.jsonl`, `manifest.json`, `promotion-signoff-<date>.md`). Exit-code meanings: `0` terms written; `3` a section was found but yielded no terms (prose — needs the LLM lane: a key and `--public`); `4` no glossary detected.
 
 ## Notes
 

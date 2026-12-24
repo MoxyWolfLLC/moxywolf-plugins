@@ -57,7 +57,7 @@ Wraps [MarkItDown](https://github.com/microsoft/markitdown) by Microsoft, MIT Li
 
 ## Version History
 
-- **0.2.0** — XE-090: image descriptions and OCR go through Vercel's AI Gateway instead of OpenRouter. The key is `AI_GATEWAY_API_KEY`, and `convert.py --openrouter-env` is now `--gateway-env`.
+- **0.2.0** — XE-090: image descriptions and OCR go through Vercel's AI Gateway instead of OpenRouter. The key is `AI_GATEWAY_API_KEY`, and `convert.py --openrouter-env` is now `--gateway-env`. `/extract-terms` installs the client its prose lane needs, and sends prose only for a source marked `--public`.
 - **0.1.7** — The GitHub root moved again, to `Shared drives/GitHub` on the MoxyWolf Google shared drive (2026-11-03, loader-stub directive D5).
 - **0.1.6** — The GitHub root moved out of iCloud: `~/Documents/GitHub` is now `~/GitHub` (2026-10-01, loader-stub directive D4).
 - **0.1.4** — `/extract-terms` note corrected: the repo's LLM prose lane is now wired (document-analysis repo v0.2.0), so prose definition sections extract when `OPENROUTER_API_KEY` is set (no longer a stub).
