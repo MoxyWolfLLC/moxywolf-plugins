@@ -27,10 +27,10 @@
   goal_run.py why <id> --failure <text> --answer <text> [--item N] [--family <answering agent's family>]
         XE-049.17: the failing agent's answer to "why did you make that choice?", with the failure it quotes; it
         goes into the run record, to Dorian, and into the brief of any later attempt at the item
-  goal_run.py blocked <id> --item N --reason <text>
+  goal_run.py blocked <id> --item N --reason <text> [--cause build|rounds_exhausted|other]
         GO-017, a parallel run only: item N can't go on; Dorian is told at once (a review cap escalates as
         review_cap) and independent items continue. failed ends the run once nothing else can proceed
-  goal_run.py failed <id> --item N --reason <text>
+  goal_run.py failed <id> --item N --reason <text> [--cause <the same three>]
         item N's build ended without a merge (rounds_exhausted, review_unavailable, ...): the run
         stops with that reason
   goal_run.py call <id> --question <text> --options <json list> --proposed-by <fam/model>
@@ -405,12 +405,13 @@ def digest(state, item=None, unsure=None):
     return notify(state, "digest", head + "\n" + "\n".join(lines), item=item)
 
 
-def end(state, outcome, reason):
+def end(state, outcome, reason, may_restart=False):
+    """`may_restart`: the build itself went wrong, so goal_versions.py restart may start it over (GO-039)."""
     d = run_dir(state["goal"])
     stop, reasons, _ = gs.status(d / "spend.jsonl", (d / "goal" / "GOAL.md").read_text())
     if stop and not any(m["trigger"] == "spend" for m in state.get("messages", [])):
         escalate(state, "spend", "Spend reached its stop: " + "; ".join(reasons))   # whichever path ends the run
-    state["outcome"], state["reason"] = outcome, reason
+    state["outcome"], state["reason"], state["may_restart"] = outcome, reason, may_restart
     last = next((r for r in reversed(state["results"]) if r.get("unsure")), {})
     digest(state, unsure=last.get("unsure"))            # GO-006.1: one at the end, whatever the outcome
     save(state)
@@ -489,7 +490,7 @@ def next_step(repo, goal_id, base="origin/main"):
         return True, {"step": "finish", "branch": state["branch"], "spend": totals}
     if not remaining or capped:
         failing = sorted(set(ids) - set(state["passing"]))
-        return False, end(state, "exhausted", f"the plan ran out with goal tests still failing: {failing}")
+        return False, end(state, "exhausted", f"the plan ran out with goal tests still failing: {failing}", may_restart=not remaining)
     gate = brief_gate(state, remaining if state.get("parallel") else remaining[:1])
     if gate:
         return gate
@@ -795,24 +796,33 @@ def current_item(state, item, merging=True):
     return remaining
 
 
-def failed(goal_id, item, reason):
-    """An item build that ended without a merge ends the run."""
+CAUSES = ("build", "rounds_exhausted", "other")   # GO-039: only build may start over
+
+
+def failed(goal_id, item, reason, cause="other"):
+    """An item build that ended without a merge ends the run. Cause `build`: the code itself couldn't be made to
+    work, so the run may start over (GO-039); a review out of rounds or anything else is reported."""
     state = load(goal_id)
     current_item(state, item, merging=False)
-    if "rounds_exhausted" in reason:
+    capped = cause == "rounds_exhausted" or "rounds_exhausted" in reason
+    if str(item) in state.get("blocked", {}):
+        state["blocked"][str(item)] = cause
+    if capped:
         escalate(state, "review_cap", f"Item {item} reached the review cap: {reason}")
-    return end(state, "stopped", f"item {item} ended without a merge: {reason}")
+    return end(state, "stopped", f"item {item} ended without a merge: {reason}",
+               may_restart=cause == "build" and not capped)
 
 
-def blocked(goal_id, item, reason):
+def blocked(goal_id, item, reason, cause="other"):
     """GO-017: in a swarm, an item that can't go on is told to Dorian at once (a review cap escalates, as three blocking
     rounds always have) while independent items continue; failed ends the run once nothing else can proceed."""
     state = load(goal_id)
     if not state.get("parallel"):
         raise Refused("blocked is for a parallel run; a serial item that can't go on is failed")
     current_item(state, item, merging=False)
-    escalate(state, "review_cap" if "rounds_exhausted" in reason or "review cap" in reason else "item_blocked",
+    escalate(state, "review_cap" if cause == "rounds_exhausted" or "rounds_exhausted" in reason or "review cap" in reason else "item_blocked",
              f"Item {item} is blocked: {reason}. Independent items continue; its dependents wait.")
+    state.setdefault("blocked", {})[str(item)] = cause     # GO-039 reads it: the run itself stays open
     save(state)
     return {"item": item, "blocked": reason}
 
@@ -864,7 +874,7 @@ def merged(repo, goal_id, head, item, unsure="", review_files=()):
     if bad:
         digest(state, item=remaining[0]["n"], unsure=unsure)
         escalate(state, "regression", f"Goal tests regressed at {head[:12]} after item {remaining[0]['n']}: " + "; ".join(bad))
-        return end(state, "stopped", "regression at " + head[:12] + ": " + "; ".join(bad))
+        return end(state, "stopped", "regression at " + head[:12] + ": " + "; ".join(bad), may_restart=True)
     digest(state, item=remaining[0]["n"], unsure=unsure)
     # ponytail: a finding's file stands in for its category, which findings don't carry
     if len(state["results"]) >= 2:
@@ -912,6 +922,8 @@ def spend_by_item(goal_id):
     def bucket(seg):
         return {"cost": str(sum((c for c in seg if c is not None), Decimal(0))), "calls": len(seg)}
     items, unattributed, prev, seen = {}, set(), 0, {}
+    for k, a in enumerate(state.get("attempts") or [], 1):   # GO-039: a dropped attempt's spend stays counted
+        seen[f"attempt {k}"], prev = costs[prev:a["spend_lines"]], a["spend_lines"]
     for r in state.get("results") or []:
         s = r.get("spend_lines")
         if s is None:
@@ -1276,6 +1288,7 @@ def record(goal_id):
              f"- Goal tests drafted by {', '.join(state['drafted_by'])}, read by {state['read_by']}",
              f"- Builder: {state['builder']}", f"- Goal branch: {state['branch']} from {state['main_at_start'][:12]}",
              f"- Spend: ${totals.get('total', '?')} across {json.dumps(totals.get('spent', {}))}; {totals.get('calls', '?')} counted calls",
+             *(f"- Started over once: {a['why']} Kept as {a['tag']}. Next: {a['next']}" for a in state.get("attempts") or ()),
              "", "## Items", ""]
     for i in state["items"]:
         lines.append(f"{i['n']}. {i['title']} - {'merged' if i['n'] in state['done'] else 'not built'}")
@@ -1786,8 +1799,10 @@ def _main(argv, repo=gb.ROOT):
             out = merged(repo, goal_id, opts["--head"], int(opts["--item"]), opts["--unsure"], files)
             print(json.dumps(out))
             return 1 if out.get("outcome") else 0
-        if cmd == "failed" and goal_id and set(opts) == {"--item", "--reason"}:
-            print(json.dumps(failed(goal_id, int(opts["--item"]), opts["--reason"])))
+        if cmd in ("blocked", "failed") and opts.get("--cause", "other") not in CAUSES:
+            raise Refused(f"--cause is one of {', '.join(CAUSES)}")
+        if cmd == "failed" and goal_id and set(opts) in ({"--item", "--reason"}, {"--item", "--reason", "--cause"}):
+            print(json.dumps(failed(goal_id, int(opts["--item"]), opts["--reason"], opts.get("--cause", "other"))))
             return 1
         if cmd == "sync" and goal_id and not opts:
             token = os.environ.get("GITHUB_TOKEN")
@@ -1862,8 +1877,8 @@ def _main(argv, repo=gb.ROOT):
             print(json.dumps(why(goal_id, opts["--failure"], opts["--answer"],
                                  int(opts["--item"]) if "--item" in opts else None, opts.get("--family"))))
             return 0
-        if cmd == "blocked" and goal_id and set(opts) == {"--item", "--reason"}:
-            print(json.dumps(blocked(goal_id, int(opts["--item"]), opts["--reason"]))); return 0
+        if cmd == "blocked" and goal_id and set(opts) in ({"--item", "--reason"}, {"--item", "--reason", "--cause"}):
+            print(json.dumps(blocked(goal_id, int(opts["--item"]), opts["--reason"], opts.get("--cause", "other")))); return 0
         if cmd == "holdout-failed" and goal_id and set(opts) == {"--detail"}:
             print(json.dumps(holdout_failed(goal_id, opts["--detail"])))
             return 1
