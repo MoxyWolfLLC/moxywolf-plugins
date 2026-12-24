@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""XE-079: a review whose first reviewer is out of credits goes to OpenRouter, or never opens.
+"""XE-079: a review whose first reviewer is out of credits goes to AI Gateway, or never opens.
 
-The case is 2026-12-22's: a Claude-built packet allowing only claude and codex, no OpenRouter key in the
+The case is 2026-12-22's: a Claude-built packet allowing only claude and codex, no AI Gateway key in the
 environment, and Codex answering "Your workspace is out of credits" partway through the review. Real
-`open` and `round` processes, a codex on PATH that fails that way, and a local server for OpenRouter.
+`open` and `round` processes, a codex on PATH that fails that way, and a local server for AI Gateway.
 """
 import json
 import os
@@ -56,11 +56,11 @@ class Fallback(unittest.TestCase):
         codex = bin_ / "codex"
         codex.write_text("#!/bin/sh\necho 'ERROR: Your workspace is out of credits. Add credits to continue.' >&2\nexit 1\n")
         codex.chmod(0o755)
-        key = self.tmp / "openrouter.env"; key.write_text("OPENROUTER_API_KEY=test\n")
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("GSTACK_", "OPENROUTER"))}
+        key = self.tmp / "aigateway.env"; key.write_text("AI_GATEWAY_API_KEY=test\n")
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("GSTACK_", "AIGATEWAY"))}
         self.env.update(PATH=f"{bin_}:{os.environ['PATH']}", GSTACK_PEER_REVIEW_DIR=str(self.tmp / "reviews"),
-                        GSTACK_OPENROUTER_ENV=str(key), NO_PROXY="127.0.0.1", no_proxy="127.0.0.1",
-                        GSTACK_OPENROUTER_URL=f"http://127.0.0.1:{server.server_port}/")
+                        GSTACK_AIGATEWAY_ENV=str(key), NO_PROXY="127.0.0.1", no_proxy="127.0.0.1",
+                        GSTACK_AIGATEWAY_URL=f"http://127.0.0.1:{server.server_port}/")
         self.repo = self.tmp / "repo"; self.repo.mkdir()
         self.git("init", "-q"); self.git("config", "user.email", "t@t"); self.git("config", "user.name", "t")
         self.base, self.head = self.commit("one"), self.commit("two")
@@ -106,19 +106,19 @@ class Fallback(unittest.TestCase):
         self.assertEqual(list((self.tmp / "reviews").glob("*/state.json")), [])
 
     def test_last_nights_packet_never_opens(self):
-        self.refused_at_open(self.open(LAST_NIGHT), "openrouter-gpt", "openrouter-gemini", "allowed_tools")
+        self.refused_at_open(self.open(LAST_NIGHT), "aigateway-gpt", "aigateway-gemini", "allowed_tools")
 
     def test_half_a_fallback_never_opens(self):
-        self.refused_at_open(self.open(["codex", "openrouter-gpt"]), "openrouter-gemini")
+        self.refused_at_open(self.open(["codex", "aigateway-gpt"]), "aigateway-gemini")
 
     def test_a_missing_key_never_opens(self):
-        del self.env["GSTACK_OPENROUTER_ENV"]
-        self.refused_at_open(self.open(FULL), "GSTACK_OPENROUTER_ENV")
+        del self.env["GSTACK_AIGATEWAY_ENV"]
+        self.refused_at_open(self.open(FULL), "GSTACK_AIGATEWAY_ENV")
 
-    def test_codex_out_of_credits_is_reviewed_by_openrouter_and_a_second_company(self):
+    def test_codex_out_of_credits_is_reviewed_by_aigateway_and_a_second_company(self):
         r = self.round(FULL, risky=True)
         self.assertEqual(r["outcome"], "no_blocking_findings", r.get("error"))
-        self.assertEqual([x["tool"] for x in r["reviewers"]], ["openrouter-gpt", "openrouter-gemini"])
+        self.assertEqual([x["tool"] for x in r["reviewers"]], ["aigateway-gpt", "aigateway-gemini"])
         self.assertIn("out of credits", r["fallbacks"][0]["why"])
         self.assertEqual([m.split("/")[0] for m in self.asked], ["openai", "google"])
 
@@ -126,50 +126,50 @@ class Fallback(unittest.TestCase):
         self.refused = {"openai"}
         r = self.round(FULL, risky=True)
         self.assertEqual(r["outcome"], "no_blocking_findings", r.get("error"))
-        self.assertEqual([x["tool"] for x in r["reviewers"]], ["openrouter-gemini"])
+        self.assertEqual([x["tool"] for x in r["reviewers"]], ["aigateway-gemini"])
         self.assertEqual(r["shortfall"]["reasons"], ["risky"])
 
     def test_a_second_reviewer_that_cannot_run_leaves_the_first_review_and_a_shortfall(self):
         self.refused = {"google"}
         r = self.round(FULL, risky=True)
         self.assertEqual(r["outcome"], "no_blocking_findings", r.get("error"))
-        self.assertEqual([x["tool"] for x in r["reviewers"]], ["openrouter-gpt"])
-        self.assertEqual([x["tool"] for x in r["shortfall"]["unavailable"]], ["openrouter-gemini"])
+        self.assertEqual([x["tool"] for x in r["reviewers"]], ["aigateway-gpt"])
+        self.assertEqual([x["tool"] for x in r["shortfall"]["unavailable"]], ["aigateway-gemini"])
         self.assertEqual(r["second_fallbacks"], r["shortfall"]["unavailable"])
 
     def test_a_lane_review_falls_back_too(self):
         r = self.round(FULL, lanes=2)
-        self.assertEqual((r["outcome"], r["reviewer"]), ("no_blocking_findings", "openrouter-gpt"), r.get("error"))
+        self.assertEqual((r["outcome"], r["reviewer"]), ("no_blocking_findings", "aigateway-gpt"), r.get("error"))
         self.assertEqual(len(r["lanes"]), 2)
 
     def test_a_declared_no_fallback_opens_and_its_failure_says_what_was_skipped(self):
         r = self.round(LAST_NIGHT, no_fallback="client code, Codex only")
         self.assertEqual(r["outcome"], "review_unavailable")
-        self.assertIn("fallback not tried: openrouter-gpt", r["error"])
+        self.assertIn("fallback not tried: aigateway-gpt", r["error"])
 
     def test_a_skipped_reviewer_is_still_named_after_a_later_one_was_tried(self):
         self.refused = {"google"}
-        r = self.round(["codex", "openrouter-gemini"], no_fallback="no GPT for this code")
-        self.assertEqual((r["outcome"], r["fallbacks"][0]["to"]), ("review_unavailable", "openrouter-gemini"))
-        self.assertIn("fallback not tried: openrouter-gpt", r["error"])
+        r = self.round(["codex", "aigateway-gemini"], no_fallback="no GPT for this code")
+        self.assertEqual((r["outcome"], r["fallbacks"][0]["to"]), ("review_unavailable", "aigateway-gemini"))
+        self.assertIn("fallback not tried: aigateway-gpt", r["error"])
         self.assertIn("Don't wait", r["error"])
 
     def test_a_blank_no_fallback_is_no_reason_and_a_real_one_is_kept(self):
-        self.refused_at_open(self.open(LAST_NIGHT, no_fallback="  "), "openrouter-gpt")
+        self.refused_at_open(self.open(LAST_NIGHT, no_fallback="  "), "aigateway-gpt")
         r = self.open(LAST_NIGHT, no_fallback="client code, Codex only")
         self.assertEqual(r.returncode, 0, r.stderr)
         kept = json.loads(next((self.tmp / "reviews").glob("*/packet.json")).read_text())
         self.assertEqual(kept["data_use"]["no_fallback"], "client code, Codex only")
 
     def test_a_forced_reviewer_the_grant_leaves_out_is_refused(self):
-        self.env["GSTACK_REVIEWER"] = "openrouter-gpt"
-        self.refused_at_open(self.open(["codex"]), "tool destination denied: openrouter-gpt")
+        self.env["GSTACK_REVIEWER"] = "aigateway-gpt"
+        self.refused_at_open(self.open(["codex"]), "tool destination denied: aigateway-gpt")
         self.assertEqual(self.asked, [])
 
     def test_a_forced_reviewer_waives_only_the_refusal(self):
-        self.env["GSTACK_REVIEWER"] = "openrouter-gpt"
-        r = self.round(["openrouter-gpt"], risky=True)
-        self.assertEqual((r["outcome"], r["reviewer"]), ("no_blocking_findings", "openrouter-gpt"), r.get("error"))
+        self.env["GSTACK_REVIEWER"] = "aigateway-gpt"
+        r = self.round(["aigateway-gpt"], risky=True)
+        self.assertEqual((r["outcome"], r["reviewer"]), ("no_blocking_findings", "aigateway-gpt"), r.get("error"))
         self.assertEqual(r["shortfall"]["reasons"], ["risky"])
         self.env["GSTACK_REVIEWER"] = "claude"
         r = self.open(["claude"])

@@ -1,0 +1,106 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "9e59d00b1efb4b88b64254b35dacc806",
+  "doc": "DESIGN.md",
+  "item": "XE-089",
+  "scope_sha256": "3e449d28c5d16d2c20334722212645807546f066918453927cb0274e4e279018",
+  "reviewed_at": "2026-12-24T17:21:41+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 5717,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 10073,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 10073,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 10073,
+      "cache_creation_input_tokens": 5757,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 5757,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 12383,
+      "output_tokens": 3025,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1570,
+      "cache_read_input_tokens": 15830,
+      "cache_creation_input_tokens": 359,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 359,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 25903,
+    "write": 16189
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-089.4",
+        "XE-089 Complexity"
+      ],
+      "question": "Is the shared openrouter/aigateway budget a bridge that Complexity's \"Future-proofing: none\" excludes? Criterion 4 also says \"Nothing else about budgets changes\" while it adds an aigateway budget. Which reading holds?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-089.2",
+        "XE-089 Why it works this way"
+      ],
+      "question": "Criterion 2 says a missing key or file raises review_unavailable. The Why section says the receipt is skipped and /gstack-goal-new stops. What does each caller (reviewer, reducer_ask, receipt, goal_new) do when the key is missing?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-089.4",
+        "XE-089 Limits"
+      ],
+      "question": "What do the spend ledger and the shared budget do in a run whose ledger holds openrouter charges and whose scripts are then updated, compared with a run left on the earlier copy that finishes over OpenRouter?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-089.1",
+        "XE-089.3",
+        "XE-089 Complexity"
+      ],
+      "question": "The fallback chain includes only GPT and Gemini, yet four reviewers keep entries. The Complexity Interfaces list omits the grant row and the spend-ledger provider that Links introduced adds. Which interface list governs?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "XE-089.5",
+        "XE-089 Links introduced"
+      ],
+      "question": "Which files may keep openrouter names (goal_spend.py budget name, goal_calls.py prefix), and how does the criterion 5 test tell these from violations?"
+    }
+  ]
+}

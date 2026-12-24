@@ -48,7 +48,7 @@ def without_reviewers(env):
     dirs = [os.path.abspath(d or os.curdir) for d in env["PATH"].split(os.pathsep)]
     env["PATH"] = os.pathsep.join(d for d in dirs
                                   if not any(os.access(os.path.join(d, t), os.X_OK) for t in clis))
-    env.pop("GSTACK_OPENROUTER_ENV", None)
+    env.pop("GSTACK_AIGATEWAY_ENV", None)
 
 
 def assert_no_reviewer(env):
@@ -58,7 +58,7 @@ def assert_no_reviewer(env):
         if pr.REVIEWERS[tool]["transport"] == "cli":
             assert shutil.which(tool, path=env["PATH"]) is None, f"setup: {tool} still resolves"
         else:
-            assert "GSTACK_OPENROUTER_ENV" not in env, f"setup: {tool} can reach its credential"
+            assert "GSTACK_AIGATEWAY_ENV" not in env, f"setup: {tool} can reach its credential"
 
 
 def fixture(tmp, body=None, sleep=0, bin_dir=None):
@@ -167,7 +167,7 @@ def test_the_unavailable_fixture_hides_an_installed_reviewer():
     with tempfile.TemporaryDirectory() as t:
         installed = Path(t) / "installed"; installed.mkdir()
         f = installed / "codex"; f.write_text("#!/bin/sh\nexit 0\n"); f.chmod(0o755)
-        env = {"PATH": os.environ["PATH"] + os.pathsep + str(installed), "GSTACK_OPENROUTER_ENV": "/x"}
+        env = {"PATH": os.environ["PATH"] + os.pathsep + str(installed), "GSTACK_AIGATEWAY_ENV": "/x"}
         assert shutil.which("codex", path=env["PATH"]), "setup: the planted reviewer must resolve first"
         without_reviewers(env)
         assert_no_reviewer(env)

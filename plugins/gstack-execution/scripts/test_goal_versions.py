@@ -62,7 +62,7 @@ class Onboarded(Fixture):
     def test_a_regression_starts_over_with_the_goal_the_spend_and_the_messages_kept(self):
         self.onboarded(); bad = self.build()
         d = gr.run_dir("g1")
-        (d / "spend.jsonl").write_text(json.dumps({"provider": "openrouter", "cost": "0.40", "transport": "api"}) + "\n")
+        (d / "spend.jsonl").write_text(json.dumps({"provider": "aigateway", "cost": "0.40", "transport": "api"}) + "\n")
         self.assertEqual(gr.merged(self.repo, "g1", bad, 1)["outcome"], "stopped")
         was = gr.load("g1")
         out = self.restart()
@@ -98,7 +98,7 @@ class Onboarded(Fixture):
             gr.save(good); gr.failed("g1", 1, words, cause)
             self.refused("doesn't start over")
         gr.save(good)
-        (gr.run_dir("g1") / "spend.jsonl").write_text(json.dumps({"provider": "openrouter", "cost": "9999", "transport": "api"}) + "\n")
+        (gr.run_dir("g1") / "spend.jsonl").write_text(json.dumps({"provider": "aigateway", "cost": "9999", "transport": "api"}) + "\n")
         self.refused("spend reached its stop")
 
     def test_a_push_is_both_or_neither_and_a_moved_branch_refuses_it(self):

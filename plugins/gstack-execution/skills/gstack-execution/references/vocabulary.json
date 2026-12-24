@@ -227,7 +227,7 @@
       "skos:inScheme": "gstack-contract-vocabulary",
       "group": "review_outcome",
       "skos:prefLabel": "awaiting_human_release",
-      "skos:definition": "the release handoff is written; only the named human can merge"
+      "skos:definition": "the release handoff is written and the merge waits for the named human: a closed lane, a recorded exception, or a CODEOWNERS path that needs their approving review"
     },
     {
       "id": "data_use_denied",

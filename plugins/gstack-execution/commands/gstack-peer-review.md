@@ -35,14 +35,14 @@ Assemble `packet.json` (path from `--packet`, else write it to the review dir th
     "classification": "internal",
     "allow_repository": true,
     "allow_history": true,
-    "allowed_tools": ["codex", "openrouter-gpt", "openrouter-gemini"],
+    "allowed_tools": ["codex", "aigateway-gpt", "aigateway-gemini"],
     "allowed_commands": [],
     "output_roots": ["/abs/authorized/review-root"]
   }
 }
 ```
 
-- `data_use.allowed_tools` above is for a Claude-built change; for a Codex-built one it is `["claude"]`. `open` refuses a Claude-built packet that leaves out an OpenRouter reviewer, or a shell where `GSTACK_OPENROUTER_ENV` doesn't lead to a key, because Codex could then run out mid-review with nothing to take over (XE-079). Where the code may not go to OpenRouter, say why in `data_use.no_fallback`.
+- `data_use.allowed_tools` above is for a Claude-built change; for a Codex-built one it is `["claude"]`. `open` refuses a Claude-built packet that leaves out an AI Gateway reviewer, or a shell where `GSTACK_AIGATEWAY_ENV` doesn't lead to a key, because Codex could then run out mid-review with nothing to take over (XE-079). Where the code may not go to AI Gateway, say why in `data_use.no_fallback`.
 - `base`/`head` default to `HEAD~1`/`HEAD` (or `--base`/`--head`); one exact pair per repository, one entry per `--repo`. The dispatcher resolves them to full SHAs and stores those.
 - `acceptance_criteria` must be nonempty, unique, nonblank statements. Every reviewer result must cover them exactly once with boolean `met` and nonblank evidence; unmet criteria cannot accompany a clean verdict.
 - `release_owner` identifies the accountable human by GitHub login, not an agent or generic team.
@@ -107,7 +107,7 @@ The CLI rejects unknown finding IDs and requires evidence for `disproved`. It re
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/peer_review.py" round <review-id> --head <repo-path>=<new-sha>
 ```
 
-Each fix round must return `blocker_resolutions` with one `{id, resolved: boolean, evidence}` entry for every prior blocker. A resolved blocker requires a `fixed` or `disproved` disposition; an unresolved blocker remains a blocking finding. Omission cannot resolve it. Base becomes the previous head; the reviewer verifies the dispositions and checks for regressions from the fixes; it does not restart a full review. Two fix-verification rounds by default. When the limit is hit with blockers open, the outcome is `rounds_exhausted` and `round-N.json` carries an `escalation` list: present it to the user as the exact disagreement, one line per finding, and stop. Exhaustion is never approval. Nonpassing rounds exit nonzero. Only `opened` and `blocking_findings` permit another round; terminal outcomes require a new review.
+Each fix round must return `blocker_resolutions` with one `{id, resolved: boolean, evidence}` entry for every prior blocker. A resolved blocker requires a `fixed` or `disproved` disposition; an unresolved blocker remains a blocking finding. Omission cannot resolve it. Base becomes the previous head; the reviewer verifies the dispositions and checks for regressions from the fixes; it does not restart a full review. Two fix-verification rounds by default. When the limit is hit with blockers open, the outcome is `rounds_exhausted` and `round-N.json` carries an `escalation` list: fix or disprove each finding on it, then open a new review of the new head, with the evidence in its packet. Don't ask for the round (XE-085). The tool refuses a tenth round on one change; then change the approach, or report the block. Exhaustion is never approval. Nonpassing rounds exit nonzero. Only `opened` and `blocking_findings` permit another round; terminal outcomes require a new review.
 
 ## Step 4b: Walkthrough for the Release Owner (optional)
 

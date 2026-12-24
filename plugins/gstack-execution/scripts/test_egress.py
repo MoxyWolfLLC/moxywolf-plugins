@@ -6,7 +6,7 @@ from pathlib import Path
 import governance as g
 
 HERE = Path(__file__).resolve().parent
-PACKET = {"data_use": {"destinations": ["api.github.com", "*.openrouter.ai"]}}
+PACKET = {"data_use": {"destinations": ["api.github.com", "*.ai-gateway.vercel.sh"]}}
 
 
 def ledger():
@@ -25,7 +25,7 @@ def test_an_ungranted_destination_is_refused_with_the_exact_grant_it_needs():
 
 def test_a_granted_destination_passes_by_pattern_or_ledger():
     assert g.check_egress(PACKET, ["https://api.github.com/repos/x"])["granted"] == 1
-    assert g.check_egress(PACKET, ["eu.openrouter.ai"])["granted"] == 1
+    assert g.check_egress(PACKET, ["eu.ai-gateway.vercel.sh"])["granted"] == 1
     L = ledger()
     try:
         g.check_egress(PACKET, ["https://example.org/a"], ledger=L); raise AssertionError("not yet granted")
@@ -56,8 +56,8 @@ def test_a_policy_that_is_not_a_list_of_patterns_is_refused():
 
 
 def test_the_check_reports_what_it_examined():
-    r = g.check_egress(PACKET, ["https://api.github.com/a", "https://API.GITHUB.COM/b", "x.openrouter.ai"])
-    assert (r["examined"], r["granted"], r["hosts"]) == (3, 3, ["api.github.com", "x.openrouter.ai"])
+    r = g.check_egress(PACKET, ["https://api.github.com/a", "https://API.GITHUB.COM/b", "x.ai-gateway.vercel.sh"])
+    assert (r["examined"], r["granted"], r["hosts"]) == (3, 3, ["api.github.com", "x.ai-gateway.vercel.sh"])
     assert g.check_egress(PACKET, [])["examined"] == 0
 
 
