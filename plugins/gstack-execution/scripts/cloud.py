@@ -42,7 +42,7 @@ import goal_envelope as ge  # noqa: E402
 import goal_local  # noqa: E402
 import goal_spend  # noqa: E402
 import unknowns  # noqa: E402
-from peer_review import CHANGE_ROUNDS  # noqa: E402
+from peer_review import CHANGE_ROUNDS, STATUS_CONTEXT  # noqa: E402
 import watch  # noqa: E402
 
 OWNER = gb.OWNER
@@ -148,7 +148,7 @@ def over_limit(st, ledger, brief):
         reasons = reasons + [f"spent ${total}, and the runner stops a goal at ${GOAL_CAP}"]
     if st["minutes"] >= MAX_MINUTES:
         reasons = reasons + [f"used {st['minutes'] // 60} runner hours, and the limit is {MAX_MINUTES // 60}"]
-    if st["phase"] == "review" and st.get("rounds", 0) >= CHANGE_ROUNDS:
+    if st["phase"] in ("build", "review") and st.get("rounds", 0) >= CHANGE_ROUNDS:   # what is built now could not be reviewed
         reasons = reasons + [f"used {st['rounds']} review rounds, and one change gets {CHANGE_ROUNDS} (XE-085)"]
     if st["attempts"] >= MAX_ATTEMPTS:
         reasons = reasons + [f"{st['attempts']} attempts in a row got nowhere. Last: {str(st.get('feedback'))[:1500]}"]
@@ -199,12 +199,10 @@ def recover(st, ledger):
 
 def choose(st, d, ledger, brief, plan):
     """Name this goal's step. Returns a reason to stop, or None."""
-    why = over_limit(st, ledger, brief)
-    if why:
-        return why
     st["task"] = "item" if st["item"] <= len(plan_items(plan)) else "fix"
     if st["phase"] in ("review", "holdout", "merge") and not st.get("pr") and not has(d, "origin/main", st["head"]):
         st.update(phase="build", task="sync")            # judge what will be merged, not what main used to be
+    return over_limit(st, ledger, brief)
 
 
 def plan(runs, work, resume=None):
@@ -213,6 +211,8 @@ def plan(runs, work, resume=None):
     goals = [p.parent for p in sorted(runs.glob("*/*/holdout.enc"))]
     states = {g: read(g / "state.json") for g in goals}
     if resume:
+        if resume.count("/") != 2:
+            sys.exit(f"resume takes owner/repo/goal, not {resume!r}")
         g = runs / resume.rsplit("/", 1)[0].replace("/", "__") / resume.rsplit("/", 1)[1]
         if (states.get(g) or {}).get("phase") != "blocked" or states[g].get("final"):
             sys.exit(f"{resume} isn't a stopped goal that can be resumed")
@@ -553,15 +553,24 @@ def tell(folder, st, title, body, close=False):
     notify(st)
 
 
+def pages(call, path, key=None):
+    """Every page of a GitHub list; `key` names the list where the answer wraps it."""
+    out, page = [], 1
+    while True:
+        got = call("GET", f"{path}{'&' if '?' in path else '?'}per_page=100&page={page}") or []
+        got = got[key] if key and got else got
+        if not got:
+            return out
+        out, page = out + got, page + 1
+
+
 def notify(st):
     """One issue in the runner's own repository for each ending. What GitHub doesn't take stays in `notices` for a later run,
     through a resume too."""
     home = os.environ.get("GITHUB_REPOSITORY")
     try:
         call = watch.rest(os.environ["RUNS_TOKEN"])
-        there, page = [], 1
-        while got := call("GET", f"repos/{home}/issues?state=all&per_page=100&page={page}"):
-            there, page = there + got, page + 1
+        there = pages(call, f"repos/{home}/issues?state=all")
         while st["notices"]:
             note = st["notices"][0]
             mark = note["body"].rsplit("\n", 1)[1]
@@ -611,8 +620,11 @@ def after_build(st, item, result, checked, n_items):
 
 
 def ready(call, repo, head):
-    """(state, names) of the pull request's checks at `head`: wait, failed or green."""
-    runs = call("GET", f"repos/{repo}/commits/{head}/check-runs?per_page=100").get("check_runs") or []
+    """(state, names) of the pull request's checks at `head`, check runs and commit statuses alike: wait, failed or green."""
+    runs = pages(call, f"repos/{repo}/commits/{head}/check-runs", "check_runs")
+    runs += [{"name": s["context"], "status": "in_progress" if s["state"] == "pending" else "completed", "conclusion": s["state"]}
+             for s in pages(call, f"repos/{repo}/commits/{head}/status", "statuses")
+             if s["context"] != STATUS_CONTEXT]             # ours, pending for a closed lane: `release` judges the lane itself
     failed = sorted({r["name"] for r in runs if r["status"] == "completed" and r["conclusion"] not in ("success", "neutral", "skipped")})
     missing = sorted(set(watch.required_checks(call, repo, "main") or []) - {r["name"] for r in runs if r["status"] == "completed"})
     waiting = missing or [r["name"] for r in runs if r["status"] != "completed"]

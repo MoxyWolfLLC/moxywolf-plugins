@@ -92,7 +92,7 @@ class World:
         self.github_down, self.at_start, self.kinds, self.open, self.asked = False, ["t1"], {}, [], []
         self.passing, self.envelope, self.holdout, self.reviews = ["t1"], [], "passed", ["no_blocking_findings"]
         self.pulls, self.merged, self.told, self.dispatched, self.checks, self.release_rc = [], [], [], 0, [], 0
-        self.n = 0
+        self.n, self.statuses, self.rules = 0, [], []
 
     # stand-ins
     def clone(self, repo, dest, permissions):
@@ -161,9 +161,13 @@ class World:
                 return {"number": 1}
             elif "/check-runs" in path:
                 assert self.permissions.get("checks") == "read"     # GitHub refuses this on a private repository otherwise
-                return {"check_runs": self.checks}
+                return {"check_runs": self.checks if path.endswith("page=1") else []}
+            elif "/status?" in path:
+                assert self.permissions.get("statuses") == "read"
+                page = int(path.rsplit("=", 1)[1])
+                return {"statuses": self.statuses[page - 1:page]}               # one a page
             elif "/rules/" in path:
-                return []
+                return self.rules
             elif method == "GET" and "/pulls?" in path:
                 return [p for p in self.pulls if p["state"] == "open"]
             elif method == "POST" and path.endswith("/pulls"):
@@ -485,10 +489,34 @@ class Cloud(unittest.TestCase):
         cloud.write(d / "Acme__app/g/state.json", {**self.w.state(), "rounds": 8})
         cloud.save(d, "eight rounds")
         self.w.reviews = ["blocking_findings"]
-        for phase in ("build", "review", "blocked"):
-            self.w.tick()
-            self.assertEqual(self.w.state()["phase"], phase)
+        self.w.tick()
+        sessions, spent = len(self.w.prompts), self.w.spent()
+        for _ in range(2):
+            self.assertEqual(self.w.tick()["all"], [])        # no build whose result nobody may review
+        self.assertEqual((self.w.state()["phase"], len(self.w.prompts), self.w.spent(), len(self.w.told)), ("blocked", sessions, spent, 1))
         self.assertIn("9 review rounds", self.w.state()["why"])
+
+    def test_a_goal_whose_ninth_round_was_clean_still_merges(self):
+        self.built()
+        d = self.w.runs()
+        cloud.write(d / "Acme__app/g/state.json", {**self.w.state(), "rounds": 8})
+        cloud.save(d, "eight rounds")
+        for _ in range(4):
+            self.w.tick()
+        self.assertEqual(self.w.state()["phase"], "done")
+
+    def test_a_commit_status_counts_as_a_check(self):
+        self.built()
+        for _ in range(3):
+            self.w.tick()
+        st, call = self.w.state(), self.w.rest("tok")
+        self.w.rules = [{"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "ci"}]}}]
+        self.w.permissions = cloud.SETTLE
+        for state, want in (("pending", ("wait", ["ci"])), ("success", ("green", [])), ("failure", ("failed", ["ci"])), ("error", ("failed", ["ci"]))):
+            self.w.statuses = [{"context": cloud.STATUS_CONTEXT, "state": "pending"}, {"context": "ci", "state": state}]
+            self.assertEqual(cloud.ready(call, "Acme/app", st["head"]), want)
+        self.w.rules = []
+        self.assertEqual(cloud.ready(call, "Acme/app", st["head"])[0], "failed")       # not required, and still not green
 
     def test_halt_on_main_stops_it(self):
         self.w.tick()
