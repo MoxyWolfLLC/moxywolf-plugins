@@ -628,7 +628,7 @@ def ready(call, repo, head):
     failed = sorted({r["name"] for r in runs if r["status"] == "completed" and r["conclusion"] not in ("success", "neutral", "skipped")})
     required = watch.required_checks(call, repo, "main")
     missing = ["the list of required checks, which couldn't be read"] if required is None else sorted(
-        set(required) - {r["name"] for r in runs if r["status"] == "completed"})
+        set(required) - {STATUS_CONTEXT} - {r["name"] for r in runs if r["status"] == "completed"})
     waiting = missing or [r["name"] for r in runs if r["status"] != "completed"]
     return ("failed", failed) if failed else ("wait", waiting) if waiting else ("green", [])
 
@@ -646,6 +646,9 @@ def merge(folder, st, item, d, token, env, run=tool, call=None):
         same = call("GET", f"repos/{repo}/pulls?state=open&base=main&head={repo.split('/')[0]}:goal/{goal}")
         made = call("PATCH", f"repos/{repo}/pulls/{same[0]['number']}", {"body": body}) if same else call("POST", f"repos/{repo}/pulls", {
             "title": f"{goal}: the built goal", "head": f"goal/{goal}", "base": "main", "body": body})
+        git(d, "fetch", "-q", "origin", "main", env=env)
+        if not has(d, "origin/main", head):              # it moved while the pull request was being opened; the next one adopts it
+            return "main moved: back to be tested and reviewed with it"
         st.update(pr=made["number"], waits=0)
         return "opened"
     pull = call("GET", f"repos/{repo}/pulls/{st['pr']}")

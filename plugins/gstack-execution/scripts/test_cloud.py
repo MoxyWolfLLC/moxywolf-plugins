@@ -535,6 +535,10 @@ class Cloud(unittest.TestCase):
             self.assertEqual(cloud.ready(call, "Acme/app", st["head"]), want)
         self.w.rules = []
         self.assertEqual(cloud.ready(call, "Acme/app", st["head"])[0], "failed")       # not required, and still not green
+        self.w.rules = [{"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": cloud.STATUS_CONTEXT}]}}]
+        for state in ("success", "pending"):             # required too: `release` judges the lane, and GitHub the merge
+            self.w.statuses = [{"context": cloud.STATUS_CONTEXT, "state": state}]
+            self.assertEqual(cloud.ready(call, "Acme/app", st["head"]), ("green", []))
 
     def test_required_checks_that_cant_be_read_are_waited_for(self):
         self.built()
@@ -598,6 +602,33 @@ class Cloud(unittest.TestCase):
         self.assertEqual(self.w.pulls, [])
         self.w.tick()
         self.assertEqual((self.w.state()["phase"], self.w.pulls), ("review", []))
+
+    def test_main_moving_while_the_pull_request_opens_brings_the_goal_back(self):
+        self.built()
+        self.w.tick()
+        self.w.tick()
+        real = self.w.rest
+
+        def rest(token):
+            call = real(token)
+
+            def late(method, path, body=None):
+                got = call(method, path, body)
+                if method == "POST" and path.endswith("/pulls"):
+                    commit(self.w.dev, {"README.md": "new\n"})
+                    sh(self.w.dev, "push", "-q", "origin", "main")
+                return got
+            return late
+        with mock.patch.object(self.w, "rest", rest):
+            self.w.tick()
+        self.assertEqual((len(self.w.pulls), self.w.state().get("pr")), (1, None))
+        self.w.reviews = ["no_blocking_findings"]
+        self.w.tick()
+        self.assertEqual(self.w.state()["phase"], "review")
+        for _ in range(4):
+            self.w.tick()
+        self.assertEqual((self.w.state()["phase"], len(self.w.pulls)), ("done", 1))    # the same pull request, now with main in it
+        self.assertEqual(self.w.merged, [sh(self.w.origin, "rev-parse", "goal/g")])
 
     def test_failing_checks_and_a_refused_release_never_merge(self):
         self.built()
