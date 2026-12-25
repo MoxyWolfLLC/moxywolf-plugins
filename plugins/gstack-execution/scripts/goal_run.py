@@ -409,7 +409,8 @@ def end(state, outcome, reason, may_restart=False):
     """`may_restart`: the build itself went wrong, so goal_versions.py restart may start it over (GO-039)."""
     d = run_dir(state["goal"])
     stop, reasons, _ = gs.status(d / "spend.jsonl", (d / "goal" / "GOAL.md").read_text())
-    if stop and not any(m["trigger"] == "spend" for m in state.get("messages", [])):
+    if stop and not any(m["trigger"] == "spend" for m in state.get("messages", [])) \
+            and not gs.can_raise(d / "spend.jsonl", (d / "goal" / "GOAL.md").read_text()):
         escalate(state, "spend", "Spend reached its stop: " + "; ".join(reasons))   # whichever path ends the run
     state["outcome"], state["reason"], state["may_restart"] = outcome, reason, may_restart
     last = next((r for r in reversed(state["results"]) if r.get("unsure")), {})
@@ -469,6 +470,9 @@ def next_step(repo, goal_id, base="origin/main"):
     except SystemExit as e:
         return False, end(state, "stopped", str(e))
     stop, reasons, totals = gs.status(d / "spend.jsonl", (d / "goal" / "GOAL.md").read_text())
+    if stop and gs.can_raise(d / "spend.jsonl", (d / "goal" / "GOAL.md").read_text()):   # GA-015: the agent's own call
+        return None, {"step": "raise-limit", "why": reasons, "run": "goal_spend.py raise " + f"{d / 'spend.jsonl'} {d / 'goal' / 'GOAL.md'} "
+                      "<provider> <new Spend cap> --month-spent <what the service cost this month> --why <reason>; then next again"}
     if stop:
         escalate(state, "spend", "Spend reached its stop: " + "; ".join(reasons))
         return False, end(state, "stopped", "; ".join(reasons))
@@ -632,8 +636,10 @@ def goal_approval(get, name, path, review, p):
     if others and len((review.get("packet") or {}).get("repos") or ()) > 1:   # one repository can sit in a worktree of another name
         return {"ok": False, "goal": None, "problems": [f"the review's lane is also closed by {', '.join(map(str, others))}"]}
     head = p["head"]["sha"]
-    return gguard.goal_authority({"path": str(path), "head": head}, name, p, get,
-                                 review.get("release_owner"), {head}, (review.get("packet") or {}).get("acceptance_criteria") or ())
+    f = Path(os.environ.get("GSTACK_PEER_REVIEW_DIR") or "", review.get("review_id") or "", "release.json")
+    backup = ((json.loads(f.read_text()) if f.is_file() else {}).get("goal_authority") or {}).get("backup")   # GA-015: what `release` checked
+    return gguard.goal_authority({"path": str(path), "head": head}, name, p, get, review.get("release_owner"), {head},
+                                 (review.get("packet") or {}).get("acceptance_criteria") or (), backup)
 
 
 def may_usage(opts):
@@ -675,6 +681,8 @@ def act(repo, goal_id, klass, resource, environments, base="origin/main", head=N
     refuse_if_held(state)
     d = run_dir(goal_id)
     stop, reasons, _ = gs.status(d / "spend.jsonl", (d / "goal" / "GOAL.md").read_text())
+    if stop and gs.can_raise(d / "spend.jsonl", (d / "goal" / "GOAL.md").read_text()):   # GA-015: the agent's own call
+        raise Refused("raise the limit first (goal_spend.py raise, GA-015): " + "; ".join(reasons))
     if stop:                                          # GO-006.2: at once, not at the next item
         escalate(state, "spend", "Spend reached its stop: " + "; ".join(reasons))
         end(state, "stopped", "; ".join(reasons))

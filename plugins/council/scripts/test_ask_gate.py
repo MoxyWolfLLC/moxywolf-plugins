@@ -76,7 +76,7 @@ class AskGate(unittest.TestCase):
         reason = self.assertDenied(run(json.dumps(card())))
         self.assertIn("DC-004.10", reason)
         self.assertIn("approved goal", reason)
-        for stop in ("his own GitHub login", "outside the approved goal", "irreversible", "spend stop"):
+        for stop in ("his own GitHub login", "outside the approved goal", "irreversible", "a monthly limit he set"):
             self.assertIn(stop, reason)
         self.assertIn("ask_gate.py approval --scope", reason)
 
@@ -172,6 +172,18 @@ open(a.log, "a").write(json.dumps(row, ensure_ascii=False) + "\\n")
             with log.open("a") as f:
                 f.write(json.dumps(dict(row, decision="stopped", note="hold on")) + "\n")
             self.assertAllowed(run(json.dumps(inside), GSTACK_GATE_LOG=str(log)))
+
+    def test_a_later_line_that_cant_be_read_may_be_the_one_that_stops_it(self):   # GA-015
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "gate-decisions.jsonl"
+            signed = json.dumps({"skill": "council:lead", "approver": "Dorian Cougias", "target": "GO-099", "decision": "signed", "note": "go"}) + "\n"
+            inside = card("reserved:delete")
+            inside["tool_input"]["metadata"]["scope"] = "GO-099"
+            for damaged in ('{"skill": "council:lead", "decision": "sto\n', '"stopped"\n'):
+                log.write_text(signed + damaged)
+                self.assertAllowed(run(json.dumps(inside), GSTACK_GATE_LOG=str(log)))
+                log.write_text(damaged + signed + "\n")
+                self.assertDenied(run(json.dumps(inside), GSTACK_GATE_LOG=str(log)))
 
     def test_an_unknown_category_is_denied(self):
         self.assertDenied(run(json.dumps(card("reserved:convenience"))))

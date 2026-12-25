@@ -5,7 +5,7 @@
   "id": "gstack-contract-vocabulary",
   "@type": "skos:ConceptScheme",
   "skos:prefLabel": "gstack-execution contract vocabulary (XE-011)",
-  "version": "1.14.0",
+  "version": "1.15.0",
   "note": "One home for the terms the peer-review contract, packet, round record and design-doc template name. Code loads its enums and shapes from here; prose cites ids rather than restating definitions. Change a definition or shape -> bump version.",
   "concepts": [
     {
@@ -708,7 +708,7 @@
       "skos:inScheme": "gstack-contract-vocabulary",
       "group": "state_field",
       "skos:prefLabel": "lane_in_force",
-      "skos:definition": "on the release handoff and the release record: the lane release and record-release hold the merge to, from release_lane and the target; equal to release_lane.lane except a closed lane into a goal/<id> target, which is in force as wide and deferred to the goal pull request into main, where goal_guard.final_merge_allowed needs the goal's approval to cover it (GA-014) or the Release Owner's merge-instruction (GA-011); a goal's pull request into main that its approval covers is in force as wide too"
+      "skos:definition": "on the release handoff and the release record: the lane release and record-release hold the merge to, from release_lane and the target; equal to release_lane.lane except a closed lane into a goal/<id> target, which is in force as wide and deferred to the goal pull request into main, where goal_guard.final_merge_allowed needs the goal's approval to cover it (GA-014) or the Release Owner's merge-instruction (GA-011); a pull request into main that a goal's approval, or the request for the work on record (GA-015), covers is in force as wide too"
     },
     {
       "id": "light",
@@ -743,7 +743,7 @@
       "skos:inScheme": "gstack-contract-vocabulary",
       "group": "review_outcome",
       "skos:prefLabel": "agent_merge_out_of_lane",
-      "skos:definition": "record-release found the agent merged a closed-lane review with no instruction on the pull request and no goal approval that covers it (GA-014); the record is written with the lane and what matched and no authority, because a merge that happened is a fact to keep (GA-010.5)"
+      "skos:definition": "record-release found the agent merged a closed-lane review with no instruction on the pull request and neither a goal approval (GA-014) nor a request on record (GA-015) that covers it; the record is written with the lane and what matched and no authority, because a merge that happened is a fact to keep (GA-010.5)"
     },
     {
       "id": "decider_council",

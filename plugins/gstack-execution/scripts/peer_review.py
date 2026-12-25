@@ -748,11 +748,12 @@ def codeowners_match(pattern, path):
 
 
 def _codeowners_entries(repo):
-    """The committed CODEOWNERS at the reviewed head as owned-list entries, unowning lines included, in order."""
-    try:
-        text = git(repo["path"], "show", f"{repo['head']}:.github/CODEOWNERS")
-    except Exception:
-        return []
+    """The committed CODEOWNERS at the reviewed head as owned-list entries, unowning lines included, in order. It's
+    the first file GitHub looks for; a head that can't be read is an error, not a repository without one."""
+    from goal_local import CODEOWNERS_AT
+    there = git(repo["path"], "ls-tree", "-r", "--full-tree", "--name-only", repo["head"], "--", *CODEOWNERS_AT).splitlines()
+    first = next((f for f in CODEOWNERS_AT if f in there), None)
+    text = git(repo["path"], "show", f"{repo['head']}:{first}") if first else ""
     out = []
     for line in text.splitlines():
         parts = line.split("#", 1)[0].split()
@@ -1028,58 +1029,81 @@ def lane_in_force(lane_record, target, coverage_exception=None, authority=None):
     goal_guard.final_merge_allowed holds it there until the Release Owner instructs.
     GA-012: a release on the Release Owner's coverage exception is closed in every lane, because
     *Coverage is mandatory* has the owner make that merge.
-    GA-014: a closed lane the goal's own approval covers (`authority`, goal_guard.goal_authority's
-    answer) is held to the wide gates, like the deferred one."""
+    GA-014, GA-015: a closed lane that the goal's own approval or the request for the work covers
+    (`authority`, goal_guard's answer) is held to the wide gates, like the deferred one."""
     if str(coverage_exception or "").strip():
         return "closed"
     lane = (lane_record or {}).get("lane") or "contained"
     return "wide" if lane == "closed" and (str(target or "").startswith("goal/") or (authority or {}).get("ok")) else lane
 
 
-def closed_by_goal(repos, owner, given_pr=None, synced=None, relation=None, criteria=()):
-    """GA-014: the goal's authority for a release into main whose lane is closed. None when a closed
-    repository's pull request isn't a goal's, so the closed lane reads as it always has; otherwise
-    goal_guard.goal_authority's answer, ok only when it's ok for every repository the lane closed on."""
-    shut = [r for r in repos if release_lane([r])["lane"] == "closed"]
+def owner_authority(repos, owner, given_pr=None, synced=None, relation=None, criteria=(), backup_run=None):
+    """GA-014, GA-015: whether the Release Owner already gave the word for this release into main: their approval
+    of the goal, for a goal's pull request, or their request for the work, for any other. `repos` are the ones that
+    need it. None when there are none; otherwise goal_guard's answer, ok only when it's ok for every one."""
     answers = []
-    for r in shut:
+    for r in repos:
         head = (synced or {}).get(r["path"]) or r["head"]
         try:
             name = github_name(r["path"])
-            pr = github_get(name, f"pulls/{release_pr_number(r['path'], head, given_pr if len(shut) == 1 else None)}")
+            pr = github_get(name, f"pulls/{release_pr_number(r['path'], head, given_pr if len(repos) == 1 else None)}")
         except (Exception, SystemExit) as e:      # said, so an unread pull request is mended, not taken to the owner
             return {"ok": False, "goal": None, "unreadable": True, "problems": [f"the pull request couldn't be read: {e}"]}
-        if not str((pr.get("head") or {}).get("ref") or "").startswith("goal/"):
-            return None
-        answers.append(goal_authority_live(r, name, pr, owner, {r["head"], head}, relation, criteria))
+        answers.append(authority_live(r, name, pr, owner, {r["head"], head}, relation, criteria,
+                                      backup_check(r["path"], backup_run) if backup_run else None))
     if not answers:
         return None
     return {**answers[0], "ok": all(a["ok"] for a in answers), "problems": [p for a in answers for p in a["problems"]]}
 
 
-def goal_authority_live(repo, name, pr, owner, heads, relation=None, criteria=()):
-    """goal_guard.goal_authority over GitHub as it is now. In a repository set up for goal mode the
+def backup_check(path, run_id):
+    """GA-015: the check-ledger run that shows a backup was checked today, or a refusal. ponytail: it shows a
+    command ran and passed, not that the command was a good one; the receipt is kept for whoever asks."""
+    import check_ledger
+    run, _ = check_ledger.find_run(path, run_id, review_root())
+    if not run or run.get("exit_code") != 0 or not 0 <= time.time() - (run.get("ended") or 0) < 86400:
+        raise ReviewError("release_blocked", f"--backup-check {run_id} isn't a check in this repository's ledger that passed in the last 24 hours")
+    return {"run": run_id, "ended": run["ended"], "receipt": (run.get("receipt") or {}).get("sha256")}
+
+
+def authority_live(repo, name, pr, owner, heads, relation=None, criteria=(), backup=None):
+    """goal_guard's answer over GitHub as it is now. In a repository set up for goal mode the
     pull request is at the finalized head the runner recorded, which `relation` vouches for."""
     import goal_guard
 
     def get(path):
         return github_get(name, path[len(f"repos/{name}/"):], missing_ok=True)
+    if not str((pr.get("head") or {}).get("ref") or "").startswith("goal/"):
+        import check_ledger
+        tip = (pr.get("head") or {}).get("sha")
+        ran = any(r.get("head") == tip and r.get("exit_code") == 0 and r.get("id") != (backup or {}).get("run")
+                  for r in check_ledger.runs_for(repo["path"], review_root()))
+        return goal_guard.request_authority(repo, name, pr, get, owner, heads, criteria, backup, ran)
     if relation and relation(repo["path"], pr):
         heads = heads | {(pr.get("head") or {}).get("sha")}
-    return goal_guard.goal_authority(repo, name, pr, get, owner, heads, criteria)
+    return goal_guard.goal_authority(repo, name, pr, get, owner, heads, criteria, backup)
+
+
+def merge_authority(authority):
+    """What an agent's merge stands on when goal_guard says the owner's word covers it, else None."""
+    if not (authority or {}).get("ok"):
+        return None
+    if authority.get("request"):
+        return REQUEST_MERGE_AUTHORITY.format(**authority["request"])
+    return GOAL_MERGE_AUTHORITY.format(goal=authority["goal"], pr=authority["approval_pr"])
 
 
 def lane_instruction(lane_record, target="main", authority=None):
     """F6 (review 20261013-202943): the closed instruction names what closed the lane."""
     lane = (lane_record or {}).get("lane") or "contained"
-    by_goal = lane == "closed" and target == "main" and (authority or {}).get("ok")
+    covered = lane == "closed" and target == "main" and (authority or {}).get("ok")
     deferred = lane == "closed" and lane_in_force(lane_record, target) != "closed"
-    text = LANE_INSTRUCTION["closed_goal" if by_goal else "closed_deferred" if deferred else lane]
-    if by_goal:
-        text = text.replace("{goal}", authority["goal"]).replace("{pr}", str(authority["approval_pr"]))
+    text = LANE_INSTRUCTION["closed_covered" if covered else "closed_deferred" if deferred else lane]
+    if covered:
+        text = text.replace("{authority}", merge_authority(authority))
     elif lane == "closed" and not deferred and authority:   # GA-014: what to mend before anyone is asked
         text += ((f" The approval of goal {authority['goal']} doesn't cover this merge: " if authority["goal"] else
-                  " Whether a goal's approval covers this merge isn't known: ") + '; '.join(authority['problems']) + ". "
+                  " The Release Owner's request for the work doesn't cover this merge yet: ") + '; '.join(authority['problems']) + ". "
                  "Mend what the agent can and run release again; ask the Release Owner only for what's left.")
     if lane == "closed":
         what = "; ".join(f"{m['repo']}: {m.get('effect') or m['path']}" + (f" ({m['path']})" if m.get("effect") else "")
@@ -1216,7 +1240,7 @@ LANE_INSTRUCTION = {
     "contained": "Merge the exact reviewed head through the pull request, then run record-release. Under DR-113 the agent merges on its own; a change to a CODEOWNERS path also needs the Release Owner's approving review, which GitHub enforces. This command never merges or accepts an approval flag.",
     "wide": "Merge the exact reviewed head through the pull request, then run record-release. The lane is wide: the agent merges under DR-113 only with the ledger clear, coverage checked, links verified and no open unknown needing the repository, which this handoff has checked. This command never merges or accepts an approval flag.",
     "closed": "The lane is closed: DR-113 does not apply, and the agent does not merge. The Release Owner merges under their own login, or instructs the agent on the pull request (merge-instruction). This command never merges or accepts an approval flag.",
-    "closed_goal": "The lane is closed: the Release Owner's approval of goal {goal} (pull request #{pr}) is the instruction to merge it (GA-014). Don't ask for another: the approved plan has no `Stop:` line that holds this merge, and any other line about waiting for one doesn't. The agent merges with the wide gates, which this handoff has checked, once the pull request's required checks are green: merge the exact reviewed head through the pull request (in a repository set up for goal mode, the head goal_run.py finalized, once its `may` allows it), then run record-release. This command never merges or accepts an approval flag.",
+    "closed_covered": "The lane is closed: the Release Owner already gave the word to merge it. {authority}. Don't ask for another: a line in an approved plan about waiting for one doesn't hold this merge unless it's a `Stop:` line, and there is none. The agent merges with the wide gates, which this handoff has checked, once the pull request's required checks are green: merge the exact reviewed head through the pull request (in a repository set up for goal mode, a goal's at the head goal_run.py finalized, once its `may` allows it), then run record-release. This command never merges or accepts an approval flag.",
     "closed_exception": "Coverage was not checked, and the Release Owner's exception is recorded: \"{words}\". DR-113 does not apply, and the agent does not merge, even on an instruction. The Release Owner merges the exact reviewed head under their own login, then the agent runs record-release. This command never merges or accepts an approval flag.",
     "light": "The lane is light (XE-049.7): docs, existing tests, version fields and status lines only. No cross-vendor review is needed; with tests green and the check ledger clear, which this handoff has checked, the agent merges the exact head under DR-113, then runs record-release. This command never merges or accepts an approval flag.",
     "closed_rounds_exception": "Review rounds ran out with a blocker open, and the Release Owner's word to merge as it stands is recorded: \"{words}\" (XE-049.2). DR-113 does not apply, and the agent does not merge. The Release Owner merges the exact reviewed head under their own login, then the agent runs record-release. This command never merges or accepts an approval flag.",
@@ -2656,13 +2680,15 @@ def merge_lanes(outs):
 # XE-074: the answers in a packet's model_selection.booleans that add a second reviewer. Risk never
 # removes one: a change skips review only through the light lane, which reads paths, not answers.
 SECOND_REVIEWER_WHEN = ("risky", "trust_boundary")
-KEEPS_DATA = "can't change or erase data already stored"   # GA-014: the end of goal_guard.keeps_data's question
+KEEPS_DATA = "can't change or erase data already stored"   # GA-014, GA-015: the ends of goal_guard.asked_of's questions
+KEEPS_RIGHTS = "changes nothing that's live and gives no run an access it didn't have, apart from the secrets it names"
 
 
 def second_review_reasons(packet):
     b = (packet.get("model_selection") or {}).get("booleans") or {}
-    asked = any(str(c).endswith(KEEPS_DATA) for c in packet.get("acceptance_criteria") or ())
-    return [k for k in SECOND_REVIEWER_WHEN if b.get(k) is True] + ["migration"] * asked
+    asked = [str(c) for c in packet.get("acceptance_criteria") or ()]
+    return [k for k in SECOND_REVIEWER_WHEN if b.get(k) is True] + [
+        why for why, end in (("migration", KEEPS_DATA), ("workflow", KEEPS_RIGHTS)) if any(c.endswith(end) for c in asked)]
 
 
 def choose_second_reviewer(builder, first, packet, down=()):
@@ -4665,20 +4691,25 @@ def passing_review(d, rounds_exception=None):
     return state, packet
 
 
-def coverage_line(state, exception, packet=None):
+def coverage_line(state, exception, packet=None, authority=None):
     """XE-014.5/12: a release without a scored coverage report is refused, naming the status, unless
     the Release Owner's exception is given; the exception is kept verbatim with its time.
     XE-052: a light-lane review that claims no design item has no criteria a scorer could read, so its
-    coverage is written down as not applicable; the light lane's ledger gate still applies."""
+    coverage is written down as not applicable; the light lane's ledger gate still applies.
+    GA-015: the request for the work covers a merge with no coverage report, and the status still leads."""
     status = state.get("coverage_status") or "not_run"
     if state.get("coverage_checked"):
         return {"status": status}
     if (state.get("release_lane") or {}).get("lane") == "light" and not (packet or {}).get("items"):
         return {"status": "not_applicable", "reason": "light lane, no design item"}
     if not (exception or "").strip():
+        if (authority or {}).get("ok") and authority.get("request"):
+            return {"status": status, "request": authority["request"]}
         raise ReviewError("release_blocked",
-                          f"coverage was not checked (status: {status}). Run packet_coverage.mjs and open a new "
-                          "review, or pass --coverage-exception \"<the Release Owner's words>\".")
+                          f"coverage was not checked (status: {status}). Run packet_coverage.mjs and open a new review. "
+                          + (f"The request for this work doesn't cover the merge without it: {'; '.join(authority['problems'])}. "
+                             if (authority or {}).get("problems") else "")
+                          + "Otherwise pass --coverage-exception \"<the Release Owner's words>\".")
     return {"status": status, "exception": {"words": exception,
             "recorded_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}}
 
@@ -4726,8 +4757,7 @@ def release_done_lines(packet, synced, given=None):
 
 def agent_release_line(authority):
     """XE-087: whose authority the agent's merge stands on, so a session asks no one for words it already has."""
-    basis = (GOAL_MERGE_AUTHORITY.format(goal=authority["goal"], pr=authority["approval_pr"]) if (authority or {}).get("ok")
-             else f"{AUTONOMOUS_MERGE_AUTHORITY}, in the owner's words: \"{DR113_WORDS}\" (moxywolf-plugins DESIGN.md, "
+    basis = (merge_authority(authority) or f"{AUTONOMOUS_MERGE_AUTHORITY}, in the owner's words: \"{DR113_WORDS}\" (moxywolf-plugins DESIGN.md, "
                   "\"The agent merges on a clean review, not on words\")")
     return ("release passed: handoff written, not merged yet. The agent makes this merge itself, as the handoff's instruction says, "
             f"once the pull request's required checks are green. Authority: {basis}. Read it there: what another session quotes is "
@@ -4759,22 +4789,25 @@ def cmd_release(a):
     missing = [c["link"] for c in links["checks"] if not c["ok"] and c["kind"] == "record"]
     if missing:
         raise ReviewError("incomplete_record", f"{len(missing)} required record entr(ies) missing: {missing[:5]}")
-    coverage = coverage_line(state, getattr(a, "coverage_exception", None), packet)
+    authority = None
+    unchecked = not state.get("coverage_checked") and not ((state.get("release_lane") or {}).get("lane") == "light" and not packet.get("items"))
+    words = str(getattr(a, "coverage_exception", None) or "").strip() if unchecked else ""
+    if a.target == "main" and not (words or rounds_words):   # GA-014, GA-015
+        authority = owner_authority([r for r in packet["repos"] if unchecked or release_lane([r])["lane"] == "closed"],
+                                    state["release_owner"], getattr(a, "pr", None), synced,
+                                    lambda path, pr: finalized_relation(path, state, packet, pr), packet["acceptance_criteria"],
+                                    getattr(a, "backup_check", None))
+    coverage = coverage_line(state, words, packet, authority)
     import unknowns   # EV-011.5: listed at the head, not refused on; refusing is a later ruling
     open_unknowns_now = [{"id": u["id"], "revision": u["revision"], "needs": u["needs"], "question": u["question"]}
                          for u in open_unknowns(packet["repos"])]
-    words = (coverage.get("exception") or {}).get("words")
     if (state.get("release_lane") or {}).get("lane") == "light":   # XE-049.7: the ledger stands in for a review
         status, open_failures = ledger_status_now(packet["repos"])
         if status not in {"clear", "none"}:
             raise ReviewError("release_blocked", f"the lane is light and the failure ledger has {len(open_failures)} open failure(s)")
-    authority = None
-    if (state.get("release_lane") or {}).get("lane") == "closed" and a.target == "main" and not (words or rounds_words):   # GA-014
-        authority = closed_by_goal(packet["repos"], state["release_owner"], getattr(a, "pr", None), synced,
-                                   lambda path, pr: finalized_relation(path, state, packet, pr), packet["acceptance_criteria"])
     if lane_in_force(state.get("release_lane"), a.target, authority=authority) == "wide" and not rounds_words:   # GA-011
         failed = wide_gates(state, links, open_unknowns_now, packet["repos"], d)
-        if words:   # GA-012.2: the exception answers the coverage gate and nothing else
+        if words or coverage.get("request"):   # GA-012.2, GA-015: each answers the coverage gate and nothing else
             failed = [f for f in failed if f != "coverage was not checked"]
         if failed:
             raise ReviewError("release_blocked", "the lane is wide and its gates do not hold: " + "; ".join(failed))
@@ -4790,12 +4823,16 @@ def cmd_release(a):
               "observations_note": "These record which commands were run and what they returned. They are not evidence that a person read the result.",
               "release_lane": state.get("release_lane"),   # GA-010.4
               "lane_in_force": in_force,                    # GA-011
-              "goal_authority": authority,                  # GA-014
+              "goal_authority": authority,                  # GA-014, GA-015: a goal's approval or a request, whichever this stands on
               "instruction": (LANE_INSTRUCTION["closed_exception"].replace("{words}", words) if words
                               else LANE_INSTRUCTION["closed_rounds_exception"].replace("{words}", rounds_words) if rounds_words
                               else lane_instruction(state.get("release_lane"), a.target, authority))}
-    held = sorted({f for r in packet["repos"] for own in [owned_check(r, lane_table(r)[0])]
-                   for f in changed_paths(r["path"], r["base"], r["head"]) if own(f)})
+    import goal_guard
+    # GA-015: the default table's own list is this plugin's. It doesn't hold a workflow the owner's word covers in a
+    # repository whose CODEOWNERS doesn't name it, where GitHub asks for no approval either.
+    held = sorted({f for r in packet["repos"] for own, theirs in [(owned_check(r, lane_table(r)[0]), owned_check(r, None if lane_table(r)[1] == "default" else lane_table(r)[0]))]
+                   for f in changed_paths(r["path"], r["base"], r["head"])
+                   if own(f) and not ((authority or {}).get("ok") and goal_guard.is_workflow(f) and not theirs(f))})
     who = ({"merge_by": "release_owner", "outcome": "awaiting_human_release"} if in_force == "closed" else
            {"merge_by": "agent_after_owner_approval", "outcome": "awaiting_human_release"} if held else {"merge_by": "agent"})   # XE-087
     record.update(who)
@@ -4822,7 +4859,8 @@ def cmd_release(a):
         save(d, "release.json", record, "gate_output")
     # XE-014.12: the handoff's first line is the coverage status, before anything else is read
     print(f"coverage: {record['coverage']['status']}"
-          + (f" (exception: {record['coverage']['exception']['words']})" if record["coverage"].get("exception") else ""),
+          + (f" (exception: {record['coverage']['exception']['words']})" if record["coverage"].get("exception") else
+             " (the request for this work covers merging without it)" if record["coverage"].get("request") else ""),
           file=sys.stderr)
     if record["advisor_note"]:
         print(record["advisor_note"], file=sys.stderr)
@@ -4916,9 +4954,18 @@ def cmd_unknowns(a):
 
 def cmd_merge_instruction(a):
     covers = [int(n.strip().lstrip("#")) for n in a.covers.split(",") if n.strip()]
-    if not covers or not a.text.strip():
-        raise ReviewError("release_blocked", "an instruction needs the words and the pull requests it covers")
-    print(json.dumps({"body": merge_instruction_body(a.text, a.given_at, covers, a.owner)}))
+    text, given_at = str(a.text or ""), a.given_at
+    if getattr(a, "from_record", None) and covers:   # GA-015: the words stay in the private log; the comment says where they are
+        import goal_guard
+        # a line of its own: a request for the work isn't a word on a merge the request doesn't cover
+        lines = [goal_guard.on_record(f"{a.from_record}#{n} merge") for n in covers]
+        if not all(lines):
+            raise ReviewError("release_blocked", "no merge instruction is on record for " + ", ".join(
+                f"{a.from_record}#{n} merge" for n, ln in zip(covers, lines) if not ln))
+        text, given_at = "On record in the private approval log, line " + ", ".join(ln["line"] for ln in lines), lines[0]["said_at"]
+    if not covers or not text.strip() or not given_at:
+        raise ReviewError("release_blocked", "an instruction needs the words, their time and the pull requests it covers")
+    print(json.dumps({"body": merge_instruction_body(text, given_at, covers, a.owner)}))
     print("merge-instruction printed the comment; it did not post it. Post it with: "      # XE-029.5
           "| agent_token.py api POST repos/<owner>/<repo>/issues/<n>/comments --data -", file=sys.stderr)
 
@@ -4953,6 +5000,7 @@ def github_get(name, path, missing_ok=False):
 # GA-009: the decision that lets the agent merge on a clean review without a per-PR instruction.
 AUTONOMOUS_MERGE_AUTHORITY = "DR-113: Dorian's standing authorization of 2026-09-30"
 DR113_WORDS = "Yes, and this gives my explicit, documented authorization"   # DESIGN.md, Constraints, 2026-09-30
+REQUEST_MERGE_AUTHORITY = "GA-015: the Release Owner's request for this work, on record for {scope} as line {line} of the private approval log"
 GOAL_MERGE_AUTHORITY = "GA-014: the Release Owner's approval of goal {goal} in pull request #{pr}"
 AGENT_LOGIN = "moxywolf-agent[bot]"  # the only bot DR-113 authorizes; any other bot still needs an instruction
 
@@ -5055,14 +5103,18 @@ def cmd_record_release(a):
                 "merged_at": pr["merged_at"], "source": pr["html_url"], "outcome": "human_merge_recorded"}
     words = ((prepared.get("coverage") or {}).get("exception") or {}).get("words") or rounds_words
     authority = None
-    if (agent and not words and prepared["target"] == "main" and (state.get("release_lane") or {}).get("lane") == "closed"
+    unchecked = (prepared.get("coverage") or {}).get("request")   # GA-015: no coverage report, so the request has to cover it
+    if (agent and not words and prepared["target"] == "main" and (unchecked or (state.get("release_lane") or {}).get("lane") == "closed")
             and (prepared.get("goal_authority") or {}).get("ok")):   # GA-014: read again, never taken from the handoff
         # a repository of the packet that the lane didn't close on merges on what the handoff found for the rest
-        authority = (goal_authority_live(repo, name, pr, state["release_owner"], {pr["head"]["sha"]}, criteria=packet["acceptance_criteria"])
-                     if release_lane([repo])["lane"] == "closed" else prepared["goal_authority"])
+        authority = (authority_live(repo, name, pr, state["release_owner"], {pr["head"]["sha"]}, criteria=packet["acceptance_criteria"],
+                                    backup=prepared["goal_authority"].get("backup"))
+                     if unchecked or release_lane([repo])["lane"] == "closed" else prepared["goal_authority"])
         if authority.get("unreadable"):
             raise ReviewError("release_unavailable", "; ".join(authority["problems"]))
     in_force = lane_in_force(state.get("release_lane"), prepared["target"], words, authority)
+    if unchecked and not (authority or {}).get("ok"):
+        in_force = "closed"
     if agent and words:
         # GA-012.4: a merge on a coverage exception is the Release Owner's to make. An agent merge of
         # one, instructed or not, is a fact to keep and is recorded out of lane, with no authority.
@@ -5097,8 +5149,7 @@ def cmd_record_release(a):
             # standing authorization (DR-113). Everything above still held: a passing review at this exact
             # head, and a handoff written before the merge.
             decision.update({"merged_by": merger.get("login"), "authorized_by": state["release_owner"],
-                             "authority": (GOAL_MERGE_AUTHORITY.format(goal=authority["goal"], pr=authority["approval_pr"])
-                                           if authority else AUTONOMOUS_MERGE_AUTHORITY),
+                             "authority": merge_authority(authority) or AUTONOMOUS_MERGE_AUTHORITY,
                              "outcome": "agent_merge_autonomous"})
     decision["release_lane"] = state.get("release_lane")   # GA-010.5: every release record carries the lane
     decision["lane_in_force"] = in_force   # GA-011, GA-012
@@ -5329,11 +5380,16 @@ def main():
     release.add_argument("--pr", type=int, help="XE-068: the pull request number; default: the one open pull request at the head")
     release.add_argument("--coverage-exception", help="the Release Owner's words, verbatim, for releasing without a checked coverage report")
     release.add_argument("--rounds-exception", help="XE-049.2: the Release Owner's words, verbatim, to merge as it stands after rounds ran out")
+    release.add_argument("--backup-check", metavar="RUN", help="GA-015: the check_ledger.py run id that checked a backup today, for a migration "
+                         "that may reach production")
     release.add_argument("--observation", action="append", default=[], metavar="CLAIM :: COMMAND",
                          help="what the approver checked and the command that supports it; re-run by `verify`")
     un = sub.add_parser("unknowns", help="forward to unknowns.py: record, update, close, close-all, list"); un.add_argument("rest", nargs=argparse.REMAINDER)
     mi = sub.add_parser("merge-instruction"); mi.add_argument("--covers", required=True, help="PR numbers, comma-separated")
-    mi.add_argument("--text", required=True, help="the owner's words, verbatim"); mi.add_argument("--given-at", required=True)
+    say = mi.add_mutually_exclusive_group(required=True)
+    say.add_argument("--text", help="the owner's words, verbatim, with --given-at"); mi.add_argument("--given-at")
+    say.add_argument("--from-record", metavar="OWNER/REPO", help="GA-015: publish no words; name the private approval log's line for "
+                     "`<owner>/<repo>#<n> merge`, which `ask_gate.py approve` writes")
     mi.add_argument("--owner", required=True, help="the Release Owner's GitHub login")
     cl = sub.add_parser("ci-log", help="XE-027.6: read a run's failed jobs as the reviewer would")
     cl.add_argument("repo"); cl.add_argument("run_id", type=int)
