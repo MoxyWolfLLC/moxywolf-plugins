@@ -41,6 +41,8 @@ $40
 3
 """
 PLAN = "# Plan\n\n1. Greet\n   - Says hello.\n2. Part\n   - Says goodbye.\n"
+# git's background maintenance writes into a repository a test is deleting
+os.environ.update(GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false", GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
 KEY = Path(tempfile.mkdtemp())
 subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=t", "-days", "2",
                 "-keyout", str(KEY / "k.pem"), "-out", str(KEY / "c.pem")], check=True, capture_output=True)
