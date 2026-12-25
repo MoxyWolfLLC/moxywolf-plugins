@@ -89,6 +89,9 @@ summary, sql, _ = run(BIB)
 assert summary["duplicate_keys"] == ["byDoi"] and rows_in(sql)["byDoi"]["abstract"] == "From the second copy."
 # without a dispatcher no model runs
 assert "generated" not in summary["abstracts"] and rows_in(sql)["page"]["abstract"] is None
+# and every empty abstract has its reason
+summary, _, _ = run("@misc{link, title={A}, url={https://example.org/good}}\n@misc{bare, title={B}}")
+assert "--dispatcher" in str(summary["notes"]["link"]) and "no DOI" in str(summary["notes"]["bare"])
 
 # long imports split, and nothing is lost
 many = "\n".join(f"@misc{{k{i}, title={{T{i}}}, abstract={{{'long text ' * 100}}}}}" for i in range(60))

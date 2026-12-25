@@ -329,6 +329,10 @@ def find_abstract(citation: dict, read_pages: bool) -> dict:
             notes.append("page: no readable text")
         except Exception as e:
             notes.append(f"page: {e}")
+    elif link:
+        notes.append("page: not read, because no --dispatcher was given")
+    elif not notes:
+        notes.append("the entry has no DOI, arXiv ID or URL")
     return {"notes": notes}
 
 
