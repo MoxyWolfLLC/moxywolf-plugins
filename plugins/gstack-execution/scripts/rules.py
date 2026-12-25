@@ -412,6 +412,11 @@ def parsed(value):
         return value
 
 
+def address(attrs, name):
+    """A link's address with nothing in it that Markdown would read as its end."""
+    return re.sub(r"[][()<>|\s]", "-", str((attrs or {}).get(name) or ""))
+
+
 def plain(node):
     """XE-093: a description as text. It's Markdown already, or Jira's document format, a tree of nodes."""
     if isinstance(node, list):
@@ -420,15 +425,15 @@ def plain(node):
         return node if isinstance(node, str) else ""
     kind = node.get("type")
     if kind == "text":
-        to = [(m.get("attrs") or {}).get("href") for m in node.get("marks") or () if m.get("type") == "link"]
+        to = [address(m.get("attrs"), "href") for m in node.get("marks") or () if m.get("type") == "link"]
         said = node.get("text") or ""
         label = re.sub(r"[][|\s]+", " ", said)
         return f"[{label}]({to[0]})" if to else said
     attrs = node.get("attrs") or {}
     if kind == "inlineCard":
-        return f" {attrs.get('url') or ''} "
+        return f" {address(attrs, 'url')} "
     if kind in ("blockCard", "embedCard"):
-        return f"\n{attrs.get('url') or ''}\n"
+        return f"\n{address(attrs, 'url')}\n"
     if kind in ("mention", "emoji", "status", "date"):  # they sit in a line of words
         return attrs.get("text") or "?"
     return ("- [ ] " if kind == "taskItem" else "") + plain(node.get("content")) + "\n"
@@ -468,7 +473,8 @@ def refused(rules, hook):
         kind, path, text = "message", "", "\n\n".join(inp.get(k) or "" for k in ("title", "project_ack", "thread_ack"))
     elif tool.endswith(TICKETS):
         fields = parsed(inp.get("fields"))
-        kind, path, text = "ticket", "", plain(parsed(inp.get("description") or (fields.get("description") if isinstance(fields, dict) else "")))
+        said = plain([parsed(inp.get("description")), "\n", parsed(fields.get("description")) if isinstance(fields, dict) else ""])
+        kind, path, text = "ticket", "", re.sub(r"\r\n?", "\n", said)
     else:
         return []
     hits = []
