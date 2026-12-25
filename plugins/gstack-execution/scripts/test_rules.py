@@ -272,7 +272,8 @@ class Repeated(unittest.TestCase):
         os.environ.pop("NODE_ENV", None)
         for bad in ("NODE_ENV=production npm i zod", "export NODE_ENV=production; npm install", "NODE_ENV=production \\\n  npm install zod",
                     "export CI=1 NODE_ENV=production; npm install", "NODE_ENV=production npm --prefix app install zod",
-                    "NODE_ENV=production npm install --global=false", "NODE_ENV=production npm i --no-package-lock=false",
+                    "NODE_ENV=production npm install --global=false", "NODE_ENV=production npm install --global=\"false\"",
+                    "NODE_ENV=production npm i --no-package-lock='false'", "NODE_ENV=production npm i --no-package-lock=false",
                     "NODE_ENV=production npm i zod  # not --global", "NODE_ENV=production npm i --global-style zod",
                     "NODE_ENV=production NOTE='a b' npm install",
                     "export NODE_ENV=production; printf '%s' 'NODE_\\\nENV=development'; npm install zod",
@@ -281,7 +282,8 @@ class Repeated(unittest.TestCase):
         for ok in ("npm install zod", "NODE_ENV=production npm run build", "NODE_ENV=production npm run build && npm install",
                    "export NODE_ENV=production; npm ci", "export NODE_ENV=production; npm install -g vercel",
                    "export NODE_ENV=production; npm install --include=dev", "NODE_ENV=production npm i --global=true vercel",
-                   "NODE_ENV=production npm i --package-lock=false zod", "NODE_ENV=development \\\n  npm install zod",
+                   "NODE_ENV=production npm i --package-lock=false zod", "NODE_ENV=production npm i --include=\"dev\"",
+                   "NODE_ENV=production npm i --location=global vercel", "NODE_ENV=development \\\n  npm install zod",
                    "export NODE_ENV=production; npm -g install vercel", "NODE_ENV=production npm --prefix app run install"):
             self.assertNotIn(self.LOCK, call(ok), ok)
         with mock.patch.dict(os.environ, NODE_ENV="production"):
@@ -295,7 +297,8 @@ class Repeated(unittest.TestCase):
         for name, bad in (("a.css", "header{background-color:#000}"), ("a.html", '<div style="background: rgb(10, 10, 12)">'),
                           ("a.tsx", '<section className="py-8 bg-gray-950 text-white">'), ("a.tsx", '<div className="md:bg-black">'),
                           ("a.tsx", '<div className="dark:text-white md:hover:bg-gray-950">'), ("a.jsx", 'style={{ backgroundColor: "#111827" }}'),
-                          ("a.css", ".band { background: rgb(0%, 0%, 0%); }"), ("a.css", ".band { background: none #000; }"), ("a.css", ".band{background:url(a.png) center / cover\n no-repeat, black}"),
+                          ("a.css", ".band { background: rgb(0%, 0%, 0%); }"), ("a.css", ".band { background: none #000; }"), ("a.css", ".band { background: none -10px 0 #000; }"),
+                          ("a.css", ".band{background:url(a.png) +.5em calc(100% - 4px)/50% auto #111}"), ("a.css", ".band{background:url(a.png) center / cover\n no-repeat, black}"),
                           ("a.css", ".band{background: linear-gradient(rgb(1 2 3 / 5%), #fff) 0 50% #111}"), ("a.css", ".band{background:rgb(4.5 .5 10%)}"), ("a.css", ".band{background:rgb(18%, 17.99%, 18.00%)}"),
                           ("a.tsx", '<div className="!bg-black">'), ("a.tsx", '<div className="[&>p]:bg-black">'),
                           ("a.tsx", '<div className="not-dark:bg-black">')):
@@ -320,7 +323,7 @@ class Repeated(unittest.TestCase):
             self.assertIn(self.BLACK, edit("#ffffff", "#000000", replace_all=True))
             self.assertNotIn(self.BLACK, edit("#ffffff; }", "#000000; }"))   # dark text, and .old was there before
             self.assertNotIn(self.BLACK, edit("#000", "#eaf4fb"))
-            css.write_text(".band { background: none #fff; }\n")
+            css.write_text(".band { background: none -10px 0 #fff; }\n")
             self.assertIn(self.BLACK, edit("#fff", "#000"))
             css.write_text(".band { background: #fff; }\n")
             self.assertNotIn(self.BLACK, edit("not in the file", "#000"))
