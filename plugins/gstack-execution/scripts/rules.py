@@ -404,6 +404,28 @@ def wont_open(path):
         return str(e) or type(e).__name__
 
 
+def parsed(value):
+    """A field that a connector may take as an object or as that object's JSON."""
+    try:
+        return json.loads(value) if isinstance(value, str) and value.lstrip().startswith("{") else value
+    except ValueError:
+        return value
+
+
+def plain(node):
+    """XE-093: a description as text. It's Markdown already, or Jira's document format, a tree of nodes."""
+    if isinstance(node, list):
+        return "".join(map(plain, node))
+    if not isinstance(node, dict):
+        return node if isinstance(node, str) else ""
+    kind = node.get("type")
+    if kind == "text":
+        return node.get("text") or ""
+    if kind == "inlineCard":
+        return (node.get("attrs") or {}).get("url") or ""
+    return ("- [ ] " if kind == "taskItem" else "") + plain(node.get("content")) + "\n"
+
+
 # XE-092: a shell joins a line that ends in a backslash to the next one, but not in single quotes or a comment
 JOIN = re.compile(r"""'[^']*'|"(?:\\[\s\S]|[^"\\])*"|(?<![^\s;&|()])#[^\n]*|\\[\s\S]""")
 
@@ -436,10 +458,9 @@ def refused(rules, hook):
         kind, path, text = "message", "", "\n".join(" ".join([".", *s.split()]) for s in said if s).replace("?", ".")
     elif tool == "mcp__hearthbot__start_thread":   # `instructions` is written for the thread's Claude
         kind, path, text = "message", "", "\n\n".join(inp.get(k) or "" for k in ("title", "project_ack", "thread_ack"))
-    elif tool.endswith(TICKETS):   # a description is Markdown, or Jira's own document format, read here as its JSON
-        fields = inp.get("fields")
-        said = inp.get("description") or (fields.get("description") if isinstance(fields, dict) else fields) or ""
-        kind, path, text = "ticket", "", said if isinstance(said, str) else json.dumps(said)
+    elif tool.endswith(TICKETS):
+        fields = parsed(inp.get("fields"))
+        kind, path, text = "ticket", "", plain(parsed(inp.get("description") or (fields.get("description") if isinstance(fields, dict) else "")))
     else:
         return []
     hits = []
