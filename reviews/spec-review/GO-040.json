@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "af13b51c7c8d407d8073681250204f9f",
+  "review_id": "e96af34109474b35b1482a52a0f4efc2",
   "doc": "DESIGN.md",
   "item": "GO-040",
-  "scope_sha256": "23fde023928703798f1859d59925027150e8ac571ca8e110a8401f19a8de0941",
-  "reviewed_at": "2026-12-25T16:39:20+00:00",
+  "scope_sha256": "2e419a63c6545ad5a8988b2a10634f9709cc508ac2d58cd03aa6aff901e9e39e",
+  "reviewed_at": "2026-12-25T16:56:10+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 5792,
+      "output_tokens": 7380,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 10146,
+      "cache_creation_input_tokens": 10459,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 10146,
+        "ephemeral_5m_input_tokens": 10459,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,16 +23,16 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 10146,
-      "cache_creation_input_tokens": 5832,
+      "cache_read_input_tokens": 10459,
+      "cache_creation_input_tokens": 7420,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 5832,
+        "ephemeral_5m_input_tokens": 7420,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 12938,
+      "input_tokens": 13000,
       "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
@@ -45,62 +45,62 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 2196,
-      "cache_read_input_tokens": 15978,
-      "cache_creation_input_tokens": 54,
+      "output_tokens": 1340,
+      "cache_read_input_tokens": 17879,
+      "cache_creation_input_tokens": 76,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 54,
+        "ephemeral_5m_input_tokens": 76,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 26124,
-    "write": 16032
+    "read": 28338,
+    "write": 17955
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "GO-040.6",
-        "GO-040 Complexity (Direct use)"
+        "GO-040.2",
+        "GO-040.5"
       ],
-      "question": "Complexity says watch.py mints each token from the app key, but criterion 6 says the key reaches only plan and settle. Do review, check, build or holdout ever need an app token? If they do, how do they get one without the key?"
+      "question": "Do commits made by the build session and pushed by `settle` count as commits the runner made? If not, every build stops the goal. If so, how does the check tell session commits from foreign ones?"
     },
     {
       "id": "A2",
       "requirements": [
-        "GO-040.6",
-        "GO-040.4",
-        "GO-040.2"
+        "GO-040.2",
+        "GO-040.4"
       ],
-      "question": "Criterion 6 says settle runs no code from a goal's repository. Settle also applies a bundle of commits built from that repository, runs peer_review.py release, and merges. Do git hooks, or any checks release runs, count as running that code? If they do, how is that kept out of the job that holds the app key?"
+      "question": "A failed sealed test's output is recorded nowhere, yet each step must be recorded after it ends and the ledger is append-only. What exactly is written for the holdout step? Is it only a pass/fail flag?"
     },
     {
       "id": "A3",
       "requirements": [
-        "GO-040.5",
-        "GO-040 Complexity (Direct use)"
+        "GO-040.1",
+        "GO-040.5"
       ],
-      "question": "The fixed $50 ceiling applies whatever the brief or a raise allows. Does that override a raise made with goal_spend.py raise inside the monthly limit (GA-015.11)? If so, which script holds the limit, goal_spend.py or the new script?"
+      "question": "When three goals already run, does a resumed goal wait, get refused, or displace another? Does a waiting resume count against any stop?"
     },
     {
       "id": "A4",
       "requirements": [
-        "GO-040.7",
-        "GO-040 Complexity (Direct use)"
+        "GO-040.2",
+        "GO-040.3",
+        "GO-040.5"
       ],
-      "question": "Criterion 7 stands in for containers, but no criterion and no Complexity answer mentions a container. What is stubbed, and is that component something the item builds or uses?"
+      "question": "Does a build dropped under criterion 3 count as an attempt with nothing gained, toward the three-in-a-row stop?"
     },
     {
       "id": "A5",
       "requirements": [
-        "GO-040 Spec",
-        "GO-040.4"
+        "GO-040.5",
+        "GO-040 Spec"
       ],
-      "question": "The Spec says an approved goal is carried through to the merge into main. A closed-lane or owner-waiting merge stops the goal instead. Is that stop a normal ending the Spec accepts, or does it break the Spec's promise?"
+      "question": "Does an issue that is closed at once on merge satisfy 'the owner hears once when a goal merges'? Should it be assigned to the Release Owner?"
     }
   ]
 }
