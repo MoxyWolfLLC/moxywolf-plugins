@@ -1,0 +1,138 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "3f996712d9a349419f792df08279f96a",
+  "doc": "DESIGN.md",
+  "item": "GO-040",
+  "scope_sha256": "6fc9e405a99e388928e08e2a68c9f9b11308ea2616e81b76371cbad3d343ded2",
+  "reviewed_at": "2026-12-25T16:15:13+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 4615,
+      "cache_read_input_tokens": 9386,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9386,
+      "cache_creation_input_tokens": 4655,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 4655,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 12153,
+      "output_tokens": 3897,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1817,
+      "cache_read_input_tokens": 14041,
+      "cache_creation_input_tokens": 376,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 376,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 32813,
+    "write": 5031
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "GO-040.6",
+        "GO-040.2",
+        "GO-040.3"
+      ],
+      "question": "The app key reaches only `plan` and `settle`, but `build` pushes to `goal/<id>`. Which command and credential does the push, and does that credential count as 'the app key'?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "GO-040.4",
+        "Constraints: The pre-merge gate is GitHub's (GA-011, GA-014)"
+      ],
+      "question": "For a goal whose lane is closed and that GA-014 doesn't cover, does `peer_review.py release` exit 0 only with Dorian's merge-instruction on record? If it doesn't, GO-040.4 merges without it."
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "GO-040.5",
+        "GO-040.1"
+      ],
+      "question": "The stop issue 'says how to resume', but `seal` refuses a goal that already started and the schedule never picks up a stopped goal. What is the resume path, and which command performs it?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "GO-040.5",
+        "GO-040 Complexity (Direct use)",
+        "Constraints: A goal delegates item selection, not authority (GA-015.11)"
+      ],
+      "question": "Where do the $50 and 24-hour stops live, given that `goal_spend.py` holds the limits? Can `goal_spend.py raise` take a cap above $50 for these goals, or does the $50 stop override it?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "GO-040.4"
+      ],
+      "question": "If main moves after the pull request opens but before the merge, does the goal go back to be tested and reviewed, or does it merge at the reviewed commit?"
+    },
+    {
+      "id": "A6",
+      "requirements": [
+        "GO-040.6",
+        "GO-040 Complexity (Direct use)"
+      ],
+      "question": "`goal_local.py check` runs the holdout, but only `holdout` gets the certificate's key. Does `check` run the sealed holdout, or only the open goal tests?"
+    },
+    {
+      "id": "A7",
+      "requirements": [
+        "GO-040.4",
+        "GO-040.2",
+        "GO-040.5"
+      ],
+      "question": "If a failed sealed test's output is 'recorded nowhere', what do the step record and the stop issue say about why the goal ended?"
+    },
+    {
+      "id": "A8",
+      "requirements": [
+        "GO-040 Complexity",
+        "GO-040 Interfaces"
+      ],
+      "question": "Complexity says 'one state file a goal'. Interfaces lists `state.json`, `ledger.jsonl`, `reviews/`, `spec-review/` and `holdout.enc`. Which of these are state files, and which are other artifacts?"
+    },
+    {
+      "id": "A9",
+      "requirements": [
+        "GO-040.6"
+      ],
+      "question": "What does a build session run as when `GSTACK_CLOUD_USER` is unset? If it runs as the runner's user, it could read the certificate's key, which only `holdout` should get."
+    }
+  ]
+}
