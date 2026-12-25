@@ -41,7 +41,6 @@ import subprocess
 import sys
 import tempfile
 import zipfile
-import zlib
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -396,9 +395,11 @@ def wont_open(path):
             z.getinfo("[Content_Types].xml")
             for n in z.namelist():
                 data = z.read(n)   # checks the part's checksum
-                if n.endswith((".xml", ".rels")):
+                if n.lower().endswith((".xml", ".rels")):
                     ElementTree.fromstring(data)
-    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError, EOFError, zlib.error) as e:
+    except OSError:   # it can't be read from here, which says nothing about the file
+        return None
+    except Exception as e:  # a bad zip, checksum, encoding or part: each library raises its own
         return str(e) or type(e).__name__
 
 
@@ -406,7 +407,7 @@ def refused(rules, hook):
     """Every (rule name, rule) that this tool call breaks, so one rewrite can mend them all."""
     tool, inp, before, after = hook.get("tool_name") or "", hook.get("tool_input") or {}, "", ""
     if tool in SHELLS:
-        kind, path, text = "command", "", inp.get("command") or ""
+        kind, path, text = "command", "", (inp.get("command") or "").replace("\\\n", "")   # one line to the shell
         if tool == "Bash" and os.environ.get("NODE_ENV") == "production":   # XE-092: this shell exports it already
             text = "export NODE_ENV=production\n" + text
     elif tool in ("Write", "Edit"):

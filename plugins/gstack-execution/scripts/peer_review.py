@@ -5355,7 +5355,7 @@ def behind_main(here=Path(__file__).resolve().parent):
     try:
         if git("ls-files", "--error-unmatch", "peer_review.py").returncode:
             return 0
-        git("fetch", "-q", "origin", "main")
+        git("fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main")   # named: a one-branch clone doesn't map it
     except (OSError, subprocess.TimeoutExpired):
         pass
     n = git("rev-list", "--count", "HEAD..origin/main", "--", ".")
