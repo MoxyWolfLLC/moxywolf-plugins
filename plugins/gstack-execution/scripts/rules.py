@@ -421,7 +421,8 @@ def plain(node):
     kind = node.get("type")
     if kind == "text":
         to = [(m.get("attrs") or {}).get("href") for m in node.get("marks") or () if m.get("type") == "link"]
-        return f"[{node.get('text')}]({to[0]})" if to else node.get("text") or ""
+        said = node.get("text") or ""
+        return f"[{re.sub(r'[][|\s]+', ' ', said)}]({to[0]})" if to else said
     if kind in ("inlineCard", "blockCard", "embedCard"):
         return (node.get("attrs") or {}).get("url") or ""
     return ("- [ ] " if kind == "taskItem" else "") + plain(node.get("content")) + "\n"

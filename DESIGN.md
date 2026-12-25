@@ -4949,7 +4949,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 4. The refusal says to use a subtask for each step and a Blocks link for each dependency.
 5. The rule is `enforced`, and its test failed before the change.
 
-**Limits:** the check reads words, so a dependency without a ticket key, with words before the key, or in another wording, gets through, and a name shaped like a key is refused; names that start `UTF-`, `SHA-`, `AES-`, `ISO-`, `RFC-` or `GPT-` are let through. Whether the ticket has Context, Acceptance and Notes stays judgment. A ticket written through Jira's website, its REST interface or a connector with other tool names isn't seen.
+**Limits:** the check reads words, so a dependency without a ticket key, with words before the key, behind a reference-style link, or in another wording, gets through, and a name shaped like a key is refused; names that start `UTF-`, `SHA-`, `AES-`, `ISO-`, `RFC-` or `GPT-` are let through. Whether the ticket has Context, Acceptance and Notes stays judgment. A ticket written through Jira's website, its REST interface or a connector with other tool names isn't seen.
 
 **Not in this item:** any change to tickets already on the board.
 
