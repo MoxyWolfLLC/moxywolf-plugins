@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""GO-040: the cloud runner, over real git repositories and a real certificate. GitHub, the models and the
+containers are stand-ins; everything the runner decides by itself is not."""
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+import urllib.error
+from pathlib import Path
+from unittest import mock
+
+import cloud
+
+GOAL = """# g
+
+## Outcome
+A greeting page.
+
+## Allowed paths
+- src/*
+
+## Scenarios
+- A visitor sees a greeting.
+- It must never happen that a visitor sees an error.
+
+## Non-goals
+- production: no production deployment, database, or secret.
+
+## Spend cap
+$40
+
+## Provider budgets
+- aigateway: $40
+
+## Max calls
+50
+
+## Max review rounds per item
+3
+"""
+PLAN = "# Plan\n\n1. Greet\n   - Says hello.\n2. Part\n   - Says goodbye.\n"
+KEY = Path(tempfile.mkdtemp())
+subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=t", "-days", "2",
+                "-keyout", str(KEY / "k.pem"), "-out", str(KEY / "c.pem")], check=True, capture_output=True)
+
+
+def sh(d, *a):
+    return subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def commit(d, files, msg="c"):
+    for f, body in files.items():
+        Path(d, f).parent.mkdir(parents=True, exist_ok=True)
+        Path(d, f).write_text(body)
+    sh(d, "add", "-A")
+    sh(d, "commit", "-qm", msg)
+    return sh(d, "rev-parse", "HEAD")
+
+
+class World:
+    """One product repository, one runs branch, and stand-ins for everyone else."""
+
+    def __init__(self, t, goals=("g",)):
+        self.t, self.repo = Path(t), "Acme/app"
+        self.origin, self.runs_origin = self.t / "app.git", self.t / "runs.git"
+        for o in (self.origin, self.runs_origin):
+            subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(o)], check=True)
+        self.dev = self.t / "dev"
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(self.dev)], check=True, capture_output=True)
+        sh(self.dev, "checkout", "-qB", "main")
+        commit(self.dev, {f"goals/{g}/{n}": b for g in goals for n, b in (("GOAL.md", GOAL), ("PLAN.md", PLAN))})
+        sh(self.dev, "push", "-q", "origin", "main")
+        seed = self.t / "seed"
+        subprocess.run(["git", "clone", "-q", str(self.runs_origin), str(seed)], check=True, capture_output=True)
+        sh(seed, "checkout", "-qB", "main")
+        for g in goals:
+            f = seed / "Acme__app" / g
+            (f / "spec-review").mkdir(parents=True)
+            (f / "spec-review" / "all.json").write_text("{}")
+            (self.t / "h.py").write_text("SEALED = 1\n")
+            subprocess.run(["openssl", "smime", "-encrypt", "-aes256", "-binary", "-outform", "PEM", "-in", str(self.t / "h.py"),
+                            "-out", str(f / "holdout.enc"), str(KEY / "c.pem")], check=True)
+        commit(seed, {})
+        sh(seed, "push", "-q", "origin", "main")
+        self.approved, self.said, self.prompts, self.envs = True, "done", [], []
+        self.passing, self.envelope, self.holdout, self.reviews = ["t1"], [], "passed", ["no_blocking_findings"]
+        self.pulls, self.merged, self.told, self.dispatched, self.checks, self.release_rc = [], [], [], 0, [], 0
+        self.n = 0
+
+    # stand-ins
+    def clone(self, repo, dest, permissions):
+        shutil.rmtree(dest, ignore_errors=True)
+        Path(dest).parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(dest)], check=True)
+        return "tok", dict(os.environ)
+
+    def claude(self, text, cwd, usd):
+        self.prompts.append(text)
+        self.n += 1
+        if self.said != "nothing":
+            commit(cwd, {f"src/{self.n}.txt": "x\n"})
+        return {"result": 'ok\n{"outcome": "%s", "note": "n"}' % ("done" if self.said == "nothing" else self.said), "total_cost_usd": 1.5}
+
+    def check(self, d, goal, head, holdout_file=None, base=None):
+        got = {"tests": {t: {"kind": "outcome", "result": "passed" if t in self.passing else "failed"} for t in ("t1", "t2")},
+               "envelope": {"commits": 1, "errors": self.envelope}, "head": head, "holdout": None}
+        if holdout_file:
+            assert Path(holdout_file).read_text() == "SEALED = 1\n"
+            got["holdout"] = {"result": self.holdout, "detail": "SECRET"}
+        got["passed"] = self.passing == ["t1", "t2"] and not self.envelope and self.holdout == "passed"
+        return got
+
+    def tool(self, *args, env=None, cwd=None):
+        ok = subprocess.CompletedProcess(args, 0, "", "")
+        if args[0] != "peer_review.py":
+            return ok
+        reviews = Path(env["GSTACK_PEER_REVIEW_DIR"])
+        if args[1] == "open":
+            self.packet = json.loads(Path(args[args.index("--packet") + 1]).read_text())
+            rid = f"r{len([x for x in reviews.iterdir() if x.is_dir()])}"
+            cloud.write(reviews / rid / "state.json", {"outcome": None, "rounds_used": 0, "max_rounds": 3})
+        elif args[1] == "round":
+            s = cloud.read(reviews / args[2] / "state.json")
+            s.update(outcome=self.reviews.pop(0), rounds_used=s["rounds_used"] + 1)
+            cloud.write(reviews / args[2] / "state.json", s)
+            cloud.write(reviews / args[2] / f"round-{s['rounds_used']}.json", {"findings": [
+                {"id": "F1", "severity": "blocking", "file": "src/1.txt", "line": 1, "what": "wrong greeting"}] if s["outcome"] == "blocking_findings" else []})
+            with open(env["GSTACK_GOAL_LEDGER"], "a") as f:
+                f.write('{"provider": "aigateway", "cost": "2", "transport": "aigateway"}\n')
+        elif args[1] == "release":
+            return subprocess.CompletedProcess(args, self.release_rc, "", "awaiting_human_release")
+        return ok
+
+    def rest(self, token):
+        def call(method, path, body=None):
+            if path.endswith("/dispatches"):
+                self.dispatched += 1
+            elif path.endswith("/issues"):
+                self.told.append(body)
+                return {"number": 1}
+            elif "/check-runs" in path:
+                return {"check_runs": self.checks}
+            elif "/rules/" in path:
+                return []
+            elif method == "GET" and "/pulls?" in path:
+                return [p for p in self.pulls if p["state"] == "open"]
+            elif method == "POST" and path.endswith("/pulls"):
+                self.pulls.append({"number": len(self.pulls) + 1, "state": "open", "merged": False, "head": {"sha": sh(self.origin, "rev-parse", body["head"])}})
+                return self.pulls[-1]
+            elif method == "PUT":
+                p = self.pulls[int(path.split("/")[-2]) - 1]
+                assert p["head"]["sha"] == body["sha"] == sh(self.origin, "rev-parse", "goal/g")
+                self.merged.append(body["sha"])
+                p.update(merged=True, state="closed")
+            elif "/pulls/" in path:
+                p = self.pulls[int(path.split("/")[-1]) - 1]
+                if p["state"] == "open":
+                    p["head"]["sha"] = sh(self.origin, "rev-parse", "goal/g")
+                return p
+        return call
+
+    def runs(self):
+        d = self.t / "runs"
+        shutil.rmtree(d, ignore_errors=True)
+        subprocess.run(["git", "clone", "-q", str(self.runs_origin), str(d)], check=True)
+        return d
+
+    def tick(self, upto="settle", resume=None):
+        """One workflow run, each job in a directory of its own. `upto` ends it early, as a killed runner does."""
+        w, r = self.t / "work", self.t / "results"
+        for x in (w, r):
+            shutil.rmtree(x, ignore_errors=True)
+            x.mkdir()
+        out = cloud.plan(self.runs(), w, resume)
+        if upto == "plan":
+            return out
+        for i in out["build"]:
+            cloud.build(w, i, r / str(i), claude=self.claude)
+            cloud.check(w, i, r / str(i), r / str(i))
+        for i in out["review"]:
+            cloud.review(w, i, r / str(i), run=self.tool)
+        for i in out["holdout"]:
+            os.environ["GSTACK_CLOUD_HOLDOUT_KEY"] = (KEY / "k.pem").read_text()
+            cloud.holdout(w, i, r / str(i))
+        if out["all"]:
+            cloud.settle(self.runs(), w, r)
+        return out
+
+    def state(self, g="g"):
+        return cloud.read(self.runs() / "Acme__app" / g / "state.json")
+
+    def spent(self):
+        return sum(float(json.loads(x)["cost"]) for x in (self.runs() / "Acme__app/g/ledger.jsonl").read_text().splitlines())
+
+
+class Cloud(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.use(World(self.tmp.name))
+
+    def use(self, w):
+        self.w = w
+        for p in (mock.patch.object(cloud, "clone", lambda *a: self.w.clone(*a)), mock.patch.object(cloud.watch, "mint", lambda *a: "tok"),
+                  mock.patch.object(cloud.watch, "rest", lambda t: self.w.rest(t)), mock.patch.object(cloud.gb, "github", lambda t: None),
+                  mock.patch.object(cloud, "approval", lambda *a: ("", False) if self.w.approved else ("not approved", True)),
+                  mock.patch.object(cloud.goal_local, "check", lambda *a, **k: self.w.check(*a, **k)),
+                  mock.patch.object(cloud, "REPOS", w.t / "repos"), mock.patch.object(cloud, "tool", lambda *a, **k: self.w.tool(*a, **k)),
+                  mock.patch.dict(os.environ, {"RUNS_TOKEN": "x", "GITHUB_REPOSITORY": "Acme/home"})):
+            p.start()
+            self.addCleanup(p.stop)
+        merge = cloud.merge
+        p = mock.patch.object(cloud, "merge", lambda *a: merge(*a, run=self.w.tool))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def built(self):
+        self.w.tick()
+        self.w.passing = ["t1", "t2"]
+        self.w.tick()
+        self.assertEqual(self.w.state()["phase"], "review")
+
+    def test_an_approved_goal_goes_from_the_queue_to_main_and_then_nothing_more_happens(self):
+        self.built()
+        for phase in ("holdout", "merge", "merge", "done"):
+            self.w.tick()
+            self.assertEqual(self.w.state()["phase"], phase)
+        head = sh(self.w.origin, "rev-parse", "goal/g")
+        self.assertEqual(self.w.merged, [head])
+        self.assertEqual(self.w.packet["repos"][0]["head"], head)
+        self.assertEqual(self.w.packet["acceptance_criteria"], ["g/1.1. Says hello.", "g/2.1. Says goodbye.",
+                                                                "Scenario: It must never happen that a visitor sees an error."])
+        self.assertEqual(self.w.spent(), 5.0)                # two sessions at 1.50 and one round at 2
+        self.assertEqual([t["title"] for t in self.w.told], ["Merged: g"])
+        before = sh(self.w.runs_origin, "rev-parse", "main")
+        self.assertEqual(self.w.tick()["all"], [])
+        self.assertEqual(sh(self.w.runs_origin, "rev-parse", "main"), before)
+        self.assertEqual(len(self.w.prompts), 2)
+
+    def test_nothing_starts_without_the_owners_approval(self):
+        self.w.approved = False
+        self.assertEqual(self.w.tick()["all"], [])
+        self.assertIsNone(self.w.state())
+
+    def test_an_approval_withdrawn_midway_stops_the_goal(self):
+        self.w.tick()
+        self.w.approved = False
+        self.assertEqual(self.w.tick()["all"], [])
+        self.assertEqual(self.w.state()["phase"], "blocked")
+
+    def test_a_failed_sealed_test_ends_the_goal_unmerged_and_leaks_nothing(self):
+        self.built()
+        self.w.tick()
+        self.w.holdout = "failed"
+        self.w.tick()
+        s = self.w.state()
+        self.assertEqual((s["phase"], s["final"], self.w.pulls), ("blocked", True, []))
+        self.assertNotIn("SECRET", json.dumps(s) + json.dumps(self.w.told))
+        with self.assertRaises(SystemExit):
+            self.w.tick(resume="Acme/app/g")
+
+    def test_a_killed_run_is_charged_and_counted_and_the_next_one_carries_on(self):
+        self.w.tick()
+        head = self.w.state()["head"]
+        self.w.tick(upto="plan")
+        self.assertIn("inflight", self.w.state())
+        self.w.tick()
+        s = self.w.state()
+        self.assertEqual(self.w.spent(), 1.5 + 15 + 1.5)
+        self.assertNotEqual(s["head"], head)
+        self.assertEqual(sh(self.w.origin, "merge-base", head, s["head"]), head)
+
+    def test_three_killed_runs_stop_the_goal_once(self):
+        with mock.patch.dict(cloud.STEP_USD, {"build": cloud.Decimal(1)}):
+            for _ in range(5):
+                self.w.tick(upto="plan")
+        self.assertEqual(self.w.state()["phase"], "blocked")
+        self.assertEqual(len(self.w.told), 1)
+
+    def test_a_run_that_died_after_its_push_is_picked_up_from_the_pushed_head(self):
+        self.w.tick()
+        real = cloud.write
+
+        def die(path, data):
+            if Path(path).name == "state.json" and "Acme__app" in str(path) and data.get("item") == 3 and "next" not in data:
+                raise RuntimeError("runner lost")
+            real(path, data)
+        self.w.passing = ["t1", "t2"]
+        with mock.patch.object(cloud, "write", die):
+            self.w.tick()
+        s = self.w.state()
+        self.assertEqual((s["item"], s["next"]["item"]), (2, 3))
+        self.w.tick(upto="plan")
+        s = self.w.state()
+        self.assertEqual((s["phase"], s["head"]), ("review", sh(self.w.origin, "rev-parse", "goal/g")))
+        self.assertEqual(self.w.spent(), 3.0)                 # what it reported, not that and the reservation
+
+    def test_a_push_by_someone_else_stops_the_goal(self):
+        self.w.tick()
+        sh(self.w.dev, "fetch", "-q")
+        sh(self.w.dev, "checkout", "-q", "goal/g")
+        commit(self.w.dev, {"src/other.txt": "x"})
+        sh(self.w.dev, "push", "-q", "origin", "goal/g")
+        self.w.tick()
+        self.assertIn("someone else pushed", self.w.state()["why"])
+
+    def test_work_outside_the_goal_and_broken_tests_are_never_pushed(self):
+        self.w.envelope = ["abc changes .github/x, a gate path"]
+        self.w.tick()
+        self.assertEqual((self.w.state()["head"], self.w.state()["attempts"]), (None, 1))
+        self.assertNotIn("goal/g", sh(self.w.origin, "branch"))
+        self.w.envelope = []
+        self.w.tick()
+        self.assertIn("a gate path", self.w.prompts[-1])
+        head, self.w.passing = self.w.state()["head"], ["t2"]
+        self.w.tick()
+        self.assertEqual(self.w.state()["head"], head)
+        self.assertIn("held before and fail now: t1", self.w.state()["feedback"])
+
+    def test_three_tries_with_nothing_gained_stop_it_and_resume_starts_it_again(self):
+        self.w.said = "nothing"
+        for _ in range(5):
+            self.w.tick()
+        self.assertEqual(self.w.state()["phase"], "blocked")
+        self.assertEqual((len(self.w.told), len(self.w.prompts)), (1, 3))
+        self.w.said = "done"
+        self.w.tick(resume="Acme/app/g")
+        self.assertEqual((self.w.state()["phase"], self.w.state()["item"]), ("build", 2))
+
+    def test_the_spend_stop_holds_before_another_paid_step(self):
+        self.w.tick()
+        d = self.w.runs()
+        cloud.charge(d / "Acme__app/g/ledger.jsonl", 31)      # the brief's cap is 40, so new work stops at 32
+        cloud.save(d, "spent")
+        self.assertEqual(self.w.tick()["all"], [])
+        self.assertEqual(self.w.state()["phase"], "blocked")
+
+    def test_halt_on_main_stops_it(self):
+        self.w.tick()
+        commit(self.w.dev, {"goals/g/HALT": "stop\n"})
+        sh(self.w.dev, "push", "-q", "origin", "main")
+        self.assertEqual(self.w.tick()["all"], [])
+        self.assertIn("HALT", self.w.state()["why"])
+
+    def test_review_findings_are_built_then_reviewed_again_in_the_same_review(self):
+        self.built()
+        self.w.reviews = ["blocking_findings", "fixes_verified"]
+        self.w.tick()
+        self.assertEqual(self.w.state()["phase"], "build")
+        self.w.tick()
+        self.assertIn("wrong greeting", self.w.prompts[-1])
+        self.w.tick()
+        s = self.w.state()
+        self.assertEqual((s["phase"], s["review_id"]), ("holdout", "r0"))
+
+    def test_main_moving_brings_the_goal_back_to_be_tested_and_reviewed_again(self):
+        self.built()
+        self.w.tick()
+        commit(self.w.dev, {"README.md": "new\n"})
+        sh(self.w.dev, "push", "-q", "origin", "main")
+        self.w.reviews = ["no_blocking_findings"]
+        self.w.tick()
+        self.assertEqual((self.w.state()["phase"], len(self.w.prompts)), ("review", 2))   # a clean merge costs no session
+        self.w.tick()
+        self.assertEqual((self.w.state()["phase"], self.w.state()["review_id"]), ("holdout", "r1"))
+
+    def test_failing_checks_and_a_refused_release_never_merge(self):
+        self.built()
+        for _ in range(3):
+            self.w.tick()
+        self.w.checks = [{"name": "ci", "status": "in_progress", "conclusion": None}]
+        self.w.tick()
+        self.assertEqual((self.w.state()["phase"], self.w.merged), ("merge", []))
+        self.w.checks = [{"name": "ci", "status": "completed", "conclusion": "failure"}]
+        self.w.tick()
+        self.assertEqual((self.w.state()["phase"], self.w.merged), ("build", []))
+        self.w.checks, self.w.release_rc, self.w.reviews = [], 1, ["no_blocking_findings"]
+        for _ in range(5):
+            self.w.tick()
+        self.assertEqual((self.w.state()["phase"], self.w.merged, len(self.w.pulls)), ("blocked", [], 1))
+
+    def test_at_most_three_goals_run_at_once(self):
+        with tempfile.TemporaryDirectory() as t:
+            self.use(World(t, ("a", "b", "c", "d")))
+            self.assertEqual(len(self.w.tick(upto="plan")["build"]), 3)
+            self.assertIsNone(self.w.state("d"))
+
+    def test_another_organizations_repository_is_never_started(self):
+        with mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "Other/home"}):
+            self.assertEqual(self.w.tick()["all"], [])
+
+    def test_the_session_never_sees_the_runners_own_credentials(self):
+        seen = {}
+
+        def run(cmd, **k):
+            seen.update(k["env"])
+            return subprocess.CompletedProcess(cmd, 0, "{}", "")
+        with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": "f", "ACTIONS_RUNTIME_TOKEN": "t", "MOXYWOLF_AGENT_APP_KEY": "k", "ANTHROPIC_AUTH_TOKEN": "a"}), \
+                mock.patch.object(cloud.subprocess, "run", run):
+            cloud.run_claude("x", ".", 1)
+        self.assertEqual([k for k in seen if k.startswith(("GITHUB_", "ACTIONS_", "MOXYWOLF_"))], [])
+        self.assertEqual(seen["ANTHROPIC_AUTH_TOKEN"], "a")
+
+
+if __name__ == "__main__":
+    unittest.main()
