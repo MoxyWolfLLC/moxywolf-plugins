@@ -41,6 +41,7 @@ import goal_brief as gb  # noqa: E402
 import goal_envelope as ge  # noqa: E402
 import goal_local  # noqa: E402
 import goal_spend  # noqa: E402
+import unknowns  # noqa: E402
 from peer_review import CHANGE_ROUNDS  # noqa: E402
 import watch  # noqa: E402
 
@@ -57,6 +58,7 @@ STEP_MIN_USD = {"build": Decimal(1), "review": Decimal(8)}   # nothing caps a re
 STEP_MINUTES = {"build": 235, "review": 135, "holdout": 105, "merge": 60}   # the most a step's jobs can run, by the workflow's own limits
 SESSION_ENV = ("PATH", "HOME", "USER", "SHELL", "LANG", "LC_ALL", "TERM", "TMPDIR", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN")
 BUILD_SECONDS = 100 * 60
+SETTLE = {**watch.WRITE, "checks": "read", "statuses": "read", "actions": "read"}   # to push and merge, and to read what release reads first
 CLEAN = ("no_blocking_findings", "fixes_verified")
 REPOS = Path(tempfile.gettempdir()) / "gstack-cloud"   # a review's packet names its checkout by path, so it is the same on every runner
 
@@ -177,15 +179,19 @@ def reconcile(st, remote):
         return f"goal branch is at {str(remote)[:12]}, not {str(st['head'])[:12]} where the runner left it; someone else pushed to it"
 
 
-def choose(st, d, ledger, brief, plan):
-    """Settle what an earlier run left open, then name this goal's step. Returns a reason to stop, or None."""
+def recover(st, ledger):
+    """A step was killed before it could report: its money, its time and an attempt are charged, whatever comes next."""
     dead = st.pop("inflight", None)
-    if dead:                                             # killed before it could report: charged in full, and it counts
+    if dead:
         if Decimal(dead["usd"]):
             charge(ledger, dead["usd"])
         st["minutes"] += min(dead["max"], max(1, int(time.time() - dead["at"]) // 60))
         st["attempts"] += 1
         st["feedback"] = "the last run ended before it reported\n" + str(st.get("feedback") or "")
+
+
+def choose(st, d, ledger, brief, plan):
+    """Name this goal's step. Returns a reason to stop, or None."""
     why = over_limit(st, ledger, brief)
     if why:
         return why
@@ -206,12 +212,11 @@ def plan(runs, work, resume=None):
         if sum((s or {}).get("phase") in ACTIVE for s in states.values()) >= MAX_GOALS:
             sys.exit(f"{MAX_GOALS} goals are running; resume {resume} when one has ended")
         states[g].update(phase=states[g].pop("was"), attempts=0)
-        states[g].pop("notice", None)
     running = sum((s or {}).get("phase") in ACTIVE for s in states.values())
     for g in goals:
         repo, goal, st = g.parent.name.replace("__", "/", 1), g.name, states[g]
         if st and st["phase"] not in ACTIVE:
-            if st.get("notice"):                         # it ended, and GitHub didn't take the issue then
+            if st.get("notices"):                        # it ended, and GitHub didn't take the issue then
                 notify(st)
                 write(g / "state.json", st)
             continue
@@ -232,6 +237,7 @@ def plan(runs, work, resume=None):
                 st = {"phase": "build", "item": 1, "attempts": 0, "minutes": 0, "head": None, "tests": []}
                 (g / "ledger.jsonl").touch()
                 running += 1
+            recover(st, g / "ledger.jsonl")
             box = work / str(len(out["all"]))
             d = box / "clone"
             clone(repo, d, watch.READ)
@@ -433,6 +439,22 @@ def spec_review_in(d, goal, folder):
         f.write(f"/goals/{goal}/reviews/\n")
 
 
+def questions(d, reviews, rid, last):
+    """What a clean review still leaves open that the repository can answer; `release` refuses to merge over it. A question
+    an earlier review raised closes when this round found its criterion met, the rule EV-012.4 has inside one review."""
+    met = {a["criterion"]: n for n, a in enumerate(last.get("acceptance", [])) if a["met"]}
+    left = []
+    for u in unknowns.current(str(d), root=reviews):
+        if u["state"] != "open" or u["needs"] != "repository":
+            continue
+        if u.get("review") != rid and u.get("criterion") in met:
+            unknowns.close(str(d), u["id"], u["revision"], f"round:{rid}:{last['round']}:criterion-{met[u['criterion']]}", rid,
+                           settled_by=f"{rid} round {last['round']}", root=reviews)
+        else:
+            left.append(u["question"])
+    return left
+
+
 def review(work, i, out, run=tool):
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -458,7 +480,10 @@ def review(work, i, out, run=tool):
         else:
             brief, plan_text = (ge.at(d, "origin/main", f"goals/{item['goal']}/{f}") for f in ("GOAL.md", "PLAN.md"))
             p, plan_file = reviews / "packet.json", d / "goals" / item["goal"] / "PLAN.md"
-            write(p, packet(item, brief, plan_text, d, reviews, st["tests"]))
+            p_data = packet(item, brief, plan_text, d, reviews, st["tests"])
+            if st.get("questions"):
+                p_data["tests"]["results"] += ". An earlier review of this goal left these open; settle each from the repository: " + " | ".join(st["questions"])
+            write(p, p_data)
             run("model_select.mjs", "recommend", p, plan_file, env=env)
             run("packet_coverage.mjs", p, plan_file, env=env)
             rounds = gb.INT.match(gb.sections(brief)["Max review rounds per item"].strip()).group(0)
@@ -472,7 +497,9 @@ def review(work, i, out, run=tool):
     now = read(reviews / rid / "state.json", {}) if rid else {}
     last = read(reviews / rid / f"round-{now.get('rounds_used')}.json", {}) if rid else {}
     moved = (rid, now.get("rounds_used")) != (item.get("review_id"), prior.get("rounds_used"))
-    write(out / "result.json", {"review_id": rid, "outcome": now.get("outcome") if moved and r.returncode == 0 else "error", "head": item["head"], "note": note,
+    outcome = now.get("outcome") if moved and r.returncode == 0 else "error"
+    write(out / "result.json", {"review_id": rid, "outcome": outcome, "head": item["head"], "note": note,
+                                "questions": questions(d, reviews, rid, last) if outcome in CLEAN else [],
                                 "findings": [f"{x['id']} {x.get('file')}:{x.get('line')}: {x['what']}" for x in last.get("findings", []) if x["severity"] == "blocking"]
                                 + [f"not met: {x}" for x in last.get("unmet_acceptance", [])]})
 
@@ -511,23 +538,29 @@ def tell(folder, st, title, body, close=False):
     """Record what the owner has to hear about this ending, then say it. The number is the same when a run that died
     before its record is repeated, so the repeat finds the issue the first one wrote."""
     st["endings"] = st.get("endings", 0) + 1
-    st["notice"] = {"title": title, "body": f"{body[:60000]}\n\n<!-- {folder.parent.name}/{folder.name} ending {st['endings']} -->", "close": close}
+    st.setdefault("notices", []).append(
+        {"title": title, "body": f"{body[:60000]}\n\n<!-- {folder.parent.name}/{folder.name} ending {st['endings']} -->", "close": close})
     print(f"{title}\n{body}")
     notify(st)
 
 
 def notify(st):
-    """One issue in the runner's own repository for each ending. What GitHub doesn't take stays in `notice` for the next run."""
-    note, home = st["notice"], os.environ.get("GITHUB_REPOSITORY")
+    """One issue in the runner's own repository for each ending. What GitHub doesn't take stays in `notices` for a later run,
+    through a resume too."""
+    home = os.environ.get("GITHUB_REPOSITORY")
     try:
-        call, mark = watch.rest(os.environ["RUNS_TOKEN"]), note["body"].rsplit("\n", 1)[1]
-        made = next((x for x in call("GET", f"repos/{home}/issues?state=all&per_page=100") if mark in (x.get("body") or "")), None)
-        made = made or call("POST", f"repos/{home}/issues", {"title": note["title"], "body": note["body"], "assignees": [OWNER]})
-        if note["close"]:
-            call("PATCH", f"repos/{home}/issues/{made['number']}", {"state": "closed"})
-        st.pop("notice")
+        call = watch.rest(os.environ["RUNS_TOKEN"])
+        there = call("GET", f"repos/{home}/issues?state=all&per_page=100")
+        while st["notices"]:
+            note = st["notices"][0]
+            mark = note["body"].rsplit("\n", 1)[1]
+            made = next((x for x in there if mark in (x.get("body") or "")), None)
+            made = made or call("POST", f"repos/{home}/issues", {"title": note["title"], "body": note["body"], "assignees": [OWNER]})
+            if note["close"]:
+                call("PATCH", f"repos/{home}/issues/{made['number']}", {"state": "closed"})
+            st["notices"].pop(0)
     except Exception as e:
-        print(f"::error::the issue wasn't written, the next run tries again: {type(e).__name__}: {e}")
+        print(f"::error::the issue wasn't written, a later run tries again: {type(e).__name__}: {e}")
 
 
 def judge(checked, before):
@@ -602,7 +635,7 @@ def merge(folder, st, item, d, token, env, run=tool, call=None):
             st.update(phase="build", pr=None, attempts=st["attempts"] + 1, feedback=f"checks on the pull request failed or never ended: {', '.join(names)}")
             return "checks failed"
         spec_review_in(d, goal, folder)
-        git(d, "checkout", "-q", "--detach", head)
+        git(d, "checkout", "-q", "-B", f"goal/{goal}", head)   # release reads the open questions of the branch it is on
     renv = {**env, "GSTACK_PEER_REVIEW_DIR": str(folder / "reviews")}
     if not pull["merged"]:
         r = run("peer_review.py", "release", st["review_id"], "--target", "main", "--pr", st["pr"], env=renv, cwd=d)
@@ -629,7 +662,7 @@ def settle_one(runs, folder, item, got, d):
     result, checked = read(got / "result.json"), read(got / "check.json")
     phase = item["phase"]
     if phase in ("build", "merge"):
-        token, env = clone(item["repo"], d, watch.WRITE)
+        token, env = clone(item["repo"], d, SETTLE)
     if phase == "build":
         if not st["head"]:
             st["tests"] = (checked or {}).get("before") or []
@@ -661,7 +694,10 @@ def settle_one(runs, folder, item, got, d):
             shutil.copytree(got / "reviews", folder / "reviews")
         if result["review_id"]:
             st["review_id"] = result["review_id"]
-        if result["outcome"] in CLEAN:
+        st["questions"] = result.get("questions") or []
+        if result["outcome"] in CLEAN and st["questions"]:   # another review of the same head has to settle them
+            st.update(attempts=st["attempts"] + 1, feedback="a clean review left these open:\n- " + "\n- ".join(st["questions"]))
+        elif result["outcome"] in CLEAN:
             st.update(phase="holdout", attempts=0, feedback=None)
         elif result["outcome"] in ("blocking_findings", "rounds_exhausted"):
             st.update(phase="build", feedback="an independent review found:\n- " + "\n- ".join(result["findings"]))

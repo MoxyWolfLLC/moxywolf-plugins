@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """GO-040: the cloud runner, over real git repositories and a real certificate. GitHub, the models and the
 containers are stand-ins; everything the runner decides by itself is not."""
+import hashlib
 import json
 import os
 import shutil
@@ -87,13 +88,14 @@ class World:
         commit(seed, {})
         sh(seed, "push", "-q", "origin", "main")
         self.approved, self.said, self.prompts, self.envs = True, "done", [], []
-        self.github_down, self.at_start = False, ["t1"]
+        self.github_down, self.at_start, self.kinds, self.open, self.asked = False, ["t1"], {}, [], []
         self.passing, self.envelope, self.holdout, self.reviews = ["t1"], [], "passed", ["no_blocking_findings"]
         self.pulls, self.merged, self.told, self.dispatched, self.checks, self.release_rc = [], [], [], 0, [], 0
         self.n = 0
 
     # stand-ins
     def clone(self, repo, dest, permissions):
+        self.permissions = permissions
         shutil.rmtree(dest, ignore_errors=True)
         Path(dest).parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["git", "clone", "-q", str(self.origin), str(dest)], check=True)
@@ -108,7 +110,7 @@ class World:
 
     def check(self, d, goal, head, holdout_file=None, base=None):
         passing = self.at_start if head == sh(self.origin, "rev-parse", "main") else self.passing
-        got = {"tests": {t: {"kind": "outcome", "result": "passed" if t in passing else "failed"} for t in ("t1", "t2")},
+        got = {"tests": {t: {"kind": self.kinds.get(t, "outcome"), "result": "passed" if t in passing else "failed"} for t in ("t1", "t2")},
                "envelope": {"commits": 1, "errors": self.envelope}, "head": head, "holdout": None}
         if holdout_file:
             assert Path(holdout_file).read_text() == "SEALED = 1\n"
@@ -123,14 +125,19 @@ class World:
         reviews = Path(env["GSTACK_PEER_REVIEW_DIR"])
         if args[1] == "open":
             self.packet = json.loads(Path(args[args.index("--packet") + 1]).read_text())
-            rid = f"r{len([x for x in reviews.iterdir() if x.is_dir()])}"
+            rid = f"r{len(list(reviews.glob('*/state.json')))}"
             cloud.write(reviews / rid / "state.json", {"outcome": None, "rounds_used": 0, "max_rounds": 3})
         elif args[1] == "round":
             s = cloud.read(reviews / args[2] / "state.json")
             s.update(outcome=self.reviews.pop(0), rounds_used=s["rounds_used"] + 1)
             cloud.write(reviews / args[2] / "state.json", s)
-            cloud.write(reviews / args[2] / f"round-{s['rounds_used']}.json", {"findings": [
+            row = {"criterion": "g/1.1. Says hello.", "met": True}
+            cloud.write(reviews / args[2] / f"round-{s['rounds_used']}.json", {"round": s["rounds_used"], "acceptance": [row], "findings": [
                 {"id": "F1", "severity": "blocking", "file": "src/1.txt", "line": 1, "what": "wrong greeting"}] if s["outcome"] == "blocking_findings" else []})
+            if self.open:
+                with mock.patch.dict(os.environ, {"GSTACK_PEER_REVIEW_DIR": str(reviews)}):
+                    cloud.unknowns.record(str(cloud.REPOS / "g" / "repo"), self.open.pop(0), "repository", raised_by=f"{args[2]} round 1",
+                                          review=args[2], criterion=row["criterion"], root=reviews)
             with open(env["GSTACK_GOAL_LEDGER"], "a") as f:
                 f.write('{"provider": "aigateway", "cost": "2", "transport": "aigateway"}\n')
         elif args[1] == "release":
@@ -149,6 +156,7 @@ class World:
                 self.told.append(body)
                 return {"number": 1}
             elif "/check-runs" in path:
+                assert self.permissions.get("checks") == "read"     # GitHub refuses this on a private repository otherwise
                 return {"check_runs": self.checks}
             elif "/rules/" in path:
                 return []
@@ -331,7 +339,27 @@ class Cloud(unittest.TestCase):
         for _ in range(3):
             self.w.tick()
         self.assertEqual([t["title"] for t in self.w.told], ["Stopped: g"])
-        self.assertNotIn("notice", self.w.state())
+        self.assertEqual(self.w.state()["notices"], [])
+
+    def test_a_killed_step_is_charged_even_when_the_next_run_stops_the_goal(self):
+        self.w.tick()
+        self.w.tick(upto="plan")
+        minutes = self.w.state()["minutes"]
+        self.w.approved = False
+        self.w.tick()
+        s = self.w.state()
+        self.assertEqual((s["phase"], self.w.spent(), s["minutes"] > minutes, "inflight" in s), ("blocked", 1.5 + 15, True, False))
+
+    def test_an_issue_github_did_not_take_outlives_a_resume(self):
+        self.w.tick()
+        self.w.approved, self.w.github_down = False, True
+        self.w.tick()
+        self.w.approved = True
+        self.w.tick(resume="Acme/app/g")
+        self.assertEqual((self.w.state()["phase"], len(self.w.state()["notices"])), ("build", 1))
+        self.w.approved, self.w.github_down = False, False
+        self.w.tick()
+        self.assertEqual([t["body"].split("ending ")[1] for t in self.w.told], ["1 -->", "2 -->"])
 
     def test_a_push_by_someone_else_stops_the_goal(self):
         self.w.tick()
@@ -361,6 +389,12 @@ class Cloud(unittest.TestCase):
         self.assertIsNone(self.w.state()["head"])
         self.assertIn("held before and fail now: t2", self.w.state()["feedback"])
         self.assertNotIn("goal/g", sh(self.w.origin, "branch"))
+
+    def test_an_invariant_that_fails_drops_the_build_whatever_held_before(self):
+        self.w.kinds, self.w.at_start = {"t2": "invariant"}, []
+        self.w.tick()
+        self.assertIsNone(self.w.state()["head"])
+        self.assertIn("t2", self.w.state()["feedback"])
 
     def test_three_tries_with_nothing_gained_stop_it_and_resume_starts_it_again(self):
         self.w.said = "nothing"
@@ -422,6 +456,16 @@ class Cloud(unittest.TestCase):
         self.w.tick()
         s = self.w.state()
         self.assertEqual((s["phase"], s["review_id"]), ("holdout", "r0"))
+
+    def test_a_clean_review_that_leaves_a_question_open_is_followed_by_one_that_settles_it(self):
+        self.built()
+        self.w.open, self.w.reviews = ["does it greet?"], ["no_blocking_findings", "no_blocking_findings"]
+        self.w.tick()
+        s = self.w.state()
+        self.assertEqual((s["phase"], s["questions"], s["attempts"]), ("review", ["does it greet?"], 1))
+        self.w.tick()
+        self.assertIn("does it greet?", self.w.packet["tests"]["results"])
+        self.assertEqual((self.w.state()["phase"], self.w.state()["review_id"], self.w.state()["questions"]), ("holdout", "r1", []))
 
     def test_main_moving_brings_the_goal_back_to_be_tested_and_reviewed_again(self):
         self.built()
@@ -489,6 +533,71 @@ class Cloud(unittest.TestCase):
     def test_another_organizations_repository_is_never_started(self):
         with mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "Other/home"}):
             self.assertEqual(self.w.tick()["all"], [])
+
+    def test_seal_queues_a_goal_and_refuses_what_it_must(self):
+        repo, runs, g = self.w.dev, self.w.runs(), "new"
+        sh(repo, "remote", "set-url", "origin", "https://github.com/Acme/app.git")
+        sh(runs, "remote", "set-url", "origin", "https://github.com/Acme/home.git")
+        sh(runs, "config", "user.name", "t"), sh(runs, "config", "user.email", "t@t")
+        shutil.copy(KEY / "c.pem", runs / "holdout-cert.pem")
+        held = self.w.t / "held"
+        held.mkdir()
+        (held / "new.py").write_text("SEALED = 1\n")
+        folder = repo / "goals" / g
+        (folder / "reviews" / "spec-review").mkdir(parents=True)
+        (folder / "PLAN.md").write_text(PLAN)
+        (folder / "holdout.sha256").write_text("0" * 64)
+
+        def refused(words):
+            with self.assertRaises(SystemExit) as e:
+                cloud.seal(repo, g, runs)
+            self.assertIn(words, str(e.exception))
+        with mock.patch.dict(os.environ, {"GSTACK_GOAL_HOLDOUTS": str(held)}):
+            refused("isn't the one holdout.sha256 names")
+            (folder / "holdout.sha256").write_text(hashlib.sha256(b"SEALED = 1\n").hexdigest())
+            refused("refused:")                              # no spec review
+            self.assertFalse((runs / "Acme__app" / g).exists())
+            import spec_review
+            with mock.patch.object(spec_review, "check", lambda p: (True, "")):
+                sh(runs, "remote", "set-url", "origin", "https://github.com/Other/home.git")
+                refused("another organization")
+                sh(runs, "remote", "set-url", "origin", "https://github.com/Acme/home.git")
+                (folder / "reviews" / "spec-review" / "all.json").write_text("{}")
+                cloud.seal(repo, g, runs)
+                sealed = runs / "Acme__app" / g / "holdout.enc"
+                self.assertNotIn("SEALED", sealed.read_text())
+                opened = subprocess.run(["openssl", "smime", "-decrypt", "-binary", "-inform", "PEM", "-in", str(sealed), "-inkey", str(KEY / "k.pem")],
+                                        capture_output=True, text=True, check=True).stdout
+                self.assertEqual((opened, sh(runs, "status", "--porcelain", "--", "Acme__app/new")), ("SEALED = 1\n", ""))
+                (sealed.parent / "state.json").write_text("{}")
+                refused("already started")
+
+    def test_with_a_builder_user_the_session_and_git_after_it_run_only_as_that_user(self):
+        self.w.tick(upto="plan")
+        bin_, log = self.w.t / "bin", self.w.t / "sudo.log"
+        bin_.mkdir()
+        # sudo and claude stand in; what is tested is that nothing in the session's checkout runs outside sudo -u afterwards
+        (bin_ / "sudo").write_text(f'#!/bin/sh\necho "$@" >> {log}\n[ "$2" = chown ] && exit 0\nwhile [ "$1" != env ]; do shift; done\nAS_BUILDER=1 exec "$@"\n')
+        (bin_ / "claude").write_text(f"""#!/bin/sh
+printf '#!/bin/sh\\necho "as=$AS_BUILDER" >> {self.w.t}/hook.log\\n' > .git/watch
+chmod +x .git/watch
+git config core.fsmonitor "$PWD/.git/watch"
+mkdir -p src && echo x > src/a.txt && git add src && git -c user.name=t -c user.email=t@t commit -qm built
+echo '{{"result": "{{\\"outcome\\": \\"done\\", \\"note\\": \\"n\\"}}", "total_cost_usd": 1}}'
+""")
+        for f in bin_.iterdir():
+            f.chmod(0o755)
+        out = self.w.t / "out"
+        with mock.patch.dict(os.environ, {"GSTACK_CLOUD_USER": "builder", "PATH": f"{bin_}:{os.environ['PATH']}"}):
+            result = cloud.build(self.w.t / "work", 0, out)
+        self.assertEqual((result["outcome"], (out / "built.bundle").is_file()), ("done", True))
+        calls = log.read_text().splitlines()
+        print(calls)
+        self.assertEqual([("chown" in c, "-u builder" in c) for c in calls], [(True, False), (False, True), (False, True)])
+        self.assertIn("claude -p", calls[1])
+        self.assertIn("bundle create", calls[2])
+        hook = self.w.t / "hook.log"
+        self.assertNotIn("as=\n", hook.read_text() if hook.exists() else "")
 
     def test_the_session_never_sees_the_runners_own_credentials(self):
         seen = {}
