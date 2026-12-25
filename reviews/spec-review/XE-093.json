@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "ac3be875554744d089596059de83ac0e",
+  "review_id": "8a9d675d02df4000888e2c36ffc09260",
   "doc": "DESIGN.md",
   "item": "XE-093",
-  "scope_sha256": "26aaf507ada6763fad1e04c9828a049527bc20426217a8d662f8ce0007f6eb1c",
-  "reviewed_at": "2026-12-25T04:31:46+00:00",
+  "scope_sha256": "d712ba7bcb6e177e347c7ff8f224a3de7e1acea2c8d76540f1a6d9044d721e37",
+  "reviewed_at": "2026-12-25T04:44:56+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 1620,
+      "output_tokens": 3084,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 8943,
+      "cache_creation_input_tokens": 9055,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8943,
+        "ephemeral_5m_input_tokens": 9055,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 8943,
-      "cache_creation_input_tokens": 1660,
+      "cache_read_input_tokens": 9055,
+      "cache_creation_input_tokens": 3124,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 1660,
+        "ephemeral_5m_input_tokens": 3124,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 11074,
-      "output_tokens": 2460,
+      "input_tokens": 11013,
+      "output_tokens": 2666,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,29 +45,20 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 469,
-      "cache_read_input_tokens": 10603,
-      "cache_creation_input_tokens": 256,
+      "output_tokens": 440,
+      "cache_read_input_tokens": 12179,
+      "cache_creation_input_tokens": 230,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 256,
+        "ephemeral_5m_input_tokens": 230,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 19546,
-    "write": 10859
+    "read": 21234,
+    "write": 12409
   },
   "contradictions": [],
-  "ambiguities": [
-    {
-      "id": "A1",
-      "requirements": [
-        "XE-093 Complexity (Protected paths)",
-        "Constraints and settled decisions: pre-merge gate (CODEOWNERS names every hooks/ directory)"
-      ],
-      "question": "Where does the hook script that reads the ticket live? If it is under a hooks/ directory, it is a CODEOWNERS path and needs Dorian's approving review, which contradicts the claim that it isn't a protected file. The plan must either state the script's location outside hooks/ or amend the Complexity paragraph to list it as protected."
-    }
-  ]
+  "ambiguities": []
 }
