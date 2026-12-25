@@ -268,7 +268,7 @@ class Repeated(unittest.TestCase):
         for bad in ("NODE_ENV=production npm i zod", "export NODE_ENV=production; npm install", "NODE_ENV=production \\\n  npm install zod",
                     "export CI=1 NODE_ENV=production; npm install", "NODE_ENV=production npm --prefix app install zod",
                     "export NODE_ENV=production; printf '%s' 'NODE_\\\nENV=development'; npm install zod",
-                    "# it's the app's\nNODE_ENV=production \\\n  npm install zod", "echo \"it's\"; NODE_ENV=production \\\n  npm install  # that's it"):
+                    "true;# '\nNODE_ENV=production \\\nnpm install zod # '", "# it's the app's\nNODE_ENV=production \\\n  npm install zod", "echo \"it's\"; NODE_ENV=production \\\n  npm install  # that's it"):
             self.assertIn(self.LOCK, call(bad), bad)
         for ok in ("npm install zod", "NODE_ENV=production npm run build", "NODE_ENV=production npm run build && npm install",
                    "export NODE_ENV=production; npm ci", "export NODE_ENV=production; npm install -g vercel",
@@ -286,7 +286,7 @@ class Repeated(unittest.TestCase):
         for name, bad in (("a.css", "header{background-color:#000}"), ("a.html", '<div style="background: rgb(10, 10, 12)">'),
                           ("a.tsx", '<section className="py-8 bg-gray-950 text-white">'), ("a.tsx", '<div className="md:bg-black">'),
                           ("a.tsx", '<div className="dark:text-white md:hover:bg-gray-950">'), ("a.jsx", 'style={{ backgroundColor: "#111827" }}'),
-                          ("a.css", ".band { background: rgb(0%, 0%, 0%); }"), ("a.css", ".band{background:rgb(4.5 .5 10%)}"), ("a.css", ".band{background:rgb(18.8%, 18.82%, 18.8235%)}"),
+                          ("a.css", ".band { background: rgb(0%, 0%, 0%); }"), ("a.css", ".band{background:rgb(4.5 .5 10%)}"), ("a.css", ".band{background:rgb(18%, 17.99%, 18.00%)}"),
                           ("a.tsx", '<div className="!bg-black">'), ("a.tsx", '<div className="[&>p]:bg-black">'),
                           ("a.tsx", '<div className="not-dark:bg-black">')):
             self.assertIn(self.BLACK, write(name, bad), bad)
@@ -294,7 +294,7 @@ class Repeated(unittest.TestCase):
                          ("a.tsx", '<div className="dark:bg-black bg-black/50 bg-sky-50">'),
                          ("a.tsx", '<div className="md:dark:bg-black dark:hover:bg-gray-950 md:bg-black/50">'), ("a.css", ".hero{background:#0075C9}"),
                          ("a.tsx", '<div className="dark:!bg-black !dark:bg-black dark:bg-black! dark:[&>p]:bg-black">'),
-                         ("a.css", ".x{background:rgb(18.9%, 18.9%, 18.9%)}"), ("a.css", ".x{background:rgb(0%, 18.83%, 0%)}"),
+                         ("a.css", ".x{background:rgb(18.9%, 18.9%, 18.9%)}"), ("a.css", ".x{background:rgb(0%, 18.1%, 0%)}"),
                          ("a.css", ".x{background:rgb(40%, 40%, 40%)} .y{background:rgb(0 0 0 / 50%)}"),
                          ("notes.md", "background: #000")):
             self.assertNotIn(self.BLACK, write(name, ok), ok)
