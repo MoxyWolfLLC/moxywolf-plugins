@@ -65,6 +65,15 @@ class BehindMain(unittest.TestCase):
         self.git(self.old, "pull", "-q", "--ff-only")
         self.assertEqual(pr.behind_main(self.old / "scripts"), 0)
 
+    def test_a_checkout_of_one_branch_still_sees_main(self):
+        self.git(self.main, "branch", "feature")
+        one = Path(self.t.name, "one")
+        self.git(None, "clone", "-q", "--single-branch", "--branch", "feature", str(self.main), str(one))
+        self.commit("two")
+        self.assertEqual(pr.behind_main(one / "scripts"), 1)
+        shutil.rmtree(self.main)   # offline: main as last fetched
+        self.assertEqual(pr.behind_main(one / "scripts"), 1)
+
     def test_an_installed_copy_has_no_main_to_be_behind(self):
         with tempfile.TemporaryDirectory() as t:
             shutil.copy2(HERE / "peer_review.py", t)

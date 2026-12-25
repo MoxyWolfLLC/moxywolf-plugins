@@ -252,7 +252,8 @@ class Repeated(unittest.TestCase):
             cut.write_bytes(whole.read_bytes()[:-40])
             flipped = Path(t, "flipped.xlsx")
             flipped.write_bytes(whole.read_bytes().replace(b"<c>1</c>", b"<c>2</c>"))
-            bad = [cut, flipped, sheet("control.xlsx", "<worksheet><c>\x01</c></worksheet>"), sheet("typeless.xlsx", "<worksheet/>", False)]
+            bad = [cut, flipped, sheet("control.xlsx", "<worksheet><c>\x01</c></worksheet>"), sheet("typeless.xlsx", "<worksheet/>", False),
+                   sheet("coded.xlsx", '<?xml version="1.0" encoding="not-a-real-encoding"?><worksheet/>')]
             for f, refuse in [(b, True) for b in bad] + [(whole, False), (Path(t, "gone.xlsx"), False)]:
                 got = fire({"tool_name": "mcp__hearthbot__post_message", "tool_input": {
                     "text": "Here is the sheet.", "attached_outputs": [{"kind": "file", "ref": str(f)}]}})
@@ -264,11 +265,13 @@ class Repeated(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         os.environ.pop("NODE_ENV", None)
-        for bad in ("NODE_ENV=production npm i zod", "export NODE_ENV=production; npm install"):
+        for bad in ("NODE_ENV=production npm i zod", "export NODE_ENV=production; npm install", "NODE_ENV=production \\\n  npm install zod",
+                    "export CI=1 NODE_ENV=production; npm install", "NODE_ENV=production npm --prefix app install zod"):
             self.assertIn(self.LOCK, call(bad), bad)
         for ok in ("npm install zod", "NODE_ENV=production npm run build", "NODE_ENV=production npm run build && npm install",
                    "export NODE_ENV=production; npm ci", "export NODE_ENV=production; npm install -g vercel",
-                   "export NODE_ENV=production; npm install --include=dev"):
+                   "export NODE_ENV=production; npm install --include=dev", "NODE_ENV=development \\\n  npm install zod",
+                   "export NODE_ENV=production; npm -g install vercel", "NODE_ENV=production npm --prefix app run install"):
             self.assertNotIn(self.LOCK, call(ok), ok)
         with mock.patch.dict(os.environ, NODE_ENV="production"):
             self.assertIn(self.LOCK, call("npm install zod"))
@@ -280,11 +283,16 @@ class Repeated(unittest.TestCase):
         write = lambda name, t: fire(event("Write", "file", t, f"/r/{name}"))  # noqa: E731
         for name, bad in (("a.css", "header{background-color:#000}"), ("a.html", '<div style="background: rgb(10, 10, 12)">'),
                           ("a.tsx", '<section className="py-8 bg-gray-950 text-white">'), ("a.tsx", '<div className="md:bg-black">'),
-                          ("a.tsx", '<div className="dark:text-white md:hover:bg-gray-950">'), ("a.jsx", 'style={{ backgroundColor: "#111827" }}')):
+                          ("a.tsx", '<div className="dark:text-white md:hover:bg-gray-950">'), ("a.jsx", 'style={{ backgroundColor: "#111827" }}'),
+                          ("a.css", ".band { background: rgb(0%, 0%, 0%); }"), ("a.css", ".band{background:rgb(4.5 4.5 10%)}"),
+                          ("a.tsx", '<div className="!bg-black">'), ("a.tsx", '<div className="[&>p]:bg-black">'),
+                          ("a.tsx", '<div className="not-dark:bg-black">')):
             self.assertIn(self.BLACK, write(name, bad), bad)
         for name, ok in (("a.css", "p{color:#000} .dark{--background: #0a0a0a}"), ("a.css", ".veil{background:#00000080}"),
                          ("a.tsx", '<div className="dark:bg-black bg-black/50 bg-sky-50">'),
                          ("a.tsx", '<div className="md:dark:bg-black dark:hover:bg-gray-950 md:bg-black/50">'), ("a.css", ".hero{background:#0075C9}"),
+                         ("a.tsx", '<div className="dark:!bg-black !dark:bg-black dark:bg-black! dark:[&>p]:bg-black">'),
+                         ("a.css", ".x{background:rgb(40%, 40%, 40%)} .y{background:rgb(0 0 0 / 50%)}"),
                          ("notes.md", "background: #000")):
             self.assertNotIn(self.BLACK, write(name, ok), ok)
 
