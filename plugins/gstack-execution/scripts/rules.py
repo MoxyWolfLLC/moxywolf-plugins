@@ -424,8 +424,13 @@ def plain(node):
         said = node.get("text") or ""
         label = re.sub(r"[][|\s]+", " ", said)
         return f"[{label}]({to[0]})" if to else said
-    if kind in ("inlineCard", "blockCard", "embedCard"):
-        return (node.get("attrs") or {}).get("url") or ""
+    attrs = node.get("attrs") or {}
+    if kind == "inlineCard":
+        return f" {attrs.get('url') or ''} "
+    if kind in ("blockCard", "embedCard"):
+        return f"\n{attrs.get('url') or ''}\n"
+    if kind in ("mention", "emoji", "status", "date"):  # they sit in a line of words
+        return attrs.get("text") or "?"
     return ("- [ ] " if kind == "taskItem" else "") + plain(node.get("content")) + "\n"
 
 
