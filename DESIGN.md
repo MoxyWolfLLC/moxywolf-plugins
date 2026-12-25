@@ -4958,6 +4958,63 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** other files the installer rewrites, such as command and skill frontmatter, which Claude reads as YAML.
 
+### XE-093 – A Jira ticket with a checklist or a named dependency in its description is refused
+
+**Status:** done on merge of #571.
+
+**Spec:** A standing rule says a ticket's steps are real subtasks and its dependencies are links, never text in the description. It was the last of five rules waiting for a check, left out of XE-092 because it changes a protected file. After this item the shared rule hook sees a ticket before a Jira connector writes it and refuses one that breaks the rule.
+
+**Complexity:**
+
+- Future-proofing: none. Any tool whose name ends in `createJiraIssue` or `editJiraIssue` is covered because the connector's name differs between sessions today.
+- Direct use: the shared rule hook, its matcher, one rule file and the generated table.
+- Protected paths: `plugins/gstack-execution/hooks/hooks.json`, one matcher made longer. It needs a code owner's approval on GitHub. The code that reads a ticket is in `plugins/gstack-execution/scripts/rules.py`, which isn't under `hooks/` and isn't a protected file.
+- Interfaces: the rule files' `forbids` field takes one more value for `in`, `ticket`.
+
+**Links introduced:** the hook reads the ticket's description from the tool call: `description` and the `description` inside `fields`. Markdown is read as it is. Jira's own document format, as an object or as its JSON, is read as the text of its nodes in order, a link with its address (neighbouring pieces with the same address are one link), a link card as its address and a task item as a checklist line. A call with no description has nothing to check and goes through.
+
+**Acceptance criteria**
+
+1. The hook refuses a ticket created or edited through a connector tool whose name ends in `createJiraIssue` or `editJiraIssue` when its description has a checklist line (`[ ]`, `[]`, `[x]` or `[X]` at the start of a line, with or without a list mark, then a space or the line's end, so `[x](url)` is a link and not a checklist) or a task item in Jira's document format.
+2. The hook refuses one whose description says `depends on` or `blocked by`, in any case, followed directly by a ticket key in capitals such as `ABC-12` or by a link to a ticket, whether a Markdown link or a bare address. Only spaces, line ends, a bullet (`-` or `*`), a quote mark (`>`), emphasis or code marks, a colon or an opening bracket (`(`, `[` or `<`) may stand between. A ticket's address has a key right after `/browse/`, `/issues/` or `selectedIssue=`. A link is to a ticket when it has a ticket's address, or when its words start with a ticket key or a ticket's address. Other links, such as one to a plan, go through. A name that starts `UTF-`, `SHA-`, `AES-`, `ISO-`, `RFC-` or `GPT-` isn't read as a ticket key.
+3. A description with context, plain acceptance bullets and a Markdown link that criterion 2 doesn't refuse goes through, and so does an edit that doesn't send a description.
+4. The refusal says to use a subtask for each step and a Blocks link for each dependency.
+5. The rule is `enforced`, and its test failed before the change.
+
+**Limits:** the check reads words, so a dependency with no ticket key, with other words between the phrase and the key, behind a reference-style link whose words hold no key, with the phrase itself inside another link, or in another wording gets through. So does a Markdown link whose words hold brackets within brackets, or whose address has a space, a square bracket, an upright bar or an unpaired parenthesis before the key. So does a ticket in a project whose own key is one of the names criterion 2 leaves out. Another name shaped like a key is refused and must be reworded. Whether the ticket has Context, Acceptance and Notes stays judgment. A ticket written through Jira's website, its REST interface or a connector with other tool names isn't seen.
+
+**Not in this item:** any change to tickets already on the board.
+
+### XE-092 – Four missing checks, and three repeated corrections that now have a replay
+
+**Status:** done on merge of #570.
+
+**Spec:** Five standing rules were marked as needing a check nobody had built, and three corrections the owner had made more than once had no test that replays the mistake. This item builds four of the five checks and all three replays. The fifth, on Jira tickets, needs a protected file and is XE-093. Each check runs where the mistake is made: before a command, a file write or a post goes through, when a test run starts, when a review opens, or when a goal's intake is checked. A check that code can hold only in part says in its rule file what it leaves to judgment, and the rule is still `enforced`, as others are today.
+
+**Complexity:**
+
+- Future-proofing: none. No new rule field and no new command: a replay is named in a rule's existing check text, and `corrections.py replays` has run them since XE-080.
+- Direct use: the shared rule hook, the check ledger's runner, the review's `open` step, the goal intake, seven rule files and the generated table.
+- Protected paths: none changed. `hooks.json` already runs the shared hook for commands, file writes, Project posts and edited messages, and the hook's code, `scripts/rules.py`, isn't protected. The Jira check needs a new matcher in `hooks.json`.
+- Interfaces: a goal's Outcome gets one required line, checked at intake only, which runs before a goal is approved, so goals already approved are unaffected.
+
+**Links introduced:** `peer_review.py open` reads `origin/main` in the checkout it runs from: one `git fetch` of main, then a count of commits. With no network it uses main as last fetched. Where main was never fetched there's nothing to compare, so it counts 0 and `open` goes on, on purpose. Before that it asks git whether it tracks `peer_review.py`, which stands for the whole folder, and an error or a no means an installed copy, which goes on; and it reads `GITHUB_ACTIONS`, where unset or empty means not a GitHub run. The rule hook reads `NODE_ENV` from its own process, which is the environment a `Bash` call gets; unset counts as not production. For a successor, intake reads its root's `GOAL.md` from the folder beside it (`goals/<id>/`); with no such file, or one with no Outcome, the successor isn't exempt, and one it can't read stops intake with the error. For an edit, the hook also reads the file being edited and compares it before and after, so changing only a color's value is seen where it sits. It refuses when the new text breaks the rule by itself, or when the file breaks it in more places after the edit than before; one near-black value changed for another by its value alone goes through; a file or old text it can't find leaves only the new text to check. The rule hook reads each attached Office file from the path in the post, on the machine the hook runs on. A path that isn't a file there is skipped, a file it can't read is let through like any error in the hook, and there's no size limit.
+
+**Acceptance criteria**
+
+1. The hook refuses a command that runs `npm install`, `npm i` or `npm add` where the command exports or prefixes `NODE_ENV=production`, or where a `Bash` call's own environment has it. The setting closest before the install decides. It allows the same install after `NODE_ENV=development`, a global install, `--include=dev`, `--no-package-lock` and `npm ci`.
+2. The hook refuses a written or edited stylesheet or page (`.css`, `.scss`, `.html`, `.jsx`, `.tsx`, `.vue`, `.svelte`) that sets the `background` or `background-color` property (`backgroundColor` in a style object) to black or near black: a hex or `rgb()` color with every channel under 48 (as a percentage, 18% or less), the word `black`, or `bg-black`, or shade 900 or 950 of Tailwind's slate, gray, zinc, neutral or stone. It allows dark text, any color written with an alpha value or a Tailwind opacity (`bg-black/50`; an opaque one such as `#000000ff` is let through too, and that is a known miss), any class behind a `dark:` prefix (`dark:bg-black` and `md:dark:bg-black` too; `md:bg-black` is refused), and a custom property of any name or color (`--bg: #000` too). An edit is refused when its new text sets such a background by itself, or when the file sets more of them after the edit than before; swapping one near-black value for another by the value alone, and an unrelated edit to a file that already has one, go through.
+3. `check_ledger.py run` gives a command that names `run_all_tests.py` or a `test_*.py` file no `GSTACK_*` variable except `GSTACK_PEER_REVIEW_DIR`. Any other command keeps its environment.
+4. `peer_review.py open` refuses, before it reads the packet, when main has commits that change the scripts folder and the checkout running it lacks them. It fetches main first and, with no network, uses main as last fetched. A copy whose `peer_review.py` git doesn't track is an installed copy and is let through, and so is a GitHub Actions run (`GITHUB_ACTIONS` is set and not empty). No `GSTACK_*` variable takes part.
+5. The hook refuses a Project post or edited message, both of which the hook already receives, that reports finding nothing and has no word for what was searched, read or checked. The wordings for both are in the pattern of the rule's existing `forbids` field. The same post with its coverage goes through.
+6. The hook refuses a Project post (an edited message can't attach a file) that attaches a `.docx`, `.pptx` or `.xlsx` file which it can read and which isn't a complete zip of well-formed XML parts with a content types part.
+7. `goal_new.py intake` refuses a goal whose Outcome has no line `When it's done, <who> can <do what>`. A successor (`goals/<id>--s<n>`), is exempt only while its Outcome is its root's word for word.
+8. All seven rules are `enforced`, each with a test that failed before the change. Those for criteria 5, 6 and 7, which were broken more than once, each name a replay that `corrections.py replays` sees fail at `35773b8a` and pass here.
+
+**Limits:** the message, command and color checks read words, so another wording gets through, and a true sentence can be refused and must then be reworded. The command check matches text and isn't a shell: it joins continued lines, but an assignment inside a quoted string or a comment, a variable, a nested shell, a script it calls, or a flag given twice or written with escapes can mislead it either way. The color check reads a value where it's written: a color in a gradient, after a comment, written with escapes, or worked out by a variable or a script gets through. Criterion 5 can't tell whether the coverage named is complete. Criterion 6 doesn't open the file in Office, so parts that are well formed but disagree still pass. Criterion 7 can't tell whether the line is true. In a checkout that criterion 4 refuses, the tests that open a review from the command line get criterion 4's refusal, through the ledger or not, and fail until main is merged in.
+
+**Not in this item:** the Jira check (XE-093), and the rules marked as judgment.
+
 ### XE-091 – A relay without its outer tag isn't logged as a correction
 
 **Status:** done on merge of #568. Reported 2026-12-24: the correction hook told a session to save another session's message to the shared inbox as a new correction.
@@ -5846,6 +5903,8 @@ Opened 2026-12-23 on Dorian's words (11:57 AM PT): "We are going with LeadFeeder
 - 2026-12-22: SM-016 added: project init and session start send questions to Codex, not Dorian. Dorian: “It needs to go into project init as well and session start as well.” The wiring follows Codex's answer (`pi-codex-first-001`), except its advice to change the team rule.
 - 2026-12-23: DC-010 and XE-080 proposed: the ask gate runs on a Project's decision card, and a repeated correction needs a replay of its miss before it counts as enforced. They wait for approval on their pull request, with XE-082.
 - 2026-12-23: XE-082 added: the standing rules move from a table to one OKF file each, with a lookup by action, one shared check and `/correct` writing the files.
+- 2026-12-24: XE-093 added: a Jira ticket with a checklist or a named dependency in its description is refused.
+- 2026-12-24: XE-092 added: four checks the rule files were waiting for, and a replay for each of three corrections made more than once.
 - 2026-12-24: XE-091 added: a relay without its outer tag logs no correction, as XE-082 criterion 8 says.
 - 2026-12-24: XE-090 added: every plugin outside gstack-execution moves from OpenRouter to Vercel's AI Gateway. It replaces ME-004 criterion 1 and the field names in criterion 2.
 - 2026-12-24: XE-088 added: the shared rule hook reads rule files as Claude's installer writes them, and names a file it can't read.

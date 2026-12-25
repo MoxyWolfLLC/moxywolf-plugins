@@ -8,20 +8,25 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest import mock
 
 PLUGIN = Path(__file__).resolve().parent.parent
 ROOT = PLUGIN.parent.parent
 sys.path.insert(0, str(PLUGIN / "scripts"))
 import rules as R  # noqa: E402
 
-TOOLS = {"command": ("Bash", *R.SHELLS), "file": ("Write", "Edit"), "message": R.MESSAGES}
+TOOLS = {"command": ("Bash", *R.SHELLS), "file": ("Write", "Edit"), "message": R.MESSAGES,
+         "ticket": ("mcp__Atlassian__createJiraIssue", "mcp__claude_ai_Atlassian_Rovo__editJiraIssue")}
 
 
 def event(tool, kind, text, path):
     body = {"command": {"command": text}, "file": {"file_path": path, "content": text, "new_string": text},
-            "message": {"text": text, "message": text}}[kind]
+            "message": {"text": text, "message": text},
+            "ticket": {"summary": "Fix the export", **({"fields": {"description": text}} if tool.endswith("editJiraIssue") else {"description": text})}}[kind]
     return {"tool_name": tool, "tool_input": body}
 
 
@@ -220,6 +225,153 @@ class Hook(unittest.TestCase):
         r = subprocess.run([sys.executable, str(PLUGIN / "scripts/rules.py"), "hook"], input="not json", capture_output=True, text=True)
         self.assertEqual((r.returncode, r.stdout), (0, ""))
         self.assertIn("rules hook", r.stderr)
+
+
+class Repeated(unittest.TestCase):
+    """XE-092. Corrections made more than once, each replayed on the call that made it."""
+    ZERO = "rules/state-what-an-automated-result-covered-and-what-it-didn-t-before-calli.md"
+    LOCK = "rules/npm-install-under-node-env-production-mangles-the-lockfile.md"
+    BLACK = "rules/no-black-or-near-black-background-blocks-or-bands-in-designs.md"
+
+    def test_a_zero_with_no_coverage_is_refused(self):
+        post = lambda t: fire(event("mcp__hearthbot__post_message", "message", t, ""))  # noqa: E731
+        for bad in ("The mapping is done. It found zero STIGs about password management.", "No matching findings were found.",
+                    "Nothing was found for that term.", "The scan didn't find any."):
+            self.assertIn(self.ZERO, post(bad), bad)
+        for ok in ("I searched all 14 sections and found no STIGs about passwords.", "There is no need to wait.",
+                   "GPT reviewed it and found nothing to fix.", "I found the cause: no key was set."):
+            self.assertNotIn(self.ZERO, post(ok), ok)
+
+    def test_a_damaged_spreadsheet_is_not_handed_over(self):
+        with tempfile.TemporaryDirectory() as t:
+            def sheet(name, sheet_xml, types=True):
+                with zipfile.ZipFile(Path(t, name), "w") as z:
+                    if types:
+                        z.writestr("[Content_Types].xml", "<Types/>")
+                    z.writestr("xl/worksheets/sheet1.xml", sheet_xml)
+                return Path(t, name)
+            whole = sheet("whole.xlsx", "<worksheet><c>1</c></worksheet>")
+            cut = Path(t, "cut.xlsx")
+            cut.write_bytes(whole.read_bytes()[:-40])
+            flipped = Path(t, "flipped.xlsx")
+            flipped.write_bytes(whole.read_bytes().replace(b"<c>1</c>", b"<c>2</c>"))
+            twice = sheet("twice.xlsx", "<worksheet><c>")
+            with warnings.catch_warnings(), zipfile.ZipFile(twice, "a") as z:
+                warnings.simplefilter("ignore")   # Python warns about the second part of the same name
+                z.writestr("xl/worksheets/sheet1.xml", "<worksheet/>")
+            bad = [cut, flipped, twice, sheet("control.xlsx", "<worksheet><c>\x01</c></worksheet>"), sheet("typeless.xlsx", "<worksheet/>", False),
+                   sheet("coded.xlsx", '<?xml version="1.0" encoding="not-a-real-encoding"?><worksheet/>')]
+            for f, refuse in [(b, True) for b in bad] + [(whole, False), (Path(t, "gone.xlsx"), False)]:
+                got = fire({"tool_name": "mcp__hearthbot__post_message", "tool_input": {
+                    "text": "Here is the sheet.", "attached_outputs": [{"kind": "file", "ref": str(f)}]}})
+                (self.assertIn if refuse else self.assertNotIn)("rules/goal-mode-lessons-rules-1-to-30.md", got, f.name)
+
+    def test_an_install_is_read_with_the_environment_it_runs_in(self):
+        call = lambda c: fire(event("Bash", "command", c, ""))  # noqa: E731
+        patch = mock.patch.dict(os.environ)   # the shell this test runs in may export NODE_ENV=production itself
+        patch.start()
+        self.addCleanup(patch.stop)
+        os.environ.pop("NODE_ENV", None)
+        for bad in ("NODE_ENV=production npm i zod", "export NODE_ENV=production; npm install", "NODE_ENV=production \\\n  npm install zod",
+                    "export CI=1 NODE_ENV=production; npm install", "NODE_ENV=production npm --prefix app install zod",
+                    "NODE_ENV=production npm install --global=false", "NODE_ENV=production npm install --global=\"false\"",
+                    "NODE_ENV=production npm i --no-package-lock='false'", "NODE_ENV=production npm i --no-package-lock=false",
+                    "NODE_ENV=production npm i zod  # not --global", "NODE_ENV=production npm i --global-style zod",
+                    "NODE_ENV=production NOTE='a b' npm install",
+                    "export NODE_ENV=production; printf '%s' 'NODE_\\\nENV=development'; npm install zod",
+                    "true;# '\nNODE_ENV=production \\\nnpm install zod # '", "# it's the app's\nNODE_ENV=production \\\n  npm install zod", "echo \"it's\"; NODE_ENV=production \\\n  npm install  # that's it"):
+            self.assertIn(self.LOCK, call(bad), bad)
+        for ok in ("npm install zod", "NODE_ENV=production npm run build", "NODE_ENV=production npm run build && npm install",
+                   "export NODE_ENV=production; npm ci", "export NODE_ENV=production; npm install -g vercel",
+                   "export NODE_ENV=production; npm install --include=dev", "NODE_ENV=production npm i --global=true vercel",
+                   "NODE_ENV=production npm i --package-lock=false zod", "NODE_ENV=production npm i --include=\"dev\"",
+                   "NODE_ENV=production npm i --location=global vercel", "NODE_ENV=development \\\n  npm install zod",
+                   "export NODE_ENV=production; npm -g install vercel", "NODE_ENV=production npm --prefix app run install"):
+            self.assertNotIn(self.LOCK, call(ok), ok)
+        with mock.patch.dict(os.environ, NODE_ENV="production"):
+            self.assertIn(self.LOCK, call("npm install zod"))
+            self.assertNotIn(self.LOCK, call("NODE_ENV=development npm install zod"))
+        self.assertIn(self.LOCK, call("NODE_ENV=development NODE_ENV=production npm install zod"))   # the last one is used
+        self.assertNotIn(self.LOCK, call("NODE_ENV=production NODE_ENV=development npm install zod"))
+
+    def test_a_dark_block_is_refused_and_dark_text_or_a_scrim_is_not(self):
+        write = lambda name, t: fire(event("Write", "file", t, f"/r/{name}"))  # noqa: E731
+        for name, bad in (("a.css", "header{background-color:#000}"), ("a.html", '<div style="background: rgb(10, 10, 12)">'),
+                          ("a.tsx", '<section className="py-8 bg-gray-950 text-white">'), ("a.tsx", '<div className="md:bg-black">'),
+                          ("a.tsx", '<div className="dark:text-white md:hover:bg-gray-950">'), ("a.jsx", 'style={{ backgroundColor: "#111827" }}'),
+                          ("a.css", ".band { background: rgb(0%, 0%, 0%); }"), ("a.css", ".band { background: none #000; }"), ("a.css", ".band { background: none -10px 0 #000; }"),
+                          ("a.css", ".band{background:url(a.png) +.5em calc(100% - 4px)/50% auto #111}"), ("a.css", ".band{background:url(a.png) center / cover\n no-repeat, black}"),
+                          ("a.css", ".band{background: linear-gradient(rgb(1 2 3 / 5%), #fff) 0 50% #111}"), ("a.css", ".band{background:rgb(4.5 .5 10%)}"), ("a.css", ".band{background:rgb(18%, 17.99%, 18.00%)}"),
+                          ("a.tsx", '<div className="!bg-black">'), ("a.tsx", '<div className="[&>p]:bg-black">'),
+                          ("a.tsx", '<div className="not-dark:bg-black">')):
+            self.assertIn(self.BLACK, write(name, bad), bad)
+        for name, ok in (("a.css", "p{color:#000} .dark{--background: #0a0a0a}"), ("a.css", ".veil{background:#00000080}"),
+                         ("a.tsx", '<div className="dark:bg-black bg-black/50 bg-sky-50">'),
+                         ("a.tsx", '<div className="md:dark:bg-black dark:hover:bg-gray-950 md:bg-black/50">'), ("a.css", ".hero{background:#0075C9}"),
+                         ("a.tsx", '<div className="dark:!bg-black !dark:bg-black dark:bg-black! dark:[&>p]:bg-black">'),
+                         ("a.css", ".x{background: url(black.png) no-repeat #fff; color: black}"), ("a.html", "<p>Background: we tried a black one.</p>"),
+                         ("a.css", ".x{background: none #00000080}"), ("a.css", ".x{background:rgb(18.9%, 18.9%, 18.9%)}"), ("a.css", ".x{background:rgb(0%, 18.1%, 0%)}"),
+                         ("a.css", ".x{background:rgb(40%, 40%, 40%)} .y{background:rgb(0 0 0 / 50%)}"),
+                         ("notes.md", "background: #000")):
+            self.assertNotIn(self.BLACK, write(name, ok), ok)
+
+    def test_an_edit_is_read_in_the_file_it_changes(self):
+        with tempfile.TemporaryDirectory() as t:
+            css = Path(t, "a.css")
+            css.write_text(".band { background: #ffffff; color: #ffffff; }\n.old { background: #000; }\n")
+            edit = lambda old, new, **k: fire({"tool_name": "Edit", "tool_input": {  # noqa: E731
+                "file_path": str(css), "old_string": old, "new_string": new, **k}})
+            self.assertIn(self.BLACK, edit("#ffffff; c", "#000000; c"))
+            self.assertIn(self.BLACK, edit("#ffffff", "#000000", replace_all=True))
+            self.assertNotIn(self.BLACK, edit("#ffffff; }", "#000000; }"))   # dark text, and .old was there before
+            self.assertNotIn(self.BLACK, edit("#000", "#eaf4fb"))
+            css.write_text(".band { background: none -10px 0 #fff; }\n")
+            self.assertIn(self.BLACK, edit("#fff", "#000"))
+            css.write_text(".band { background: #fff; }\n")
+            self.assertNotIn(self.BLACK, edit("not in the file", "#000"))
+
+
+class Ticket(unittest.TestCase):
+    """XE-093. A step is a Subtask and a dependency is a link, never a line in the description."""
+    RULE = "rules/jira-issue-authoring-atlassian-connector-write-limits.md"
+
+    def test_a_checklist_or_a_named_dependency_is_refused_and_a_plain_description_is_not(self):
+        for tool in TOOLS["ticket"]:
+            made = lambda said: fire(event(tool, "ticket", said, ""))  # noqa: E731, B023
+            text = lambda *said: {"type": "doc", "content": [{"type": "paragraph", "content": [  # noqa: E731
+                s if isinstance(s, dict) else {"type": "text", "text": s} for s in said]}]}
+            card = {"type": "inlineCard", "attrs": {"url": "https://x.test/browse/MOXY-12"}}
+            link = lambda url, words="the blocker": {"type": "text", "text": words, "marks": [{"type": "strong"}, {"type": "link", "attrs": {"href": url}}]}  # noqa: E731
+            for bad in ("## Steps\r\n- [ ]\r\nContext", "_Depends on_ MOXY-12", "Depends on [the blocker](<https://x.test/(old)/browse/MOXY-12>)",
+                        text("Depends on ", link("https://x.test/a)b/browse/MOXY-12")), text("Blocked by ", {**card, "attrs": {"url": "https://x.test/a)b/browse/MOXY-12"}}),
+                        text("Depends on ", link("https://x.test/guide", "MOXY"), link("https://x.test/guide", "-"), link("https://x.test/guide", "12")),
+                        "Depends on [ MOXY-12 ]", "Depends on [" + "[a]" * 200 + "](https://x.test/browse/MOXY-12)", "It depends\non MOXY-12",
+                        {"type": "doc", "content": [text("Depends on"), {**card, "type": "blockCard"}, text("Context")]},
+                        text("Depends on", card, "and more"), "Depends on [the [upstream] blocker](https://x.test/browse/MOXY-12)", "Blocked by [the upstream | blocker](/browse/MOXY-12)",
+                        text("Depends on ", link("https://x.test/browse/MOXY-12", "the [upstream] | blocker](x")), "Depends on **[`MOXY-12`]**", "Blocked by: _MOXY-12_",
+                        "Depends on [MOXY-12 guide](https://x.test/guide)", "Depends on [x.test/browse/MOXY-12](https://x.test/guide)", "Depends on [the\nblocker](https://x.test/browse/MOXY-12)",
+                        "Depends on [the blocker](https://x.test/browse/MOXY-12)", "Blocked by [the blocker|https://x.test/browse/MOXY-12]",
+                        "Blocked by https://x.test/jira/boards/1?selectedIssue=MOXY-12", text("Blocked by ", link("https://x.test/browse/MOXY-12")),
+                        {"type": "doc", "content": [text("Depends on:"), {**card, "type": "blockCard"}]}, "- [ ]", "depends on: **MOXY-12**", "Blocked by:\n- MOXY-12", "DEPENDS ON https://x.test/browse/MOXY-12",
+                        text("It depends on ", {"type": "text", "text": "MOXY-12", "marks": [{"type": "strong"}]}), text("Blocked by ", card),
+                        text("Steps", {"type": "hardBreak"}, "[ ] Write it"), json.dumps(text("Blocked by MOXY-12")), "- [x] Write it", "1. [ ] Write it", "[] Write it", "This depends on MOXY-12.", "Blocked by: [MOXY-12](https://x.test)",
+                        {"type": "doc", "content": [{"type": "taskList", "content": [{"type": "taskItem", "attrs": {"state": "TODO"}}]}]}):
+                said = made(bad)
+                self.assertIn(self.RULE, said, (tool, bad))
+                self.assertIn("a real Subtask of the ticket, and each dependency a Blocks link", said)
+            for ok in ("- [The plan](https://x.test)\n- Write it", "It depends on the weather.", "It depends on UTF-8 and SHA-256.", "- [x](https://x.test) is the plan", text("See ", card), text("See ", link("https://x.test/browse/MOXY-12")),
+                       text("It depends on ", link("https://x.test/plan")), "It depends on [the plan](https://x.test/plan) and [it](https://x.test/browse/MOXY-12).",
+                       text("It depends on ", {"type": "mention", "attrs": {"text": "@Lee"}}, " to close MOXY-12"), "It depends on [the plan](MOXY-12)",
+                       "It depends on [the plan][1] and [it](https://x.test/browse/MOXY-12).",
+                       "It depends on [the plan](https://x.test/plan),[it](https://x.test/browse/MOXY-12).",
+                       "It depends on [the plan](https://x.test/plan). See [it](https://x.test/browse/MOXY-12).", "Set `items[0]` first.", "", None,
+                       {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Write it"}]}]}):
+                self.assertNotIn(self.RULE, made(ok), (tool, ok))
+
+    def test_an_edit_that_leaves_the_description_alone_is_let_through(self):
+        for fields in ({"priority": {"name": "High"}}, None, "summary"):
+            self.assertEqual(fire({"tool_name": TOOLS["ticket"][1], "tool_input": {"issueIdOrKey": "MOXY-1", "fields": fields}}), "")
+        self.assertEqual(fire({"tool_name": "mcp__Atlassian__addCommentToJiraIssue", "tool_input": {"description": "- [ ] x"}}), "")
 
 
 class AskedInAPost(unittest.TestCase):
