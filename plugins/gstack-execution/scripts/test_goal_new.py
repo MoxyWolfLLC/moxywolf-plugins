@@ -393,6 +393,14 @@ class GoalIntake(unittest.TestCase):
         self.assertEqual(rc, 1, out + err)
         self.assertIn(why, err)
 
+    def test_a_goal_that_names_nothing_a_person_can_do_is_refused(self):
+        """XE-092: three goals in a row reconciled billing exports while nobody could map a document."""
+        goal = "# Goal\n\n## Outcome\n\nBilling exports reconcile to the cent.\n{}\n## Non-goals\n\n- None.\n"
+        (self.g / "GOAL.md").write_text(goal.format(""))
+        self.refused(INTAKE, "When it's done")
+        (self.g / "GOAL.md").write_text(goal.format("\nWhen it's done, an analyst can map a whole document in one run.\n"))
+        self.assertEqual(self.run_intake(INTAKE)[0], 0)
+
     def test_a_settled_intake_exits_0_with_counts(self):
         import json
         rc, out, err = self.run_intake(INTAKE)

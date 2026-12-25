@@ -8,8 +8,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest import mock
 
 PLUGIN = Path(__file__).resolve().parent.parent
 ROOT = PLUGIN.parent.parent
@@ -220,6 +222,63 @@ class Hook(unittest.TestCase):
         r = subprocess.run([sys.executable, str(PLUGIN / "scripts/rules.py"), "hook"], input="not json", capture_output=True, text=True)
         self.assertEqual((r.returncode, r.stdout), (0, ""))
         self.assertIn("rules hook", r.stderr)
+
+
+class Repeated(unittest.TestCase):
+    """XE-092. Corrections made more than once, each replayed on the call that made it."""
+    ZERO = "rules/state-what-an-automated-result-covered-and-what-it-didn-t-before-calli.md"
+    LOCK = "rules/npm-install-under-node-env-production-mangles-the-lockfile.md"
+    BLACK = "rules/no-black-or-near-black-background-blocks-or-bands-in-designs.md"
+
+    def test_a_zero_with_no_coverage_is_refused(self):
+        post = lambda t: fire(event("mcp__hearthbot__post_message", "message", t, ""))  # noqa: E731
+        for bad in ("The mapping is done. It found zero STIGs about password management.", "No matching findings were found.",
+                    "Nothing was found for that term.", "The scan didn't find any."):
+            self.assertIn(self.ZERO, post(bad), bad)
+        for ok in ("I searched all 14 sections and found no STIGs about passwords.", "There is no need to wait.",
+                   "GPT reviewed it and found nothing to fix.", "I found the cause: no key was set."):
+            self.assertNotIn(self.ZERO, post(ok), ok)
+
+    def test_a_damaged_spreadsheet_is_not_handed_over(self):
+        with tempfile.TemporaryDirectory() as t:
+            def sheet(name, sheet_xml, types=True):
+                with zipfile.ZipFile(Path(t, name), "w") as z:
+                    if types:
+                        z.writestr("[Content_Types].xml", "<Types/>")
+                    z.writestr("xl/worksheets/sheet1.xml", sheet_xml)
+                return Path(t, name)
+            whole = sheet("whole.xlsx", "<worksheet><c>1</c></worksheet>")
+            cut = Path(t, "cut.xlsx")
+            cut.write_bytes(whole.read_bytes()[:-40])
+            flipped = Path(t, "flipped.xlsx")
+            flipped.write_bytes(whole.read_bytes().replace(b"<c>1</c>", b"<c>2</c>"))
+            bad = [cut, flipped, sheet("control.xlsx", "<worksheet><c>\x01</c></worksheet>"), sheet("typeless.xlsx", "<worksheet/>", False)]
+            for f, refuse in [(b, True) for b in bad] + [(whole, False), (Path(t, "gone.xlsx"), False)]:
+                got = fire({"tool_name": "mcp__hearthbot__post_message", "tool_input": {
+                    "text": "Here is the sheet.", "attached_outputs": [{"kind": "file", "ref": str(f)}]}})
+                (self.assertIn if refuse else self.assertNotIn)("rules/goal-mode-lessons-rules-1-to-30.md", got, f.name)
+
+    def test_an_install_is_read_with_the_environment_it_runs_in(self):
+        call = lambda c: fire(event("Bash", "command", c, ""))  # noqa: E731
+        for bad in ("NODE_ENV=production npm i zod", "export NODE_ENV=production; npm install"):
+            self.assertIn(self.LOCK, call(bad), bad)
+        for ok in ("npm install zod", "NODE_ENV=production npm run build", "NODE_ENV=production npm run build && npm install",
+                   "export NODE_ENV=production; npm ci", "export NODE_ENV=production; npm install -g vercel",
+                   "export NODE_ENV=production; npm install --include=dev"):
+            self.assertNotIn(self.LOCK, call(ok), ok)
+        with mock.patch.dict(os.environ, NODE_ENV="production"):
+            self.assertIn(self.LOCK, call("npm install zod"))
+            self.assertNotIn(self.LOCK, call("NODE_ENV=development npm install zod"))
+
+    def test_a_dark_block_is_refused_and_dark_text_or_a_scrim_is_not(self):
+        write = lambda name, t: fire(event("Write", "file", t, f"/r/{name}"))  # noqa: E731
+        for name, bad in (("a.css", "header{background-color:#000}"), ("a.html", '<div style="background: rgb(10, 10, 12)">'),
+                          ("a.tsx", '<section className="py-8 bg-gray-950 text-white">'), ("a.jsx", 'style={{ backgroundColor: "#111827" }}')):
+            self.assertIn(self.BLACK, write(name, bad), bad)
+        for name, ok in (("a.css", "p{color:#000} .dark{--background: #0a0a0a}"), ("a.css", ".veil{background:#00000080}"),
+                         ("a.tsx", '<div className="dark:bg-black bg-black/50 bg-sky-50">'), ("a.css", ".hero{background:#0075C9}"),
+                         ("notes.md", "background: #000")):
+            self.assertNotIn(self.BLACK, write(name, ok), ok)
 
 
 class AskedInAPost(unittest.TestCase):
