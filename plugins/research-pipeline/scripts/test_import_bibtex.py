@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """XE-094: the BibTeX import, with the network and the model replaced by stubs."""
 import contextlib
+import http.server
 import io
 import json
+import socket
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -113,7 +116,7 @@ assert [e["citation_key"] for e in entries] == ["first", "second", "last", "same
 first, second, last, _ = entries
 assert first["title"] == "First" and first["arxiv_id"] is None and last["arxiv_id"] == "2101.00001v2"
 assert second["title"] == "Second :) (really)" and second["year"] == 2020
-assert second["abstract"] == "Shows @misc{fake, title={Fake}} inside."
+assert second["abstract"] == "Shows\n@misc{fake, title={Fake}}\ninside.", "an abstract keeps its own line breaks"
 assert len(skipped) == 1 and skipped[0].startswith("@misc{broken")
 
 # one title may lack the other's subtitle, but opening with the same words isn't the same paper
@@ -123,13 +126,82 @@ for ours, theirs, same in (("Art", "Artificial intelligence in medicine", False)
                            ("量子力学导论", "中世纪农业", False), ("Gödel's Proof", r"G{\"o}del's proof", True)):
     assert ib.same_title(ours, theirs) is same and ib.same_title(theirs, ours) is same, (ours, theirs)
 
+# OpenAlex and arXiv each supply an abstract when the one before has none
+ib.time.sleep = lambda _: None
+ib.fetch = lambda url: ("", json.dumps({"title": "Open Work", "abstract_inverted_index": {"again": [2], "Words": [0], "and": [1]}})
+                        if "openalex" in url and "open" in url.rsplit("/", 1)[1] else
+                        "<feed><title>q</title><entry><title>Preprint</title><summary> From\n arXiv. </summary></entry></feed>"
+                        if "arxiv" in url and "2101.00001" in url else json.dumps({"message": {}}))
+summary, sql, _ = run("@article{oa, title={Open Work}, doi={10.1/open}}\n@misc{ax, title={Preprint}, eprint={2101.00001}}")
+assert summary["abstracts"] == {"openalex": 1, "arxiv": 1}, summary
+assert rows_in(sql)["oa"]["abstract"] == "Words and again" and rows_in(sql)["ax"]["abstract"] == "From arXiv."
+
+# text Postgres can't store is dropped, and text that only looks like it is kept
+_, sql, _ = run(r"@misc{nul, title={A \u0000 B}, abstract={x" + "\0" + r"y \u0000}}")
+assert rows_in(sql)["nul"]["title"] == r"A \u0000 B" and rows_in(sql)["nul"]["abstract"] == r"xy \u0000"
+assert ib.storable("a\0b\ud800") == "ab?"
+
+
 # links into this machine or its network are refused, before any request
-ib.fetch = REAL_FETCH
-for bad in ("http://127.0.0.1/x", "http://169.254.169.254/latest", "file:///etc/passwd", "http://[::1]/"):
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        hits.append(self.path)
+        self.send_response(302 if self.path.endswith("/redirect") else 200)
+        self.send_header("Location", f"http://127.0.0.1:{port}/private")
+        self.send_header("Content-Type", "text/plain")
+        self.end_headers()
+        self.wfile.write(b"read")
+
+    def log_message(self, *_):
+        pass
+
+
+def refused(url):
     try:
-        ib.fetch(bad)
-    except ValueError:
-        continue
-    raise AssertionError(f"{bad} was fetched")
+        ib.fetch(url)
+    except (ValueError, OSError) as e:
+        return str(e)
+    raise AssertionError(f"{url} was fetched")
+
+
+ib.fetch = REAL_FETCH
+PUBLIC, proxies, hits, connected = "93.184.216.34", {}, [], []
+ib.urllib.request.getproxies = lambda: proxies
+ib.urllib.request.proxy_bypass = lambda host: False
+server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+port = server.server_port
+threading.Thread(target=server.serve_forever, daemon=True).start()
+real_lookup, real_connect, answers = socket.getaddrinfo, socket.create_connection, []
+
+
+def lookup(host, *args, **kwargs):
+    if host == "gone.test":
+        raise socket.gaierror("unknown name")
+    return real_lookup(answers.pop(0) if host == "moving.test" else PUBLIC if host == "public.test" else host, *args, **kwargs)
+
+
+def connect(address, *args, **kwargs):
+    """The public address stands for the local server; any other goes where it says."""
+    connected.append(address[0])
+    return real_connect(("127.0.0.1", port) if address[0] == PUBLIC else address, *args, **kwargs)
+
+
+socket.getaddrinfo, socket.create_connection = lookup, connect
+for bad in ("http://127.0.0.1/x", "http://169.254.169.254/latest", "file:///etc/passwd", "http://[::1]/", "http://gone.test/"):
+    refused(bad)
+assert not connected
+assert ib.fetch(f"http://public.test:{port}/ok") == ("text/plain", "read") and connected == [PUBLIC]
+assert "private" in refused(f"http://public.test:{port}/redirect") and hits == ["/ok", "/redirect"]
+# a name that turns private between the check and the connection
+answers[:] = [PUBLIC, "127.0.0.1"]
+assert "private" in refused(f"http://moving.test:{port}/moved") and not answers and len(hits) == 2
+# a proxy picks the address itself, so it has to be vouched for; the lookup services don't
+proxies["http"] = f"http://127.0.0.1:{port}"
+assert "--trust-proxy" in refused("http://public.test/x") and "--trust-proxy" in refused("http://gone.test/x") and len(hits) == 2
+assert ib.fetch("http://api.crossref.org/works/1")[1] == "read" and hits[-1] == "http://api.crossref.org/works/1"
+assert "--trust-proxy" in refused("http://api.crossref.org/redirect"), "a redirect is checked too"
+ib.trust_proxy = True
+assert "private" in refused("http://api.crossref.org/redirect")
+assert ib.fetch("http://gone.test/x")[1] == "read" and "private" in refused("http://127.0.0.1/x")
 
 print("test_import_bibtex: ok")

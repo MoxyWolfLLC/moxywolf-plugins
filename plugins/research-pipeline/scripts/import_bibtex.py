@@ -15,6 +15,9 @@ page at the entry's URL (or its DOI), which the model summarizes. An abstract is
 summary of text this script fetched. When nothing can be fetched it stays empty. A DOI or URL
 that can't be reached is kept and reported: /verify-citations needs it.
 
+A link is opened only at a public address the script checked. Behind a proxy the proxy picks the
+address, so links are left alone unless --trust-proxy says it refuses private ones itself.
+
 Without --dispatcher no model is called and the page step is skipped.
 """
 from __future__ import annotations
@@ -24,6 +27,7 @@ import concurrent.futures
 import difflib
 import html
 import html.parser
+import http.client
 import ipaddress
 import json
 import re
@@ -80,7 +84,8 @@ def parse_fields(body: str) -> dict:
         value = body[start:pos].strip()
         if value[:1] + value[-1:] in ("{}", '""'):
             value = value[1:-1]
-        fields[match.group(1).lower()] = re.sub(r"\s+", " ", value).strip()
+        name = match.group(1).lower()
+        fields[name] = value if name == "abstract" else re.sub(r"\s+", " ", value).strip()
     return fields
 
 
@@ -188,17 +193,70 @@ def has_abstract(citation: dict) -> bool:
 
 # --- fetching -----------------------------------------------------------------------------------
 
+API_HOSTS = ("api.crossref.org", "api.openalex.org", "export.arxiv.org")
+trust_proxy = False   # --trust-proxy
+
+
+def through_proxy(url: str) -> bool:
+    """Whether urllib sends this through a proxy; the same test its ProxyHandler makes."""
+    parts = urllib.parse.urlsplit(url)
+    return bool(urllib.request.getproxies().get(parts.scheme)) and not urllib.request.proxy_bypass(parts.netloc)
+
+
+def public_addresses(host: str) -> list[str]:
+    found = [info[4][0] for info in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)]
+    if any(not ipaddress.ip_address(a.split("%")[0]).is_global for a in found):
+        raise ValueError("points at a private network address")
+    return found
+
+
+def connect_public(address, *args):
+    """socket.create_connection, but to an address that was just checked. The name isn't looked up
+    again, so it can't point somewhere else by the time the connection opens."""
+    error = None
+    for ip in public_addresses(address[0]):
+        try:
+            return socket.create_connection((ip, address[1]), *args)
+        except OSError as e:
+            error = e
+    raise error or OSError("no address found")
+
+
 def check_url(url: str) -> None:
     """A .bib file comes from anywhere, so its links may not reach this machine or its network."""
     parts = urllib.parse.urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ValueError("not a web address")
+    proxied = through_proxy(url)
+    if proxied and not trust_proxy and parts.hostname not in API_HOSTS:
+        raise ValueError("not opened: the proxy here picks the address, and --trust-proxy wasn't given")
     try:
-        found = {info[4][0] for info in socket.getaddrinfo(parts.hostname, None)}
+        public_addresses(parts.hostname)
     except socket.gaierror:
-        return   # behind a proxy the name may only resolve there
-    if any(not ipaddress.ip_address(a.split("%")[0]).is_global for a in found):
-        raise ValueError("points at a private network address")
+        if not proxied:   # behind a proxy the name may only resolve there
+            raise
+
+
+class PublicHTTP(http.client.HTTPConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = connect_public
+
+
+class PublicHTTPS(http.client.HTTPSConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = connect_public
+
+
+class HTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return super().http_open(req) if through_proxy(req.full_url) else self.do_open(PublicHTTP, req)
+
+
+class HTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return super().https_open(req) if through_proxy(req.full_url) else self.do_open(PublicHTTPS, req)
 
 
 class CheckedRedirects(urllib.request.HTTPRedirectHandler):
@@ -207,17 +265,15 @@ class CheckedRedirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-OPENER = urllib.request.build_opener(CheckedRedirects)
-
-
 def fetch(url: str) -> tuple[str, str]:
     """(content type, text). Raises on failure; a busy server gets two more tries."""
     check_url(url)
+    opener = urllib.request.build_opener(HTTPHandler, HTTPSHandler, CheckedRedirects)
     req = urllib.request.Request(urllib.parse.quote(url, safe=":/?#[]@!$&'()*+,;=%~"),
                                  headers={"User-Agent": "Mozilla/5.0 (compatible; research-pipeline)"})
     for wait in (2, 6, None):
         try:
-            with OPENER.open(req, timeout=30) as resp:
+            with opener.open(req, timeout=30) as resp:
                 charset = resp.headers.get_content_charset() or "utf-8"
                 return resp.headers.get_content_type(), resp.read(MAX_BYTES).decode(charset, "replace")
         except urllib.error.HTTPError as e:
@@ -251,6 +307,11 @@ def page_text(url: str) -> str:
     parser = PageText()
     parser.feed(body)
     return re.sub(r"\s+", " ", " ".join(parser.parts)).strip()[:PAGE_CHARS]
+
+
+def storable(text: str) -> str:
+    """Without the characters Postgres can't store: NUL, and half of a surrogate pair."""
+    return text.replace("\0", "").encode("utf-8", "replace").decode("utf-8")
 
 
 def clean(markup: str) -> str:
@@ -308,7 +369,7 @@ def find_abstract(citation: dict, read_pages: bool) -> dict:
         if not key:
             continue
         try:
-            title, abstract = look(key)
+            title, abstract = map(storable, look(key))
         except Exception as e:
             notes.append(f"{source}: {e}")
             continue
@@ -367,7 +428,7 @@ def summarize(pages: dict[int, tuple[str, str]], dispatcher: str, out: Path) -> 
         elif text.strip(" .*`\"") == "NONE":
             answers[i] = None, "page: not about this work, or too thin to summarize"
         else:
-            answers[i] = "[AI-generated] " + text, ""
+            answers[i] = "[AI-generated] " + storable(text), ""
     return answers
 
 
@@ -382,7 +443,7 @@ def insert_sql(rows: list[dict], library_id: int) -> str:
     """One statement. The rows travel as one dollar-quoted JSON value, so no title or abstract can
     break out of it. A re-import never erases an abstract that's already there, and
     a model's summary only fills an empty one or replaces another summary."""
-    data = json.dumps(rows, ensure_ascii=False).replace("\\u0000", "")
+    data = json.dumps(rows, ensure_ascii=False)
     tag = "$rows$"
     while tag in data:
         tag = tag[:-1] + "x$"
@@ -428,11 +489,15 @@ def main() -> int:
     p.add_argument("--library-name", default="Research library")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--dispatcher", help="path to Council's gateway_dispatch.py")
+    p.add_argument("--trust-proxy", action="store_true",
+                   help="open the entries' links through this network's proxy, which must itself refuse private addresses")
     args = p.parse_args()
+    global trust_proxy
+    trust_proxy = args.trust_proxy
     if args.dispatcher and not Path(args.dispatcher).is_file():
         p.error(f"no dispatcher at {args.dispatcher}")
 
-    rows, duplicates, skipped = parse_bibtex(args.bibtex.read_text(encoding="utf-8-sig", errors="replace"))
+    rows, duplicates, skipped = parse_bibtex(storable(args.bibtex.read_text(encoding="utf-8-sig", errors="replace")))
     if not rows:
         print(f"ERROR: no BibTeX entries in {args.bibtex}", file=sys.stderr)
         return 2
