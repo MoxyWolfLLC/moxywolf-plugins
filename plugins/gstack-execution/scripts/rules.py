@@ -34,12 +34,15 @@ import argparse
 import collections
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
+from xml.etree import ElementTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import corrections as co  # noqa: E402  one reader and writer of the table's cells
@@ -384,15 +387,48 @@ def name(label):
     return " ".join(label.casefold().split())
 
 
+def wont_open(path):
+    """XE-092: why a .docx, .pptx or .xlsx can't open, or None. All three are a zip of XML parts, and one broken
+    part is enough. ponytail: well-formed only; a file whose parts disagree with each other still passes."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            z.getinfo("[Content_Types].xml")
+            for part in z.infolist():   # not by name: a second part of the same name would hide the first
+                data = z.read(part)   # checks the part's checksum
+                if part.filename.lower().endswith((".xml", ".rels")):
+                    ElementTree.fromstring(data)
+    except OSError:   # it can't be read from here, which says nothing about the file
+        return None
+    except Exception as e:  # a bad zip, checksum, encoding or part: each library raises its own
+        return str(e) or type(e).__name__
+
+
+# XE-092: a shell joins a line that ends in a backslash to the next one, but not in single quotes or a comment
+JOIN = re.compile(r"""'[^']*'|"(?:\\[\s\S]|[^"\\])*"|(?<![^\s;&|()])#[^\n]*|\\[\s\S]""")
+
+
+def joined(m):
+    return m[0] if m[0][0] in "'#" else re.sub(r"\\([\s\S])", lambda c: "" if c[1] == "\n" else c[0], m[0])
+
+
 def refused(rules, hook):
     """Every (rule name, rule) that this tool call breaks, so one rewrite can mend them all."""
-    tool, inp = hook.get("tool_name") or "", hook.get("tool_input") or {}
+    tool, inp, before, after = hook.get("tool_name") or "", hook.get("tool_input") or {}, "", ""
     if tool in SHELLS:
-        kind, path, text = "command", "", inp.get("command") or ""
+        kind, path, text = "command", "", JOIN.sub(joined, inp.get("command") or "")
+        if tool == "Bash" and os.environ.get("NODE_ENV") == "production":   # XE-092: this shell exports it already
+            text = "export NODE_ENV=production\n" + text
     elif tool in ("Write", "Edit"):
         kind, path, text = "file", inp.get("file_path") or "", inp.get("content" if tool == "Write" else "new_string") or ""
+        old = inp.get("old_string")
+        if tool == "Edit" and old and os.path.isfile(path):   # XE-092: `#fff` to `#000` breaks a rule only in its place
+            before = Path(path).read_text(errors="replace")
+            after = before.replace(old, text, -1 if inp.get("replace_all") else 1)
     elif tool in MESSAGES:
         kind, path, text = "message", "", inp.get("text") or inp.get("message") or ""
+        for ref in (o.get("ref") or "" for o in inp.get("attached_outputs") or ()):   # XE-092: a rule's pattern reads this line
+            why = ref.lower().endswith((".docx", ".pptx", ".xlsx")) and os.path.isfile(ref) and wont_open(ref)
+            text += f"\n\n[won't open: {os.path.basename(ref)}: {why}]" if why else ""
     elif tool in CARDS:   # one paragraph that asks: the dots keep a blank field or a leading "#" from ending it. The `?`s are ask_gate.py's to check
         options = [o.get(k) for o in inp.get("options") or () for k in ("label", "consequence")]
         said = [inp.get("question"), inp.get("context"), *options, inp.get("reason"), "Please answer."]
@@ -406,7 +442,8 @@ def refused(rules, hook):
         f = r.get(X + "forbids")
         if f and f["in"] == kind and re.search(f.get("path", ""), path):
             seen = FENCE.sub("", text) if f.get("skip-fences") and not f.get("skip-quotes") else text   # prose() reads fences itself
-            if re.search(f["pattern"], prose(seen) if f.get("skip-quotes") else seen, re.M):
+            found = lambda t: len(re.findall(f["pattern"], t, re.M))  # noqa: E731, B023
+            if found(prose(seen) if f.get("skip-quotes") else seen) or found(after) > found(before):   # what was there stays
                 hits.append((n, r))
     return hits
 
