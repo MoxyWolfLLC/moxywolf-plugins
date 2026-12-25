@@ -4895,13 +4895,13 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-092 – Four missing checks, and three repeated corrections that now have a replay
 
-**Status:** planned.
+**Status:** done on merge of #000.
 
 **Spec:** Five standing rules were marked as needing a check nobody had built, and three corrections the owner had made more than once had no test that replays the mistake. This item builds four of the five checks and all three replays. The fifth, on Jira tickets, needs a protected hooks file and is XE-093. Each check runs where the mistake is made: before a command, a file write or a post goes through, when a test run starts, when a review opens, or when a goal's intake is checked. A check that code can hold only in part says in its rule file what it leaves to judgment.
 
 **Complexity:**
 
-- Future-proofing: none. No new rule field and no new command.
+- Future-proofing: none. No new rule field and no new command: a replay is named in a rule's existing check text, and `corrections.py replays` has run them since XE-080.
 - Direct use: the shared rule hook, the check ledger's runner, the review's `open` step, the goal intake, seven rule files and the generated table.
 - Interfaces: a goal's Outcome gets one required line, checked at intake only, so goals already approved are unaffected.
 
@@ -4910,12 +4910,12 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 **Acceptance criteria**
 
 1. The hook refuses a command that runs `npm install`, `npm i` or `npm add` where the command exports or prefixes `NODE_ENV=production`, or where a `Bash` call's own environment has it. It allows the same install after `NODE_ENV=development`, a global install, `--include=dev`, `--no-package-lock` and `npm ci`.
-2. The hook refuses a written or edited stylesheet or page (`.css`, `.scss`, `.html`, `.jsx`, `.tsx`, `.vue`, `.svelte`) that sets a background to black or near black: a hex or `rgb()` color with every channel under 48, the word `black`, or a Tailwind black, 900 or 950 gray. It allows dark text, a see-through color, a `dark:` class and a custom property.
+2. The hook refuses a written or edited stylesheet or page (`.css`, `.scss`, `.html`, `.jsx`, `.tsx`, `.vue`, `.svelte`) that sets a background to black or near black: a hex or `rgb()` color with every channel under 48, the word `black`, or a Tailwind black, 900 or 950 gray. It allows dark text, a see-through color, any class behind a `dark:` prefix (`dark:bg-black` too), and a custom property of any name or color (`--bg: #000` too).
 3. `check_ledger.py run` gives a command that names `run_all_tests.py` or a `test_*.py` file no `GSTACK_*` variable except `GSTACK_PEER_REVIEW_DIR`. Any other command keeps its environment.
-4. `peer_review.py open` refuses, before it reads the packet, when main has commits that change the scripts folder and the checkout running it lacks them. It fetches main first and, with no network, uses main as last fetched. An installed copy, which isn't a checkout, and a GitHub Actions run are let through.
+4. `peer_review.py open` refuses, before it reads the packet, when main has commits that change the scripts folder and the checkout running it lacks them. It fetches main first and, with no network, uses main as last fetched. A scripts folder that git doesn't track is an installed copy and is let through, and so is a GitHub Actions run (`GITHUB_ACTIONS` is set). No `GSTACK_*` variable takes part.
 5. The hook refuses a post that reports finding nothing and has no word for what was searched, read or checked. The same post with its coverage goes through.
 6. The hook refuses a post that attaches a `.docx`, `.pptx` or `.xlsx` file which exists and isn't a complete zip of well-formed XML parts with a content types part.
-7. `goal_new.py intake` refuses a goal whose Outcome has no line `When it's done, <who> can <do what>`.
+7. `goal_new.py intake` refuses a goal whose Outcome has no line `When it's done, <who> can <do what>`. A successor goal would be refused the same way, but new ones ended with XE-049.6.
 8. The rules for criteria 5, 6 and 7 are `enforced`, and each names a replay that `corrections.py replays` sees fail at `35773b8a` and pass here.
 
 **Limits:** the message, command and color checks read words, so another wording gets through, and a true sentence can be refused and must then be reworded. Criterion 5 can't tell whether the coverage named is complete. Criterion 6 doesn't open the file in Office, so parts that are well formed but disagree still pass. Criterion 7 can't tell whether the line is true. In a checkout behind main, the tests that open a review from the command line fail until main is merged in.
