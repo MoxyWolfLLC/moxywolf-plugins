@@ -404,7 +404,7 @@ def wont_open(path):
 
 
 # XE-092: a shell joins a line that ends in a backslash to the next one, but not in single quotes or a comment
-JOIN = re.compile(r"""'[^']*'|"(?:\\[\s\S]|[^"\\])*"|(?<!\S)#[^\n]*|\\[\s\S]""")
+JOIN = re.compile(r"""'[^']*'|"(?:\\[\s\S]|[^"\\])*"|(?<![^\s;&|()])#[^\n]*|\\[\s\S]""")
 
 
 def joined(m):
