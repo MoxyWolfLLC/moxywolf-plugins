@@ -105,24 +105,31 @@ def gate_log():
     return found[0] if found else None
 
 
-def approval(scope, log=None):
-    """Dorian's last council:lead line for this scope, with its id, when it's signed; a later stopped line revokes it."""
+def approval(scope, log=None, strict=False):
+    """Dorian's last council:lead line for this scope, with its id, when it's signed; a later stopped line revokes it.
+    A later line that can't be read may be that one, so it's no approval, and an error for a `strict` reader."""
     log = log or gate_log()
     if not scope or not log or not os.path.isfile(log):
         return None
-    hit = None
+    hit = unread = None
     with open(log, encoding="utf-8") as f:
         for line in f:
             line = line.rstrip("\n")
             try:
-                row = json.loads(line)
+                row = json.loads(line) if line.strip() else {}
             except ValueError:
+                row = None
+            if not isinstance(row, dict):
+                unread = True
                 continue
-            if (isinstance(row, dict) and row.get("skill") == "council:lead" and row.get("approver") == APPROVER
+            if (row.get("skill") == "council:lead" and row.get("approver") == APPROVER
                     and row.get("target") == scope and row.get("decision") in ("signed", "stopped")):
                 ok = row["decision"] == "signed" and row.get("note")
                 hit = dict(row, line=hashlib.sha256(line.encode()).hexdigest()[:12]) if ok else None
-    return hit
+                unread = None
+    if hit and unread and strict:
+        raise ValueError("a line of the approval log after this approval can't be read, and it may be the one that stops it")
+    return None if unread else hit
 
 
 def approve(scope, words, said_at, log):

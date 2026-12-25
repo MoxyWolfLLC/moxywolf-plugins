@@ -748,11 +748,12 @@ def codeowners_match(pattern, path):
 
 
 def _codeowners_entries(repo):
-    """The committed CODEOWNERS at the reviewed head as owned-list entries, unowning lines included, in order."""
-    try:
-        text = git(repo["path"], "show", f"{repo['head']}:.github/CODEOWNERS")
-    except Exception:
-        return []
+    """The committed CODEOWNERS at the reviewed head as owned-list entries, unowning lines included, in order. It's
+    the first file GitHub looks for; a head that can't be read is an error, not a repository without one."""
+    from goal_local import CODEOWNERS_AT
+    there = git(repo["path"], "ls-tree", "-r", "--full-tree", "--name-only", repo["head"], "--", *CODEOWNERS_AT).splitlines()
+    first = next((f for f in CODEOWNERS_AT if f in there), None)
+    text = git(repo["path"], "show", f"{repo['head']}:{first}") if first else ""
     out = []
     for line in text.splitlines():
         parts = line.split("#", 1)[0].split()

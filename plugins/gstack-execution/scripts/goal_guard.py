@@ -338,7 +338,7 @@ RIGHTS = re.compile(r"""[\w-]+["']?\s*:\s*(?:[|>][-+\d]*\s+)?["']?(?i:write)(?:-
                         |\bruns-on["']?\s*:(?!""" + GITHUBS + r""")\s*[^\n]*
                         |\bsecrets\b(?!\s*\.\s*\w|["']?\s*:\s*(?:$|[#{]))|\\(?:x|u|U)[0-9a-fA-F]{2}|!![a-z]+
                         |^[^"\n]*(?:"[^"\n]*"[^"\n]*)*"[^"\n]*\\$""", re.X | re.M)
-LIVE = re.compile(r"\b(?:environment|env|target|name)\b[\s\"':=]*production\b|--prod\b|\bdeploy|\bdb push\b|\bpublish\b", re.I)
+LIVE = re.compile(r"\b(?:environment|env|target|name)\b[\s\"':=|>+\-\d]*prod(?:uction)?\b|--prod\b|\bdeploy|\bdb push\b|\bpublish\b", re.I)
 
 
 def is_workflow(f):
@@ -516,7 +516,10 @@ def approval_log():
 def on_record(scope):
     """The Release Owner's standing line for `scope` in the private approval log, as where to find it: never
     its words, which a pull request or a handoff may publish. None when there's no line or a later one stops it."""
-    hit = _gate().approval(scope, str(approval_log()))
+    try:
+        hit = _gate().approval(scope, str(approval_log()), strict=True)
+    except ValueError as e:
+        raise Refused(str(e))
     return {"scope": scope, "line": hit["line"], "said_at": hit.get("requested_at")} if hit else None
 
 
