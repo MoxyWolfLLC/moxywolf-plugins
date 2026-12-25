@@ -105,7 +105,8 @@ class Covers(Fixture):
                           (CI.replace("ubuntu-latest", "our-mac"), "our-mac"),
                           (CI.replace("ubuntu-latest", "[our-mac]"), "our-mac"),
                           (CI.replace("ubuntu-latest", "\n      group: ours"), "group"),
-                          (CI.replace("ubuntu-latest", "ubuntu-private"), "ubuntu-private"),
+                          *((CI.replace("ubuntu-latest", ours), ours) for ours in ("ubuntu-private", "ubuntu-99.04", "ubuntu-latest-arm", "windows-2099",
+                                                                                 "macos-99", "macos-15-ours")),
                           (CI.replace("ubuntu-latest", "\n      - ubuntu-latest\n      - our-mac"), "runs-on"),
                           (CI.replace("ubuntu-latest", "\n      - ${{ matrix.os }}\n      - our-mac"), "runs-on"),
                           (CI.replace("contents: read", 'contents: "wr\\\n    ite"'), "contents:"),
@@ -257,6 +258,10 @@ class Replay(Fixture):
         self.assertEqual((rec["lane_in_force"], rec["merge_by"]), ("wide", "agent"), rec["instruction"])
         self.assertIn(WF, " ".join(self.asked))
         self.assertEqual(json.loads((self.root / "reviews" / self.rid / "round-1.json").read_text())["shortfall"]["reasons"], ["workflow"])
+
+    def test_a_workflow_on_a_runner_github_doesnt_have_waits_for_the_owner(self):
+        rec = self.release(self.work({WF: CI.replace("ubuntu-latest", "ubuntu-99.04")}))
+        self.assertEqual((rec["merge_by"], rec["goal_authority"]["ok"]), ("release_owner", False), rec["instruction"])
 
     def test_a_workflow_that_codeowners_names_still_needs_the_owners_approval(self):
         rec = self.release(self.work({WF: CI}, on_main={".github/CODEOWNERS": "/.github/ @owner\n"}))
