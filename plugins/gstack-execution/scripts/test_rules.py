@@ -349,7 +349,7 @@ class Ticket(unittest.TestCase):
                         {"type": "doc", "content": [text("Depends on"), {**card, "type": "blockCard"}, text("Context")]},
                         text("Depends on", card, "and more"), "Depends on [the [upstream] blocker](https://x.test/browse/MOXY-12)", "Blocked by [the upstream | blocker](/browse/MOXY-12)",
                         text("Depends on ", link("https://x.test/browse/MOXY-12", "the [upstream] | blocker](x")), "Depends on **[`MOXY-12`]**", "Blocked by: _MOXY-12_",
-                        "Depends on [MOXY-12 guide](https://x.test/guide)", "Depends on [the\nblocker](https://x.test/browse/MOXY-12)",
+                        "Depends on [MOXY-12 guide](https://x.test/guide)", "Depends on [x.test/browse/MOXY-12](https://x.test/guide)", "Depends on [the\nblocker](https://x.test/browse/MOXY-12)",
                         "Depends on [the blocker](https://x.test/browse/MOXY-12)", "Blocked by [the blocker|https://x.test/browse/MOXY-12]",
                         "Blocked by https://x.test/jira/boards/1?selectedIssue=MOXY-12", text("Blocked by ", link("https://x.test/browse/MOXY-12")),
                         {"type": "doc", "content": [text("Depends on:"), {**card, "type": "blockCard"}]}, "- [ ]", "depends on: **MOXY-12**", "Blocked by:\n- MOXY-12", "DEPENDS ON https://x.test/browse/MOXY-12",
