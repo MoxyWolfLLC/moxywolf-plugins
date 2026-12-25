@@ -325,7 +325,9 @@ def asked_of(f):
 # own, or an event that runs with this repository's rights on someone else's change may not. An anchor, an alias, a
 # tag, an escape or a line that runs on inside double quotes can hide any of them, and a runner's label is ours unless
 # it's one GitHub lists or an expression, alone.
-HOSTED = r"""(?:ubuntu-(?:latest|slim|\d\d\.04)(?:-arm)?|windows-(?:latest|20\d\d|2025-vs2026|11-arm)|macos-(?:latest|\d\d)(?:-(?:large|xlarge|intel))?)"""
+# ponytail: GitHub's list as its docs gave it on 2026-12-24 (supported-github-runners, larger-runners-table); a label
+# it adds later is refused until it's added here.
+HOSTED = r"""(?:ubuntu-(?:latest|slim|(?:22|24|26)\.04(?:-arm)?)|windows-(?:latest|2022|2025(?:-vs2026)?|11(?:-vs2026)?-arm)|xcode-27-xlarge|macos-(?:latest(?:-x?large)?|(?:15|26)(?:-(?:intel|x?large))?))"""
 RIGHTS = re.compile(r"""[\w-]+["']?\s*:\s*(?:[|>][-+\d]*\s+)?["']?write(?:-all)?\b|\bpull_request_target\b|\bworkflow_run\b|\bself-hosted\b
                         |[\w<-]+["']?\s*:\s+[&*!]\S*
                         |\bruns-on["']?\s*:\s*(?![\["'\s-]*(?:\$\{\{(?:(?!\}\}).)*\}\}|""" + HOSTED + r""")["'\s]*\]?\s*$(?!\n\s*-))[^\n]*
