@@ -250,17 +250,17 @@ STRICT_SCHEMA = strict(OUTPUT_SCHEMA)
 
 
 class ReviewError(Exception):
-    """Carries an explicit outcome name."""
-    def __init__(self, outcome, detail):
+    """Carries an explicit outcome name, and any raw answer that arrived with the failure (XE-095.5)."""
+    def __init__(self, outcome, detail, raws=()):
         if outcome not in OUTCOMES:   # XE-011: an outcome nobody defined is a bug, not a new outcome
             raise ValueError(f"{outcome!r} is not an outcome in vocabulary {VOCAB_VERSION}")
         super().__init__(f"{outcome}: {detail}")
-        self.outcome, self.detail = outcome, detail
+        self.outcome, self.detail, self.raws = outcome, detail, raws
 
     def __reduce__(self):
-        # XE-079.5: a review lane raises this in a child process. Without both arguments it couldn't be
+        # XE-079.5: a review lane raises this in a child process. Without its arguments it couldn't be
         # rebuilt in the parent, the pool broke, and a lane review never reached the fallback.
-        return type(self), (self.outcome, self.detail)
+        return type(self), (self.outcome, self.detail, self.raws)
 
 
 # ---------- git ----------
@@ -2516,9 +2516,9 @@ def run_aigateway(tool, prompt, root, timeout, output_schema, named=()):
     model = env_.get("model") or cfg["model"]
     # XE-005.5: a ceiling hit and a broken reviewer have different causes and different fixes.
     if choice.get("finish_reason") in ("length", "MAX_TOKENS"):
-        raise ReviewError("output_truncated", f"{tool} stopped at its {cfg['max_output']}-token ceiling")
+        raise ReviewError("output_truncated", f"{tool} stopped at its {cfg['max_output']}-token ceiling", (out,))
     if not out.strip():
-        raise ReviewError("malformed_output", f"{tool} returned empty content (finish_reason={choice.get('finish_reason')!r})")
+        raise ReviewError("malformed_output", f"{tool} returned empty content (finish_reason={choice.get('finish_reason')!r})", (out,))
     if not model_ok(tool, model):
         raise ReviewError("model_below_floor", f"{tool} ran {model!r}, below the floor ({cfg['floor']})")
     return out, model
@@ -2862,11 +2862,13 @@ def add_second_reviewer(record, packet, builder, first, call, raw, prior, dispos
     outs = [validate(r, packet, prior, dispositions) for r in (raw, res[0])]
     return json.dumps(combine_reviews(outs))
 
-def run_review_lanes(reviewer, prompt, surf, timeout, named, groups, packet, prior, dispositions):
+def run_review_lanes(reviewer, prompt, surf, timeout, named, groups, packet, prior, dispositions,
+                     keep=lambda raw: None):
     """XE-049.13: lane 1 reviews the whole change on the surface itself; each focus lane gets its own
     copy of the surface (a CLI reviewer writes its schema and last message there) and runs at once.
     Every lane's output is validated on its own, so one malformed lane fails the round; the merge is
-    then validated again by the round as one review. Returns (raw, model, usage, sent, advisor, lanes)."""
+    then validated again by the round as one review. `keep` is given every lane's raw answer before any is
+    validated or any failure is raised (XE-095.5). Returns (raw, model, usage, sent, advisor, lanes)."""
     from concurrent.futures import ProcessPoolExecutor
     import multiprocessing
     roots, temps = [surf], []
@@ -2880,7 +2882,17 @@ def run_review_lanes(reviewer, prompt, surf, timeout, named, groups, packet, pri
         with ProcessPoolExecutor(max_workers=len(roots), mp_context=multiprocessing.get_context("spawn")) as pool:
             futures = [pool.submit(_lane_call, reviewer, pr_, str(root), timeout, named, _SELFTEST)
                        for pr_, root in zip(prompts, roots)]
-            results = [f.result() for f in futures]
+            results, failed = [], None
+            for f in futures:
+                try:
+                    results.append(f.result())
+                    keep(results[-1][0])
+                except ReviewError as e:
+                    for text in e.raws:
+                        keep(text)
+                    e.raws, failed = (), failed or e
+            if failed:
+                raise failed
     finally:   # review F2: a lane's copy of the surface goes when the lanes are done, pass or fail
         for t in temps:
             shutil.rmtree(t, ignore_errors=True)
@@ -4415,12 +4427,17 @@ def cmd_round(a):
         if not api:
             _age_atimes(surf)
             before = _atime_map(surf) if read_tracking_probe(surf) else None
+        def keep(text, kind="raw"):   # XE-095.5: the next free number, so no answer replaces another
+            k = 1
+            while (d / f"round-{round_no}-{kind}-{k}.txt").exists():
+                k += 1
+            (d / f"round-{round_no}-{kind}-{k}.txt").write_text(text or "")
         groups = lane_groups(packet)   # XE-049.13: a whole-goal review runs as parallel lanes
         global LAST_REVIEWER_USAGE, LAST_SENT_SURFACE, LAST_REVIEWER_ADVISOR
         if groups:
             def call(tool, on=surf):
                 return run_review_lanes(tool, prompt, on, state["timeout"], surf_stats["criterion_files"],
-                                        groups, packet, prior, dispositions)
+                                        groups, packet, prior, dispositions, keep=lambda text: keep(text, "raw-lane"))
         else:
             def call(tool, on=surf):
                 try:
@@ -4527,6 +4544,8 @@ def cmd_round(a):
             outcome = "blocking_findings"
     except ReviewError as e:
         outcome, record["error"] = e.outcome, e.detail
+        for text in e.raws:
+            keep(text)
         if getattr(e, "tried", None):   # XE-049.19: who was passed over, and who was running when it stopped
             record["fallbacks"] = e.tried
             record["reviewer"], record["reviewer_family"], record["reviewer_is_fallback"] = e.reviewer, family(e.reviewer), True
