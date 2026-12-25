@@ -4903,22 +4903,22 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 - Future-proofing: none. No new rule field and no new command: a replay is named in a rule's existing check text, and `corrections.py replays` has run them since XE-080.
 - Direct use: the shared rule hook, the check ledger's runner, the review's `open` step, the goal intake, seven rule files and the generated table.
-- Interfaces: a goal's Outcome gets one required line, checked at intake only, so goals already approved are unaffected.
+- Interfaces: a goal's Outcome gets one required line, checked at intake only, which runs before a goal is approved, so goals already approved are unaffected.
 
-**Links introduced:** none.
+**Links introduced:** `peer_review.py open` reads `origin/main` in the checkout it runs from: one `git fetch` of main, then a count of commits. With no network or no such branch it uses what was last fetched, or counts 0.
 
 **Acceptance criteria**
 
-1. The hook refuses a command that runs `npm install`, `npm i` or `npm add` where the command exports or prefixes `NODE_ENV=production`, or where a `Bash` call's own environment has it. It allows the same install after `NODE_ENV=development`, a global install, `--include=dev`, `--no-package-lock` and `npm ci`.
-2. The hook refuses a written or edited stylesheet or page (`.css`, `.scss`, `.html`, `.jsx`, `.tsx`, `.vue`, `.svelte`) that sets the `background` or `background-color` property (`backgroundColor` in a style object) to black or near black: a hex or `rgb()` color with every channel under 48, the word `black`, or a Tailwind black, 900 or 950 gray. It allows dark text, any color written with an alpha value (an opaque one such as `#000000ff` is let through too, and that is a known miss), any class behind a `dark:` prefix (`dark:bg-black` too), and a custom property of any name or color (`--bg: #000` too).
+1. The hook refuses a command that runs `npm install`, `npm i` or `npm add` where the command exports or prefixes `NODE_ENV=production`, or where a `Bash` call's own environment has it. The setting closest before the install decides. It allows the same install after `NODE_ENV=development`, a global install, `--include=dev`, `--no-package-lock` and `npm ci`.
+2. The hook refuses a written or edited stylesheet or page (`.css`, `.scss`, `.html`, `.jsx`, `.tsx`, `.vue`, `.svelte`) that sets the `background` or `background-color` property (`backgroundColor` in a style object) to black or near black: a hex or `rgb()` color with every channel under 48, the word `black`, or `bg-black`, or shade 900 or 950 of Tailwind's slate, gray, zinc, neutral or stone. It allows dark text, any color written with an alpha value or a Tailwind opacity (`bg-black/50`; an opaque one such as `#000000ff` is let through too, and that is a known miss), any class behind a `dark:` prefix (`dark:bg-black` too), and a custom property of any name or color (`--bg: #000` too).
 3. `check_ledger.py run` gives a command that names `run_all_tests.py` or a `test_*.py` file no `GSTACK_*` variable except `GSTACK_PEER_REVIEW_DIR`. Any other command keeps its environment.
 4. `peer_review.py open` refuses, before it reads the packet, when main has commits that change the scripts folder and the checkout running it lacks them. It fetches main first and, with no network, uses main as last fetched. A scripts folder that git doesn't track is an installed copy and is let through, and so is a GitHub Actions run (`GITHUB_ACTIONS` is set). No `GSTACK_*` variable takes part.
-5. The hook refuses a Project post or edited message that reports finding nothing and has no word for what was searched, read or checked. The same post with its coverage goes through.
+5. The hook refuses a Project post or edited message, both of which the hook already receives, that reports finding nothing and has no word for what was searched, read or checked. The same post with its coverage goes through.
 6. The hook refuses a Project post that attaches a `.docx`, `.pptx` or `.xlsx` file which exists and isn't a complete zip of well-formed XML parts with a content types part.
 7. `goal_new.py intake` refuses a goal whose Outcome has no line `When it's done, <who> can <do what>`. A successor (`goals/<id>--s<n>`), whose Outcome is its root's word for word, is exempt.
 8. The rules for criteria 5, 6 and 7 are `enforced`, and each names a replay that `corrections.py replays` sees fail at `35773b8a` and pass here.
 
-**Limits:** the message, command and color checks read words, so another wording gets through, and a true sentence can be refused and must then be reworded. Criterion 5 can't tell whether the coverage named is complete. Criterion 6 doesn't open the file in Office, so parts that are well formed but disagree still pass. Criterion 7 can't tell whether the line is true. In a checkout behind main, the tests that open a review from the command line fail until main is merged in.
+**Limits:** the message, command and color checks read words, so another wording gets through, and a true sentence can be refused and must then be reworded. Criterion 5 can't tell whether the coverage named is complete. Criterion 6 doesn't open the file in Office, so parts that are well formed but disagree still pass. Criterion 7 can't tell whether the line is true. In a checkout behind main, the tests that open a review from the command line get criterion 4's refusal, through the ledger or not, and fail until main is merged in.
 
 **Not in this item:** the Jira check (XE-093), and the 30 rules marked as judgment.
 
