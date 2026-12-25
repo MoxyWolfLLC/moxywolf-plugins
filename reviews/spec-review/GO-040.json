@@ -1,38 +1,27 @@
 {
   "schema": "spec-review/3",
-  "review_id": "b3b302ed48df4662a48360795ac03bbd",
+  "review_id": "fe8702bec8424635ae7e8623921f5a8e",
   "doc": "DESIGN.md",
   "item": "GO-040",
-  "scope_sha256": "3b1a8c14491eddb11f7c2d390a02973f3efe1847494c8e00e2b3d6b2cca0337b",
-  "reviewed_at": "2026-12-25T17:08:57+00:00",
+  "scope_sha256": "2221eeea903575c2bb7968be064a4749acffd9ee2a4f35230586a408323b1e82",
+  "reviewed_at": "2026-12-25T17:20:47+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 8273,
+      "output_tokens": 294,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 10525,
+      "cache_creation_input_tokens": 10552,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 10525,
+        "ephemeral_5m_input_tokens": 10552,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 4,
-      "output_tokens": 26,
-      "cache_read_input_tokens": 10525,
-      "cache_creation_input_tokens": 8313,
-      "cache_creation": {
-        "ephemeral_5m_input_tokens": 8313,
-        "ephemeral_1h_input_tokens": 0
-      },
-      "type": "message"
-    },
-    {
-      "input_tokens": 12742,
+      "input_tokens": 12161,
       "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
@@ -45,45 +34,45 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 623,
-      "cache_read_input_tokens": 18838,
-      "cache_creation_input_tokens": 54,
+      "output_tokens": 9281,
+      "cache_read_input_tokens": 10552,
+      "cache_creation_input_tokens": 322,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 54,
+        "ephemeral_5m_input_tokens": 322,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 29363,
-    "write": 18892
+    "read": 10552,
+    "write": 10874
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "GO-040.4",
-        "GO-040.5"
+        "GO-040.5",
+        "GO-040.2"
       ],
-      "question": "What happens when the sealed test cannot run, as opposed to running and failing? Does it end the goal, stop it resumably, or count as an attempt?"
+      "question": "Every stop other than a failed sealed test 'says how to resume once the cause is gone'. Some causes are totals that carry over, or can't be removed: the $50 and 24-hour caps, the nine review rounds, and a foreign commit on a branch that is never force-pushed. Does a resume reset those counters? Does it adopt the foreign commit through `next`? Or does the goal stop again at once, giving a second issue?"
     },
     {
       "id": "A2",
       "requirements": [
-        "GO-040.2",
-        "GO-040.6"
+        "GO-040.4",
+        "GO-040.5"
       ],
-      "question": "How does the runner decide that a commit on goal/<id> is one it made rather than a foreign one, when a build session running as a separate user makes commits that reach the branch through the bundle?"
+      "question": "A failed sealed test ends the goal. What happens when the sealed test cannot run, for example a decryption or container error? Is it an attempt, a retry, a stop with its own issue, or an ending? Its error text is recorded nowhere, so the issue's reason is undefined."
     },
     {
       "id": "A3",
       "requirements": [
-        "GO-040 Complexity",
-        "GO-040 Interfaces"
+        "GO-040.4",
+        "GO-040.5"
       ],
-      "question": "Complexity says 'one state file a goal'. Interfaces also list ledger.jsonl and the per-run item.json, result.json, check.json and built.bundle. Which of these count as the declared state?"
+      "question": "Does the repeat review that follows a clean review leaving a `needs: repository` question open count toward the nine rounds 'without a clean one'? The first review was clean, so it may not. Only the three-attempts rule would then bound the loop."
     }
   ]
 }
