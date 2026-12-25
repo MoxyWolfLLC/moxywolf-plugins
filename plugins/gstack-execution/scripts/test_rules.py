@@ -260,6 +260,10 @@ class Repeated(unittest.TestCase):
 
     def test_an_install_is_read_with_the_environment_it_runs_in(self):
         call = lambda c: fire(event("Bash", "command", c, ""))  # noqa: E731
+        patch = mock.patch.dict(os.environ)   # the shell this test runs in may export NODE_ENV=production itself
+        patch.start()
+        self.addCleanup(patch.stop)
+        os.environ.pop("NODE_ENV", None)
         for bad in ("NODE_ENV=production npm i zod", "export NODE_ENV=production; npm install"):
             self.assertIn(self.LOCK, call(bad), bad)
         for ok in ("npm install zod", "NODE_ENV=production npm run build", "NODE_ENV=production npm run build && npm install",
