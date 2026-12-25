@@ -341,14 +341,18 @@ class Ticket(unittest.TestCase):
             text = lambda *said: {"type": "doc", "content": [{"type": "paragraph", "content": [  # noqa: E731
                 s if isinstance(s, dict) else {"type": "text", "text": s} for s in said]}]}
             card = {"type": "inlineCard", "attrs": {"url": "https://x.test/browse/MOXY-12"}}
-            for bad in ("- [ ]", "depends on: **MOXY-12**", "Blocked by:\n- MOXY-12", "DEPENDS ON https://x.test/browse/MOXY-12",
+            link = lambda url: {"type": "text", "text": "the blocker", "marks": [{"type": "strong"}, {"type": "link", "attrs": {"href": url}}]}  # noqa: E731
+            for bad in ("Depends on [the blocker](https://x.test/browse/MOXY-12)", "Blocked by [the blocker|https://x.test/browse/MOXY-12]",
+                        "Blocked by https://x.test/jira/boards/1?selectedIssue=MOXY-12", text("Blocked by ", link("https://x.test/browse/MOXY-12")),
+                        {"type": "doc", "content": [text("Depends on:"), {**card, "type": "blockCard"}]}, "- [ ]", "depends on: **MOXY-12**", "Blocked by:\n- MOXY-12", "DEPENDS ON https://x.test/browse/MOXY-12",
                         text("It depends on ", {"type": "text", "text": "MOXY-12", "marks": [{"type": "strong"}]}), text("Blocked by ", card),
                         text("Steps", {"type": "hardBreak"}, "[ ] Write it"), json.dumps(text("Blocked by MOXY-12")), "- [x] Write it", "1. [ ] Write it", "[] Write it", "This depends on MOXY-12.", "Blocked by: [MOXY-12](https://x.test)",
                         {"type": "doc", "content": [{"type": "taskList", "content": [{"type": "taskItem", "attrs": {"state": "TODO"}}]}]}):
                 said = made(bad)
                 self.assertIn(self.RULE, said, (tool, bad))
                 self.assertIn("a real Subtask of the ticket, and each dependency a Blocks link", said)
-            for ok in ("- [The plan](https://x.test)\n- Write it", "It depends on the weather.", "It depends on UTF-8 and SHA-256.", "- [x](https://x.test) is the plan", text("See ", card), "Set `items[0]` first.", "", None,
+            for ok in ("- [The plan](https://x.test)\n- Write it", "It depends on the weather.", "It depends on UTF-8 and SHA-256.", "- [x](https://x.test) is the plan", text("See ", card), text("See ", link("https://x.test/browse/MOXY-12")),
+                       text("It depends on ", link("https://x.test/plan")), "It depends on [the plan](https://x.test/plan). See [it](https://x.test/browse/MOXY-12).", "Set `items[0]` first.", "", None,
                        {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Write it"}]}]}):
                 self.assertNotIn(self.RULE, made(ok), (tool, ok))
 
