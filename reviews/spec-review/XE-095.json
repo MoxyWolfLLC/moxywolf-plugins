@@ -1,28 +1,39 @@
 {
   "schema": "spec-review/3",
-  "review_id": "599ee3c3b4bc4f8a90f19e02862dc83e",
+  "review_id": "0be5b6d0194a433099540d18263269dd",
   "doc": "DESIGN.md",
   "item": "XE-095",
-  "scope_sha256": "705fb5bd1223b127fbca2b0dc653848bb56391ede6a0f1b36cb131c5a0ae4d6c",
-  "reviewed_at": "2026-12-25T20:06:58+00:00",
+  "scope_sha256": "40a0a7081ff32b0727eed33cae2b4b8eca4ec4ca3c1ffd41b1d347f9c4c684d1",
+  "reviewed_at": "2026-12-25T20:09:48+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 201,
+      "output_tokens": 2215,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 8900,
+      "cache_creation_input_tokens": 8912,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8900,
+        "ephemeral_5m_input_tokens": 8912,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 10509,
-      "output_tokens": 2346,
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8912,
+      "cache_creation_input_tokens": 2255,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2255,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 10897,
+      "output_tokens": 2215,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -34,35 +45,20 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 613,
-      "cache_read_input_tokens": 8900,
-      "cache_creation_input_tokens": 572,
+      "output_tokens": 373,
+      "cache_read_input_tokens": 11167,
+      "cache_creation_input_tokens": 233,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 572,
+        "ephemeral_5m_input_tokens": 233,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 8900,
-    "write": 9472
+    "read": 20079,
+    "write": 11400
   },
   "contradictions": [],
-  "ambiguities": [
-    {
-      "id": "A1",
-      "requirements": [
-        "XE-095.1"
-      ],
-      "question": "When the merge raises a finding with an empty `criterion` to blocking and no contributing finding is blocking with a nonempty `criterion`, what `criterion` does the merged finding carry? A blocking finding with an empty `criterion` is still `malformed_output`, so the merge could produce an unreadable round."
-    },
-    {
-      "id": "A2",
-      "requirements": [
-        "XE-095.2"
-      ],
-      "question": "Does 'this review raised an open question or one needs a person' mean a question raised by this review, or any open question needing a person, including one that belongs to another review? That decides whether `UNKNOWNS.md` is present and `SURFACE.md` names it."
-    }
-  ]
+  "ambiguities": []
 }
