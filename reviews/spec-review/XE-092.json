@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "98f494d211b64337bddd144b47db2fa7",
+  "review_id": "9fe8cfd88e6a4e1ba278587ba1c49e41",
   "doc": "DESIGN.md",
   "item": "XE-092",
-  "scope_sha256": "e3f31e7ee00cbbffd56cb0ab2184a6d27ab6f04464bf80d2d460ae01ad1f2494",
-  "reviewed_at": "2026-12-25T02:13:29+00:00",
+  "scope_sha256": "5eca22355da1d4e565225091bb53211e9d85bfbecc8139a6b31f018048afe4c2",
+  "reviewed_at": "2026-12-25T02:46:48+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 4042,
+      "output_tokens": 4536,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 10004,
+      "cache_creation_input_tokens": 10079,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 10004,
+        "ephemeral_5m_input_tokens": 10079,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 10004,
-      "cache_creation_input_tokens": 4082,
+      "cache_read_input_tokens": 10079,
+      "cache_creation_input_tokens": 4576,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 4082,
+        "ephemeral_5m_input_tokens": 4576,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 12130,
-      "output_tokens": 2567,
+      "input_tokens": 12473,
+      "output_tokens": 3319,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,28 +45,20 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 389,
-      "cache_read_input_tokens": 14086,
-      "cache_creation_input_tokens": 176,
+      "output_tokens": 468,
+      "cache_read_input_tokens": 14655,
+      "cache_creation_input_tokens": 448,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 176,
+        "ephemeral_5m_input_tokens": 448,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 24090,
-    "write": 14262
+    "read": 24734,
+    "write": 15103
   },
   "contradictions": [],
-  "ambiguities": [
-    {
-      "id": "A1",
-      "requirements": [
-        "XE-092.6"
-      ],
-      "question": "Must every part of the zip be well-formed XML, or only the XML parts? Real .docx, .pptx and .xlsx files hold binary parts such as images and embedded objects. The plan must say how the check treats them, and whether 'a complete zip' means a readable central directory, valid CRCs, or both."
-    }
-  ]
+  "ambiguities": []
 }
