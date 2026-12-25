@@ -419,8 +419,8 @@ def address(attrs, name):
 
 def plain(node):
     """XE-093: a description as text. It's Markdown already, or Jira's document format, a tree of nodes."""
-    if isinstance(node, list):
-        return "".join(map(plain, node))
+    if isinstance(node, list):   # bold in the middle of a link splits it into pieces with the same address: one link again
+        return re.sub(r"\]\(([^\s()]*)\)\[(?=[^][]*\]\(\1\))", "", "".join(map(plain, node)))
     if not isinstance(node, dict):
         return node if isinstance(node, str) else ""
     kind = node.get("type")

@@ -4936,10 +4936,10 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 - Future-proofing: none. Any tool whose name ends in `createJiraIssue` or `editJiraIssue` is covered because the connector's name differs between sessions today.
 - Direct use: the shared rule hook, its matcher, one rule file and the generated table.
-- Protected paths: `plugins/gstack-execution/hooks/hooks.json`, one matcher made longer. It needs a code owner's approval on GitHub. The code that reads a ticket is in the hook's script, which isn't a protected file.
+- Protected paths: `plugins/gstack-execution/hooks/hooks.json`, one matcher made longer. It needs a code owner's approval on GitHub. The code that reads a ticket is in `plugins/gstack-execution/scripts/rules.py`, which isn't under `hooks/` and isn't a protected file.
 - Interfaces: the rule files' `forbids` field takes one more value for `in`, `ticket`.
 
-**Links introduced:** the hook reads the ticket's description from the tool call: `description`, or else `description` inside `fields`. Markdown is read as it is. Jira's own document format, as an object or as its JSON, is read as the text of its nodes in order, a link with its address, a link card as its address and a task item as a checklist line. A call with no description has nothing to check and goes through.
+**Links introduced:** the hook reads the ticket's description from the tool call: `description` and the `description` inside `fields`. Markdown is read as it is. Jira's own document format, as an object or as its JSON, is read as the text of its nodes in order, a link with its address (neighbouring pieces with the same address are one link), a link card as its address and a task item as a checklist line. A call with no description has nothing to check and goes through.
 
 **Acceptance criteria**
 
@@ -4949,7 +4949,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 4. The refusal says to use a subtask for each step and a Blocks link for each dependency.
 5. The rule is `enforced`, and its test failed before the change.
 
-**Limits:** the check reads words, so a dependency with no ticket key, with words before the key, behind a reference-style link whose words hold no key, or in another wording gets through. So does a Markdown link whose words hold brackets within brackets, or whose address has a space, a square bracket, an upright bar or an unpaired parenthesis before the key. So does a ticket in a project whose own key is one of the names criterion 2 leaves out. Another name shaped like a key is refused and must be reworded. Whether the ticket has Context, Acceptance and Notes stays judgment. A ticket written through Jira's website, its REST interface or a connector with other tool names isn't seen.
+**Limits:** the check reads words, so a dependency with no ticket key, with words before the key, behind a reference-style link whose words hold no key, with the phrase itself inside another link, or in another wording gets through. So does a Markdown link whose words hold brackets within brackets, or whose address has a space, a square bracket, an upright bar or an unpaired parenthesis before the key. So does a ticket in a project whose own key is one of the names criterion 2 leaves out. Another name shaped like a key is refused and must be reworded. Whether the ticket has Context, Acceptance and Notes stays judgment. A ticket written through Jira's website, its REST interface or a connector with other tool names isn't seen.
 
 **Not in this item:** any change to tickets already on the board.
 
