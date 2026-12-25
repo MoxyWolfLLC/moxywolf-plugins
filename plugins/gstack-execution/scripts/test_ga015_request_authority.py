@@ -77,6 +77,12 @@ class Covers(Fixture):
         self.say(f"{NAME}#40"); self.covered(p)
         self.say(f"{NAME}#40", "stopped")
         self.refused(p, "no request for this work is on record")
+        self.say(f"{NAME}#40")
+        with self.log.open("a") as f:
+            f.write('{"skill": "council:lead", "decision": "stop\n')      # it may be the line that stops it
+        a = self.refused(p, "can't be read")
+        self.assertTrue(a["unreadable"])
+        self.say(f"{NAME}#40"); self.covered(p)                          # said again after it, so nothing unread is later
         with unittest.mock.patch.dict(os.environ, {"GSTACK_GATE_LOG": str(self.root / "none")}):
             a = self.refused(p, "there's no approval log here")
         self.assertTrue(a["unreadable"])
@@ -116,7 +122,8 @@ class Covers(Fixture):
                           (CI + "  other:\n    uses: ./x.yml\n    secrets: inherit\n", "secrets"),
                           (CI.replace("npm test", "vercel deploy --prod"), "change what's live"),
                           (CI.replace("npm test", "echo 'step # 1' && vercel --prod"), "change what's live"),
-                          (CI.replace("runs-on", "environment: production\n    runs-on"), "change what's live")):
+                          *((CI.replace("runs-on", f"environment: {named}\n    runs-on"), "change what's live") for named in (
+                              "production", ">-\n      production", "|2-\n\n      production", "\n      name: >\n        production", "prod", "{ name: 'Production' }"))):
             with self.subTest(why):
                 self.setUp()
                 self.refused(self.work({WF: text}), why)
@@ -272,9 +279,26 @@ class Replay(Fixture):
                 rec = self.release(self.work({WF: CI.replace("ubuntu-latest", label)}))
                 self.assertEqual((rec["merge_by"], rec["goal_authority"]["ok"]), ("release_owner", False), rec["instruction"])
 
+    def test_a_workflow_in_a_folded_production_environment_waits_for_the_owner(self):
+        rec = self.release(self.work({WF: CI.replace("runs-on", "environment: >-\n      production\n    runs-on")}))
+        self.assertEqual((rec["merge_by"], rec["goal_authority"]["ok"]), ("release_owner", False), rec["instruction"])
+
     def test_a_workflow_that_codeowners_names_still_needs_the_owners_approval(self):
-        rec = self.release(self.work({WF: CI}, on_main={".github/CODEOWNERS": "/.github/ @owner\n"}))
-        self.assertEqual((rec["lane_in_force"], rec["merge_by"]), ("wide", "agent_after_owner_approval"))
+        names, other = "/.github/ @owner\n", "/docs/ @owner\n"
+        for n, (files, by) in enumerate((({".github/CODEOWNERS": names}, "agent_after_owner_approval"),
+                                         ({"CODEOWNERS": names}, "agent_after_owner_approval"),
+                                         ({"docs/CODEOWNERS": names}, "agent_after_owner_approval"),
+                                         ({".github/CODEOWNERS": other, "CODEOWNERS": names}, "agent"))):    # GitHub reads the first it finds
+            with self.subTest(files):
+                if n:
+                    self.setUp()
+                rec = self.release(self.work({WF: CI}, on_main=files))
+                self.assertEqual((rec["lane_in_force"], rec["merge_by"]), ("wide", by))
+
+    def test_codeowners_that_cant_be_read_is_not_an_absent_one(self):
+        import peer_review
+        with self.assertRaises(peer_review.ReviewError):
+            peer_review.owned_check({"path": str(self.repo), "head": "0" * 40})
 
     def test_a_backup_check_must_have_passed_today(self):
         import peer_review
