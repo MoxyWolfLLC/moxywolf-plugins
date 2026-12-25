@@ -83,6 +83,7 @@ SHELLS = ("Bash", "mcp__remote-devices__device_bash", "mcp__remote-devices__Desk
 MESSAGES = ("mcp__hearthbot__post_message", "mcp__hearthbot__edit_message", "mcp__hearthbot__post_widget",
             "SendUserMessage")
 CARDS = ("mcp__hearthbot__request_decision", "mcp__hearthbot__ask_decision")
+TICKETS = ("__createJiraIssue", "__editJiraIssue")   # XE-093: how the tool's name ends; the connector's name differs between sessions
 
 
 def parse(text):
@@ -154,7 +155,7 @@ def check(rules):
         if retired != words.startswith("retired:") or retired and not (RETIRED.fullmatch(words) and r.get(X + "status") == "prose-only"):
             say('a retired rule, and only one, is prose-only with the check `retired: "<the owner\'s words>" (<date>)`')
         f = r.get(X + "forbids")
-        if f and (f["in"] not in ("command", "file", "message") or not f["miss"] or not f["ok"] or r[X + "status"] == "prose-only"):
+        if f and (f["in"] not in ("command", "file", "message", "ticket") or not f["miss"] or not f["ok"] or r[X + "status"] == "prose-only"):
             say("forbids needs in, pattern, miss and ok, on an enforced rule or one reopened by a repeat")
     return bad
 
@@ -435,6 +436,10 @@ def refused(rules, hook):
         kind, path, text = "message", "", "\n".join(" ".join([".", *s.split()]) for s in said if s).replace("?", ".")
     elif tool == "mcp__hearthbot__start_thread":   # `instructions` is written for the thread's Claude
         kind, path, text = "message", "", "\n\n".join(inp.get(k) or "" for k in ("title", "project_ack", "thread_ack"))
+    elif tool.endswith(TICKETS):   # a description is Markdown, or Jira's own document format, read here as its JSON
+        fields = inp.get("fields")
+        said = inp.get("description") or (fields.get("description") if isinstance(fields, dict) else fields) or ""
+        kind, path, text = "ticket", "", said if isinstance(said, str) else json.dumps(said)
     else:
         return []
     hits = []

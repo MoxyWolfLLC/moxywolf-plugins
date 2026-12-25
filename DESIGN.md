@@ -4926,6 +4926,33 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** other files the installer rewrites, such as command and skill frontmatter, which Claude reads as YAML.
 
+### XE-093 – A Jira ticket with a checklist or a named dependency in its description is refused
+
+**Status:** done on merge of #NNN.
+
+**Spec:** A standing rule says a ticket's steps are real subtasks and its dependencies are links, never text in the description. It was the last of five rules waiting for a check, left out of XE-092 because it changes a protected file. After this item the shared rule hook sees a ticket before a Jira connector writes it and refuses one that breaks the rule.
+
+**Complexity:**
+
+- Future-proofing: none. Any tool whose name ends in `createJiraIssue` or `editJiraIssue` is covered because the connector's name differs between sessions today.
+- Direct use: the shared rule hook, its matcher, one rule file and the generated table.
+- Protected paths: `plugins/gstack-execution/hooks/hooks.json`, one matcher made longer. It needs a code owner's approval on GitHub.
+- Interfaces: the rule files' `forbids` field takes one more value for `in`, `ticket`.
+
+**Links introduced:** the hook reads the ticket's description from the tool call: `description`, or else `description` inside `fields`. Markdown is read as it is, and Jira's own document format as its JSON text. A call with no description has nothing to check and goes through.
+
+**Acceptance criteria**
+
+1. The hook refuses a ticket created or edited through a Jira connector whose description has a checklist line (`[ ]` or `[x]` at the start of a line, with or without a list mark) or a task item in Jira's document format.
+2. The hook refuses one whose description says `depends on` or `blocked by` followed by a ticket key such as `ABC-12`.
+3. A description with context, plain acceptance bullets and a Markdown link goes through, and so does an edit that doesn't send a description.
+4. The refusal says to use a subtask for each step and a Blocks link for each dependency.
+5. The rule is `enforced`, and its test failed before the change.
+
+**Limits:** the check reads words, so a dependency without a ticket key, or in another wording, gets through. Whether the ticket has Context, Acceptance and Notes stays judgment. A ticket written through Jira's website, its REST interface or a connector with other tool names isn't seen.
+
+**Not in this item:** any change to tickets already on the board.
+
 ### XE-092 – Four missing checks, and three repeated corrections that now have a replay
 
 **Status:** done on merge of #570.
@@ -5842,6 +5869,7 @@ Opened 2026-12-23 on Dorian's words (11:57 AM PT): "We are going with LeadFeeder
 - 2026-12-22: SM-016 added: project init and session start send questions to Codex, not Dorian. Dorian: “It needs to go into project init as well and session start as well.” The wiring follows Codex's answer (`pi-codex-first-001`), except its advice to change the team rule.
 - 2026-12-23: DC-010 and XE-080 proposed: the ask gate runs on a Project's decision card, and a repeated correction needs a replay of its miss before it counts as enforced. They wait for approval on their pull request, with XE-082.
 - 2026-12-23: XE-082 added: the standing rules move from a table to one OKF file each, with a lookup by action, one shared check and `/correct` writing the files.
+- 2026-12-24: XE-093 added: a Jira ticket with a checklist or a named dependency in its description is refused.
 - 2026-12-24: XE-092 added: four checks the rule files were waiting for, and a replay for each of three corrections made more than once.
 - 2026-12-24: XE-091 added: a relay without its outer tag logs no correction, as XE-082 criterion 8 says.
 - 2026-12-24: XE-090 added: every plugin outside gstack-execution moves from OpenRouter to Vercel's AI Gateway. It replaces ME-004 criterion 1 and the field names in criterion 2.

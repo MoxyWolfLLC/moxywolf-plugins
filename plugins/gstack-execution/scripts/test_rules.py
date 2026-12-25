@@ -340,7 +340,9 @@ class Ticket(unittest.TestCase):
             made = lambda said: fire(event(tool, "ticket", said, ""))  # noqa: E731, B023
             for bad in ("- [x] Write it", "1. [ ] Write it", "[] Write it", "This depends on MOXY-12.", "Blocked by: [MOXY-12](https://x.test)",
                         {"type": "doc", "content": [{"type": "taskList", "content": [{"type": "taskItem", "attrs": {"state": "TODO"}}]}]}):
-                self.assertIn(self.RULE, made(bad), (tool, bad))
+                said = made(bad)
+                self.assertIn(self.RULE, said, (tool, bad))
+                self.assertIn("a real Subtask of the ticket, and each dependency a Blocks link", said)
             for ok in ("- [The plan](https://x.test)\n- Write it", "It depends on the weather.", "Set `items[0]` first.", "", None,
                        {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Write it"}]}]}):
                 self.assertNotIn(self.RULE, made(ok), (tool, ok))
