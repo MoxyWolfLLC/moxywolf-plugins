@@ -343,7 +343,7 @@ class Ticket(unittest.TestCase):
             card = {"type": "inlineCard", "attrs": {"url": "https://x.test/browse/MOXY-12"}}
             link = lambda url, words="the blocker": {"type": "text", "text": words, "marks": [{"type": "strong"}, {"type": "link", "attrs": {"href": url}}]}  # noqa: E731
             for bad in ("Depends on [the [upstream] blocker](https://x.test/browse/MOXY-12)", "Blocked by [the upstream | blocker](/browse/MOXY-12)",
-                        text("Depends on ", link("https://x.test/browse/MOXY-12", "the [upstream] | blocker](x")), "Depends on **[`MOXY-12`]**",
+                        text("Depends on ", link("https://x.test/browse/MOXY-12", "the [upstream] | blocker](x")), "Depends on **[`MOXY-12`]**", "Blocked by: _MOXY-12_",
                         "Depends on [the blocker](https://x.test/browse/MOXY-12)", "Blocked by [the blocker|https://x.test/browse/MOXY-12]",
                         "Blocked by https://x.test/jira/boards/1?selectedIssue=MOXY-12", text("Blocked by ", link("https://x.test/browse/MOXY-12")),
                         {"type": "doc", "content": [text("Depends on:"), {**card, "type": "blockCard"}]}, "- [ ]", "depends on: **MOXY-12**", "Blocked by:\n- MOXY-12", "DEPENDS ON https://x.test/browse/MOXY-12",
