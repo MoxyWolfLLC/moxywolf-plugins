@@ -65,7 +65,7 @@ class FindingId(unittest.TestCase):
             self.assertEqual(schema["properties"]["findings"]["items"]["properties"]["id"]["pattern"], pr.FINDING_ID.pattern)
         told = pr.contract_sections()
         self.assertIn("1 to 16 characters", told)
-        self.assertIn("empty when a finding that isn't blocking bears on no criterion", told)
+        self.assertIn("may be empty when a finding that isn't blocking bears on no criterion", told)
 
 
 class SurfaceNamesWhatItHolds(unittest.TestCase):
