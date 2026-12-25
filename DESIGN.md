@@ -5008,7 +5008,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 2. `import_bibtex.py` turns a BibTeX file into insert statements, an annotated bibliography and a summary. An abstract in the file is kept as it is. A missing one comes from CrossRef, OpenAlex or arXiv when the title matches (the same words apart from a subtitle, or a similarity above 0.75), then from a model's summary of the linked page, marked `[AI-generated]`. Otherwise it stays empty and the summary says why.
 3. A repeated citation key becomes one row: the first entry, with a later one's abstract if the first has none. An insert can be run twice. It never erases an abstract already in the table: a published abstract from the new import replaces the stored one, and a model's summary only fills an empty one or replaces another summary.
 4. The script doesn't open links to private network addresses or to anything but http and https. The link itself is still stored.
-5. `test_import_bibtex.py` holds criteria 2 to 4, except running an insert twice, which was checked by hand on a scratch Postgres 16.
+5. `test_import_bibtex.py` holds criteria 2 to 4, except what an insert does to rows already in the table (running it twice, and which abstract wins). That needs a database, so it was checked by hand on a scratch Postgres 16.
 
 **Limits:** PDFs aren't read. The workflow removed a DOI or URL it couldn't reach; the script keeps it, because `/verify-citations` needs it. A copy of the workflow already imported into n8n keeps running until it's deleted there.
 
