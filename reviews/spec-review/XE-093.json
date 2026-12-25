@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "ce5e67c1c5e141da941d6e3906ac9384",
+  "review_id": "e7a0cc97eee044b588dc26c3b211597c",
   "doc": "DESIGN.md",
   "item": "XE-093",
-  "scope_sha256": "8f06ddf7b52899c1aedebc9fd0085d2c03eefeff386898cbb699e3526b69b2e6",
-  "reviewed_at": "2026-12-25T03:19:50+00:00",
+  "scope_sha256": "0e4f680f21f23791a7fb718954e7c519850f0fe40350a91d1a40f4f608493bc5",
+  "reviewed_at": "2026-12-25T03:22:15+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 1891,
+      "output_tokens": 1985,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 8511,
+      "cache_creation_input_tokens": 8599,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8511,
+        "ephemeral_5m_input_tokens": 8599,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 8511,
-      "cache_creation_input_tokens": 1931,
+      "cache_read_input_tokens": 8599,
+      "cache_creation_input_tokens": 2025,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 1931,
+        "ephemeral_5m_input_tokens": 2025,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 10710,
-      "output_tokens": 2452,
+      "input_tokens": 10873,
+      "output_tokens": 2246,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,20 +45,44 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 535,
-      "cache_read_input_tokens": 10442,
-      "cache_creation_input_tokens": 544,
+      "output_tokens": 653,
+      "cache_read_input_tokens": 10624,
+      "cache_creation_input_tokens": 347,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 544,
+        "ephemeral_5m_input_tokens": 347,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 18953,
-    "write": 10986
+    "read": 19223,
+    "write": 10971
   },
   "contradictions": [],
-  "ambiguities": []
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-093.2",
+        "XE-093 Limits"
+      ],
+      "question": "Which key-shaped names are let through (`UTF-8` and 'a few more')? Without a named list, whether a given `depends on <NAME-12>` is refused or allowed can't be decided from the plan."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-093.1",
+        "XE-093.3"
+      ],
+      "question": "Does a line that begins with a Markdown link whose text is x or empty, such as `[x](url)` or `[](url)`, count as a checklist line (refused under criterion 1) or as a Markdown link (allowed under criterion 3)?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-093.1"
+      ],
+      "question": "Is the checklist marker matched case-insensitively, so that `[X]` is refused? Criterion 2 says 'in any case' and criterion 1 doesn't."
+    }
+  ]
 }
