@@ -73,7 +73,7 @@ An abstract is published text, or a summary of a page the script read, which sta
 
 Confirm with the user, then run each `insert-NNN.sql` in the output folder, in order and unchanged,
 through the Supabase connector's `execute_sql`. Each returns the citation keys it wrote. Running one
-again updates the same rows and never erases an abstract.
+again updates the same rows. It never erases an abstract, or replaces a published one with a summary.
 
 ## Step 5: Upload to Google Drive
 

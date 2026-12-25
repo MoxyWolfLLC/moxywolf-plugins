@@ -376,19 +376,22 @@ COLUMNS = {"citation_key": "text", "entry_type": "text", "title": "text", "autho
 
 def insert_sql(rows: list[dict], library_id: int) -> str:
     """One statement. The rows travel as one dollar-quoted JSON value, so no title or abstract can
-    break out of it. A re-import never erases an abstract that's already there."""
+    break out of it. A re-import never erases an abstract that's already there, and
+    a model's summary only fills an empty one or replaces another summary."""
     data = json.dumps(rows, ensure_ascii=False).replace("\\u0000", "")
     tag = "$rows$"
     while tag in data:
         tag = tag[:-1] + "x$"
     names = ", ".join(COLUMNS)
+    better = ("EXCLUDED.abstract IS NOT NULL AND (EXCLUDED.abstract NOT LIKE '[AI-generated]%'\n"
+              "    OR COALESCE(btrim(citations.abstract), '') = '' OR citations.abstract LIKE '[AI-generated]%')")
     return (f"INSERT INTO citations (library_id, {names})\n"
             f"SELECT {library_id}, {names} FROM jsonb_to_recordset({tag}{data}{tag}::jsonb)\n"
             f"  AS r({', '.join(f'{n} {t}' for n, t in COLUMNS.items())})\n"
             "ON CONFLICT (library_id, citation_key) DO UPDATE SET\n"
-            "  abstract = COALESCE(EXCLUDED.abstract, citations.abstract),\n"
-            "  metadata = COALESCE(citations.metadata, '{}'::jsonb) || CASE WHEN EXCLUDED.abstract IS NULL\n"
-            "    THEN '{}'::jsonb ELSE EXCLUDED.metadata END,\n"
+            f"  abstract = CASE WHEN {better}\n    THEN EXCLUDED.abstract ELSE citations.abstract END,\n"
+            f"  metadata = COALESCE(citations.metadata, '{{}}'::jsonb) || CASE WHEN {better}\n"
+            "    THEN EXCLUDED.metadata ELSE '{}'::jsonb END,\n"
             "  updated_at = now()\nRETURNING citation_key;\n")
 
 
