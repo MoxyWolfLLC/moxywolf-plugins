@@ -338,12 +338,17 @@ class Ticket(unittest.TestCase):
     def test_a_checklist_or_a_named_dependency_is_refused_and_a_plain_description_is_not(self):
         for tool in TOOLS["ticket"]:
             made = lambda said: fire(event(tool, "ticket", said, ""))  # noqa: E731, B023
-            for bad in ("- [x] Write it", "1. [ ] Write it", "[] Write it", "This depends on MOXY-12.", "Blocked by: [MOXY-12](https://x.test)",
+            text = lambda *said: {"type": "doc", "content": [{"type": "paragraph", "content": [  # noqa: E731
+                s if isinstance(s, dict) else {"type": "text", "text": s} for s in said]}]}
+            card = {"type": "inlineCard", "attrs": {"url": "https://x.test/browse/MOXY-12"}}
+            for bad in ("- [ ]", "depends on: **MOXY-12**", "Blocked by:\n- MOXY-12", "DEPENDS ON https://x.test/browse/MOXY-12",
+                        text("It depends on ", {"type": "text", "text": "MOXY-12", "marks": [{"type": "strong"}]}), text("Blocked by ", card),
+                        text("Steps", {"type": "hardBreak"}, "[ ] Write it"), json.dumps(text("Blocked by MOXY-12")), "- [x] Write it", "1. [ ] Write it", "[] Write it", "This depends on MOXY-12.", "Blocked by: [MOXY-12](https://x.test)",
                         {"type": "doc", "content": [{"type": "taskList", "content": [{"type": "taskItem", "attrs": {"state": "TODO"}}]}]}):
                 said = made(bad)
                 self.assertIn(self.RULE, said, (tool, bad))
                 self.assertIn("a real Subtask of the ticket, and each dependency a Blocks link", said)
-            for ok in ("- [The plan](https://x.test)\n- Write it", "It depends on the weather.", "Set `items[0]` first.", "", None,
+            for ok in ("- [The plan](https://x.test)\n- Write it", "It depends on the weather.", "It depends on UTF-8 and SHA-256.", "- [x](https://x.test) is the plan", text("See ", card), "Set `items[0]` first.", "", None,
                        {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Write it"}]}]}):
                 self.assertNotIn(self.RULE, made(ok), (tool, ok))
 
