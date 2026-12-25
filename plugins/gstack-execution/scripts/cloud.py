@@ -713,8 +713,12 @@ def settle_one(runs, folder, item, got, d):
             charge(ledger, flight["usd"])
             result = {"outcome": "error", "note": "the review didn't report", "review_id": None}
         else:
+            calls = [json.loads(x) for x in (got / "ledger.jsonl").read_text().splitlines()]
+            priced = [x for x in calls if x["cost"] is not None]
             with open(ledger, "a") as f:
-                f.write((got / "ledger.jsonl").read_text())
+                f.writelines(json.dumps(x) + "\n" for x in priced)
+            if len(priced) < len(calls):                 # an answer that never came may still be billed: keep the rest of what was held for it
+                charge(ledger, max(Decimal(0), Decimal(flight["usd"]) - sum(Decimal(str(x["cost"])) for x in priced)))
             shutil.rmtree(folder / "reviews", ignore_errors=True)
             shutil.copytree(got / "reviews", folder / "reviews")
         if result["review_id"]:

@@ -45,6 +45,7 @@ $40
 PLAN = "# Plan\n\n1. Greet\n   - Says hello.\n2. Part\n   - Says goodbye.\n"
 # git's background maintenance writes into a repository a test is deleting
 os.environ.update(GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false", GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
+REAL_TOOL = cloud.tool
 KEY = Path(tempfile.mkdtemp())
 subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=t", "-days", "2",
                 "-keyout", str(KEY / "k.pem"), "-out", str(KEY / "c.pem")], check=True, capture_output=True)
@@ -92,7 +93,7 @@ class World:
         self.github_down, self.at_start, self.kinds, self.open, self.asked = False, ["t1"], {}, [], []
         self.passing, self.envelope, self.holdout, self.reviews = ["t1"], [], "passed", ["no_blocking_findings"]
         self.pulls, self.merged, self.told, self.dispatched, self.checks, self.release_rc = [], [], [], 0, [], 0
-        self.n, self.statuses, self.rules = 0, [], []
+        self.n, self.statuses, self.rules, self.unpriced = 0, [], [], False
 
     # stand-ins
     def clone(self, repo, dest, permissions):
@@ -123,6 +124,10 @@ class World:
 
     def tool(self, *args, env=None, cwd=None):
         ok = subprocess.CompletedProcess(args, 0, "", "")
+        if args[0] == "packet_coverage.mjs":                 # the real one: it needs no key when every criterion is word for word
+            r = REAL_TOOL(*args, env=env, cwd=cwd)
+            assert r.returncode == 0 and "0 input tokens" in r.stdout, r.stdout + r.stderr
+            return r
         if args[0] != "peer_review.py":
             return ok
         reviews = Path(env["GSTACK_PEER_REVIEW_DIR"])
@@ -143,6 +148,8 @@ class World:
                                           review=args[2], criterion=row["criterion"], root=reviews)
             with open(env["GSTACK_GOAL_LEDGER"], "a") as f:
                 f.write('{"provider": "aigateway", "cost": "2", "transport": "aigateway"}\n')
+                if self.unpriced:                                     # what goal_spend.record writes when no answer came
+                    f.write('{"provider": "aigateway", "cost": null, "transport": "aigateway"}\n')
             return subprocess.CompletedProcess(args, 0 if s["outcome"] in cloud.CLEAN else 1, "", "")     # as peer_review.py does
         elif args[1] == "release":
             assert (reviews / args[2] / "state.json").is_file() and reviews.is_absolute()
@@ -298,6 +305,13 @@ class Cloud(unittest.TestCase):
             said = (self.w.t / "results/0/result.json").read_text() + json.dumps(self.w.state()) + json.dumps(self.w.told)
             self.assertIn("the sealed test didn't run", said)
             self.assertNotIn("SECRET", said)
+
+    def test_a_review_call_that_came_back_without_a_price_keeps_what_was_held_for_it(self):
+        self.built()
+        self.w.unpriced = True
+        self.w.tick()
+        self.assertEqual(self.w.state()["phase"], "holdout")
+        self.assertEqual(self.w.spent(), 1.5 + 1.5 + 8)      # the 2 it reported, and the rest of the review's 8
 
     def test_a_killed_review_uses_up_one_of_the_nine_rounds(self):
         self.built()
