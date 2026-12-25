@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "7782444ed92241cab85cc4941bf1c5cc",
+  "review_id": "c904ffa3b7bb4d239d4d74c981671484",
   "doc": "DESIGN.md",
   "item": "XE-093",
-  "scope_sha256": "80b8e301ebe0a0f2e7e668796af46b19814195eaec880182f6f6a80d6ffc0914",
-  "reviewed_at": "2026-12-25T03:34:01+00:00",
+  "scope_sha256": "3645cb57cb784d6f5eec9d29addf9610bd100e74a018f24e8cc58b9037f98f23",
+  "reviewed_at": "2026-12-25T03:46:49+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 1973,
+      "output_tokens": 2421,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 8681,
+      "cache_creation_input_tokens": 8848,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8681,
+        "ephemeral_5m_input_tokens": 8848,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 8681,
-      "cache_creation_input_tokens": 2013,
+      "cache_read_input_tokens": 8848,
+      "cache_creation_input_tokens": 2461,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 2013,
+        "ephemeral_5m_input_tokens": 2461,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 10897,
-      "output_tokens": 2415,
+      "input_tokens": 11311,
+      "output_tokens": 2028,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,29 +45,29 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 496,
-      "cache_read_input_tokens": 10694,
-      "cache_creation_input_tokens": 92,
+      "output_tokens": 413,
+      "cache_read_input_tokens": 11309,
+      "cache_creation_input_tokens": 165,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 92,
+        "ephemeral_5m_input_tokens": 165,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 19375,
-    "write": 10786
+    "read": 20157,
+    "write": 11474
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "XE-093.2",
-        "XE-093 Links introduced"
+        "XE-093 Complexity (Protected paths)",
+        "The pre-merge gate is GitHub's, sized to the stakes"
       ],
-      "question": "In Jira's document format, are the text nodes joined without separators before the check, so that 'depends on' in one node followed by a link card in the next counts as 'followed directly' by a key or ticket link? Or does a node boundary break the match?"
+      "question": "Where does the hook script that reads the ticket live? If it is in a hooks/ directory it is a CODEOWNERS path, so the claim that it 'isn't a protected file' is false and the change needs Dorian's approving review beyond the matcher edit. Decide the script's location, or state that it is owned."
     }
   ]
 }
