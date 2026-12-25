@@ -4,6 +4,7 @@ containers are stand-ins; everything the runner decides by itself is not."""
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -115,6 +116,8 @@ class World:
         if holdout_file:
             assert Path(holdout_file).read_text() == "SEALED = 1\n"
             got["holdout"] = {"result": self.holdout, "detail": "SECRET"}
+            if self.holdout == "crashed":
+                return {"tests": {}, "holdout": None, "envelope": None, "head": head, "error": "timed out; stderr: SECRET"}
         got["passed"] = self.passing == ["t1", "t2"] and not self.envelope and self.holdout == "passed"
         return got
 
@@ -149,7 +152,8 @@ class World:
             if path.endswith("/dispatches"):
                 self.dispatched += 1
             elif "/issues" in path and method == "GET":
-                return list(self.told)
+                page = int(path.rsplit("=", 1)[1])               # two a page, so a second page exists
+                return self.told[::-1][2 * page - 2:2 * page]
             elif path.endswith("/issues"):
                 if self.github_down:
                     raise OSError("no answer")
@@ -276,6 +280,53 @@ class Cloud(unittest.TestCase):
         self.assertNotIn("SECRET", json.dumps(s) + json.dumps(self.w.told))
         with self.assertRaises(SystemExit):
             self.w.tick(resume="Acme/app/g")
+
+    def test_a_sealed_test_that_could_not_run_says_so_in_fixed_words(self):
+        self.built()
+        self.w.tick()
+        for how in ("crashed", "did_not_report"):
+            self.w.holdout = how
+            self.w.tick()
+            said = (self.w.t / "results/0/result.json").read_text() + json.dumps(self.w.state()) + json.dumps(self.w.told)
+            self.assertIn("the sealed test didn't run", said)
+            self.assertNotIn("SECRET", said)
+
+    def test_a_killed_review_uses_up_one_of_the_nine_rounds(self):
+        self.built()
+        d = self.w.runs()
+        cloud.write(d / "Acme__app/g/state.json", {**self.w.state(), "rounds": 8})
+        cloud.save(d, "earlier rounds")
+        self.assertEqual(self.w.tick(upto="plan")["review"], [0])
+        self.assertEqual(self.w.tick(upto="plan")["review"], [])
+        self.assertEqual((self.w.state()["phase"], self.w.state()["rounds"]), ("blocked", 9))
+
+    def test_the_issue_a_dead_run_wrote_is_found_on_a_later_page(self):
+        self.w.tick()
+        self.w.approved = False
+        self.w.tick()
+        st = self.w.state()
+        self.w.told += [{"number": n, "body": "another"} for n in (7, 8, 9)]     # newest first, so ours is on page two
+        body = self.w.told[0]["body"]
+        st["notices"] = [{"title": "Stopped: g", "body": body, "close": False}]
+        cloud.notify(st)
+        self.assertEqual((len(self.w.told), st["notices"]), (4, []))
+
+    def test_a_step_may_spend_what_the_providers_own_budget_and_a_raise_leave(self):
+        ledger = self.w.t / "l"
+        ledger.write_text('{"provider": "aigateway", "cost": "4", "transport": "aigateway"}\n')
+
+        def left(budget, raised=()):
+            Path(f"{ledger}.raises").write_text("".join(json.dumps(r) + "\n" for r in raised))
+            brief = re.sub(r"(## Provider budgets\n\n?).*", lambda m: m[1] + budget, GOAL)
+            brief = re.sub(r"(## Spend cap\n\n?).*", lambda m: m[1] + "$20", brief)
+            return cloud.allowance("build", ledger, brief)
+        self.assertEqual(left("- aigateway: $20"), 12)
+        self.assertEqual(left("- aigateway: $10"), 4)                            # the provider's budget is the nearer one
+        self.assertEqual(left("- openrouter: $10"), 4)                           # a goal from before the move
+        self.assertEqual(left("- aigateway: $10", [{"provider": "aigateway", "by": "5"}]), 8)
+        self.assertEqual(left("- openrouter: $10", [{"provider": "aigateway", "by": "5"}]), 8)
+        self.assertEqual(left("- aigateway: $10", [{"provider": "aigateway", "refused": "no"}]), 4)
+        self.assertIsNone(left("- other: $20"))
 
     def test_a_killed_run_is_charged_and_counted_and_the_next_one_carries_on(self):
         self.w.tick()

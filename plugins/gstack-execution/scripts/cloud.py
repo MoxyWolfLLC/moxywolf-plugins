@@ -159,9 +159,14 @@ def allowance(phase, ledger, brief):
     """What this step may spend: its own ceiling, or what's left below the goal's 80% stop. None: too little is left to start it."""
     if phase not in STEP_USD:
         return Decimal(0)
-    _, cap, _ = goal_spend.limits(brief)
+    budgets, cap, _ = goal_spend.limits(brief)
     _, _, totals = goal_spend.status(ledger, brief)
-    left = min(cap * goal_spend.STOP_AT, GOAL_CAP) - Decimal(totals.get("total", "0"))
+    mine = "openrouter" if "aigateway" not in budgets and "openrouter" in budgets else "aigateway"   # as goal_spend.status reads it (XE-089)
+    raised = [(r["provider"], Decimal(r["by"])) for r in goal_spend.raises(ledger) if "by" in r]
+    cap += sum(by for _, by in raised)
+    budget = budgets.get(mine, Decimal(0)) + sum(by for p, by in raised if p in (mine, "aigateway"))
+    left = min(min(cap * goal_spend.STOP_AT, GOAL_CAP) - Decimal(totals.get("total", "0")),
+               budget * goal_spend.STOP_AT - Decimal(totals.get("spent", {}).get(mine, "0")))
     return min(STEP_USD[phase], left) if left >= STEP_MIN_USD[phase] else None
 
 
@@ -187,6 +192,8 @@ def recover(st, ledger):
             charge(ledger, dead["usd"])
         st["minutes"] += min(dead["max"], max(1, int(time.time() - dead["at"]) // 60))
         st["attempts"] += 1
+        if st["phase"] == "review":
+            st["rounds"] = st.get("rounds", 0) + 1       # it may have been read by the reviewers, so it counts as a round
         st["feedback"] = "the last run ended before it reported\n" + str(st.get("feedback") or "")
 
 
@@ -516,10 +523,12 @@ def holdout(work, i, out):
         Path(t, "key.pem").unlink()
         got = {} if r.returncode else goal_local.check(d, item["goal"], item["head"], f"{t}/holdout.py", base="origin/main")
     said = (got.get("holdout") or {}).get("result")
-    # the sealed test's own words stay here: neither the log nor the record says more than passed or failed
+    # the sealed test's own words stay here: neither the log nor the record holds more than one of these fixed answers
     result = "passed" if got.get("passed") else "failed" if said == "failed" else "error"
-    write(Path(out, "result.json"), {"result": result, "head": item["head"], "why": "it couldn't be decrypted" if r.returncode else
-                                     str(got.get("error") or f"holdout {said}")[:300] if result == "error" else ""})
+    write(Path(out, "result.json"), {"result": result, "head": item["head"], "why": "" if result != "error" else
+                                     "it couldn't be decrypted" if r.returncode else
+                                     {"passed": "a goal test or the envelope failed beside it", "refused": "it isn't the file holdout.sha256 names",
+                                      "did_not_report": "its container didn't report"}.get(said, "the checks around it couldn't run")})
     print(f"holdout: {result}")
 
 
@@ -550,7 +559,9 @@ def notify(st):
     home = os.environ.get("GITHUB_REPOSITORY")
     try:
         call = watch.rest(os.environ["RUNS_TOKEN"])
-        there = call("GET", f"repos/{home}/issues?state=all&per_page=100")
+        there, page = [], 1
+        while got := call("GET", f"repos/{home}/issues?state=all&per_page=100&page={page}"):
+            there, page = there + got, page + 1
         while st["notices"]:
             note = st["notices"][0]
             mark = note["body"].rsplit("\n", 1)[1]
