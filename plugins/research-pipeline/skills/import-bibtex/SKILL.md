@@ -10,7 +10,7 @@ description: >
   to import academic references from a BibTeX file into the research pipeline. Also trigger
   when a .bib file is uploaded or when the user mentions BibTeX in the context of getting
   started with the research pipeline.
-version: 0.1.0
+version: 0.2.0
 ---
 
 # Import BibTeX
@@ -51,157 +51,50 @@ SELECT id, name FROM research_libraries ORDER BY created_at DESC
 
 Store the `library_id` for all subsequent operations.
 
-## Step 3: Parse BibTeX
+## Step 3: Run the Import Script
 
-Use the bundled parser script at `references/bibtex-parser.py`:
-
-```bash
-python3 ${CLAUDE_PLUGIN_ROOT}/skills/research-pipeline/references/bibtex-parser.py /path/to/input.bib /tmp/parsed_citations.json
-```
-
-Or parse inline if the file is small (<50 entries):
-
-Split the content on `@type{` patterns. For each entry extract:
-- `citation_key` — the key after `@type{`
-- `entry_type` — article, misc, inproceedings, etc.
-- `title`, `authors`, `year`, `journal`, `abstract`, `doi`, `arxiv_id`, `url`
-- `bibtex_raw` — the original entry text
-
-Deduplicate by `citation_key + abstract` signature. Report to the user:
-"Found [X] entries, [Y] unique after deduplication, [Z] already have abstracts."
-
-## Step 4: Enrich Missing Abstracts
-
-For entries without meaningful abstracts (empty, placeholder text, or missing entirely):
-
-### Batch Strategy
-
-Group entries into batches of 10-15 for efficient LLM processing. For each batch,
-build one job in a `bibtex-enrich-jobs.json` array — one job per batch, each with
-a unique `id` like `"batch-001"`. Then dispatch all batches in parallel via
-Council's helper:
+One script parses the file, removes duplicates, fills in missing abstracts and writes the SQL and the
+annotated bibliography. Don't do any of that by hand.
 
 ```bash
-python3 "${COUNCIL_PLUGIN}/scripts/gateway_dispatch.py" \
-    --jobs "${WORKSPACE_OUTPUTS}/bibtex-${LIBRARY_ID}/enrich-jobs.json" \
-    --out  "${WORKSPACE_OUTPUTS}/bibtex-${LIBRARY_ID}/enriched" \
-    --timeout 180
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/import_bibtex.py" /path/to/refs.bib \
+    --library-id {library_id} --library-name "{library_name}" \
+    --out "${WORKSPACE_OUTPUTS}/bibtex-{library_id}" \
+    --dispatcher "${COUNCIL_PLUGIN}/scripts/gateway_dispatch.py"
 ```
 
-Each job shape:
+Without a gateway key or Council, leave out `--dispatcher`: abstracts then come only from CrossRef,
+OpenAlex and arXiv.
 
-```json
-{
-  "id": "batch-001",
-  "model": "google/gemini-3.1-pro-preview",
-  "messages": [
-    {"role": "system", "content": "...enrichment prompt..."},
-    {"role": "user", "content": "...batch of entries as JSON..."}
-  ],
-  "temperature": 0.2,
-  "max_tokens": 4000
-}
-```
+An abstract is published text, or a summary of a page the script read, which starts with
+`[AI-generated]`. When neither can be found it stays empty. Never write one from the title alone.
 
-Read each `enriched/batch-XXX.json` back, extract `response.choices[0].message.content`,
-parse the JSON output, and update Supabase.
+## Step 4: Insert into Supabase
 
-**Lightweight fallback (no API key, or LLM optional):**
+Confirm with the user, then run each `insert-NNN.sql` in the output folder, in order and unchanged,
+through the Supabase connector's `execute_sql`. Each returns the citation keys it wrote. Running one
+again updates the same rows and never erases an abstract.
 
-For each entry missing an abstract:
-1. Check if it has a DOI or URL
-2. If DOI exists, fetch metadata from CrossRef directly via `WebFetch` or `curl`:
-   `https://api.crossref.org/works/{doi}` — returns an abstract field when available
-3. If no API abstract is available, leave the abstract blank rather than fabricate
+## Step 5: Upload to Google Drive
 
-### Enrichment Prompt
+Upload `bibliography.md` from the output folder to the user's preferred folder. Keep the link.
 
-For each batch sent to the LLM:
+## Step 6: Summary Report
 
-```
-You are processing BibTeX entries that need abstracts. For each entry:
-
-1. If a meaningful abstract exists, preserve it exactly
-2. If the abstract is missing or placeholder text:
-   a. If a DOI or URL is provided, describe what the paper likely covers based on
-      the title, authors, journal, and year
-   b. Generate a 2-4 sentence academic abstract that:
-      - States the central aim or problem
-      - Synthesizes likely main arguments or methods
-      - Highlights potential implications
-   c. Mark generated abstracts with [AI-generated] prefix
-
-Output each entry as JSON with fields: citation_key, abstract, abstract_source
-where abstract_source is "original", "crossref", or "generated"
-```
-
-## Step 5: Insert into Supabase
-
-For each parsed and enriched citation, insert into the `citations` table:
-
-```sql
-INSERT INTO citations (
-  library_id, citation_key, entry_type, title, authors, year,
-  journal, abstract, doi, arxiv_id, url, bibtex_raw,
-  verification_status, source
-) VALUES (
-  {library_id}, '{citation_key}', '{entry_type}', '{title}', '{authors}',
-  {year}, '{journal}', '{abstract}', '{doi}', '{arxiv_id}', '{url}',
-  '{bibtex_raw}', 'unverified', 'bibtex_import'
-)
-ON CONFLICT (library_id, citation_key) DO UPDATE SET
-  abstract = EXCLUDED.abstract,
-  updated_at = now()
-```
-
-Use `ON CONFLICT ... DO UPDATE` so re-imports update abstracts without creating duplicates.
-
-Process in batches of 50 for efficiency.
-
-## Step 6: Upload to Google Drive
-
-Generate an annotated bibliography markdown file:
-
-```markdown
-# Annotated Bibliography: {library_name}
-Generated: {date}
-Total citations: {count}
-
-## Citations
-
-### {citation_key_1}
-**{title}** ({year})
-{authors}
-*{journal}*
-DOI: {doi}
-
-{abstract}
-
----
-
-### {citation_key_2}
-...
-```
-
-Upload to Google Drive in the user's preferred folder.
-Store the Google Drive link.
-
-## Step 7: Summary Report
-
-Present the final results:
+Present the counts in `summary.json`:
 
 ```
 BibTeX Import Complete
 ══════════════════════
 
 Library: {name} (ID: {library_id})
-Total entries parsed:    {total}
-Duplicates removed:      {dupes}
 Citations inserted:      {inserted}
-  ├─ With original abstracts:  {original_count}
-  ├─ Abstracts from CrossRef:  {crossref_count}
-  ├─ AI-generated abstracts:   {generated_count}
-  └─ No abstract available:    {no_abstract_count}
+Repeated keys merged:    {dupes}
+Entries skipped:         {skipped}
+  ├─ With original abstracts:        {original}
+  ├─ From CrossRef, OpenAlex, arXiv: {crossref + openalex + arxiv}
+  ├─ AI summaries of a page:         {generated}
+  └─ No abstract available:          {none}
 
 Annotated Bibliography: {google_drive_link}
 
@@ -211,22 +104,9 @@ Next steps:
   → "Synthesize my research" — build thematic maps + perspective
 ```
 
-## Handling Large Files (200+ entries)
+## When Something Fails
 
-For large BibTeX files:
-1. Parse all entries first (this is fast, no LLM needed)
-2. Insert all entries into Supabase immediately with whatever abstracts exist
-3. Then enrich missing abstracts in background batches
-4. Update Supabase as each batch completes
-
-This way the user has their library available immediately and can start synthesis
-while enrichment continues.
-
-## Error Handling
-
-- If a BibTeX entry can't be parsed (malformed braces, etc.), skip it and log the
-  citation key in a "skipped entries" list
-- If AI Gateway/Gemini is unavailable, insert entries without enrichment and mark
-  them for later processing
-- If Supabase insert fails for a specific entry, log it and continue with the rest
-- Always report what worked and what didn't at the end
+- `skipped_entries` in `summary.json` lists entries with no readable citation key. Show them to the user.
+- `notes` says, per citation, why an abstract is missing. A DOI "titled" something else points at another
+  paper: tell the user, because the DOI is probably wrong.
+- If an insert fails, report the file and the error, and go on with the rest.
