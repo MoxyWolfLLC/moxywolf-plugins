@@ -4943,13 +4943,13 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Acceptance criteria**
 
-1. The hook refuses a ticket created or edited through a Jira connector whose description has a checklist line (`[ ]`, `[]` or `[x]` at the start of a line, with or without a list mark) or a task item in Jira's document format.
+1. The hook refuses a ticket created or edited through a Jira connector whose description has a checklist line (`[ ]`, `[]`, `[x]` or `[X]` at the start of a line, with or without a list mark, then a space or the line's end, so `[x](url)` is a link and not a checklist) or a task item in Jira's document format.
 2. The hook refuses one whose description says `depends on` or `blocked by`, in any case, followed directly by a ticket key such as `ABC-12`, or by a link to it.
 3. A description with context, plain acceptance bullets and a Markdown link goes through, and so does an edit that doesn't send a description.
 4. The refusal says to use a subtask for each step and a Blocks link for each dependency.
 5. The rule is `enforced`, and its test failed before the change.
 
-**Limits:** the check reads words, so a dependency without a ticket key, with words before the key, or in another wording, gets through, and a name shaped like a key is refused; `UTF-8` and a few more such names are let through. Whether the ticket has Context, Acceptance and Notes stays judgment. A ticket written through Jira's website, its REST interface or a connector with other tool names isn't seen.
+**Limits:** the check reads words, so a dependency without a ticket key, with words before the key, or in another wording, gets through, and a name shaped like a key is refused; names that start `UTF-`, `SHA-`, `AES-`, `ISO-`, `RFC-` or `GPT-` are let through. Whether the ticket has Context, Acceptance and Notes stays judgment. A ticket written through Jira's website, its REST interface or a connector with other tool names isn't seen.
 
 **Not in this item:** any change to tickets already on the board.
 
