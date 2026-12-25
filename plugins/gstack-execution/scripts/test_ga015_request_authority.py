@@ -105,7 +105,7 @@ class Covers(Fixture):
                           (CI.replace("ubuntu-latest", "our-mac"), "our-mac"),
                           (CI.replace("ubuntu-latest", "[our-mac]"), "our-mac"),
                           (CI.replace("ubuntu-latest", "\n      group: ours"), "group"),
-                          *((CI.replace("ubuntu-latest", ours), ours) for ours in ("ubuntu-private", "ubuntu-99.04", "ubuntu-latest-arm", "windows-2099",
+                          *((CI.replace("ubuntu-latest", ours), " ".join(ours.split())) for ours in ("ubuntu-private", "ubuntu-99.04", "ubuntu-latest-arm", "windows-2099",
                                                                                  "macos-99", "macos-15-ours", "'-ubuntu-latest'", '" ubuntu-latest"', "'[ubuntu-latest]'",
                                                                                  "-ubuntu-latest", "ubuntu-latest\n      ours", "ubuntu-latest\n      -ours",
                                                                                  "'-${{ matrix.os }}'", "'ubuntu-latest\"")),
@@ -141,6 +141,8 @@ class Covers(Fixture):
                               ("a job no longer limits itself", jobs("write", "", own("read")), jobs("write", "", "")),
                               ("a new job takes the top's right", jobs("write", "", own("read")), jobs("write", "", own("read")) + "  c:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm test\n"),
                               ("a printed right became a real one", jobs("read", "", "").replace("npm test", "echo contents: write"), jobs("read", own("write"), "")),
+                              ("another runner of ours, in a list", CI.replace("ubuntu-latest", "\n      - our-mac\n      - small"), CI.replace("ubuntu-latest", "\n      - our-mac\n      - vault")),
+                              ("another runner of ours, in a group", CI.replace("ubuntu-latest", "\n      group: a\n      labels: x"), CI.replace("ubuntu-latest", "\n      group: a\n      labels: y")),
                               ("jobs on one line can't be told apart", jobs("write", "", ""), flow)):
             with self.subTest(why):
                 self.setUp()

@@ -328,9 +328,14 @@ def asked_of(f):
 # ponytail: GitHub's list as its docs gave it on 2026-12-24 (supported-github-runners, larger-runners-table); a label
 # it adds later is refused until it's added here.
 HOSTED = r"""(?:ubuntu-(?:latest|slim|(?:22|24|26)\.04(?:-arm)?)|windows-(?:latest|2022|2025(?:-vs2026)?|11(?:-vs2026)?-arm)|xcode-27-xlarge|macos-(?:latest(?:-x?large)?|(?:15|26)(?:-(?:intel|x?large))?))"""
-RIGHTS = re.compile(r"""[\w-]+["']?\s*:\s*(?:[|>][-+\d]*\s+)?["']?write(?:-all)?\b|\bpull_request_target\b|\bworkflow_run\b|\bself-hosted\b
+# The ways one runner of GitHub's may be written: a label or an expression, quoted or not, alone, in [ ], or as the one
+# item of a list, with a new key or nothing after it. Any other text is a runner of ours.
+_LABEL = r"""(?P<q>["']?)(?:\$\{\{(?:(?!\}\}).)*\}\}|""" + HOSTED + r""")(?P=q)"""
+GITHUBS = (r"""(?:[ \t]*\[[ \t]*""" + _LABEL.replace("q>", "q1>").replace("=q", "=q1") + r"""[ \t]*\]|(?:[ \t]+|\s*\n[ \t]+(?:-[ \t]+)?)""" + _LABEL
+            + r""")[ \t]*(?:\Z|\n\s*(?:\Z|["']?[\w-]+["']?\s*:(?:\s|$)))""")
+RIGHTS = re.compile(r"""[\w-]+["']?\s*:\s*(?:[|>][-+\d]*\s+)?["']?(?i:write)(?:-all)?\b|\bpull_request_target\b|\bworkflow_run\b|\bself-hosted\b
                         |[\w<-]+["']?\s*:\s+[&*!]\S*
-                        |\bruns-on["']?\s*:\s*(?![\["'\s-]*(?:\$\{\{(?:(?!\}\}).)*\}\}|""" + HOSTED + r""")["'\s]*\]?\s*$(?!\n\s*-))[^\n]*
+                        |\bruns-on["']?\s*:(?!""" + GITHUBS + r""")\s*[^\n]*
                         |\bsecrets\b(?!\s*\.\s*\w|["']?\s*:\s*(?:$|[#{]))|\\(?:x|u|U)[0-9a-fA-F]{2}|!![a-z]+
                         |^[^"\n]*(?:"[^"\n]*"[^"\n]*)*"[^"\n]*\\$""", re.X | re.M)
 LIVE = re.compile(r"\b(?:environment|env|target|name)\b[\s\"':=]*production\b|--prod\b|\bdeploy|\bdb push\b|\bpublish\b", re.I)
@@ -362,7 +367,11 @@ def _access(text):
     for m in RIGHTS.finditer(text):
         keys = [k for start, k in under if start <= m.start()][-1]
         a, z = text.rfind("\n", 0, m.start()) + 1, text.find("\n", m.end())
-        found[keys, " ".join(text[a:z if z >= 0 else None].split())] += 1
+        z = len(text) if z < 0 else z
+        if m[0].startswith("runs-on"):                   # its labels may be on the lines below
+            indent = re.match(r"[ \t]*", text[a:])[0]
+            z = m.end() + re.match(rf"[^\n]*(?:\n(?:[ \t]*$|{indent}(?:[ \t]|-\s)[^\n]*))*", text[m.end():], re.M).end()
+        found[keys, " ".join(text[a:z].split())] += 1
     for (keys, line), n in list(found.items()):
         if keys[0:1] == ("permissions",):
             found.update({(("jobs", j) + keys, line): n for j in jobs - own})
