@@ -4939,12 +4939,12 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 - Protected paths: `plugins/gstack-execution/hooks/hooks.json`, one matcher made longer. It needs a code owner's approval on GitHub.
 - Interfaces: the rule files' `forbids` field takes one more value for `in`, `ticket`.
 
-**Links introduced:** the hook reads the ticket's description from the tool call: `description`, or else `description` inside `fields`. Markdown is read as it is. Jira's own document format, as an object or as its JSON, is read as the text of its nodes in order, a link card as its address and a task item as a checklist line. A call with no description has nothing to check and goes through.
+**Links introduced:** the hook reads the ticket's description from the tool call: `description`, or else `description` inside `fields`. Markdown is read as it is. Jira's own document format, as an object or as its JSON, is read as the text of its nodes in order, a link with its address, a link card as its address and a task item as a checklist line. A call with no description has nothing to check and goes through.
 
 **Acceptance criteria**
 
 1. The hook refuses a ticket created or edited through a Jira connector whose description has a checklist line (`[ ]`, `[]`, `[x]` or `[X]` at the start of a line, with or without a list mark, then a space or the line's end, so `[x](url)` is a link and not a checklist) or a task item in Jira's document format.
-2. The hook refuses one whose description says `depends on` or `blocked by`, in any case, followed directly by a ticket key such as `ABC-12`, or by a link to it.
+2. The hook refuses one whose description says `depends on` or `blocked by`, in any case, followed directly by a ticket key such as `ABC-12`, or by a link to the ticket, whatever the link's own words are.
 3. A description with context, plain acceptance bullets and a Markdown link goes through, and so does an edit that doesn't send a description.
 4. The refusal says to use a subtask for each step and a Blocks link for each dependency.
 5. The rule is `enforced`, and its test failed before the change.
