@@ -4928,7 +4928,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-093 – A Jira ticket with a checklist or a named dependency in its description is refused
 
-**Status:** done on merge of #NNN.
+**Status:** done on merge of #571.
 
 **Spec:** A standing rule says a ticket's steps are real subtasks and its dependencies are links, never text in the description. It was the last of five rules waiting for a check, left out of XE-092 because it changes a protected file. After this item the shared rule hook sees a ticket before a Jira connector writes it and refuses one that breaks the rule.
 
