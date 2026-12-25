@@ -16,7 +16,7 @@ summary of text this script fetched. When nothing can be fetched it stays empty.
 that can't be reached is kept and reported: /verify-citations needs it.
 
 A link is opened only at a public address the script checked. Behind a proxy the proxy picks the
-address, so links are left alone unless --trust-proxy says it refuses private ones itself.
+address, so nothing is looked up or opened unless --trust-proxy says it refuses private ones itself.
 
 Without --dispatcher no model is called and the page step is skipped.
 """
@@ -193,7 +193,6 @@ def has_abstract(citation: dict) -> bool:
 
 # --- fetching -----------------------------------------------------------------------------------
 
-API_HOSTS = ("api.crossref.org", "api.openalex.org", "export.arxiv.org")
 trust_proxy = False   # --trust-proxy
 
 
@@ -228,7 +227,7 @@ def check_url(url: str) -> None:
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ValueError("not a web address")
     proxied = through_proxy(url)
-    if proxied and not trust_proxy and parts.hostname not in API_HOSTS:
+    if proxied and not trust_proxy:
         raise ValueError("not opened: the proxy here picks the address, and --trust-proxy wasn't given")
     try:
         public_addresses(parts.hostname)
@@ -490,7 +489,7 @@ def main() -> int:
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--dispatcher", help="path to Council's gateway_dispatch.py")
     p.add_argument("--trust-proxy", action="store_true",
-                   help="open the entries' links through this network's proxy, which must itself refuse private addresses")
+                   help="open web addresses through this network's proxy, which must itself refuse private addresses")
     args = p.parse_args()
     global trust_proxy
     trust_proxy = args.trust_proxy

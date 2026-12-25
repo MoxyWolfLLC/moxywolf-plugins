@@ -66,8 +66,10 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/import_bibtex.py" /path/to/refs.bib \
 Without a gateway key or Council, leave out `--dispatcher`: abstracts then come only from CrossRef,
 OpenAlex and arXiv.
 
-Behind a proxy the script doesn't open the entries' links, and says so in `notes`. Add
-`--trust-proxy` only when you know that proxy refuses private network addresses.
+Behind a proxy (a cloud session usually is) the script looks nothing up and opens no links, and
+says so in `notes`. The proxy picks the address there, so the script can't check it. Add
+`--trust-proxy` when you know that proxy refuses private network addresses, or run the script on a
+computer without a proxy.
 
 An abstract is published text, or a summary of a page the script read, which starts with
 `[AI-generated]`. When neither can be found it stays empty. Never write one from the title alone.

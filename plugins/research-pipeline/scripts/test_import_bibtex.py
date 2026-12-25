@@ -195,13 +195,14 @@ assert "private" in refused(f"http://public.test:{port}/redirect") and hits == [
 # a name that turns private between the check and the connection
 answers[:] = [PUBLIC, "127.0.0.1"]
 assert "private" in refused(f"http://moving.test:{port}/moved") and not answers and len(hits) == 2
-# a proxy picks the address itself, so it has to be vouched for; the lookup services don't
+# a proxy picks the address itself, so it has to be vouched for, the lookup services included
 proxies["http"] = f"http://127.0.0.1:{port}"
 assert "--trust-proxy" in refused("http://public.test/x") and "--trust-proxy" in refused("http://gone.test/x") and len(hits) == 2
-assert ib.fetch("http://api.crossref.org/works/1")[1] == "read" and hits[-1] == "http://api.crossref.org/works/1"
-assert "--trust-proxy" in refused("http://api.crossref.org/redirect"), "a redirect is checked too"
+proxies["https"] = proxies["http"]
+for api in ("https://api.crossref.org/works/1", "https://api.openalex.org/works/1", "http://export.arxiv.org/api/query"):
+    assert "--trust-proxy" in refused(api) and len(hits) == 2
 ib.trust_proxy = True
-assert "private" in refused("http://api.crossref.org/redirect")
+assert "private" in refused("http://gone.test/redirect"), "a redirect is checked too"
 assert ib.fetch("http://gone.test/x")[1] == "read" and "private" in refused("http://127.0.0.1/x")
 
 print("test_import_bibtex: ok")
