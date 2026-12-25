@@ -83,6 +83,7 @@ SHELLS = ("Bash", "mcp__remote-devices__device_bash", "mcp__remote-devices__Desk
 MESSAGES = ("mcp__hearthbot__post_message", "mcp__hearthbot__edit_message", "mcp__hearthbot__post_widget",
             "SendUserMessage")
 CARDS = ("mcp__hearthbot__request_decision", "mcp__hearthbot__ask_decision")
+TICKETS = ("__createJiraIssue", "__editJiraIssue")   # XE-093: how the tool's name ends; the connector's name differs between sessions
 
 
 def parse(text):
@@ -154,7 +155,7 @@ def check(rules):
         if retired != words.startswith("retired:") or retired and not (RETIRED.fullmatch(words) and r.get(X + "status") == "prose-only"):
             say('a retired rule, and only one, is prose-only with the check `retired: "<the owner\'s words>" (<date>)`')
         f = r.get(X + "forbids")
-        if f and (f["in"] not in ("command", "file", "message") or not f["miss"] or not f["ok"] or r[X + "status"] == "prose-only"):
+        if f and (f["in"] not in ("command", "file", "message", "ticket") or not f["miss"] or not f["ok"] or r[X + "status"] == "prose-only"):
             say("forbids needs in, pattern, miss and ok, on an enforced rule or one reopened by a repeat")
     return bad
 
@@ -403,6 +404,41 @@ def wont_open(path):
         return str(e) or type(e).__name__
 
 
+def parsed(value):
+    """A field that a connector may take as an object or as that object's JSON."""
+    try:
+        return json.loads(value) if isinstance(value, str) and value.lstrip().startswith("{") else value
+    except ValueError:
+        return value
+
+
+def address(attrs, name):
+    """A link's address with nothing in it that Markdown would read as its end."""
+    return re.sub(r"[][()<>|\s]", "-", str((attrs or {}).get(name) or ""))
+
+
+def plain(node):
+    """XE-093: a description as text. It's Markdown already, or Jira's document format, a tree of nodes."""
+    if isinstance(node, list):   # bold in the middle of a link splits it into pieces with the same address: one link again
+        return re.sub(r"\]\(([^\s()]*)\)\[(?=[^][]*\]\(\1\))", "", "".join(map(plain, node)))
+    if not isinstance(node, dict):
+        return node if isinstance(node, str) else ""
+    kind = node.get("type")
+    if kind == "text":
+        to = [address(m.get("attrs"), "href") for m in node.get("marks") or () if m.get("type") == "link"]
+        said = node.get("text") or ""
+        label = re.sub(r"[][|\s]+", " ", said)
+        return f"[{label}]({to[0]})" if to else said
+    attrs = node.get("attrs") or {}
+    if kind == "inlineCard":
+        return f" {address(attrs, 'url')} "
+    if kind in ("blockCard", "embedCard"):
+        return f"\n{address(attrs, 'url')}\n"
+    if kind in ("mention", "emoji", "status", "date"):  # they sit in a line of words
+        return attrs.get("text") or "?"
+    return ("- [ ] " if kind == "taskItem" else "") + plain(node.get("content")) + "\n"
+
+
 # XE-092: a shell joins a line that ends in a backslash to the next one, but not in single quotes or a comment
 JOIN = re.compile(r"""'[^']*'|"(?:\\[\s\S]|[^"\\])*"|(?<![^\s;&|()])#[^\n]*|\\[\s\S]""")
 
@@ -435,6 +471,10 @@ def refused(rules, hook):
         kind, path, text = "message", "", "\n".join(" ".join([".", *s.split()]) for s in said if s).replace("?", ".")
     elif tool == "mcp__hearthbot__start_thread":   # `instructions` is written for the thread's Claude
         kind, path, text = "message", "", "\n\n".join(inp.get(k) or "" for k in ("title", "project_ack", "thread_ack"))
+    elif tool.endswith(TICKETS):
+        fields = parsed(inp.get("fields"))
+        said = plain([parsed(inp.get("description")), "\n", parsed(fields.get("description")) if isinstance(fields, dict) else ""])
+        kind, path, text = "ticket", "", re.sub(r"\r\n?", "\n", said)
     else:
         return []
     hits = []
