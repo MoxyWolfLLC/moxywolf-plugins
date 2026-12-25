@@ -342,7 +342,9 @@ class Ticket(unittest.TestCase):
                 s if isinstance(s, dict) else {"type": "text", "text": s} for s in said]}]}
             card = {"type": "inlineCard", "attrs": {"url": "https://x.test/browse/MOXY-12"}}
             link = lambda url, words="the blocker": {"type": "text", "text": words, "marks": [{"type": "strong"}, {"type": "link", "attrs": {"href": url}}]}  # noqa: E731
-            for bad in ("Depends on [the [upstream] blocker](https://x.test/browse/MOXY-12)", "Blocked by [the upstream | blocker](/browse/MOXY-12)",
+            for bad in ("Depends on [ MOXY-12 ]", "Depends on [" + "[a]" * 200 + "](https://x.test/browse/MOXY-12)", "It depends\non MOXY-12",
+                        {"type": "doc", "content": [text("Depends on"), {**card, "type": "blockCard"}, text("Context")]},
+                        text("Depends on", card, "and more"), "Depends on [the [upstream] blocker](https://x.test/browse/MOXY-12)", "Blocked by [the upstream | blocker](/browse/MOXY-12)",
                         text("Depends on ", link("https://x.test/browse/MOXY-12", "the [upstream] | blocker](x")), "Depends on **[`MOXY-12`]**", "Blocked by: _MOXY-12_",
                         "Depends on [MOXY-12 guide](https://x.test/guide)", "Depends on [the\nblocker](https://x.test/browse/MOXY-12)",
                         "Depends on [the blocker](https://x.test/browse/MOXY-12)", "Blocked by [the blocker|https://x.test/browse/MOXY-12]",
@@ -356,6 +358,7 @@ class Ticket(unittest.TestCase):
                 self.assertIn("a real Subtask of the ticket, and each dependency a Blocks link", said)
             for ok in ("- [The plan](https://x.test)\n- Write it", "It depends on the weather.", "It depends on UTF-8 and SHA-256.", "- [x](https://x.test) is the plan", text("See ", card), text("See ", link("https://x.test/browse/MOXY-12")),
                        text("It depends on ", link("https://x.test/plan")), "It depends on [the plan](https://x.test/plan) and [it](https://x.test/browse/MOXY-12).",
+                       text("It depends on ", {"type": "mention", "attrs": {"text": "@Lee"}}, " to close MOXY-12"), "It depends on [the plan](MOXY-12)",
                        "It depends on [the plan][1] and [it](https://x.test/browse/MOXY-12).",
                        "It depends on [the plan](https://x.test/plan),[it](https://x.test/browse/MOXY-12).",
                        "It depends on [the plan](https://x.test/plan). See [it](https://x.test/browse/MOXY-12).", "Set `items[0]` first.", "", None,
