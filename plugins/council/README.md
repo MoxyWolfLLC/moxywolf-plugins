@@ -215,6 +215,7 @@ The store is found on the workspace or Google Drive mount, or given with `--stor
 
 ## Version History
 
+- **0.27.1**: GA-015. The reserved categories no longer cover creating a secret, a reviewed migration with a checked backup, spending inside the monthly limits, or a merge the owner's request for the work covers. Test: `scripts/test_ask_gate.py`.
 - **0.27.0**: XE-090. Council runs on Vercel's AI Gateway instead of OpenRouter, with no OpenRouter fallback. `openrouter_dispatch.py` and `openrouter_key.py` are now `gateway_dispatch.py` and `gateway_key.py`, the key is `AI_GATEWAY_API_KEY` from the vault's `aigateway.env`, and saved `x-ai/` and `meta-llama/` model names still resolve. `load-openrouter-key.sh` is gone. Tests: `scripts/test_gateway_dispatch.py`.
 - **0.26.1**: XE-085. The `spend` category is a purchase or a cost past a limit the owner set, never another review round. `release` covers a merge with a review finding still open in place of a rounds exception. Test: `scripts/test_ask_gate.py`.
 - **0.26.0**: XE-086. The ask gate also runs on the project chat's decision card (`mcp__hearthbot__ask_decision`). Test: `scripts/test_ask_gate.py`.

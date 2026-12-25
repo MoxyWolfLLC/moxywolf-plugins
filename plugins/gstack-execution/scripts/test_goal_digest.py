@@ -2,12 +2,15 @@
 import json
 import os
 import sys
+import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import goal_run as gr  # noqa: E402
 import test_goal_run as tgr  # noqa: E402  its runner fixture
+import test_goal_spend as tgs  # noqa: E402
 
 VOTE = lambda model, role, choice: {"model": model, "role": role, "choice": choice, "reason": "because"}
 
@@ -18,6 +21,14 @@ class Digests(tgr.RunnerFixture):
 
     def escalations(self):
         return [m["trigger"] for m in self.msgs("escalation")]
+
+    def stop_nobody_can_raise(self):
+        """Spend at 80%, and a raise already refused (GA-015): from there it is the owner's to hear about."""
+        d = Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1")
+        (d / "spend.jsonl").write_text(json.dumps({"provider": "aigateway", "cost": "2.40", "transport": "aigateway"}) + "\n")
+        with tempfile.TemporaryDirectory() as t, unittest.mock.patch.dict(os.environ, tgs.standing(Path(t), limits=None)), \
+                self.assertRaisesRegex(gr.gs.Refused, "can't be read"):
+            gr.gs.raise_limit(d / "spend.jsonl", (d / "goal" / "GOAL.md").read_text(), "aigateway", "9", "1", "more")
 
     # ---- criterion 1 and 4: a digest per item, one at the end, and neither blocks ----
 
@@ -68,8 +79,7 @@ class Digests(tgr.RunnerFixture):
 
     def test_spend_at_eighty_percent_escalates(self):
         self.start()
-        Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1", "spend.jsonl").write_text(
-            json.dumps({"provider": "aigateway", "cost": "2.40", "transport": "aigateway"}) + "\n")
+        self.stop_nobody_can_raise()
         self.next()
         self.assertEqual(self.escalations(), ["spend"])
         self.assertIn("aigateway spent $2.40", self.msgs("escalation")[0]["text"])
@@ -118,24 +128,21 @@ class Digests(tgr.RunnerFixture):
     def test_spend_crossing_its_stop_inside_an_item_escalates_at_the_next_action(self):
         self.start()
         self.assertEqual(gr.act(self.repo, "g1", "review.send_code", "codex", self.envs, base="main")["allowed"], "review.send_code")
-        Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1", "spend.jsonl").write_text(
-            json.dumps({"provider": "aigateway", "cost": "2.40", "transport": "aigateway"}) + "\n")
+        self.stop_nobody_can_raise()
         with self.assertRaisesRegex(gr.Refused, "the run stopped"):
             gr.act(self.repo, "g1", "external.model_call", "openai/gpt-6-astra", self.envs, base="main")
         self.assertEqual((self.escalations(), gr.load("g1")["outcome"]), (["spend"], "stopped"))
 
     def test_a_call_that_crosses_the_stop_then_ends_the_item_still_escalates(self):
         self.start()
-        Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1", "spend.jsonl").write_text(
-            json.dumps({"provider": "aigateway", "cost": "2.40", "transport": "aigateway"}) + "\n")
+        self.stop_nobody_can_raise()
         gr.failed("g1", 1, "review_unavailable: the reviewer timed out")     # no act() or next() in between
         self.assertEqual(self.escalations(), ["spend"])
         self.assertEqual([m["trigger"] for m in gr.outbox("g1") if m["kind"] == "escalation"], ["spend"])
 
     def test_spend_escalates_once(self):
         self.start()
-        Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1", "spend.jsonl").write_text(
-            json.dumps({"provider": "aigateway", "cost": "2.40", "transport": "aigateway"}) + "\n")
+        self.stop_nobody_can_raise()
         self.next()                                                          # escalates, then ends the run
         self.assertEqual(self.escalations(), ["spend"])
 

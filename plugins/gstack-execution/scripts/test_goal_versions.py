@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -10,6 +11,7 @@ from unittest import mock
 import goal_run as gr
 import goal_versions as gv
 import test_goal_run as tgr
+import test_goal_spend as tgs
 
 DB = ("supabase-practice", "10", "test")
 
@@ -536,6 +538,11 @@ class Local(Fixture):
             with self.subTest(spent):
                 self.refused("spend reached its stop", spent=spent)
         self.refused("isn't an amount", spent="unknown")
+        with tempfile.TemporaryDirectory() as t, mock.patch.dict(os.environ, tgs.standing(Path(t))):   # GA-015
+            self.refused("past the .900 a month", spent="4", month_spent="899")
+            self.refused("raise the limit", spent="4")
+            self.restart(spent="4", month_spent="100")
+            return
         self.restart(spent="3.99")
 
     def test_a_merged_stage_and_a_deleted_tag_give_no_second_try(self):

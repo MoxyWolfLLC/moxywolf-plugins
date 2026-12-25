@@ -277,6 +277,20 @@ All 3 rounds in your plan are used. The one real fault is fixed.""",
         for r in self.card("Allow one more code review round for the sign-in part? (reserved: waiver)", ("Yes, one more round", "About $3.")):
             self.assertIn(rounds, r)
 
+    def test_a_question_about_a_work_limit_inside_the_months_is_refused(self):  # GA-015: the card of 2026-12-24
+        spend = "rules/spend-within-the-monthly-limits-without-asking-and-ask-past-them.md"
+        for bad in ("Raise the import's spending limit from $40 to $60? (reserved: spend)",
+                    "The reviews have cost $40.78 of $40. Can I raise the budget to $60? (reserved: spend)",
+                    "Please approve a higher limit for the import."):
+            self.assertIn(spend, self.post(bad), bad)
+        for r in self.card("Raise the import's limit to $60? (reserved: spend)", ("Raise it to $60", "I finish the review."), ("Stop", "It ends.")):
+            self.assertIn(spend, r)
+        for ok in ("I raised the import's limit from $40 to $60; $40.78 is spent and the review is running.",
+                   "This would pass the $900 monthly limit for Vercel. Raise the monthly limit to $1,000? (reserved: spend)",
+                   "There's no budget for this service. Set one at $50? (reserved: spend)",
+                   "Which page should show the upload limit? (reserved: design)"):
+            self.assertNotIn(spend, self.post(ok), ok)
+
     # XE-086: the same words reach the owner through other tools. No hook matched them, so nothing read them.
     CARDS = ("mcp__hearthbot__request_decision", "mcp__hearthbot__ask_decision")
 
@@ -297,7 +311,7 @@ All 3 rounds in your plan are used. The one real fault is fixed.""",
                 self.assertIn(self.PARK, r)
 
     def test_an_ordinary_card_goes_through(self):
-        for got in (self.card("Raise the limit for PR 12 to $20? (reserved: spend)"), self.card("Which one? Pick a layout. (escalated: 1a2b3c)", ("Flat?", "Why not?")),
+        for got in (self.card("Raise Vercel's monthly limit to $1,000? (reserved: spend)"), self.card("Which one? Pick a layout. (escalated: 1a2b3c)", ("Flat?", "Why not?")),
                     self.card("Approve PR 12, which changes a protected file? (reserved: release)", ("Approve", "I merge it after that.")),
                     self.card("Merge PR 12 with the finding open? (reserved: release) (escalated: 1a2b3c)", ("No", "It stays parked."))):
             self.assertEqual(got, ["", ""])
