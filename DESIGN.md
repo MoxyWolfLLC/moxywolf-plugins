@@ -4985,7 +4985,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-094 – research-pipeline imports BibTeX with its own script, not an n8n workflow
 
-**Status:** done on merge of #PRNUM. The Release Owner, 2026-12-25: "I will NEVER use n8n again" and "Replace n8n with our own code."
+**Status:** done on merge of #573. The Release Owner, 2026-12-25: "I will NEVER use n8n again" and "Replace n8n with our own code."
 
 **Spec:** research-pipeline ships an n8n workflow that takes a BibTeX file, fills in missing abstracts and loads the citations. `/import-bibtex` does the same job from instructions, and tells the model to write a missing abstract from the title. After this item one script does the work for both, and the workflow is deleted.
 
