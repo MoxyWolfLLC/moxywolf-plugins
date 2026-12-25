@@ -4897,7 +4897,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Status:** done on merge of #000.
 
-**Spec:** Five standing rules were marked as needing a check nobody had built, and three corrections the owner had made more than once had no test that replays the mistake. This item builds four of the five checks and all three replays. The fifth, on Jira tickets, needs the hook to be registered for Jira's tools in the protected `hooks.json`, and is XE-093. Nothing here needs that file: it already runs the shared hook for commands, file writes and Project posts. Each check runs where the mistake is made: before a command, a file write or a post goes through, when a test run starts, when a review opens, or when a goal's intake is checked. A check that code can hold only in part says in its rule file what it leaves to judgment, and the rule is still `enforced`, as others are today.
+**Spec:** Five standing rules were marked as needing a check nobody had built, and three corrections the owner had made more than once had no test that replays the mistake. This item builds four of the five checks and all three replays. The fifth, on Jira tickets, needs the hook to be registered for Jira's tools in the protected `hooks.json`, and is XE-093. Nothing here needs that file: it already runs the shared hook for commands, file writes and Project posts, and the hook's code is `scripts/rules.py`, outside every protected path. Each check runs where the mistake is made: before a command, a file write or a post goes through, when a test run starts, when a review opens, or when a goal's intake is checked. A check that code can hold only in part says in its rule file what it leaves to judgment, and the rule is still `enforced`, as others are today.
 
 **Complexity:**
 
@@ -4905,7 +4905,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 - Direct use: the shared rule hook, the check ledger's runner, the review's `open` step, the goal intake, seven rule files and the generated table.
 - Interfaces: a goal's Outcome gets one required line, checked at intake only, which runs before a goal is approved, so goals already approved are unaffected.
 
-**Links introduced:** `peer_review.py open` reads `origin/main` in the checkout it runs from: one `git fetch` of main, then a count of commits. With no network or no such branch it uses what was last fetched, or counts 0.
+**Links introduced:** `peer_review.py open` reads `origin/main` in the checkout it runs from: one `git fetch` of main, then a count of commits. With no network it uses main as last fetched. Where main was never fetched there's nothing to compare, so it counts 0 and `open` goes on, on purpose: the check catches old scripts and isn't a gate. The rule hook reads each attached Office file from the path in the post, on the machine the hook runs on. A path that isn't a file there is skipped, a file it can't read is let through like any error in the hook, and there's no size limit.
 
 **Acceptance criteria**
 
