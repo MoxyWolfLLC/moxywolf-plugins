@@ -136,14 +136,16 @@ class World:
             cloud.write(reviews / args[2] / "state.json", s)
             row = {"criterion": "g/1.1. Says hello.", "met": True}
             cloud.write(reviews / args[2] / f"round-{s['rounds_used']}.json", {"round": s["rounds_used"], "acceptance": [row], "findings": [
-                {"id": "F1", "severity": "blocking", "file": "src/1.txt", "line": 1, "what": "wrong greeting"}] if s["outcome"] == "blocking_findings" else []})
+                {"id": "F1", "severity": "blocking", "file": "src/1.txt", "line": 1, "what": "wrong greeting"}] if s["outcome"] == "blocking_findings" else [], "outcome": s["outcome"]})
             if self.open:
                 with mock.patch.dict(os.environ, {"GSTACK_PEER_REVIEW_DIR": str(reviews)}):
                     cloud.unknowns.record(str(cloud.REPOS / "g" / "repo"), self.open.pop(0), "repository", raised_by=f"{args[2]} round 1",
                                           review=args[2], criterion=row["criterion"], root=reviews)
             with open(env["GSTACK_GOAL_LEDGER"], "a") as f:
                 f.write('{"provider": "aigateway", "cost": "2", "transport": "aigateway"}\n')
+            return subprocess.CompletedProcess(args, 0 if s["outcome"] in cloud.CLEAN else 1, "", "")     # as peer_review.py does
         elif args[1] == "release":
+            assert (reviews / args[2] / "state.json").is_file() and reviews.is_absolute()
             return subprocess.CompletedProcess(args, self.release_rc, "", "awaiting_human_release")
         return ok
 
@@ -167,6 +169,8 @@ class World:
                 page = int(path.rsplit("=", 1)[1])
                 return {"statuses": self.statuses[page - 1:page]}               # one a page
             elif "/rules/" in path:
+                if self.rules is None:
+                    raise OSError("unreadable")
                 return self.rules
             elif method == "GET" and "/pulls?" in path:
                 return [p for p in self.pulls if p["state"] == "open"]
@@ -209,7 +213,7 @@ class World:
             os.environ["GSTACK_CLOUD_HOLDOUT_KEY"] = (KEY / "k.pem").read_text()
             cloud.holdout(w, i, r / str(i))
         if out["all"]:
-            cloud.settle(self.runs(), w, r)
+            cloud.settle(os.path.relpath(self.runs()), w, r)
         return out
 
     def state(self, g="g"):
@@ -517,6 +521,13 @@ class Cloud(unittest.TestCase):
             self.assertEqual(cloud.ready(call, "Acme/app", st["head"]), want)
         self.w.rules = []
         self.assertEqual(cloud.ready(call, "Acme/app", st["head"])[0], "failed")       # not required, and still not green
+
+    def test_required_checks_that_cant_be_read_are_waited_for(self):
+        self.built()
+        for _ in range(3):
+            self.w.tick()
+        self.w.rules, self.w.permissions = None, cloud.SETTLE
+        self.assertEqual(cloud.ready(self.w.rest("tok"), "Acme/app", self.w.state()["head"])[0], "wait")
 
     def test_halt_on_main_stops_it(self):
         self.w.tick()

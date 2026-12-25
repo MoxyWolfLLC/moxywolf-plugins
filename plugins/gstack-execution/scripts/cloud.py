@@ -504,7 +504,7 @@ def review(work, i, out, run=tool):
     now = read(reviews / rid / "state.json", {}) if rid else {}
     last = read(reviews / rid / f"round-{now.get('rounds_used')}.json", {}) if rid else {}
     moved = (rid, now.get("rounds_used")) != (item.get("review_id"), prior.get("rounds_used"))
-    outcome = now.get("outcome") if moved and r.returncode == 0 else "error"
+    outcome = last.get("outcome", "error") if moved else "error"     # the round's own record: `round` exits 1 on findings too
     write(out / "result.json", {"review_id": rid, "outcome": outcome, "head": item["head"], "note": note,
                                 "questions": questions(d, reviews, rid, last) if outcome in CLEAN else [],
                                 "findings": [f"{x['id']} {x.get('file')}:{x.get('line')}: {x['what']}" for x in last.get("findings", []) if x["severity"] == "blocking"]
@@ -626,7 +626,9 @@ def ready(call, repo, head):
              for s in pages(call, f"repos/{repo}/commits/{head}/status", "statuses")
              if s["context"] != STATUS_CONTEXT]             # ours, pending for a closed lane: `release` judges the lane itself
     failed = sorted({r["name"] for r in runs if r["status"] == "completed" and r["conclusion"] not in ("success", "neutral", "skipped")})
-    missing = sorted(set(watch.required_checks(call, repo, "main") or []) - {r["name"] for r in runs if r["status"] == "completed"})
+    required = watch.required_checks(call, repo, "main")
+    missing = ["the list of required checks, which couldn't be read"] if required is None else sorted(
+        set(required) - {r["name"] for r in runs if r["status"] == "completed"})
     waiting = missing or [r["name"] for r in runs if r["status"] != "completed"]
     return ("failed", failed) if failed else ("wait", waiting) if waiting else ("green", [])
 
@@ -741,7 +743,7 @@ def settle_one(runs, folder, item, got, d):
 
 
 def settle(runs, work, results):
-    runs, again, failed = Path(runs), False, False
+    runs, again, failed = Path(runs).resolve(), False, False     # release runs in another folder
     for box in sorted(Path(work).iterdir(), key=lambda p: p.name):
         item = read(box / "item.json")
         folder, d = runs / item["folder"], REPOS / item["goal"] / "repo"
