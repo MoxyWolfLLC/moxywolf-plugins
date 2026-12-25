@@ -3176,7 +3176,7 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 ### GO-040 – Approved goals are built with no session open
 
-**Status:** done on merge of #PRNUM. Dorian, 2026-12-25: "I need a factory to build in the cloud continuously without me having to be there to babysit it." The shape follows a GPT-6.3 answer the same day.
+**Status:** done on merge of #572. Dorian, 2026-12-25: "I need a factory to build in the cloud continuously without me having to be there to babysit it." The shape follows a GPT-6.3 answer the same day.
 
 **Spec:** Today a goal runs only while a Claude session on a Mac drives it, so it stops when the session, the Mac or its sign-in does. After this item a goal the Release Owner approved is picked up on a schedule by GitHub Actions and carried through build, goal tests, independent review, the sealed test and the merge into main. A runner that dies loses at most one step. The owner hears once when a goal merges, or once when it stops and why.
 
