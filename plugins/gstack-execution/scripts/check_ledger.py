@@ -298,7 +298,7 @@ def receipts_dir(ledger_file):
     return ledger_file.with_name(ledger_file.name[:-len(".jsonl")] + ".receipts")
 
 
-SUITE = re.compile(r"(?:^|[\s/])(?:run_all_tests|test_\w+)\.py\b")
+SUITE = re.compile(r"(?:^|[\s/\"'])(?:run_all_tests|test_[^\s/]*)\.py\b")
 
 
 def suite_env(argv):

@@ -273,16 +273,32 @@ class Repeated(unittest.TestCase):
         with mock.patch.dict(os.environ, NODE_ENV="production"):
             self.assertIn(self.LOCK, call("npm install zod"))
             self.assertNotIn(self.LOCK, call("NODE_ENV=development npm install zod"))
+        self.assertIn(self.LOCK, call("NODE_ENV=development NODE_ENV=production npm install zod"))   # the last one is used
+        self.assertNotIn(self.LOCK, call("NODE_ENV=production NODE_ENV=development npm install zod"))
 
     def test_a_dark_block_is_refused_and_dark_text_or_a_scrim_is_not(self):
         write = lambda name, t: fire(event("Write", "file", t, f"/r/{name}"))  # noqa: E731
         for name, bad in (("a.css", "header{background-color:#000}"), ("a.html", '<div style="background: rgb(10, 10, 12)">'),
-                          ("a.tsx", '<section className="py-8 bg-gray-950 text-white">'), ("a.jsx", 'style={{ backgroundColor: "#111827" }}')):
+                          ("a.tsx", '<section className="py-8 bg-gray-950 text-white">'), ("a.tsx", '<div className="md:bg-black">'),
+                          ("a.tsx", '<div className="dark:text-white md:hover:bg-gray-950">'), ("a.jsx", 'style={{ backgroundColor: "#111827" }}')):
             self.assertIn(self.BLACK, write(name, bad), bad)
         for name, ok in (("a.css", "p{color:#000} .dark{--background: #0a0a0a}"), ("a.css", ".veil{background:#00000080}"),
-                         ("a.tsx", '<div className="dark:bg-black bg-black/50 bg-sky-50">'), ("a.css", ".hero{background:#0075C9}"),
+                         ("a.tsx", '<div className="dark:bg-black bg-black/50 bg-sky-50">'),
+                         ("a.tsx", '<div className="md:dark:bg-black dark:hover:bg-gray-950 md:bg-black/50">'), ("a.css", ".hero{background:#0075C9}"),
                          ("notes.md", "background: #000")):
             self.assertNotIn(self.BLACK, write(name, ok), ok)
+
+    def test_an_edit_is_read_in_the_file_it_changes(self):
+        with tempfile.TemporaryDirectory() as t:
+            css = Path(t, "a.css")
+            css.write_text(".band { background: #ffffff; color: #ffffff; }\n.old { background: #000; }\n")
+            edit = lambda old, new, **k: fire({"tool_name": "Edit", "tool_input": {  # noqa: E731
+                "file_path": str(css), "old_string": old, "new_string": new, **k}})
+            self.assertIn(self.BLACK, edit("#ffffff; c", "#000000; c"))
+            self.assertIn(self.BLACK, edit("#ffffff", "#000000", replace_all=True))
+            self.assertNotIn(self.BLACK, edit("#ffffff; }", "#000000; }"))   # dark text, and .old was there before
+            self.assertNotIn(self.BLACK, edit("#000", "#eaf4fb"))
+            self.assertNotIn(self.BLACK, edit("not in the file", "#000"))
 
 
 class AskedInAPost(unittest.TestCase):

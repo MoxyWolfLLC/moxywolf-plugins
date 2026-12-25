@@ -400,10 +400,18 @@ class GoalIntake(unittest.TestCase):
         self.refused(INTAKE, "When it's done")
         (self.g / "GOAL.md").write_text(goal.format("\nWhen it's done, an analyst can map a whole document in one run.\n"))
         self.assertEqual(self.run_intake(INTAKE)[0], 0)
-        self.g = self.g.with_name("g1--s1")   # a successor keeps its root's Outcome word for word
+
+    def test_a_successor_is_let_through_only_with_its_roots_outcome(self):
+        goal = "# Goal\n\n## Outcome\n\n{}\n\n## Non-goals\n\n- None.\n"
+        root, self.g = self.g, self.g.with_name("g1--s1")
         self.g.mkdir()
-        (self.g / "GOAL.md").write_text(goal.format(""))
-        self.assertNotIn("When it's done", self.run_intake(INTAKE)[2])
+        intake = INTAKE.replace(gn.goal_checks.secret_name("g1"), gn.goal_checks.secret_name("g1--s1"))
+        (self.g / "GOAL.md").write_text(goal.format("Billing exports reconcile."))
+        self.refused(intake, "When it's done")   # no root
+        (root / "GOAL.md").write_text(goal.format("Billing exports reconcile to the cent."))
+        self.refused(intake, "When it's done")   # another outcome
+        (root / "GOAL.md").write_text(goal.format("Billing exports reconcile."))
+        self.assertEqual(self.run_intake(intake)[0], 0)
 
     def test_a_settled_intake_exits_0_with_counts(self):
         import json

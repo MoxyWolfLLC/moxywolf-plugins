@@ -404,13 +404,17 @@ def wont_open(path):
 
 def refused(rules, hook):
     """Every (rule name, rule) that this tool call breaks, so one rewrite can mend them all."""
-    tool, inp = hook.get("tool_name") or "", hook.get("tool_input") or {}
+    tool, inp, before, after = hook.get("tool_name") or "", hook.get("tool_input") or {}, "", ""
     if tool in SHELLS:
         kind, path, text = "command", "", inp.get("command") or ""
         if tool == "Bash" and os.environ.get("NODE_ENV") == "production":   # XE-092: this shell exports it already
             text = "export NODE_ENV=production\n" + text
     elif tool in ("Write", "Edit"):
         kind, path, text = "file", inp.get("file_path") or "", inp.get("content" if tool == "Write" else "new_string") or ""
+        old = inp.get("old_string")
+        if tool == "Edit" and old and os.path.isfile(path):   # XE-092: `#fff` to `#000` breaks a rule only in its place
+            before = Path(path).read_text(errors="replace")
+            after = before.replace(old, text, -1 if inp.get("replace_all") else 1)
     elif tool in MESSAGES:
         kind, path, text = "message", "", inp.get("text") or inp.get("message") or ""
         for ref in (o.get("ref") or "" for o in inp.get("attached_outputs") or ()):   # XE-092: a rule's pattern reads this line
@@ -429,7 +433,8 @@ def refused(rules, hook):
         f = r.get(X + "forbids")
         if f and f["in"] == kind and re.search(f.get("path", ""), path):
             seen = FENCE.sub("", text) if f.get("skip-fences") and not f.get("skip-quotes") else text   # prose() reads fences itself
-            if re.search(f["pattern"], prose(seen) if f.get("skip-quotes") else seen, re.M):
+            found = lambda t: len(re.findall(f["pattern"], t, re.M))  # noqa: E731, B023
+            if found(prose(seen) if f.get("skip-quotes") else seen) or found(after) > found(before):   # what was there stays
                 hits.append((n, r))
     return hits
 

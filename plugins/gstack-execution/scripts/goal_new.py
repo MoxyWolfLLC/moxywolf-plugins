@@ -153,6 +153,16 @@ def refuse_no_gain(brief):
                       "version of it inside the goal it supports")
 
 
+def same_outcome_as_root(goal):
+    """XE-092: a successor (`<root>--s<n>`) keeps its root's Outcome word for word, so it can't add the line."""
+    root, n = re.subn(r"--s\d+$", "", goal.name)
+    briefs = [goal / "GOAL.md", goal.with_name(root) / "GOAL.md"]
+    if not n or not briefs[1].is_file():
+        return False
+    mine, roots = (gb.sections(b.read_text()).get("Outcome") for b in briefs)
+    return bool(mine) and mine == roots
+
+
 def refuse_extra_stops(brief, plan):
     """Refuse a plan that makes Dorian wait for something his approval already covers, and one with
     migrations whose brief doesn't say whether production changes."""
@@ -590,7 +600,7 @@ def cmd_intake(goal_dir):
     holdout = goal_checks.secret_name(Path(goal_dir).resolve().name)
     if not re.search(rf"\b{re.escape(holdout)}\b", secrets):
         raise Refused(f"Dorian's entries: no secret entry names {holdout}, the goal's holdout secret")
-    if (g / "GOAL.md").is_file() and not re.search(r"--s\d+$", g.resolve().name):   # a successor's Outcome is its root's
+    if (g / "GOAL.md").is_file() and not same_outcome_as_root(g.resolve()):
         refuse_no_gain((g / "GOAL.md").read_text())
     stops += (refuse_extra_stops((g / "GOAL.md").read_text(), (g / "PLAN.md").read_text())
               if (g / "PLAN.md").is_file() and (g / "GOAL.md").is_file() else [])

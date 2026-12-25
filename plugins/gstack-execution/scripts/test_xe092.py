@@ -28,11 +28,12 @@ class SuiteEnvironment(unittest.TestCase):
             return Path(t, "out").read_text()
 
     def test_a_test_run_sees_only_the_review_folder(self):
-        for name in ("run_all_tests.py", "test_corrections.py"):
+        for name in ("run_all_tests.py", "test_corrections.py", "test_env-check.v2.py"):
             self.assertEqual(self.ran(name).strip(), "['GSTACK_PEER_REVIEW_DIR']", name)
 
     def test_any_other_command_keeps_its_settings(self):
-        self.assertIn("GSTACK_REVIEWER", self.ran("coverage.py"))
+        for name in ("coverage.py", "latest_test_.py"):
+            self.assertIn("GSTACK_REVIEWER", self.ran(name), name)
 
 
 class BehindMain(unittest.TestCase):
