@@ -95,10 +95,29 @@ many = "\n".join(f"@misc{{k{i}, title={{T{i}}}, abstract={{{'long text ' * 100}}
 summary, sql, _ = run(many)
 assert len(summary["sql_files"]) > 1 and sum(sql.count(f'"k{i}"') for i in range(60)) == 60
 
+# an entry ends at its own bracket: parentheses work, an entry quoted in an abstract stays there,
+# and one that never closes is reported without losing the entries around it
+entries, _, skipped = ib.parse_bibtex(r'''@misc{first, title={First}, eprint={12345678}}
+@article(second, title = "Second :) (really)", abstract={Shows
+@misc{fake, title={Fake}}
+inside.}, year = 2020)
+@misc{broken, title={Never {closed}
+@comment{
+@misc{hidden, title={Hidden}}
+}
+@misc{last, title={Last}, eprint={2101.00001v2}}, @misc{same, title={Same line}}''')
+assert [e["citation_key"] for e in entries] == ["first", "second", "last", "same"], entries
+first, second, last, _ = entries
+assert first["title"] == "First" and first["arxiv_id"] is None and last["arxiv_id"] == "2101.00001v2"
+assert second["title"] == "Second :) (really)" and second["year"] == 2020
+assert second["abstract"] == "Shows @misc{fake, title={Fake}} inside."
+assert len(skipped) == 1 and skipped[0].startswith("@misc{broken")
+
 # one title may lack the other's subtitle, but opening with the same words isn't the same paper
 for ours, theirs, same in (("Art", "Artificial intelligence in medicine", False), ("Art", "Art of war in the middle ages", False),
                            ("Deep Study", "Deep study: a survey", True), ("Deep Study --- A Survey", "Deep Study", True),
-                           ("Why Rules? A Long Look at Policy", "Why rules?", True)):
+                           ("Why Rules? A Long Look at Policy", "Why rules?", True), ("量子力学导论", "量子力学导论", True),
+                           ("量子力学导论", "中世纪农业", False), ("Gödel's Proof", r"G{\"o}del's proof", True)):
     assert ib.same_title(ours, theirs) is same and ib.same_title(theirs, ours) is same, (ours, theirs)
 
 # links into this machine or its network are refused, before any request

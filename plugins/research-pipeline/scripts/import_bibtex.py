@@ -32,6 +32,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -90,7 +91,7 @@ def parse_bibtex_entry(entry_text: str) -> dict | None:
         return None
 
     # Extract entry type and citation key
-    header_match = re.match(r"@(\w+)\s*\{\s*([^,\s]+)\s*,", entry_text)
+    header_match = re.match(r"@(\w+)\s*[{(]\s*([^,\s]+)\s*,", entry_text)
     if not header_match:
         return None
 
@@ -99,7 +100,7 @@ def parse_bibtex_entry(entry_text: str) -> dict | None:
         return None
     citation_key = header_match.group(2).strip()
 
-    fields = parse_fields(entry_text[header_match.end():])
+    fields = parse_fields(entry_text[header_match.end():-1])
 
     # Parse year as integer
     year = None
@@ -110,7 +111,9 @@ def parse_bibtex_entry(entry_text: str) -> dict | None:
             year = None
 
     # Extract arXiv ID from eprint or arxivid fields
-    arxiv_id = fields.get("eprint") or fields.get("arxivid") or fields.get("arxiv_id")
+    arxiv_id = fields.get("arxivid") or fields.get("arxiv_id")
+    if re.search(r"(?<!\d)\d{4}\.\d{4,5}(?!\d)|[a-z]/\d{7}(?!\d)", fields.get("eprint", ""), re.I):
+        arxiv_id = fields["eprint"]   # an eprint can also be a PubMed or JSTOR number
 
     return {
         "citation_key": citation_key,
@@ -129,14 +132,43 @@ def parse_bibtex_entry(entry_text: str) -> dict | None:
     }
 
 
+ENTRY = re.compile(r"(?m)(?:^|(?<=[})]))[ \t,]*(@(\w+)\s*([{(]))")
+
+
+def split_entries(content: str) -> tuple[list[str], list[str]]:
+    """(entries, entries that never close). An entry ends where its own bracket closes, so text
+    inside a field that looks like an entry stays in the field."""
+    entries, unclosed, pos = [], [], 0
+    while match := ENTRY.search(content, pos):
+        depth, quoted, end = 0, False, None
+        pos = match.end()
+        while pos < len(content) and end is None:
+            char = content[pos]
+            if char == "\\":
+                pos += 1
+            elif match[3] == "(" and depth == 0 and char == '"':
+                quoted = not quoted
+            elif depth == 0 and not quoted and char == {"{": "}", "(": ")"}[match[3]]:
+                end = pos + 1
+            else:
+                depth += (char == "{") - (char == "}")
+            pos += 1
+        entry = content[match.start(1):end]
+        if end is None:   # start again at the next line that opens an entry
+            unclosed.append(entry)
+            pos = match.end()
+        elif match[2].lower() not in ("string", "comment", "preamble"):
+            entries.append(entry)
+    return entries, unclosed
+
+
 def parse_bibtex(content: str) -> tuple[list[dict], list[str], list[str]]:
     """(citations, duplicate keys, entries that couldn't be parsed). The table holds one row per
     citation key, so a repeated key keeps the first entry and takes an abstract it lacks."""
     by_key: dict[str, dict] = {}
-    duplicates, skipped = [], []
-    for raw in re.split(r"(?m)(?:^|(?<=\}))(?=[ \t]*@\w+\s*\{)", content):
-        if not re.match(r"\s*@\w+\s*\{", raw) or re.match(r"\s*@(string|comment|preamble)\b", raw, re.I):
-            continue
+    entries, unclosed = split_entries(content)
+    duplicates, skipped = [], [raw[:80] for raw in unclosed]
+    for raw in entries:
         parsed = parse_bibtex_entry(raw)
         if parsed is None:
             skipped.append(raw.strip()[:80])
@@ -228,13 +260,14 @@ def clean(markup: str) -> str:
 
 def same_title(ours: str, theirs: str) -> bool:
     """A wrong DOI must not bring in another paper's abstract. A subtitle on one side only is fine."""
-    def words(title):
-        return re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()
+    def words(title):   # any alphabet, accents ignored
+        plain = "".join(c for c in unicodedata.normalize("NFKD", title) if not unicodedata.combining(c))
+        return re.sub(r"[\W_]+", " ", plain.casefold()).strip()
 
     def without_subtitle(title):
-        return {words(title[:m.start()]) for m in re.finditer(r"[:?!.]\s|\s-\s|-{2,}|[\u2013\u2014]", title)}
+        return {words(title[:m.start()]) for m in re.finditer(r"[:?!.]\s|\s-\s|-{2,}|[\u2013\u2014\uff1a\uff1f\uff01\u3002]", title)}
 
-    ours, theirs = (re.sub(r"\\[a-zA-Z]+|[{}]", "", t) for t in (ours, theirs))
+    ours, theirs = (re.sub(r"\\([a-zA-Z]+|[^\w\s])|[{}]", "", t) for t in (ours, theirs))
     a, b = words(ours), words(theirs)
     return bool(a and b) and (a in without_subtitle(theirs) or b in without_subtitle(ours)
                               or difflib.SequenceMatcher(None, a, b).ratio() > 0.75)
