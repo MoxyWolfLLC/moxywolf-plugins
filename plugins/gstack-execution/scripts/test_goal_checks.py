@@ -338,6 +338,16 @@ class Envelope(unittest.TestCase):
         self.assertIn("plugins/gstack-execution/scripts/goal_envelope.py, a CODEOWNERS path", v["summary"])
         self.assertIn(".github/workflows/goal-envelope.yml, a CODEOWNERS path", v["summary"])
 
+    def test_a_workflow_in_a_goals_pull_request_into_main_is_published_as_a_failed_check(self):   # GA-015.2
+        goal, posted = pr(base="main", head="goal/g1"), []
+        cand = self.commit({".github/workflows/x.yml": "on: push\n", "goal-runs/g1/RESULT.md": "record\n"})
+        out, prf = Path(self.tmp.name, "verdict.json"), Path(self.tmp.name, "pr.json")
+        prf.write_text(json.dumps(goal))
+        self.assertEqual(gc.main(["envelope", "--pr", str(prf), "--repo", str(self.repo), "--main", self.main, "--candidate", cand, "--out", str(out)]), 0)
+        gc.publish("goal-envelope", json.loads(out.read_text()), "o/r", lambda m, p, d=None: goal if m == "GET" else posted.append(d))
+        self.assertEqual([(d["name"], d["head_sha"], d["conclusion"]) for d in posted], [("goal-envelope", goal["head"]["sha"], "failure")])
+        self.assertIn(".github/workflows/x.yml, a CODEOWNERS path", posted[0]["output"]["summary"])
+
     def test_a_goal_pull_request_into_main_needs_its_run_record(self):
         goal = pr(base="main", head="goal/g1")
         code = self.commit({"src/b.py": "b\n"})

@@ -34,6 +34,7 @@ A contradiction clears only by revising the doc and re-running, or by a disposit
 has no `resolved` flag.
 
   budget init --stop-usd N [--ledger P] | budget show [--ledger P]
+  budget raise --stop-usd N --month-spent M [--ledger P]     GA-015: inside the owner's monthly limit for Claude
                               SR-003.1: the spend ledger every real run reserves against
                               (GSTACK_SPEND_LEDGER, default ~/.gstack/spend-ledger.json).
   dispose <doc> [--items A | --constraints] --id C1 --by <name> --evidence "<text>"
@@ -379,6 +380,23 @@ def budget_init(stop_usd, ledger=None):
         db.update({"schema": "spend-ledger/1", "stop_usd": stop if stop != int(stop) else int(stop),
                    "spent_usd": 0, "reservations": []})
     print(f"spend ledger {path}: stop_usd {stop}")
+
+
+def budget_raise(stop_usd, month_spent, ledger=None):
+    """GA-015: the agent raises the stop itself while the month stays inside the owner's limit for Claude."""
+    import goal_spend as gs
+    path = ledger_path(ledger)
+    read_ledger(ledger)                                    # refuses a missing or malformed one
+    with _locked()(path) as db:
+        try:
+            stop, old = float(gs.usd(stop_usd)), db["stop_usd"]
+            if stop <= old:
+                raise gs.Refused(f"${stop:g} doesn't raise the ${old:g} stop")
+            system, limit = gs.room("anthropic", gs.usd(stop) - gs.usd(db["spent_usd"]), month_spent)
+        except gs.Refused as e:
+            raise Refused(str(e))
+        db["stop_usd"] = stop
+    print(f"spend ledger {path}: stop_usd {old:g} to {stop:g}; {system} is at ${month_spent} of ${limit} this month")
 
 
 def budget_show(ledger=None):
@@ -1289,8 +1307,9 @@ def main(argv=None):
         if c == "run":
             sp.add_argument("--ledger")
     bp = sub.add_parser("budget")
-    bp.add_argument("action", choices=("init", "show"))
+    bp.add_argument("action", choices=("init", "show", "raise"))
     bp.add_argument("--stop-usd")
+    bp.add_argument("--month-spent")
     bp.add_argument("--ledger")
     lp = sub.add_parser("legacy")
     lp.add_argument("doc")
@@ -1321,6 +1340,8 @@ def main(argv=None):
                 if a.stop_usd is None:
                     raise Refused("budget init needs --stop-usd")
                 budget_init(a.stop_usd, a.ledger)
+            elif a.action == "raise":
+                budget_raise(a.stop_usd, a.month_spent, a.ledger)
             else:
                 budget_show(a.ledger)
             return 0

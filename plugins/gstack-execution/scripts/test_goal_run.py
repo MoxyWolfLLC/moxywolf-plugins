@@ -9,12 +9,14 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import goal_run as gr  # noqa: E402
 import goal_guard as gguard  # noqa: E402
 import spec_review as sr  # noqa: E402
+import test_goal_spend as tgs  # noqa: E402
 gr.SANDBOXED = False   # the container is test_goal_checks' to test; one test below checks merged uses it
 
 BRIEF = """## Goal tests
@@ -312,9 +314,33 @@ class Runner(RunnerFixture):
         self.start()
         ledger = Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1", "spend.jsonl")
         ledger.write_text(json.dumps({"provider": "aigateway", "cost": "2.40", "transport": "aigateway"}) + "\n")
-        ok, out = self.next()
+        with tempfile.TemporaryDirectory() as t, unittest.mock.patch.dict(os.environ, tgs.standing(Path(t), limits=None)):
+            self.assertEqual(self.next()[1]["step"], "raise-limit")      # GA-015: tried first, and refused with no limits to read
+            with self.assertRaisesRegex(gr.gs.Refused, "can't be read"):
+                gr.gs.raise_limit(ledger, (ledger.parent / "goal" / "GOAL.md").read_text(), "aigateway", "9", "1", "more")
+            ok, out = self.next()
         self.assertEqual((ok, out["outcome"]), (False, "stopped"))
         self.assertIn("aigateway spent $2.40 of its $3 budget", out["reason"])
+
+    def test_a_spend_stop_inside_the_months_limit_waits_for_the_agent_and_asks_nobody(self):
+        """GA-015: the agent raises the limit and the run carries on; past the month's limit it ends as before."""
+        self.start()
+        d = Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1")
+        (d / "spend.jsonl").write_text(json.dumps({"provider": "aigateway", "cost": "2.40", "transport": "aigateway"}) + "\n")
+        brief = (d / "goal" / "GOAL.md").read_text()
+        with tempfile.TemporaryDirectory() as t, unittest.mock.patch.dict(os.environ, tgs.standing(Path(t))):
+            ok, out = self.next()
+            self.assertEqual((ok, out["step"]), (None, "raise-limit"))
+            self.assertIn("goal_spend.py raise", out["run"])
+            with self.assertRaisesRegex(gr.Refused, "raise the limit"):
+                gr.act(self.repo, "g1", "vcs.push", "goal/g1", lambda: [], "main")
+            self.assertEqual((gr.load("g1")["outcome"], gr.load("g1").get("messages", [])), (None, []))
+            gr.gs.raise_limit(d / "spend.jsonl", brief, "aigateway", "9", "100", "one more review")
+            self.assertNotEqual((self.next()[1] or {}).get("step"), "raise-limit")
+            with self.assertRaises(gr.gs.Refused):
+                gr.gs.raise_limit(d / "spend.jsonl", brief, "aigateway", "900", "100", "far more")
+            (d / "spend.jsonl").write_text(json.dumps({"provider": "aigateway", "cost": "8", "transport": "aigateway"}) + "\n")
+            self.assertEqual(self.next()[1]["outcome"], "stopped")
 
     def test_a_builder_from_the_drafting_or_reading_family_is_refused(self):
         with self.assertRaisesRegex(gr.Refused, "drafted or read"):

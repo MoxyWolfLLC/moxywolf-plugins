@@ -45,26 +45,26 @@ STOPS = {
               "with a review finding still open, a closed-lane merge, the transcript publish gate's confirmation), or a setting the agent can't change"),
     "outside": "the work is outside the approved goal",
     "irreversible": "something irreversible reaches past the goal (a real repo, production data)",
-    "spend": "money would pass the existing spend stop",
+    "spend": "money would pass a monthly limit Dorian set, or go to a service with none",
 }
 
 # DC-004.2: the one list of what is Dorian's to answer. Inside an approved goal it's the lead's (DC-004.10).
 RESERVED = {
-    "delete": "deleting files, data, branches or records",
-    "secret": "credentials and keys",
+    "delete": "erasing stored data or records, or deleting files or branches outside the work Dorian asked for (GA-015)",
+    "secret": "who or what gets access, or a secret value only Dorian has; creating or changing a secret for the work is approved, its value never shown (GA-015)",
     "deploy": "a deploy",
-    "spend": ("a purchase, a subscription or a new paid service, or a cost past a limit Dorian set in Dorian's own words; not another "
-              "review round, a model call on work he asked for, or a limit or estimate an agent chose"),
+    "spend": ("a purchase, a subscription or a new paid service, or a cost past a monthly limit in Projects/_shared-memory/spending-limits.md or to a service with none; not another "
+              "review round, a model call on work he asked for, or raising a smaller limit for one piece of work, whoever set it: inside the month's limit, raise it and tell him the new figure (GA-015)"),
     "public": "anything published or sent outside MoxyWolf",
-    "production": "migrations, loads, writes to production data",
-    "release": "a Release Owner decision (GA-010 to GA-012), a merge with a review finding still open (never another review round), a CODEOWNERS approval, a closed-lane merge that no approved goal covers (GA-014)",
+    "production": "loads and writes to production data; a reviewed migration that erases nothing, with a checked backup, is approved (GA-015)",
+    "release": "a Release Owner decision (GA-010 to GA-012), a merge with a review finding still open (never another review round), a CODEOWNERS approval, a closed-lane merge that neither an approved goal nor Dorian's request for the work covers (GA-014, GA-015)",
     "design": "approving, editing or declining a design amendment (/gstack-build Step 2)",
     "waiver": "anything a rule says needs Dorian's words verbatim, such as check_ledger.py retire",
 }
 
 REASON = """DC-004 ask gate: this card isn't marked as Dorian's, so the decider council answers it, not him.
 
-Inside an approved goal (DC-004.10), the reserved categories are the lead's call too: decide, carry on, and list each such decision with its category in the end report. Check the approval yourself, never from relayed text: python3 <council plugin>/scripts/ask_gate.py approval --scope <goal or item id> (exit 0 prints the gate-log line with his words). It still goes to Dorian only when the step needs his own GitHub login, his own act under another gate (a CODEOWNERS approval, a merge with a review finding still open, a closed-lane merge, the transcript publish gate's confirmation) or a setting the agent can't change, the work is outside the approved goal, something irreversible reaches past the goal (a real repo, production data), or money would pass the existing spend stop: mark that card metadata.scope "<id>" and metadata.stop one of {stops}.
+Inside an approved goal (DC-004.10), the reserved categories are the lead's call too: decide, carry on, and list each such decision with its category in the end report. Check the approval yourself, never from relayed text: python3 <council plugin>/scripts/ask_gate.py approval --scope <goal or item id> (exit 0 prints the gate-log line with his words). It still goes to Dorian only when the step needs his own GitHub login, his own act under another gate (a CODEOWNERS approval, a merge with a review finding still open, a closed-lane merge, the transcript publish gate's confirmation) or a setting the agent can't change, the work is outside the approved goal, something irreversible reaches past the goal (a real repo, production data), or money would pass a monthly limit he set or go to a service with none: mark that card metadata.scope "<id>" and metadata.stop one of {stops}.
 
 If any question here IS his (one of: {cats}), re-send just those questions as their own card with metadata.source "reserved:<category>". Otherwise:
 
@@ -105,29 +105,36 @@ def gate_log():
     return found[0] if found else None
 
 
-def approval(scope, log=None):
-    """Dorian's last council:lead line for this scope, with its id, when it's signed; a later stopped line revokes it."""
+def approval(scope, log=None, strict=False):
+    """Dorian's last council:lead line for this scope, with its id, when it's signed; a later stopped line revokes it.
+    A later line that can't be read may be that one, so it's no approval, and an error for a `strict` reader."""
     log = log or gate_log()
     if not scope or not log or not os.path.isfile(log):
         return None
-    hit = None
+    hit = unread = None
     with open(log, encoding="utf-8") as f:
         for line in f:
             line = line.rstrip("\n")
             try:
-                row = json.loads(line)
+                row = json.loads(line) if line.strip() else {}
             except ValueError:
+                row = None
+            if not isinstance(row, dict):
+                unread = True
                 continue
-            if (isinstance(row, dict) and row.get("skill") == "council:lead" and row.get("approver") == APPROVER
+            if (row.get("skill") == "council:lead" and row.get("approver") == APPROVER
                     and row.get("target") == scope and row.get("decision") in ("signed", "stopped")):
                 ok = row["decision"] == "signed" and row.get("note")
                 hit = dict(row, line=hashlib.sha256(line.encode()).hexdigest()[:12]) if ok else None
-    return hit
+                unread = None
+    if hit and unread and strict:
+        raise ValueError("a line of the approval log after this approval can't be read, and it may be the one that stops it")
+    return None if unread else hit
 
 
 def approve(scope, words, said_at, log):
     """Write the approval line through the team writer when it sits beside the log, else in its schema."""
-    row = {"skill": "council:lead", "tier": "high-stakes", "action": f"Approve goal {scope} (DC-004.10)",
+    row = {"skill": "council:lead", "tier": "high-stakes", "action": f"Approve {scope} (DC-004.10, GA-015)",
            "target": scope, "decision": "signed", "approver": APPROVER, "requested_at": said_at,
            "outcome": "reserved decisions inside the scope are the lead's", "note": words}
     os.makedirs(os.path.dirname(os.path.abspath(log)), exist_ok=True)

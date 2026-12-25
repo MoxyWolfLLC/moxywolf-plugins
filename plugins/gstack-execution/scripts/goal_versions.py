@@ -154,7 +154,7 @@ def may_restart(state):
     return totals
 
 
-def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
+def restart(repo, goal_id, why, then, resources, spent=None, dropped=None, month_spent=None):
     if not ge.GOAL_ID.match(goal_id):
         raise Refused(f"not a goal id: {goal_id!r}")
     if not why.strip() or not then.strip():
@@ -198,7 +198,14 @@ def restart(repo, goal_id, why, then, resources, spent=None, dropped=None):
         except (KeyError, AttributeError, InvalidOperation) as e:
             raise Refused(f"the brief's Spend cap can't be read ({e!r})")
         if Decimal(spent) >= gr.gs.STOP_AT * cap:
-            raise Refused(f"spend reached its stop, which ends the goal (XE-049.6): ${spent} of the ${cap} Spend cap (stop at 80%)")
+            over = f"spend reached its stop: ${spent} of the ${cap} Spend cap (stop at 80%)"
+            try:                                           # GA-015: another cap's worth, inside the month's limit
+                gr.gs.month_limit("aigateway")
+                if month_spent is None:
+                    raise Refused(f"{over}; raise the limit with --month-spent <what Vercel cost this month> (GA-015)")
+                gr.gs.room("aigateway", cap, month_spent)
+            except gr.gs.Refused as e:
+                raise Refused(f"{over}, which ends the goal (XE-049.6): {e}")
     notes = []
     seen = versions(repo)
     here = only_here(repo)                                 # everything is read before the push, so nothing can fail right after it
@@ -303,12 +310,13 @@ def main(argv):
     g.add_argument("--resource", nargs=3, action="append", metavar=("NAME", "MONTHLY_USD", "HOLDS"))
     g.add_argument("--no-resources", action="store_true")
     r.add_argument("--spent-usd")
+    r.add_argument("--month-spent", help="GA-015: what Vercel cost this month, when the total is at the brief's stop")
     r.add_argument("--head", help="the failed item's last commit on origin, when it never reached goal/<id>")
     sub.add_parser("list").add_argument("repo")
     a = ap.parse_args(argv)
     try:
         out = listing(a.repo) if a.cmd == "list" else restart(
-            a.repo, a.goal, a.why, a.then, a.resource or [], a.spent_usd, a.head)
+            a.repo, a.goal, a.why, a.then, a.resource or [], a.spent_usd, a.head, a.month_spent)
     except Refused as e:
         print(f"REFUSED: {e}", file=sys.stderr)
         return 1

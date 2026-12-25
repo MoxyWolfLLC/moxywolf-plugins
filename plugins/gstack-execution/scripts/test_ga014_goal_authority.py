@@ -74,6 +74,9 @@ def serve(cfg, path):
         return cfg.get("deployments", [])[(n - 1) * 100:n * 100]
     if m := re.fullmatch(r"compare/(\w+)\.\.\.main", path):
         return {"status": "ahead" if git("merge-base", "--is-ancestor", m[1], "main").returncode == 0 else "diverged"}
+    if m := re.fullmatch(r"commits/\w+/check-runs\?per_page=100", path):   # GA-015
+        runs = cfg.get("checks", [{"name": "tests", "status": "completed", "conclusion": "success"}])
+        return {"total_count": len(runs), "check_runs": runs}
     if re.fullmatch(r"issues/\d+/comments\?per_page=100", path):
         return cfg.get("comments", [])
     raise AssertionError(f"unexpected GitHub read: {path}")
@@ -149,7 +152,7 @@ for _name in [n for n in vars(tgr.GovernedReview) if n.startswith("test_")]:
 
 
 class Replay(Fixture):
-    def release(self, p):
+    def release(self, p, *args):
         """Review pull request `p` clean at its head and prepare the release, as the lead does."""
         gh = self.root / "bin" / "gh"
         cfg = self.root / "github.json"
@@ -165,7 +168,7 @@ class Replay(Fixture):
         self.open()
         self.asked = json.loads((self.root / "reviews" / self.rid / "packet.json").read_text())["acceptance_criteria"]
         self.response(acceptance=[{"criterion": c, "met": True, "evidence": "read"} for c in self.asked]); self.round()
-        r = self.call("release", self.rid)
+        r = self.call("release", self.rid, *args)
         f = self.root / "reviews" / self.rid / "release.json"
         self.assertTrue(f.is_file(), r.stdout + r.stderr)
         return json.loads(f.read_text())
@@ -184,7 +187,7 @@ class Replay(Fixture):
         self.assertEqual((rec["merge_by"], rec.get("outcome")), ("agent", None))   # XE-087
         import peer_review
         self.assertIn("approval of goal app in pull request #2", peer_review.agent_release_line(rec["goal_authority"]))
-        self.assertIn("approval of goal app (pull request #2) is the instruction to merge it", rec["instruction"])
+        self.assertIn("GA-014: the Release Owner's approval of goal app in pull request #2", rec["instruction"])
         self.assertEqual(sorted(self.asked), sorted(["value is after"] + [f"{f} can't change or erase data already stored" for f in MIGRATIONS]))
         self.assertEqual(json.loads((self.root / "reviews" / self.rid / "round-1.json").read_text())["shortfall"]["reasons"], ["migration"])
         done = self.record(p)
@@ -262,10 +265,67 @@ class Covers(Fixture):
         self.assertEqual((a["ok"], a["problems"], a["goal"], a["approval_pr"]), (True, [], "app", 2))
 
     def test_what_stays_with_the_release_owner(self):
-        for f in (".github/workflows/ci.yml", "lib/payments/pay.ts", "supabase/migrations/stripe/1.sql", "lib/prod.env", "lib/CODEOWNERS"):
+        for f in ("lib/payments/pay.ts", "supabase/migrations/stripe/1.sql", "lib/prod.env", "lib/CODEOWNERS"):
             with self.subTest(f):
                 self.setUp()
                 self.refused(self.second_stage(extra={f: "x\n"}), "a goal's approval doesn't open " + f)
+
+    def test_a_workflow_is_judged_as_a_request_judges_it(self):   # GA-015
+        f = ".github/workflows/ci.yml"
+        brief = BRIEF + "- `.github/workflows/ci.yml`\n"
+        self.refused(self.second_stage(brief=brief, extra={f: "on: push\npermissions:\n  contents: write\n"}), "gains contents: write")
+        self.setUp()
+        p = self.second_stage(brief=brief, extra={f: "on: push\npermissions:\n  contents: read\n"})
+        self.refused(p, f"the review wasn't asked whether {f}")
+        import goal_guard
+        self.assertEqual(self.ask(p, criteria=ASKED + [goal_guard.asked_of(f)])["problems"], [])
+
+    def test_a_goal_whose_migrations_may_reach_production_needs_a_checked_backup(self):   # GA-015
+        import goal_guard
+        p = self.second_stage(brief=BRIEF.replace("- production: no production deployment, database, address or data", "- none"))
+        self.refused(p, "take a backup")
+        a = goal_guard.goal_authority(self.rng(p), NAME, p, lambda path: serve(self.cfg, path), OWNER, None, ASKED, {"run": "b1"})
+        self.assertEqual((a["problems"], a["backup"]), ([], {"run": "b1"}))
+
+    def test_the_final_gate_merges_a_production_migration_only_on_the_backup_release_checked(self):   # GA-015
+        """goal_run.py `may`'s own steps: goal_approval, then act, which ends in final_merge_allowed. Only the run's
+        saved state and its review's pin are stood in for."""
+        import goal_checks, goal_guard, goal_run
+        reaches = BRIEF.replace("- production: no production deployment, database, address or data", "- none")
+        for why, brief, backup, refused in (("checked", reaches, {"run": "b1"}, None), ("no backup", reaches, None, "take a backup"),
+                                            ("the brief rules it out and GitHub records one", BRIEF, {"run": "b1"}, "which the approved brief rules out"),
+                                            ("GitHub's record can't be read", reaches, {"run": "b1"}, "GitHub didn't answer")):
+            with self.subTest(why):
+                self.setUp()
+                p = self.second_stage(brief=brief)
+                head, base = p["head"]["sha"], p["base"]["sha"]
+                if brief == BRIEF:
+                    self.cfg["deployments"] = [{"environment": "Production", "sha": self.git("rev-parse", "main")}]
+                def get(path):
+                    if "deployments" in path and why.endswith("can't be read"):
+                        raise OSError("GitHub didn't answer")
+                    return serve(self.cfg, path)
+                run = self.root / "run"; (run / "goal").mkdir(parents=True); (run / "r1").mkdir()
+                (run / "goal" / "GOAL.md").write_text("## Spend cap\n$10\n\n## Provider budgets\n- aigateway: $10\n\n## Max calls\n10\n")
+                (run / "spend.jsonl").write_text("")
+                (run / "r1" / "release.json").write_text(json.dumps({"goal_authority": {"ok": True, "backup": backup}}))
+                pr = {"number": 10, "head": head, "base_ref": "main", "base": base}
+                checks = {c: ("success", goal_checks.provenance({"pr": 10, "base_ref": "main", "base": base}))
+                          for c in (*goal_guard.MERGE_CHECKS, *goal_guard.FINAL_CHECKS)}
+                review = {"review_id": "r1", "release_owner": OWNER, "outcome": "no_blocking_findings", "coverage_checked": True, "coverage_status": "covered",
+                          "release_lane": {"lane": "closed", "matched": [{"path": MIGRATIONS[0], "repo": self.repo.name}]},
+                          "packet": {"repos": [{}], "acceptance_criteria": ASKED}}
+                state = {"goal": "g", "outcome": None, "final_pr": 10, "finalized_head": head, "results": [{"head": head}], "triggers": "t"}
+                with unittest.mock.patch.dict(os.environ, {"GSTACK_PEER_REVIEW_DIR": str(run)}), \
+                        unittest.mock.patch.multiple(goal_run, load=lambda g: state, run_dir=lambda g: run, bind_final=lambda *a, **k: None,
+                                                     final_review_pinned=lambda *a: True, final_review_scope=lambda *a: []), \
+                        unittest.mock.patch.object(goal_guard, "assess", return_value=([], "t")):
+                    may = lambda: goal_run.act(self.repo, "g", "merge", "main", lambda: [], head=head, review=review, checks=checks, pr=pr,
+                                               comments=[], authority=goal_run.goal_approval(get, NAME, self.repo, review, p))
+                    if refused:
+                        self.assertRaisesRegex(goal_run.Refused, refused, may)
+                    else:
+                        self.assertEqual(may()["by"], "GO-011.2")
 
     def test_a_path_the_goal_never_named(self):
         self.refused(self.second_stage(extra={"docs/x.md": "x\n"}), "outside the goal's Allowed paths: docs/x.md")
@@ -502,7 +562,7 @@ create trigger append_only before update or delete on t for each row execute fun
 drop policy if exists read on t; drop trigger if exists x on t; drop function if exists g(int); drop index i; drop view v;
 create policy read on t for select to authenticated using (exists (select 1 from m where m.id = f(1)));
 create or replace view v as select f(1); create sequence s;
-/* drop table t; */ comment on table t is 'it''s -- fine'; -- truncate t;
+alter table t add check (body ~ '\\S'); /* drop table t; */ comment on table t is 'it''s -- fine'; -- truncate t;
 begin; set local lock_timeout = '5s'; alter table t add column m public.mood default 'ok'::public.mood; grant select (id) on t to authenticated; revoke all on function f(int) from public, anon; commit;
 """
 ERASES = ("drop table t", "alter table t drop column c", "alter table t drop c", "alter table t drop if exists c", "alter table t add x int, drop c",
@@ -556,6 +616,18 @@ class Runner(unittest.TestCase):
         self.assertIsNone(ask({"ok": True, "problems": []}))
         self.assertIn("doesn't cover it: it reaches production", ask({"ok": False, "problems": ["it reaches production"]}))
         self.assertIn("merge-instruction", ask(None))
+
+    def test_the_backup_release_checked_reaches_the_final_gate(self):   # GA-015
+        import goal_guard, goal_run
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.dict(os.environ, {"GSTACK_PEER_REVIEW_DIR": d}), \
+                unittest.mock.patch.object(goal_guard, "goal_authority") as judge:
+            ask = lambda: goal_run.goal_approval(None, NAME, "/work/r", {**self.REVIEW, "review_id": "r1"}, {"head": {"sha": "h"}}) and judge.call_args.args[-1]
+            self.assertIsNone(ask())
+            Path(d, "r1").mkdir()
+            Path(d, "r1", "release.json").write_text(json.dumps({"goal_authority": {"ok": True, "backup": {"run": "b1"}}}))
+            self.assertEqual(ask(), {"run": "b1"})
+            Path(d, "r1", "release.json").write_text(json.dumps({"goal_authority": None}))
+            self.assertIsNone(ask())
 
     def test_another_repositorys_closed_lane_is_not_opened(self):
         import goal_run
