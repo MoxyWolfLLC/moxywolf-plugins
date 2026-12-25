@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "214d64db4fff45bfb05f397b69fb11b1",
+  "review_id": "7782444ed92241cab85cc4941bf1c5cc",
   "doc": "DESIGN.md",
   "item": "XE-093",
-  "scope_sha256": "87d9095db975040109058aed63ce0e9239d4ae03809e1eac583335e4bba03e84",
-  "reviewed_at": "2026-12-25T03:23:18+00:00",
+  "scope_sha256": "80b8e301ebe0a0f2e7e668796af46b19814195eaec880182f6f6a80d6ffc0914",
+  "reviewed_at": "2026-12-25T03:34:01+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 1890,
+      "output_tokens": 1973,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 8662,
+      "cache_creation_input_tokens": 8681,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8662,
+        "ephemeral_5m_input_tokens": 8681,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 8662,
-      "cache_creation_input_tokens": 1930,
+      "cache_read_input_tokens": 8681,
+      "cache_creation_input_tokens": 2013,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 1930,
+        "ephemeral_5m_input_tokens": 2013,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 11034,
-      "output_tokens": 2290,
+      "input_tokens": 10897,
+      "output_tokens": 2415,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,20 +45,29 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 517,
-      "cache_read_input_tokens": 10592,
-      "cache_creation_input_tokens": 550,
+      "output_tokens": 496,
+      "cache_read_input_tokens": 10694,
+      "cache_creation_input_tokens": 92,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 550,
+        "ephemeral_5m_input_tokens": 92,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 19254,
-    "write": 11142
+    "read": 19375,
+    "write": 10786
   },
   "contradictions": [],
-  "ambiguities": []
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-093.2",
+        "XE-093 Links introduced"
+      ],
+      "question": "In Jira's document format, are the text nodes joined without separators before the check, so that 'depends on' in one node followed by a link card in the next counts as 'followed directly' by a key or ticket link? Or does a node boundary break the match?"
+    }
+  ]
 }
