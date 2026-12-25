@@ -5015,6 +5015,37 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Not in this item:** the Jira check (XE-093), and the rules marked as judgment.
 
+### XE-094 – research-pipeline imports BibTeX with its own script, not an n8n workflow
+
+**Status:** done on merge of #573. The Release Owner, 2026-12-25: "I will NEVER use n8n again" and "Replace n8n with our own code."
+
+**Spec:** research-pipeline ships an n8n workflow that takes a BibTeX file, fills in missing abstracts and loads the citations. Its import skill does the same job from instructions, and tells the model to write a missing abstract from the title. After this item one script does the work for both, and the workflow is deleted.
+
+**Complexity:**
+
+- Future-proofing: none.
+- Direct use: `import_bibtex.py` holds the old `bibtex-parser.py` and the workflow's steps. Model calls go through Council's `gateway_dispatch.py`, and rows go in through the Supabase connector, as the skill already did.
+- Interfaces: `bibtex-parser.py` is gone; the skill was its only caller.
+
+**Links introduced:** each is read-only and optional. When one fails, the script notes why in `summary.json`, tries the next, and still imports the entry.
+
+- CrossRef (`api.crossref.org/works/<doi>`) and OpenAlex (`api.openalex.org`): a DOI in, a title and an abstract out.
+- arXiv (`export.arxiv.org/api/query`): an arXiv ID in, a title and an abstract out.
+- The page at the entry's URL, or at `doi.org/<doi>` when it has none: its text out.
+- Council's `gateway_dispatch.py`, only when `--dispatcher` names it: the title and page text in, a summary or `NONE` out.
+
+**Acceptance criteria**
+
+1. No file in the repository is an n8n workflow, and no command or skill runs or imports one. Lines that say not to use n8n, and history, stay.
+2. `import_bibtex.py` turns a BibTeX file into insert statements, an annotated bibliography and a summary. An abstract in the file is kept as it is. A missing one comes from CrossRef, OpenAlex or arXiv when the title matches (the same words apart from a subtitle, or a similarity above 0.75), then from a model's summary of the linked page, marked `[AI-generated]`. Otherwise it stays empty and the summary says why.
+3. A repeated citation key becomes one row: the first entry, with a later one's abstract if the first has none. An insert can be run twice. It never erases an abstract already in the table: a published abstract from the new import replaces the stored one, and a model's summary only fills an empty one or replaces another summary.
+4. The script doesn't open links to private network addresses or to anything but http and https. The link itself is still stored.
+5. `test_import_bibtex.py` holds criteria 2 to 4, except what an insert does to rows already in the table (running it twice, and which abstract wins). That needs a database, so it was checked by hand on a scratch Postgres 16.
+
+**Limits:** PDFs aren't read. The workflow removed a DOI or URL it couldn't reach; the script keeps it, because `/verify-citations` needs it. A copy of the workflow already imported into n8n keeps running until it's deleted there.
+
+**Not in this item:** other repositories that send to n8n webhooks.
+
 ### XE-091 – A relay without its outer tag isn't logged as a correction
 
 **Status:** done on merge of #568. Reported 2026-12-24: the correction hook told a session to save another session's message to the shared inbox as a new correction.
@@ -5903,6 +5934,7 @@ Opened 2026-12-23 on Dorian's words (11:57 AM PT): "We are going with LeadFeeder
 - 2026-12-22: SM-016 added: project init and session start send questions to Codex, not Dorian. Dorian: “It needs to go into project init as well and session start as well.” The wiring follows Codex's answer (`pi-codex-first-001`), except its advice to change the team rule.
 - 2026-12-23: DC-010 and XE-080 proposed: the ask gate runs on a Project's decision card, and a repeated correction needs a replay of its miss before it counts as enforced. They wait for approval on their pull request, with XE-082.
 - 2026-12-23: XE-082 added: the standing rules move from a table to one OKF file each, with a lookup by action, one shared check and `/correct` writing the files.
+- 2026-12-25: XE-094 added: research-pipeline imports BibTeX with its own script, and the n8n workflow is deleted.
 - 2026-12-24: XE-093 added: a Jira ticket with a checklist or a named dependency in its description is refused.
 - 2026-12-24: XE-092 added: four checks the rule files were waiting for, and a replay for each of three corrections made more than once.
 - 2026-12-24: XE-091 added: a relay without its outer tag logs no correction, as XE-082 criterion 8 says.
