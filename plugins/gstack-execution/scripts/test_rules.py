@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -252,7 +253,11 @@ class Repeated(unittest.TestCase):
             cut.write_bytes(whole.read_bytes()[:-40])
             flipped = Path(t, "flipped.xlsx")
             flipped.write_bytes(whole.read_bytes().replace(b"<c>1</c>", b"<c>2</c>"))
-            bad = [cut, flipped, sheet("control.xlsx", "<worksheet><c>\x01</c></worksheet>"), sheet("typeless.xlsx", "<worksheet/>", False),
+            twice = sheet("twice.xlsx", "<worksheet><c>")
+            with warnings.catch_warnings(), zipfile.ZipFile(twice, "a") as z:
+                warnings.simplefilter("ignore")   # Python warns about the second part of the same name
+                z.writestr("xl/worksheets/sheet1.xml", "<worksheet/>")
+            bad = [cut, flipped, twice, sheet("control.xlsx", "<worksheet><c>\x01</c></worksheet>"), sheet("typeless.xlsx", "<worksheet/>", False),
                    sheet("coded.xlsx", '<?xml version="1.0" encoding="not-a-real-encoding"?><worksheet/>')]
             for f, refuse in [(b, True) for b in bad] + [(whole, False), (Path(t, "gone.xlsx"), False)]:
                 got = fire({"tool_name": "mcp__hearthbot__post_message", "tool_input": {
@@ -267,12 +272,16 @@ class Repeated(unittest.TestCase):
         os.environ.pop("NODE_ENV", None)
         for bad in ("NODE_ENV=production npm i zod", "export NODE_ENV=production; npm install", "NODE_ENV=production \\\n  npm install zod",
                     "export CI=1 NODE_ENV=production; npm install", "NODE_ENV=production npm --prefix app install zod",
+                    "NODE_ENV=production npm install --global=false", "NODE_ENV=production npm i --no-package-lock=false",
+                    "NODE_ENV=production npm i zod  # not --global", "NODE_ENV=production npm i --global-style zod",
+                    "NODE_ENV=production NOTE='a b' npm install",
                     "export NODE_ENV=production; printf '%s' 'NODE_\\\nENV=development'; npm install zod",
                     "true;# '\nNODE_ENV=production \\\nnpm install zod # '", "# it's the app's\nNODE_ENV=production \\\n  npm install zod", "echo \"it's\"; NODE_ENV=production \\\n  npm install  # that's it"):
             self.assertIn(self.LOCK, call(bad), bad)
         for ok in ("npm install zod", "NODE_ENV=production npm run build", "NODE_ENV=production npm run build && npm install",
                    "export NODE_ENV=production; npm ci", "export NODE_ENV=production; npm install -g vercel",
-                   "export NODE_ENV=production; npm install --include=dev", "NODE_ENV=development \\\n  npm install zod",
+                   "export NODE_ENV=production; npm install --include=dev", "NODE_ENV=production npm i --global=true vercel",
+                   "NODE_ENV=production npm i --package-lock=false zod", "NODE_ENV=development \\\n  npm install zod",
                    "export NODE_ENV=production; npm -g install vercel", "NODE_ENV=production npm --prefix app run install"):
             self.assertNotIn(self.LOCK, call(ok), ok)
         with mock.patch.dict(os.environ, NODE_ENV="production"):
@@ -286,7 +295,8 @@ class Repeated(unittest.TestCase):
         for name, bad in (("a.css", "header{background-color:#000}"), ("a.html", '<div style="background: rgb(10, 10, 12)">'),
                           ("a.tsx", '<section className="py-8 bg-gray-950 text-white">'), ("a.tsx", '<div className="md:bg-black">'),
                           ("a.tsx", '<div className="dark:text-white md:hover:bg-gray-950">'), ("a.jsx", 'style={{ backgroundColor: "#111827" }}'),
-                          ("a.css", ".band { background: rgb(0%, 0%, 0%); }"), ("a.css", ".band{background:rgb(4.5 .5 10%)}"), ("a.css", ".band{background:rgb(18%, 17.99%, 18.00%)}"),
+                          ("a.css", ".band { background: rgb(0%, 0%, 0%); }"), ("a.css", ".band { background: none #000; }"), ("a.css", ".band{background:url(a.png) center / cover\n no-repeat, black}"),
+                          ("a.css", ".band{background: linear-gradient(rgb(1 2 3 / 5%), #fff) 0 50% #111}"), ("a.css", ".band{background:rgb(4.5 .5 10%)}"), ("a.css", ".band{background:rgb(18%, 17.99%, 18.00%)}"),
                           ("a.tsx", '<div className="!bg-black">'), ("a.tsx", '<div className="[&>p]:bg-black">'),
                           ("a.tsx", '<div className="not-dark:bg-black">')):
             self.assertIn(self.BLACK, write(name, bad), bad)
@@ -294,7 +304,8 @@ class Repeated(unittest.TestCase):
                          ("a.tsx", '<div className="dark:bg-black bg-black/50 bg-sky-50">'),
                          ("a.tsx", '<div className="md:dark:bg-black dark:hover:bg-gray-950 md:bg-black/50">'), ("a.css", ".hero{background:#0075C9}"),
                          ("a.tsx", '<div className="dark:!bg-black !dark:bg-black dark:bg-black! dark:[&>p]:bg-black">'),
-                         ("a.css", ".x{background:rgb(18.9%, 18.9%, 18.9%)}"), ("a.css", ".x{background:rgb(0%, 18.1%, 0%)}"),
+                         ("a.css", ".x{background: url(black.png) no-repeat #fff; color: black}"), ("a.html", "<p>Background: we tried a black one.</p>"),
+                         ("a.css", ".x{background: none #00000080}"), ("a.css", ".x{background:rgb(18.9%, 18.9%, 18.9%)}"), ("a.css", ".x{background:rgb(0%, 18.1%, 0%)}"),
                          ("a.css", ".x{background:rgb(40%, 40%, 40%)} .y{background:rgb(0 0 0 / 50%)}"),
                          ("notes.md", "background: #000")):
             self.assertNotIn(self.BLACK, write(name, ok), ok)
@@ -309,6 +320,9 @@ class Repeated(unittest.TestCase):
             self.assertIn(self.BLACK, edit("#ffffff", "#000000", replace_all=True))
             self.assertNotIn(self.BLACK, edit("#ffffff; }", "#000000; }"))   # dark text, and .old was there before
             self.assertNotIn(self.BLACK, edit("#000", "#eaf4fb"))
+            css.write_text(".band { background: none #fff; }\n")
+            self.assertIn(self.BLACK, edit("#fff", "#000"))
+            css.write_text(".band { background: #fff; }\n")
             self.assertNotIn(self.BLACK, edit("not in the file", "#000"))
 
 
