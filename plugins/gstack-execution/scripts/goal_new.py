@@ -590,7 +590,7 @@ def cmd_intake(goal_dir):
     holdout = goal_checks.secret_name(Path(goal_dir).resolve().name)
     if not re.search(rf"\b{re.escape(holdout)}\b", secrets):
         raise Refused(f"Dorian's entries: no secret entry names {holdout}, the goal's holdout secret")
-    if (g / "GOAL.md").is_file():
+    if (g / "GOAL.md").is_file() and not re.search(r"--s\d+$", g.resolve().name):   # a successor's Outcome is its root's
         refuse_no_gain((g / "GOAL.md").read_text())
     stops += (refuse_extra_stops((g / "GOAL.md").read_text(), (g / "PLAN.md").read_text())
               if (g / "PLAN.md").is_file() and (g / "GOAL.md").is_file() else [])

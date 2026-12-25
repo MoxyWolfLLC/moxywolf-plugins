@@ -400,6 +400,10 @@ class GoalIntake(unittest.TestCase):
         self.refused(INTAKE, "When it's done")
         (self.g / "GOAL.md").write_text(goal.format("\nWhen it's done, an analyst can map a whole document in one run.\n"))
         self.assertEqual(self.run_intake(INTAKE)[0], 0)
+        self.g = self.g.with_name("g1--s1")   # a successor keeps its root's Outcome word for word
+        self.g.mkdir()
+        (self.g / "GOAL.md").write_text(goal.format(""))
+        self.assertNotIn("When it's done", self.run_intake(INTAKE)[2])
 
     def test_a_settled_intake_exits_0_with_counts(self):
         import json
