@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "15d0104c76b24bf689ea0063f24998fe",
+  "review_id": "98f494d211b64337bddd144b47db2fa7",
   "doc": "DESIGN.md",
   "item": "XE-092",
-  "scope_sha256": "41c37aa11e75d4417d716e2b4268229521358db512a20e9878dbcf9c8ee8c51d",
-  "reviewed_at": "2026-12-25T01:47:43+00:00",
+  "scope_sha256": "e3f31e7ee00cbbffd56cb0ab2184a6d27ab6f04464bf80d2d460ae01ad1f2494",
+  "reviewed_at": "2026-12-25T02:13:29+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 4598,
+      "output_tokens": 4042,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 9699,
+      "cache_creation_input_tokens": 10004,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 9699,
+        "ephemeral_5m_input_tokens": 10004,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 9699,
-      "cache_creation_input_tokens": 4638,
+      "cache_read_input_tokens": 10004,
+      "cache_creation_input_tokens": 4082,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 4638,
+        "ephemeral_5m_input_tokens": 4082,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 11992,
-      "output_tokens": 2910,
+      "input_tokens": 12130,
+      "output_tokens": 2567,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,28 +45,28 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 500,
-      "cache_read_input_tokens": 14337,
-      "cache_creation_input_tokens": 134,
+      "output_tokens": 389,
+      "cache_read_input_tokens": 14086,
+      "cache_creation_input_tokens": 176,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 134,
+        "ephemeral_5m_input_tokens": 176,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 24036,
-    "write": 14471
+    "read": 24090,
+    "write": 14262
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "XE-092.4"
+        "XE-092.6"
       ],
-      "question": "The criterion says a scripts folder that git doesn't track is an installed copy and is let through. The 'Links introduced' paragraph says the check asks git whether it tracks 'the script', and treats an error or a no as an installed copy. Is the tracking test made on the scripts folder or on the peer_review.py file? What happens when git tracks one but not the other?"
+      "question": "Must every part of the zip be well-formed XML, or only the XML parts? Real .docx, .pptx and .xlsx files hold binary parts such as images and embedded objects. The plan must say how the check treats them, and whether 'a complete zip' means a readable central directory, valid CRCs, or both."
     }
   ]
 }
