@@ -19,12 +19,14 @@ ROOT = PLUGIN.parent.parent
 sys.path.insert(0, str(PLUGIN / "scripts"))
 import rules as R  # noqa: E402
 
-TOOLS = {"command": ("Bash", *R.SHELLS), "file": ("Write", "Edit"), "message": R.MESSAGES}
+TOOLS = {"command": ("Bash", *R.SHELLS), "file": ("Write", "Edit"), "message": R.MESSAGES,
+         "ticket": ("mcp__Atlassian__createJiraIssue", "mcp__claude_ai_Atlassian_Rovo__editJiraIssue")}
 
 
 def event(tool, kind, text, path):
     body = {"command": {"command": text}, "file": {"file_path": path, "content": text, "new_string": text},
-            "message": {"text": text, "message": text}}[kind]
+            "message": {"text": text, "message": text},
+            "ticket": {"summary": "Fix the export", **({"fields": {"description": text}} if tool.endswith("editJiraIssue") else {"description": text})}}[kind]
     return {"tool_name": tool, "tool_input": body}
 
 
@@ -327,6 +329,26 @@ class Repeated(unittest.TestCase):
             self.assertIn(self.BLACK, edit("#fff", "#000"))
             css.write_text(".band { background: #fff; }\n")
             self.assertNotIn(self.BLACK, edit("not in the file", "#000"))
+
+
+class Ticket(unittest.TestCase):
+    """XE-093. A step is a Subtask and a dependency is a link, never a line in the description."""
+    RULE = "rules/jira-issue-authoring-atlassian-connector-write-limits.md"
+
+    def test_a_checklist_or_a_named_dependency_is_refused_and_a_plain_description_is_not(self):
+        for tool in TOOLS["ticket"]:
+            made = lambda said: fire(event(tool, "ticket", said, ""))  # noqa: E731, B023
+            for bad in ("- [x] Write it", "1. [ ] Write it", "[] Write it", "This depends on MOXY-12.", "Blocked by: [MOXY-12](https://x.test)",
+                        {"type": "doc", "content": [{"type": "taskList", "content": [{"type": "taskItem", "attrs": {"state": "TODO"}}]}]}):
+                self.assertIn(self.RULE, made(bad), (tool, bad))
+            for ok in ("- [The plan](https://x.test)\n- Write it", "It depends on the weather.", "Set `items[0]` first.", "", None,
+                       {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Write it"}]}]}):
+                self.assertNotIn(self.RULE, made(ok), (tool, ok))
+
+    def test_an_edit_that_leaves_the_description_alone_is_let_through(self):
+        for fields in ({"priority": {"name": "High"}}, None, "summary"):
+            self.assertEqual(fire({"tool_name": TOOLS["ticket"][1], "tool_input": {"issueIdOrKey": "MOXY-1", "fields": fields}}), "")
+        self.assertEqual(fire({"tool_name": "mcp__Atlassian__addCommentToJiraIssue", "tool_input": {"description": "- [ ] x"}}), "")
 
 
 class AskedInAPost(unittest.TestCase):
