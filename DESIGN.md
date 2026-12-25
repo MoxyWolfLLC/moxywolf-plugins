@@ -4928,7 +4928,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 ### XE-092 – Four missing checks, and three repeated corrections that now have a replay
 
-**Status:** done on merge of #000.
+**Status:** done on merge of #570.
 
 **Spec:** Five standing rules were marked as needing a check nobody had built, and three corrections the owner had made more than once had no test that replays the mistake. This item builds four of the five checks and all three replays. The fifth, on Jira tickets, needs the hook to be registered for Jira's tools in the protected `hooks.json`, and is XE-093. Nothing here needs that file: it already runs the shared hook for commands, file writes and Project posts, and the hook's code is `scripts/rules.py`, outside every protected path. Each check runs where the mistake is made: before a command, a file write or a post goes through, when a test run starts, when a review opens, or when a goal's intake is checked. A check that code can hold only in part says in its rule file what it leaves to judgment, and the rule is still `enforced`, as others are today.
 
@@ -4953,7 +4953,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Limits:** the message, command and color checks read words, so another wording gets through, and a true sentence can be refused and must then be reworded. Criterion 5 can't tell whether the coverage named is complete. Criterion 6 doesn't open the file in Office, so parts that are well formed but disagree still pass. Criterion 7 can't tell whether the line is true. In a checkout behind main, the tests that open a review from the command line get criterion 4's refusal, through the ledger or not, and fail until main is merged in.
 
-**Not in this item:** the Jira check (XE-093), and the 30 rules marked as judgment.
+**Not in this item:** the Jira check (XE-093), and the rules marked as judgment.
 
 ### XE-091 – A relay without its outer tag isn't logged as a correction
 
