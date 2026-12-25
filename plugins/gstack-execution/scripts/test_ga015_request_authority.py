@@ -106,7 +106,9 @@ class Covers(Fixture):
                           (CI.replace("ubuntu-latest", "[our-mac]"), "our-mac"),
                           (CI.replace("ubuntu-latest", "\n      group: ours"), "group"),
                           *((CI.replace("ubuntu-latest", ours), ours) for ours in ("ubuntu-private", "ubuntu-99.04", "ubuntu-latest-arm", "windows-2099",
-                                                                                 "macos-99", "macos-15-ours")),
+                                                                                 "macos-99", "macos-15-ours", "'-ubuntu-latest'", '" ubuntu-latest"', "'[ubuntu-latest]'",
+                                                                                 "-ubuntu-latest", "ubuntu-latest\n      ours", "ubuntu-latest\n      -ours",
+                                                                                 "'-${{ matrix.os }}'", "'ubuntu-latest\"")),
                           (CI.replace("ubuntu-latest", "\n      - ubuntu-latest\n      - our-mac"), "runs-on"),
                           (CI.replace("ubuntu-latest", "\n      - ${{ matrix.os }}\n      - our-mac"), "runs-on"),
                           (CI.replace("contents: read", 'contents: "wr\\\n    ite"'), "contents:"),
@@ -121,7 +123,8 @@ class Covers(Fixture):
         self.setUp()
         self.refused(self.work({WF: CI}, on_main={WF: CI.replace("npm test", "vercel deploy --prod")}), "change what's live")
         self.setUp()
-        for runner in ("macos-15", "'windows-latest'", "${{ matrix.os }}", "[ubuntu-24.04-arm]", "\n      - ubuntu-slim"):
+        for runner in ("macos-15", "'windows-latest'", "${{ matrix.os }}", "[ubuntu-24.04-arm]", "\n      - ubuntu-slim", "[ 'macos-26' ]",
+                       '\n      - "windows-2025"', "\n      ubuntu-latest", '"${{ matrix.os }}"', "ubuntu-latest  # GitHub's"):
             with self.subTest(runner):
                 self.setUp()
                 self.covered(self.work({WF: CI.replace("ubuntu-latest", runner)}))
@@ -260,8 +263,12 @@ class Replay(Fixture):
         self.assertEqual(json.loads((self.root / "reviews" / self.rid / "round-1.json").read_text())["shortfall"]["reasons"], ["workflow"])
 
     def test_a_workflow_on_a_runner_github_doesnt_have_waits_for_the_owner(self):
-        rec = self.release(self.work({WF: CI.replace("ubuntu-latest", "ubuntu-99.04")}))
-        self.assertEqual((rec["merge_by"], rec["goal_authority"]["ok"]), ("release_owner", False), rec["instruction"])
+        for n, label in enumerate(("ubuntu-99.04", "'-ubuntu-latest'")):
+            with self.subTest(label):
+                if n:
+                    self.setUp()
+                rec = self.release(self.work({WF: CI.replace("ubuntu-latest", label)}))
+                self.assertEqual((rec["merge_by"], rec["goal_authority"]["ok"]), ("release_owner", False), rec["instruction"])
 
     def test_a_workflow_that_codeowners_names_still_needs_the_owners_approval(self):
         rec = self.release(self.work({WF: CI}, on_main={".github/CODEOWNERS": "/.github/ @owner\n"}))
