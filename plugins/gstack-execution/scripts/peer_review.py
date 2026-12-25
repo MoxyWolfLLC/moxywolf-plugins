@@ -5296,6 +5296,21 @@ def selftest():
     print("selftest ok")
 
 
+def behind_main(here=Path(__file__).resolve().parent):
+    """XE-092: how many commits on main change these scripts and aren't in the checkout they run from. An
+    installed copy isn't a checkout, so it's 0. With no network, main is as last fetched."""
+    def git(*a):
+        return subprocess.run(["git", "-C", str(here), *a], capture_output=True, text=True, timeout=30)
+    try:
+        if git("ls-files", "--error-unmatch", "peer_review.py").returncode:
+            return 0
+        git("fetch", "-q", "origin", "main")
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    n = git("rev-list", "--count", "HEAD..origin/main", "--", ".")
+    return int(n.stdout) if n.returncode == 0 else 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--selftest", action="store_true")
@@ -5350,6 +5365,10 @@ def main():
         # own reviewer-session guard right after those checks. review-packet-ready-4 failed its holdout here.
         if os.environ.get(RECURSION_ENV) and a.cmd not in ("status", "open", "round", "lane"):
             raise ReviewError("review_closed", "reviewer sessions cannot mutate review or release state")
+        n = behind_main() if a.cmd == "open" and not os.environ.get("GITHUB_ACTIONS") else 0   # a workflow run has the commit it was given
+        if n:
+            sys.exit(f"refused: these scripts are {n} commits behind main ({Path(__file__).parent}); "
+                     "merge or pull main there, or run them from an up-to-date checkout (XE-092)")
         result = {"open": cmd_open, "round": cmd_round, "dispatch": cmd_dispatch, "collect": cmd_collect,
                   "disposition": cmd_disposition, "status": cmd_status, "verify": cmd_verify,
                   "release": cmd_release, "record-release": cmd_record_release,

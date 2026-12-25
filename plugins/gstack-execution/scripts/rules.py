@@ -34,12 +34,16 @@ import argparse
 import collections
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
+import zlib
 from pathlib import Path
+from xml.etree import ElementTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import corrections as co  # noqa: E402  one reader and writer of the table's cells
@@ -384,15 +388,34 @@ def name(label):
     return " ".join(label.casefold().split())
 
 
+def wont_open(path):
+    """XE-092: why a .docx, .pptx or .xlsx can't open, or None. All three are a zip of XML parts, and one broken
+    part is enough. ponytail: well-formed only; a file whose parts disagree with each other still passes."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            z.getinfo("[Content_Types].xml")
+            for n in z.namelist():
+                data = z.read(n)   # checks the part's checksum
+                if n.endswith((".xml", ".rels")):
+                    ElementTree.fromstring(data)
+    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError, EOFError, zlib.error) as e:
+        return str(e) or type(e).__name__
+
+
 def refused(rules, hook):
     """Every (rule name, rule) that this tool call breaks, so one rewrite can mend them all."""
     tool, inp = hook.get("tool_name") or "", hook.get("tool_input") or {}
     if tool in SHELLS:
         kind, path, text = "command", "", inp.get("command") or ""
+        if tool == "Bash" and os.environ.get("NODE_ENV") == "production":   # XE-092: this shell exports it already
+            text = "export NODE_ENV=production\n" + text
     elif tool in ("Write", "Edit"):
         kind, path, text = "file", inp.get("file_path") or "", inp.get("content" if tool == "Write" else "new_string") or ""
     elif tool in MESSAGES:
         kind, path, text = "message", "", inp.get("text") or inp.get("message") or ""
+        for ref in (o.get("ref") or "" for o in inp.get("attached_outputs") or ()):   # XE-092: a rule's pattern reads this line
+            why = ref.lower().endswith((".docx", ".pptx", ".xlsx")) and os.path.isfile(ref) and wont_open(ref)
+            text += f"\n\n[won't open: {os.path.basename(ref)}: {why}]" if why else ""
     elif tool in CARDS:   # one paragraph that asks: the dots keep a blank field or a leading "#" from ending it. The `?`s are ask_gate.py's to check
         options = [o.get(k) for o in inp.get("options") or () for k in ("label", "consequence")]
         said = [inp.get("question"), inp.get("context"), *options, inp.get("reason"), "Please answer."]

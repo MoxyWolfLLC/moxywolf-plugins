@@ -298,11 +298,22 @@ def receipts_dir(ledger_file):
     return ledger_file.with_name(ledger_file.name[:-len(".jsonl")] + ".receipts")
 
 
+SUITE = re.compile(r"(?:^|[\s/])(?:run_all_tests|test_\w+)\.py\b")
+
+
+def suite_env(argv):
+    """XE-092: a test run gets no GSTACK_* setting of this machine's (a reviewer choice or a key's path fails
+    the routing tests), only the folder this ledger is in. Any other command keeps the environment."""
+    if not SUITE.search(" ".join(argv)):
+        return None
+    return {k: v for k, v in os.environ.items() if not k.startswith("GSTACK_") or k == "GSTACK_PEER_REVIEW_DIR"}
+
+
 def _run_teed(argv, out):
     """Run argv with no shell. Its stdout and stderr still reach this process's own streams, and both
     are written to `out` as they arrive (EV-014.1). Returns the raw returncode, 127 if it can't start."""
     try:
-        proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=suite_env(argv))
     except OSError as e:
         msg = f"{argv[0]}: {e}\n"
         print(msg, end="", file=sys.stderr)
