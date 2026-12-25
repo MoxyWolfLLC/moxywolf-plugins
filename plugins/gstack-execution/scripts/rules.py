@@ -393,9 +393,9 @@ def wont_open(path):
     try:
         with zipfile.ZipFile(path) as z:
             z.getinfo("[Content_Types].xml")
-            for n in z.namelist():
-                data = z.read(n)   # checks the part's checksum
-                if n.lower().endswith((".xml", ".rels")):
+            for part in z.infolist():   # not by name: a second part of the same name would hide the first
+                data = z.read(part)   # checks the part's checksum
+                if part.filename.lower().endswith((".xml", ".rels")):
                     ElementTree.fromstring(data)
     except OSError:   # it can't be read from here, which says nothing about the file
         return None
