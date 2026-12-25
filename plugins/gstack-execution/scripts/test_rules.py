@@ -344,6 +344,7 @@ class Ticket(unittest.TestCase):
             link = lambda url, words="the blocker": {"type": "text", "text": words, "marks": [{"type": "strong"}, {"type": "link", "attrs": {"href": url}}]}  # noqa: E731
             for bad in ("## Steps\r\n- [ ]\r\nContext", "_Depends on_ MOXY-12", "Depends on [the blocker](<https://x.test/(old)/browse/MOXY-12>)",
                         text("Depends on ", link("https://x.test/a)b/browse/MOXY-12")), text("Blocked by ", {**card, "attrs": {"url": "https://x.test/a)b/browse/MOXY-12"}}),
+                        text("Depends on ", link("https://x.test/guide", "MOXY"), link("https://x.test/guide", "-"), link("https://x.test/guide", "12")),
                         "Depends on [ MOXY-12 ]", "Depends on [" + "[a]" * 200 + "](https://x.test/browse/MOXY-12)", "It depends\non MOXY-12",
                         {"type": "doc", "content": [text("Depends on"), {**card, "type": "blockCard"}, text("Context")]},
                         text("Depends on", card, "and more"), "Depends on [the [upstream] blocker](https://x.test/browse/MOXY-12)", "Blocked by [the upstream | blocker](/browse/MOXY-12)",
