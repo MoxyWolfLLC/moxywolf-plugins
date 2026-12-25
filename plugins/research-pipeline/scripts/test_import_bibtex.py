@@ -95,6 +95,12 @@ many = "\n".join(f"@misc{{k{i}, title={{T{i}}}, abstract={{{'long text ' * 100}}
 summary, sql, _ = run(many)
 assert len(summary["sql_files"]) > 1 and sum(sql.count(f'"k{i}"') for i in range(60)) == 60
 
+# one title may lack the other's subtitle, but opening with the same words isn't the same paper
+for ours, theirs, same in (("Art", "Artificial intelligence in medicine", False), ("Art", "Art of war in the middle ages", False),
+                           ("Deep Study", "Deep study: a survey", True), ("Deep Study --- A Survey", "Deep Study", True),
+                           ("Why Rules? A Long Look at Policy", "Why rules?", True)):
+    assert ib.same_title(ours, theirs) is same and ib.same_title(theirs, ours) is same, (ours, theirs)
+
 # links into this machine or its network are refused, before any request
 ib.fetch = REAL_FETCH
 for bad in ("http://127.0.0.1/x", "http://169.254.169.254/latest", "file:///etc/passwd", "http://[::1]/"):

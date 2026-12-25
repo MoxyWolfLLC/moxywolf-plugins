@@ -228,8 +228,16 @@ def clean(markup: str) -> str:
 
 def same_title(ours: str, theirs: str) -> bool:
     """A wrong DOI must not bring in another paper's abstract. A subtitle on one side only is fine."""
-    a, b = (re.sub(r"[^a-z0-9]+", " ", re.sub(r"\\[a-zA-Z]+|[{}]", "", t).lower()).strip() for t in (ours, theirs))
-    return bool(a and b) and (a.startswith(b) or b.startswith(a) or difflib.SequenceMatcher(None, a, b).ratio() > 0.75)
+    def words(title):
+        return re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()
+
+    def without_subtitle(title):
+        return {words(title[:m.start()]) for m in re.finditer(r"[:?!.]\s|\s-\s|-{2,}|[\u2013\u2014]", title)}
+
+    ours, theirs = (re.sub(r"\\[a-zA-Z]+|[{}]", "", t) for t in (ours, theirs))
+    a, b = words(ours), words(theirs)
+    return bool(a and b) and (a in without_subtitle(theirs) or b in without_subtitle(ours)
+                              or difflib.SequenceMatcher(None, a, b).ratio() > 0.75)
 
 
 def crossref(doi: str) -> tuple[str, str]:
