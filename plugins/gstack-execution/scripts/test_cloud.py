@@ -87,6 +87,7 @@ class World:
         commit(seed, {})
         sh(seed, "push", "-q", "origin", "main")
         self.approved, self.said, self.prompts, self.envs = True, "done", [], []
+        self.github_down, self.at_start = False, ["t1"]
         self.passing, self.envelope, self.holdout, self.reviews = ["t1"], [], "passed", ["no_blocking_findings"]
         self.pulls, self.merged, self.told, self.dispatched, self.checks, self.release_rc = [], [], [], 0, [], 0
         self.n = 0
@@ -106,7 +107,8 @@ class World:
         return {"result": 'ok\n{"outcome": "%s", "note": "n"}' % ("done" if self.said == "nothing" else self.said), "total_cost_usd": 1.5}
 
     def check(self, d, goal, head, holdout_file=None, base=None):
-        got = {"tests": {t: {"kind": "outcome", "result": "passed" if t in self.passing else "failed"} for t in ("t1", "t2")},
+        passing = self.at_start if head == sh(self.origin, "rev-parse", "main") else self.passing
+        got = {"tests": {t: {"kind": "outcome", "result": "passed" if t in passing else "failed"} for t in ("t1", "t2")},
                "envelope": {"commits": 1, "errors": self.envelope}, "head": head, "holdout": None}
         if holdout_file:
             assert Path(holdout_file).read_text() == "SEALED = 1\n"
@@ -139,7 +141,11 @@ class World:
         def call(method, path, body=None):
             if path.endswith("/dispatches"):
                 self.dispatched += 1
+            elif "/issues" in path and method == "GET":
+                return list(self.told)
             elif path.endswith("/issues"):
+                if self.github_down:
+                    raise OSError("no answer")
                 self.told.append(body)
                 return {"number": 1}
             elif "/check-runs" in path:
@@ -299,6 +305,34 @@ class Cloud(unittest.TestCase):
         self.assertEqual((s["phase"], s["head"]), ("review", sh(self.w.origin, "rev-parse", "goal/g")))
         self.assertEqual(self.w.spent(), 3.0)                 # what it reported, not that and the reservation
 
+    def test_a_killed_run_is_charged_the_time_it_took_up_to_what_its_jobs_can_take(self):
+        for ago, minutes in ((100, 100), (3000, cloud.STEP_MINUTES["build"])):
+            self.w.tick(upto="plan")
+            d = self.w.runs()
+            s = self.w.state()
+            before = s["minutes"]
+            s["inflight"]["at"] -= ago * 60
+            cloud.write(d / "Acme__app/g/state.json", s)
+            cloud.save(d, "earlier")
+            self.w.tick(upto="plan")
+            self.assertEqual(self.w.state()["minutes"] - before, minutes)
+            self.use(World(tempfile.mkdtemp(dir=self.tmp.name)))
+
+    def test_an_issue_github_did_not_take_is_written_later_and_only_once(self):
+        self.w.tick()
+        self.w.approved, self.w.github_down = False, True
+        self.w.tick()
+        self.assertEqual((self.w.state()["phase"], self.w.told), ("blocked", []))
+        self.w.github_down = False
+        real = cloud.save
+        with mock.patch.object(cloud, "save", side_effect=RuntimeError("runner lost")), self.assertRaises(RuntimeError):
+            self.w.tick()                                    # the issue is written, the record of that is not
+        self.assertIs(cloud.save, real)
+        for _ in range(3):
+            self.w.tick()
+        self.assertEqual([t["title"] for t in self.w.told], ["Stopped: g"])
+        self.assertNotIn("notice", self.w.state())
+
     def test_a_push_by_someone_else_stops_the_goal(self):
         self.w.tick()
         sh(self.w.dev, "fetch", "-q")
@@ -321,6 +355,13 @@ class Cloud(unittest.TestCase):
         self.assertEqual(self.w.state()["head"], head)
         self.assertIn("held before and fail now: t1", self.w.state()["feedback"])
 
+    def test_the_first_build_may_not_break_what_held_before_it(self):
+        self.w.at_start, self.w.passing = ["t1", "t2"], ["t1"]
+        self.w.tick()
+        self.assertIsNone(self.w.state()["head"])
+        self.assertIn("held before and fail now: t2", self.w.state()["feedback"])
+        self.assertNotIn("goal/g", sh(self.w.origin, "branch"))
+
     def test_three_tries_with_nothing_gained_stop_it_and_resume_starts_it_again(self):
         self.w.said = "nothing"
         for _ in range(5):
@@ -338,6 +379,31 @@ class Cloud(unittest.TestCase):
         cloud.save(d, "spent")
         self.assertEqual(self.w.tick()["all"], [])
         self.assertEqual(self.w.state()["phase"], "blocked")
+
+    def test_a_step_never_gets_more_than_is_left(self):
+        self.w.tick()
+        ledger = self.w.t / "l"
+        for spent, build, review in (("0", "15", "8"), ("20", "12", "8"), ("25", "7", None), ("31", "1", None), ("31.5", None, None)):
+            ledger.write_text("")
+            cloud.charge(ledger, spent)
+            for phase, want in (("build", build), ("review", review)):
+                self.assertEqual(cloud.allowance(phase, ledger, GOAL), want and cloud.Decimal(want), (spent, phase))
+        d = self.w.runs()
+        cloud.charge(d / "Acme__app/g/ledger.jsonl", 30)      # 31.50 of 32 spent
+        cloud.save(d, "spent")
+        self.assertEqual(self.w.tick()["all"], [])
+        self.assertIn("too little is left", self.w.state()["why"])
+
+    def test_nine_review_rounds_stop_it(self):
+        self.built()
+        d = self.w.runs()
+        cloud.write(d / "Acme__app/g/state.json", {**self.w.state(), "rounds": 8})
+        cloud.save(d, "eight rounds")
+        self.w.reviews = ["blocking_findings"]
+        for phase in ("build", "review", "blocked"):
+            self.w.tick()
+            self.assertEqual(self.w.state()["phase"], phase)
+        self.assertIn("9 review rounds", self.w.state()["why"])
 
     def test_halt_on_main_stops_it(self):
         self.w.tick()
@@ -368,6 +434,23 @@ class Cloud(unittest.TestCase):
         self.w.tick()
         self.assertEqual((self.w.state()["phase"], self.w.state()["review_id"]), ("holdout", "r1"))
 
+    def test_main_moving_between_plan_and_settle_opens_no_pull_request(self):
+        self.built()
+        self.w.tick()
+        self.w.tick()
+        self.assertEqual(self.w.state()["phase"], "merge")
+        real = cloud.settle
+
+        def late(*a):
+            commit(self.w.dev, {"README.md": "new\n"})
+            sh(self.w.dev, "push", "-q", "origin", "main")
+            return real(*a)
+        with mock.patch.object(cloud, "settle", late):
+            self.w.tick()
+        self.assertEqual(self.w.pulls, [])
+        self.w.tick()
+        self.assertEqual((self.w.state()["phase"], self.w.pulls), ("review", []))
+
     def test_failing_checks_and_a_refused_release_never_merge(self):
         self.built()
         for _ in range(3):
@@ -389,6 +472,20 @@ class Cloud(unittest.TestCase):
             self.assertEqual(len(self.w.tick(upto="plan")["build"]), 3)
             self.assertIsNone(self.w.state("d"))
 
+    def test_a_resumed_goal_waits_for_room_too(self):
+        with tempfile.TemporaryDirectory() as t:
+            self.use(World(t, ("a", "b", "c", "d")))
+            self.w.tick(upto="plan")
+            d = self.w.runs()
+            s = {**self.w.state("a"), "phase": "blocked", "was": "build", "why": "x", "final": False}
+            cloud.write(d / "Acme__app/a/state.json", s)
+            cloud.save(d, "stopped")
+            self.w.tick(upto="plan")                          # d takes the room a left
+            self.assertEqual(self.w.state("d")["phase"], "build")
+            with self.assertRaises(SystemExit):
+                self.w.tick(upto="plan", resume="Acme/app/a")
+            self.assertEqual(self.w.state("a")["phase"], "blocked")
+
     def test_another_organizations_repository_is_never_started(self):
         with mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "Other/home"}):
             self.assertEqual(self.w.tick()["all"], [])
@@ -399,10 +496,11 @@ class Cloud(unittest.TestCase):
         def run(cmd, **k):
             seen.update(k["env"])
             return subprocess.CompletedProcess(cmd, 0, "{}", "")
-        with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": "f", "ACTIONS_RUNTIME_TOKEN": "t", "MOXYWOLF_AGENT_APP_KEY": "k", "ANTHROPIC_AUTH_TOKEN": "a"}), \
+        with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": "f", "ACTIONS_RUNTIME_TOKEN": "t", "MOXYWOLF_AGENT_APP_KEY": "k", "ANTHROPIC_AUTH_TOKEN": "a", "AI_GATEWAY_API_KEY": "g"}), \
                 mock.patch.object(cloud.subprocess, "run", run):
             cloud.run_claude("x", ".", 1)
-        self.assertEqual([k for k in seen if k.startswith(("GITHUB_", "ACTIONS_", "MOXYWOLF_"))], [])
+        self.assertEqual(set(seen) - set(cloud.SESSION_ENV), set())
+        self.assertNotIn("RUNS_TOKEN", seen)
         self.assertEqual(seen["ANTHROPIC_AUTH_TOKEN"], "a")
 
 

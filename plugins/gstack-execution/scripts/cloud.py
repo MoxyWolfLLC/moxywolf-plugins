@@ -41,6 +41,7 @@ import goal_brief as gb  # noqa: E402
 import goal_envelope as ge  # noqa: E402
 import goal_local  # noqa: E402
 import goal_spend  # noqa: E402
+from peer_review import CHANGE_ROUNDS  # noqa: E402
 import watch  # noqa: E402
 
 OWNER = gb.OWNER
@@ -51,7 +52,10 @@ MAX_GOALS = 3                      # GO-031
 MAX_ATTEMPTS = 3                   # in a row, with nothing gained
 MAX_MINUTES = 24 * 60              # runner time for one goal
 GOAL_CAP = Decimal(50)             # whatever a brief allows, the runner stops a goal here
-STEP_USD = {"build": Decimal(15), "review": Decimal(12)}
+STEP_USD = {"build": Decimal(15), "review": Decimal(8)}
+STEP_MIN_USD = {"build": Decimal(1), "review": Decimal(8)}   # nothing caps a review from outside, so it starts only with its whole reservation left
+STEP_MINUTES = {"build": 235, "review": 135, "holdout": 105, "merge": 60}   # the most a step's jobs can run, by the workflow's own limits
+SESSION_ENV = ("PATH", "HOME", "USER", "SHELL", "LANG", "LC_ALL", "TERM", "TMPDIR", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN")
 BUILD_SECONDS = 100 * 60
 CLEAN = ("no_blocking_findings", "fixes_verified")
 REPOS = Path(tempfile.gettempdir()) / "gstack-cloud"   # a review's packet names its checkout by path, so it is the same on every runner
@@ -142,17 +146,21 @@ def over_limit(st, ledger, brief):
         reasons = reasons + [f"spent ${total}, and the runner stops a goal at ${GOAL_CAP}"]
     if st["minutes"] >= MAX_MINUTES:
         reasons = reasons + [f"used {st['minutes'] // 60} runner hours, and the limit is {MAX_MINUTES // 60}"]
+    if st["phase"] == "review" and st.get("rounds", 0) >= CHANGE_ROUNDS:
+        reasons = reasons + [f"used {st['rounds']} review rounds, and one change gets {CHANGE_ROUNDS} (XE-085)"]
     if st["attempts"] >= MAX_ATTEMPTS:
         reasons = reasons + [f"{st['attempts']} attempts in a row got nowhere. Last: {str(st.get('feedback'))[:1500]}"]
     return "; ".join(reasons)
 
 
 def allowance(phase, ledger, brief):
-    """What this step may spend: its own ceiling, or what's left below the goal's 80% stop."""
+    """What this step may spend: its own ceiling, or what's left below the goal's 80% stop. None: too little is left to start it."""
+    if phase not in STEP_USD:
+        return Decimal(0)
     _, cap, _ = goal_spend.limits(brief)
     _, _, totals = goal_spend.status(ledger, brief)
     left = min(cap * goal_spend.STOP_AT, GOAL_CAP) - Decimal(totals.get("total", "0"))
-    return max(Decimal("0.5"), min(STEP_USD.get(phase, Decimal(0)), left)) if phase in STEP_USD else Decimal(0)
+    return min(STEP_USD[phase], left) if left >= STEP_MIN_USD[phase] else None
 
 
 def charge(ledger, usd):
@@ -175,7 +183,7 @@ def choose(st, d, ledger, brief, plan):
     if dead:                                             # killed before it could report: charged in full, and it counts
         if Decimal(dead["usd"]):
             charge(ledger, dead["usd"])
-        st["minutes"] += 30
+        st["minutes"] += min(dead["max"], max(1, int(time.time() - dead["at"]) // 60))
         st["attempts"] += 1
         st["feedback"] = "the last run ended before it reported\n" + str(st.get("feedback") or "")
     why = over_limit(st, ledger, brief)
@@ -195,11 +203,17 @@ def plan(runs, work, resume=None):
         g = runs / resume.rsplit("/", 1)[0].replace("/", "__") / resume.rsplit("/", 1)[1]
         if (states.get(g) or {}).get("phase") != "blocked" or states[g].get("final"):
             sys.exit(f"{resume} isn't a stopped goal that can be resumed")
+        if sum((s or {}).get("phase") in ACTIVE for s in states.values()) >= MAX_GOALS:
+            sys.exit(f"{MAX_GOALS} goals are running; resume {resume} when one has ended")
         states[g].update(phase=states[g].pop("was"), attempts=0)
+        states[g].pop("notice", None)
     running = sum((s or {}).get("phase") in ACTIVE for s in states.values())
     for g in goals:
         repo, goal, st = g.parent.name.replace("__", "/", 1), g.name, states[g]
         if st and st["phase"] not in ACTIVE:
+            if st.get("notice"):                         # it ended, and GitHub didn't take the issue then
+                notify(st)
+                write(g / "state.json", st)
             continue
         if repo.split("/")[0].lower() != os.environ.get("GITHUB_REPOSITORY", repo).split("/")[0].lower():
             print(f"{repo} {goal}: not started: everyone who can read the runner's repository would see this one's source")
@@ -231,13 +245,15 @@ def plan(runs, work, resume=None):
             merged = st["phase"] == "merge" and st.get("pr")   # a merge deletes nothing we need, whatever became of the branch
             why = why or (None if merged else reconcile(st, ref(d, f"origin/goal/{goal}")))
             why = why or choose(st, d, g / "ledger.jsonl", brief, plan_text)
+            usd = None if why else allowance(st["phase"], g / "ledger.jsonl", brief)
+            if not why and usd is None:
+                why = f"too little is left below the goal's spending stop to start a {st['phase']} step"
             if why:
                 shutil.rmtree(box)
                 stop(g, st, why)
                 save(runs, f"{goal}: stopped")
                 continue
-            usd = allowance(st["phase"], g / "ledger.jsonl", brief)
-            st["inflight"] = {"usd": str(usd), "at": int(time.time())}
+            st["inflight"] = {"usd": str(usd), "at": int(time.time()), "max": STEP_MINUTES[st["phase"]]}
             write(g / "state.json", st)
             git(d, "bundle", "create", str(box.resolve() / "repo.bundle"), "--remotes=origin")
             start = st["head"] or ref(d, "origin/main")
@@ -315,8 +331,8 @@ def builder(cwd=None):
 
 
 def run_claude(text, cwd, usd):
-    """One session. It sees the gateway key and nothing else of the runner's: not the files that steer later steps."""
-    keep = {k: v for k, v in os.environ.items() if not k.startswith(("GITHUB_", "ACTIONS_", "RUNNER_", "MOXYWOLF_", "GSTACK_"))}
+    """One session. Of the runner's environment it sees what SESSION_ENV names and nothing else."""
+    keep = {k: os.environ[k] for k in SESSION_ENV if k in os.environ}
     r = subprocess.run([*builder(), "claude", "-p", "--model", MODEL, "--max-budget-usd", str(usd), "--permission-mode", "bypassPermissions",
                         "--output-format", "json"], input=text, cwd=cwd, env=keep, capture_output=True, text=True, timeout=BUILD_SECONDS)
     try:
@@ -378,6 +394,10 @@ def check(work, i, built, out):
             write(Path(out, "check.json"), {"head": item["start"], "error": "the build rewrote history", "tests": {}, "envelope": None})
             return
     got = goal_local.check(d, item["goal"], head, base="origin/main")
+    if not item["head"]:                                 # the first build: what held where it started must still hold
+        was = goal_local.check(d, item["goal"], item["start"], base="origin/main")
+        got["before"] = sorted(t for t, v in was["tests"].items() if v["result"] == "passed")
+        got["error"] = got.get("error") or was.get("error") or was.get("tests_error")
     write(Path(out, "check.json"), got)
     print(json.dumps(got, indent=1))
 
@@ -480,25 +500,34 @@ def holdout(work, i, out):
 
 def stop(folder, st, why, final=False):
     st.update(was=st["phase"], phase="blocked", why=why, final=final)
-    write(folder / "state.json", st)
     where = f"{folder.parent.name.replace('__', '/', 1)}/{folder.name}"
-    tell(f"Stopped: {folder.name}", f"The cloud runner stopped `{where}`.\n\n{why}\n\n" + (
+    tell(folder, st, f"Stopped: {folder.name}", f"The cloud runner stopped `{where}`.\n\n{why}\n\n" + (
         "This goal can't be resumed: a failed sealed test ends it (XE-049.6)." if final else
         f"To go on after the cause is dealt with, run the {WORKFLOW} workflow with `resume` set to `{where}`."))
+    write(folder / "state.json", st)
 
 
-def tell(title, body, close=False):
-    """One issue in the runner's own repository, once per ending."""
-    token, home = os.environ.get("RUNS_TOKEN"), os.environ.get("GITHUB_REPOSITORY")
+def tell(folder, st, title, body, close=False):
+    """Record what the owner has to hear about this ending, then say it. The number is the same when a run that died
+    before its record is repeated, so the repeat finds the issue the first one wrote."""
+    st["endings"] = st.get("endings", 0) + 1
+    st["notice"] = {"title": title, "body": f"{body[:60000]}\n\n<!-- {folder.parent.name}/{folder.name} ending {st['endings']} -->", "close": close}
     print(f"{title}\n{body}")
-    if not token or not home:
-        return
+    notify(st)
+
+
+def notify(st):
+    """One issue in the runner's own repository for each ending. What GitHub doesn't take stays in `notice` for the next run."""
+    note, home = st["notice"], os.environ.get("GITHUB_REPOSITORY")
     try:
-        made = watch.rest(token)("POST", f"repos/{home}/issues", {"title": title, "body": body[:60000], "assignees": [OWNER]})
-        if close:
-            watch.rest(token)("PATCH", f"repos/{home}/issues/{made['number']}", {"state": "closed"})
-    except Exception as e:                               # the record on the runs branch stands either way
-        print(f"::error::the issue wasn't written: {e}")
+        call, mark = watch.rest(os.environ["RUNS_TOKEN"]), note["body"].rsplit("\n", 1)[1]
+        made = next((x for x in call("GET", f"repos/{home}/issues?state=all&per_page=100") if mark in (x.get("body") or "")), None)
+        made = made or call("POST", f"repos/{home}/issues", {"title": note["title"], "body": note["body"], "assignees": [OWNER]})
+        if note["close"]:
+            call("PATCH", f"repos/{home}/issues/{made['number']}", {"state": "closed"})
+        st.pop("notice")
+    except Exception as e:
+        print(f"::error::the issue wasn't written, the next run tries again: {type(e).__name__}: {e}")
 
 
 def judge(checked, before):
@@ -551,6 +580,8 @@ def merge(folder, st, item, d, token, env, run=tool, call=None):
     call = call or watch.rest(token)
     repo, goal, head = item["repo"], item["goal"], st["head"]
     if not st.get("pr"):
+        if not has(d, "origin/main", head):              # d is a clone made a moment ago; the next run brings main in
+            return "main moved: back to be tested and reviewed with it"
         body = (f"Built unattended by the gstack cloud runner from the approved goal in `goals/{goal}/`, in local mode.\n\n"
                     f"- Head tested, reviewed and merged: {head}\n- Goal tests: all {len(st['tests'])} pass\n- Sealed test: passed\n- Review: {st['review_id']}\n\n"
                 "🤖 Generated with [Claude Code](https://claude.com/claude-code)")
@@ -585,7 +616,7 @@ def merge(folder, st, item, d, token, env, run=tool, call=None):
     r = run("peer_review.py", "record-release", st["review_id"], "--repo", d, "--pr", st["pr"], env=renv, cwd=d)
     st.update(phase="done", recorded=r.returncode == 0, ended=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     total = goal_spend.status(folder / "ledger.jsonl", ge.at(d, "origin/main", f"goals/{goal}/GOAL.md"))[2]["total"]
-    tell(f"Merged: {goal}", f"https://github.com/{repo}/pull/{st['pr']} is merged at {head}, after its tests, review and sealed test passed. "
+    tell(folder, st, f"Merged: {goal}", f"https://github.com/{repo}/pull/{st['pr']} is merged at {head}, after its tests, review and sealed test passed. "
          f"It cost ${total} in model calls and {st['minutes']} runner minutes." + ("" if st["recorded"] else "\n\nThe release record wasn't written: " + r.stderr[-800:]), close=True)
     return "merged"
 
@@ -600,6 +631,8 @@ def settle_one(runs, folder, item, got, d):
     if phase in ("build", "merge"):
         token, env = clone(item["repo"], d, watch.WRITE)
     if phase == "build":
+        if not st["head"]:
+            st["tests"] = (checked or {}).get("before") or []
         cost = (result or {}).get("cost")
         charge(ledger, cost if isinstance(cost, (int, float)) and 0 <= cost else flight["usd"])
         n = len(plan_items(ge.at(d, "origin/main", f"goals/{item['goal']}/PLAN.md")))
@@ -617,6 +650,7 @@ def settle_one(runs, folder, item, got, d):
             up["head"] = None                            # nothing built yet, so there's no branch to be at
         st.update(up)
     elif phase == "review":
+        st["rounds"] = st.get("rounds", 0) + 1
         if not result:
             charge(ledger, flight["usd"])
             result = {"outcome": "error", "note": "the review didn't report", "review_id": None}
