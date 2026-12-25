@@ -577,7 +577,7 @@ class Cloud(unittest.TestCase):
         bin_, log = self.w.t / "bin", self.w.t / "sudo.log"
         bin_.mkdir()
         # sudo and claude stand in; what is tested is that nothing in the session's checkout runs outside sudo -u afterwards
-        (bin_ / "sudo").write_text(f'#!/bin/sh\necho "$@" >> {log}\n[ "$2" = chown ] && exit 0\nwhile [ "$1" != env ]; do shift; done\nAS_BUILDER=1 exec "$@"\n')
+        (bin_ / "sudo").write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> {log}\n[ "$2" = chown ] && exit 0\nwhile [ "$1" != env ]; do shift; done\nAS_BUILDER=1 exec "$@"\n')
         (bin_ / "claude").write_text(f"""#!/bin/sh
 printf '#!/bin/sh\\necho "as=$AS_BUILDER" >> {self.w.t}/hook.log\\n' > .git/watch
 chmod +x .git/watch
@@ -592,7 +592,6 @@ echo '{{"result": "{{\\"outcome\\": \\"done\\", \\"note\\": \\"n\\"}}", "total_c
             result = cloud.build(self.w.t / "work", 0, out)
         self.assertEqual((result["outcome"], (out / "built.bundle").is_file()), ("done", True))
         calls = log.read_text().splitlines()
-        print(calls)
         self.assertEqual([("chown" in c, "-u builder" in c) for c in calls], [(True, False), (False, True), (False, True)])
         self.assertIn("claude -p", calls[1])
         self.assertIn("bundle create", calls[2])
