@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "71eb4a707cbb40279b0baeff6369e17d",
+  "review_id": "14f5d2c483204a67a944b770fcff88f5",
   "doc": "DESIGN.md",
   "item": "XE-096",
-  "scope_sha256": "eedf71062d1d220cb402cbcec1d9534dee16a1d96e99d4aa750266d5c052314c",
-  "reviewed_at": "2026-12-26T04:15:32+00:00",
+  "scope_sha256": "b40ee39bd2984a0e84b6c26d14e45b6ce36e0f0fb65e8a2fd3420ed3d7bc7f9c",
+  "reviewed_at": "2026-12-26T04:19:17+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 3513,
+      "output_tokens": 2521,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 9502,
+      "cache_creation_input_tokens": 9540,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 9502,
+        "ephemeral_5m_input_tokens": 9540,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 9502,
-      "cache_creation_input_tokens": 3553,
+      "cache_read_input_tokens": 9540,
+      "cache_creation_input_tokens": 2561,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 3553,
+        "ephemeral_5m_input_tokens": 2561,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 11710,
-      "output_tokens": 2314,
+      "input_tokens": 11571,
+      "output_tokens": 2943,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,40 +45,20 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1200,
-      "cache_read_input_tokens": 13055,
-      "cache_creation_input_tokens": 459,
+      "output_tokens": 719,
+      "cache_read_input_tokens": 12101,
+      "cache_creation_input_tokens": 522,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 459,
+        "ephemeral_5m_input_tokens": 522,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 22557,
-    "write": 13514
+    "read": 21641,
+    "write": 12623
   },
-  "contradictions": [
-    {
-      "id": "C1",
-      "requirements": [
-        "XE-096.3",
-        "XE-096 Complexity (Links introduced)"
-      ],
-      "scope": "item",
-      "scenario": "The gate must read the per-reviewer answer file (kept since XE-075.4) to confirm it is present and carries no other field. The declared link reads only the round records, the questions ledger and the reviewed repositories, so the new read has no declared shape.",
-      "smallest_change": "Add the reviewers' answer files to the declared reads in Links introduced. Or have the round record carry the check result so the gate needs only the round record."
-    }
-  ],
-  "ambiguities": [
-    {
-      "id": "A2",
-      "requirements": [
-        "XE-096.3",
-        "XE-096.5"
-      ],
-      "question": "What does the `answered` entry list as the surface paths read for a reviewer who was sent the file text whole and opened no `changed/`, `callers/` or `dependencies/` path?"
-    }
-  ]
+  "contradictions": [],
+  "ambiguities": []
 }
