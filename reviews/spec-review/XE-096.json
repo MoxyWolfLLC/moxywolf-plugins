@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "3cccce9e6e304bfbacad7fed24d115fd",
+  "review_id": "62c91939058c404aa8be5da3c5e5becd",
   "doc": "DESIGN.md",
   "item": "XE-096",
-  "scope_sha256": "73a2f384f73b8f54c519f86a88d1008dda15a18cd69c1056d823b8b5c4061517",
-  "reviewed_at": "2026-12-26T03:55:51+00:00",
+  "scope_sha256": "a4443f3dbcaa420daeabbc0e86610df6e8c2c944bb7fd5982968b3d835df70eb",
+  "reviewed_at": "2026-12-26T04:11:37+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 1690,
+      "output_tokens": 2891,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 9226,
+      "cache_creation_input_tokens": 9433,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 9226,
+        "ephemeral_5m_input_tokens": 9433,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 9226,
-      "cache_creation_input_tokens": 1730,
+      "cache_read_input_tokens": 9433,
+      "cache_creation_input_tokens": 2931,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 1730,
+        "ephemeral_5m_input_tokens": 2931,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 11346,
-      "output_tokens": 2869,
+      "input_tokens": 11469,
+      "output_tokens": 3379,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,20 +45,43 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 549,
-      "cache_read_input_tokens": 10956,
-      "cache_creation_input_tokens": 200,
+      "output_tokens": 876,
+      "cache_read_input_tokens": 12364,
+      "cache_creation_input_tokens": 622,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 200,
+        "ephemeral_5m_input_tokens": 622,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 20182,
-    "write": 11156
+    "read": 21797,
+    "write": 12986
   },
   "contradictions": [],
-  "ambiguities": []
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-096.4"
+      ],
+      "question": "A file at a repository's root has only its name, so its whole path equals its bare name. Does the rule that a file-name or `name.member` match counts only when no other tracked file has the same name apply to a root file? If it does, a root file whose name is duplicated deeper in the tree can never be named by its whole path."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-096.4"
+      ],
+      "question": "What decides that a file 'defines' the member in `name.member`, and at which head is the file read to decide it: the finding round's, the answering round's, or the checked-out HEAD? The plan gives no test, such as a parser, a text match, or the language's definitions."
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-096.3",
+        "XE-096.5"
+      ],
+      "question": "XE-096.5 makes each `answered` entry hold 'the surface path', singular. XE-096.3 lets each reviewer read the file from any of `changed/`, `callers/` or `dependencies/`. If reviewers read it from different directories, or the surface differs per reviewer, which path is recorded?"
+    }
+  ]
 }

@@ -1205,6 +1205,9 @@ def dirs_shown(d):
     return shown
 
 
+ANSWER_JSON = re.compile(r"\{.*\}", re.S)   # where a reviewer's answer sits in what it returned; one home
+
+
 def _regular_blob(path, head, name):
     """The blob id of `name` at `head` when it is a regular file there: not a link, a directory or absent."""
     try:
@@ -1236,8 +1239,27 @@ def _read_whole(examined, sent, paths):
     return next((p for p in paths if p in got), None)
 
 
-def _answer(review_id, n, asked, f, m, answering, criteria, questions):
+def _names_file(question, rel, paths, tracked, text):
+    """Whether a question names the file `rel`: by its whole path (`paths` are its places on the surface), by its
+    file name, or as `name.member` for something the file defines. The last two only when no other tracked file
+    has that name; a file at the root has no path but its name. A plain word never names a file."""
+    own, same = Path(rel), lambda part: sum(getattr(Path(x), part) == getattr(Path(rel), part) for x in tracked) == 1
+    names = set(paths) | ({rel} if "/" in rel else set()) | ({own.name} if same("name") else set())
+    others = {Path(x).name for x in tracked}
+    for word in (w.rstrip("./-").removeprefix("./") for w in re.findall(r"[\w./-]+", question)):
+        if word in names:
+            return True
+        head, _, member = word.partition(".")
+        member = member.split(".")[0]
+        if (head == own.stem and member and "/" not in word and word not in others and same("stem")
+                and re.search(rf"(?m)^\s*(?:async\s+)?(?:def|class|function|const)\s+{re.escape(member)}\b", text)):
+            return True
+    return False
+
+
+def _answer(d, n, asked, f, m, answering, criteria, questions):
     """What closed finding `f` of round `n` in round `m`, or None (XE-096.2 to .4)."""
+    review_id = d.name
     if answering.get("error") or answering.get("outcome") not in {"no_blocking_findings", "fixes_verified"}:
         return None
     repos = answering["repos"]
@@ -1256,29 +1278,27 @@ def _answer(review_id, n, asked, f, m, answering, criteria, questions):
     repo, rel, i, blob = held[0]
     if _regular_blob(repo["path"], "HEAD", rel) != blob:   # what was read is what is being released
         return None
-    # every reviewer read all of it, by the round's own record: an answer carrying any field but a review's
-    # could once have replaced that record, so such a round proves nothing
-    if set(json.loads(answering["raw"])) - set(OUTPUT_SCHEMA["properties"]):
-        return None
+    # every reviewer read all of it, by the tool's own measurement
     paths = [surface_prefix(i, repo, k) + rel for k in SURFACE_KINDS]
     reviewers = answering["reviewers"]
     tools = [v["tool"] for v in reviewers]
     if not tools or not all(t and isinstance(t, str) for t in tools) or len(set(tools)) != len(tools) or tools[0] != answering["reviewer"]:
         return None
+    if answering.get("lanes"):   # copying the surface for a lane can mark a file opened that no reviewer opened
+        return None
+    for k in range(1, len(tools) + 1):
+        # Before XE-096 a field an answer added could replace the round's own record of the reads. Each answer
+        # was stored before anything parsed it, so that file, not the record, says whether one tried.
+        answer = json.loads(ANSWER_JSON.search((d / f"round-{m}-raw-{k}.txt").read_text())[0])
+        if set(answer) - set(OUTPUT_SCHEMA["properties"]):
+            return None
     reads = [_read_whole(answering.get("examined"), answering.get("sent"), paths) if k == 0 else
              _read_whole(v.get("examined"), None, paths) for k, v in enumerate(reviewers)]
     if not reads or not all(reads):
         return None
     # the question this review raised about it then, and closed now
-    tracked = [Path(x) for r in repos for x in git(r["path"], "ls-tree", "-r", "-z", "--name-only", r["head"]).split("\0") if x]
-    own = Path(rel)
-    names = {rel, *paths} | ({own.name} if sum(x.name == own.name for x in tracked) == 1 else set())
-    stem = own.stem if sum(x.stem == own.stem for x in tracked) == 1 else None
-
-    def about(question):   # whole references only: `docs/a.py` doesn't name `a.py`, and `a.b` names the module `a`
-        words = [w.rstrip("./-").removeprefix("./") for w in re.findall(r"[\w./-]+", question)]
-        return any(w in names or (stem and "/" not in w and w.split(".")[0] == stem) for w in words)
-
+    tracked = [x for r in repos for x in git(r["path"], "ls-tree", "-r", "-z", "--name-only", r["head"]).split("\0") if x]
+    text = git(repo["path"], "cat-file", "blob", blob)
     criterion = _one_criterion(f.get("criterion"), criteria)
     for q in questions:
         ref = re.fullmatch(re.escape(f"round:{review_id}:{m}:") + r"criterion-(\d+)", str(q.get("closed_by")))
@@ -1287,7 +1307,7 @@ def _answer(review_id, n, asked, f, m, answering, criteria, questions):
                 and q.get("review") == review_id and q["raised_by"] == f"{review_id} round {n}"
                 and q["id"] in (asked.get("unknowns_raised") or ()) and q["id"] in (answering.get("unknowns_settled") or ())
                 and q.get("criterion") == criterion == rows[int(ref.group(1))]["criterion"]
-                and rows[int(ref.group(1))]["met"] is True and about(q["question"])):
+                and rows[int(ref.group(1))]["met"] is True and _names_file(q["question"], rel, paths, tracked, text)):
             return {"link": f"round {n} {f['id']} -> {f['file']}:0", "round": n, "finding": f["id"], "file": rel,
                     "repo": repo["path"], "answered_by_round": m, "surface_path": sorted(set(reads)), "question": q["id"]}
     return None
@@ -1305,15 +1325,19 @@ def answered_gaps(d, state, packet):
     if not gaps:
         return out
     try:
-        questions = unknowns.current(packet["repos"][0]["path"], root=review_root())
-    except Exception:
+        path = packet["repos"][0]["path"]
+        questions = unknowns.current(path, root=review_root())
+        rows = unknowns.read(unknowns.path(path, unknowns.cl.branch_of(path), review_root()))
+    except (Exception, SystemExit):   # a ledger that can't be read refuses by exiting
         return out
+    seen = [(r.get("id"), r.get("revision")) for r in rows if r.get("repo") == unknowns.cl.repo_id(path)]
+    questions = [q for q in questions if not any(i == q["id"] and seen.count((i, v)) > 1 for i, v in seen)]   # two rows, one revision
     for n, f in gaps:
         for m in range(n + 1, last + 1):
             if m in (state.get("rejected_rounds") or ()):
                 continue
             try:
-                found = _answer(d.name, n, rounds[n], f, m, rounds[m], packet["acceptance_criteria"], questions)
+                found = _answer(d, n, rounds[n], f, m, rounds[m], packet["acceptance_criteria"], questions)
             except (KeyError, TypeError, AttributeError, ValueError, IndexError, subprocess.SubprocessError, OSError, ReviewError):
                 found = None
             if found:
@@ -3052,7 +3076,7 @@ def validate(raw, packet, prior=None, dispositions=None):
         raise ReviewError("empty_output",
                           "reviewer exited successfully and returned nothing; check its quota, its "
                           "output headroom, and whether the request was refused")
-    m = re.search(r"\{.*\}", raw, re.S)
+    m = ANSWER_JSON.search(raw)
     if not m:
         raise ReviewError(*_no_json_outcome(raw))
     try:
