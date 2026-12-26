@@ -643,6 +643,24 @@ class Cloud(unittest.TestCase):
         self.assertEqual((self.w.state()["phase"], len(self.w.pulls)), ("done", 1))    # the same pull request, now with main in it
         self.assertEqual(self.w.merged, [sh(self.w.origin, "rev-parse", "goal/g")])
 
+    def merged_outside(self, sha=None):
+        self.built()
+        for _ in range(3):
+            self.w.tick()
+        pull, head = self.w.pulls[0], self.w.state()["head"]
+        self.assertEqual((self.w.state()["phase"], pull["head"]["sha"]), ("merge", head))
+        pull.update(merged=True, state="closed", head={"sha": sha or head})
+        self.w.tick()
+        return self.w.state()
+
+    def test_a_pull_request_already_merged_at_the_reviewed_head_is_done(self):
+        self.assertEqual((self.merged_outside()["phase"], self.w.merged, len(self.w.told)), ("done", [], 1))
+
+    def test_a_pull_request_merged_at_another_commit_stops_the_goal(self):
+        st = self.merged_outside("c" * 40)
+        self.assertEqual((st["phase"], len(self.w.told)), ("blocked", 1))
+        self.assertIn("isn't the tested and reviewed head", st["why"])
+
     def test_failing_checks_and_a_refused_release_never_merge(self):
         self.built()
         for _ in range(3):

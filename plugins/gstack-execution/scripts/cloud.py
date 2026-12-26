@@ -652,9 +652,12 @@ def merge(folder, st, item, d, token, env, run=tool, call=None):
         st.update(pr=made["number"], waits=0)
         return "opened"
     pull = call("GET", f"repos/{repo}/pulls/{st['pr']}")
+    if pull["head"]["sha"] != head:                      # merged by someone else at another commit is no success of ours either
+        return stop(folder, st, f"pull request {repo}#{st['pr']} was {'merged' if pull['merged'] else 'moved'} at {pull['head']['sha'][:12]}, "
+                    f"which isn't the tested and reviewed head {head[:12]}")
     if not pull["merged"]:
-        if pull["state"] != "open" or pull["head"]["sha"] != head:
-            return stop(folder, st, f"pull request {repo}#{st['pr']} was closed or isn't at the reviewed head {head[:12]}")
+        if pull["state"] != "open":
+            return stop(folder, st, f"pull request {repo}#{st['pr']} was closed")
         state, names = ready(call, repo, head)
         if state == "wait" and st["waits"] < 12:
             st["waits"] += 1
