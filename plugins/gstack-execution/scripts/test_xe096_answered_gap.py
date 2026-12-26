@@ -260,8 +260,30 @@ class AnsweredGap(unittest.TestCase):
                                ("Does solo.json keep the rule?", False), ("Is solo work kept?", False)):   # no such member; a word
             self.reviewed(question=question, file="lib/solo.py", path="dependencies/0-repo/lib/solo.py")
             self.assertEqual(self.holds(), held, question)
-        self.reviewed(question="Does helper.py keep the rule?", file="helper.py", path="dependencies/0-repo/helper.py")
-        self.assertFalse(self.holds())   # at the root the path is only a name, and three files have it
+        for spelled in ("helper.py", *(f"{kind}/0-repo/helper.py" for kind in pr.SURFACE_KINDS)):
+            self.reviewed(question=f"Does {spelled} keep the rule?", file="helper.py", path="dependencies/0-repo/helper.py")
+            self.assertFalse(self.holds(), spelled)   # at the root the path is only a name, and three files have it
+
+    def test_a_path_two_repositories_hold_names_neither(self):
+        self.reviewed(question="Does lib/helper.py keep the rule?")
+        other = self.tmp / "other"
+        links.subprocess.run(["git", "clone", "-q", str(self.repo), str(other)], check=True, capture_output=True)
+        git = lambda *c: links.subprocess.run(["git", "-C", str(other), "-c", "user.email=t@t", "-c", "user.name=t", *c],
+                                              check=True, capture_output=True, text=True).stdout.strip()
+
+        def two(kind):
+            (other / "lib" / "helper.py").unlink()
+            if kind == "link":
+                os.symlink("../a.py", other / "lib" / "helper.py")
+            git("add", "-A"); git("commit", "-qm", kind)
+            for n in (1, 2):
+                rec = pr.load(self.d, f"round-{n}.json")
+                rec["repos"] = [rec["repos"][0], {"path": str(other), "base": git("rev-parse", "HEAD~1"), "head": git("rev-parse", "HEAD")}]
+                (self.d / f"round-{n}.json").write_text(json.dumps(rec))
+            return bool(pr.answered_gaps(self.d, pr.load(self.d, "state.json"), pr.load(self.d, "packet.json")))
+
+        self.assertFalse(two("link"))   # one is a link, but the path still names a file in both
+        self.assertTrue(two("absent"))
 
     def test_release_lists_what_it_exempted_and_a_repeat_refreshes_it(self):
         rid = self.reviewed()
