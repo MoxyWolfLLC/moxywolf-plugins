@@ -42,7 +42,8 @@ class AnsweredGap(unittest.TestCase):
         finally:
             os.environ.pop("GSTACK_PEER_REVIEW_FAKE_CMD", None)
 
-    def reviewed(self, question="Does helper.helped keep the rule?", file="lib/helper.py", criterion="XX-001.4"):
+    def reviewed(self, question="Does helper.helped keep the rule?", file="lib/helper.py", criterion="XX-001.4",
+                 path=WHOLE["path"]):
         """A real two-round review: round 1 lacks a file and asks about it, round 2 passes. The reads are then
         written the way a real round records them, since a fake reviewer reads nothing."""
         met = [{"criterion": c, "met": True, "evidence": "a.py:2"} for c in (C4, C40)]
@@ -61,11 +62,12 @@ class AnsweredGap(unittest.TestCase):
             head=[f"{self.repo}={self.sh('rev-parse', 'HEAD')}"]), "fixes_verified")
         self.d = pr.rdir(rid)
         self.edit(2, lambda r: r.update(
-            examined={"read_tracking": "available", "examined": ["CHANGE.diff", "dependencies/0-repo/lib/helper.py"],
+            examined={"read_tracking": "available", "examined": ["CHANGE.diff", path],
                       "examined_count": 2, "offered_count": 9},
             reviewers=[{"tool": "codex", "family": "gpt", "reasons": ["base"]},
                        {"tool": "aigateway-gemini", "family": "gemini", "reasons": ["risky"],
-                        "examined": {"read_tracking": "not_applicable", "sent": {"files": [dict(WHOLE)]}}}]))
+                        "examined": {"read_tracking": "not_applicable", "sent": {"files": [dict(WHOLE, path=path)]}}}]))
+        (self.d / "round-2-raw-2.txt").write_text((self.d / "round-2-raw-1.txt").read_text())   # one answer per reviewer
         return rid
 
     def edit(self, n, change):
@@ -127,9 +129,20 @@ class AnsweredGap(unittest.TestCase):
     def test_a_reviewers_answer_cannot_write_its_own_reading_record(self):
         rid = self.reviewed()
         whole = {"read_tracking": "available", "examined": ["dependencies/0-repo/lib/helper.py"]}
-        for forged in ({"examined": whole}, {"sent": {"files": [dict(WHOLE)]}}, {"reviewers": [{"tool": "codex"}]}):
-            self.refused_after(2, lambda r: r.update(raw=json.dumps(dict(json.loads(r["raw"]), **forged))))
-        self.refused_after(2, lambda r: r.pop("raw"))
+        for k in (1, 2):   # each answer as it was stored before anything read it, which no answer could overwrite
+            raw = self.d / f"round-2-raw-{k}.txt"
+            clean = raw.read_text()
+            for forged in ({"examined": whole}, {"sent": {"files": [dict(WHOLE)]}}, {"reviewers": [{"tool": "codex"}]},
+                           {"examined": whole, "raw": clean}):
+                raw.write_text(json.dumps(dict(json.loads(clean), **forged)))
+                self.assertFalse(self.holds(), forged)
+            raw.write_text("no answer here")
+            self.assertFalse(self.holds())
+            raw.unlink()
+            self.assertFalse(self.holds())
+            raw.write_text("Here is my review:\n```json\n" + clean + "\n```\n")   # read the way a round reads it
+            self.assertTrue(self.holds())
+            raw.write_text(clean)
         # and at the source: a round keeps its own record of the reads, the roster and the repositories
         reply = dict(json.loads(pr.load(self.d, "round-2.json")["raw"]), blocker_resolutions=[], examined=whole,
                      sent={"files": [dict(WHOLE)]}, reviewers=[], repos=[], reviewer="nobody", unknowns_settled=["x"])
@@ -140,6 +153,11 @@ class AnsweredGap(unittest.TestCase):
         self.assertNotIn("sent", rec)
         self.assertEqual((len(rec["reviewers"]), len(rec["repos"]), rec["reviewer"]), (1, 1, rec["reviewers"][0]["tool"]))
         self.assertEqual(rec["unknowns_settled"], [])
+
+    def test_a_round_run_in_lanes_never_counts(self):
+        self.reviewed()   # copying the surface for a lane can mark a file opened that no reviewer opened
+        self.assertTrue(self.holds())
+        self.refused_after(2, lambda r: r.update(lanes=[{"lane": 1}]))
 
     def test_every_entry_in_the_roster_names_its_reviewer(self):
         self.reviewed()
@@ -198,6 +216,11 @@ class AnsweredGap(unittest.TestCase):
             last = dict(copy.deepcopy(rows[-1]), revision=rows[-1]["revision"] + 1, **change)
             ledger.write_text(text + json.dumps(last) + "\n")
             self.assertFalse(self.holds(), change)
+        for order in ((dict(rows[-1], state="open"), rows[-1]), (rows[-1], dict(rows[-1], state="open"))):
+            ledger.write_text("".join(json.dumps(r) + "\n" for r in [*rows[:-1], *order]))   # two rows claim one revision
+            self.assertFalse(self.holds())
+        ledger.write_text(text + "not json\n")
+        self.assertFalse(self.holds())
         ledger.write_text(text)
         for n, change in ((1, lambda r: r.update(unknowns_raised=[])), (2, lambda r: r.update(unknowns_settled=[])),
                           (2, lambda r: r["acceptance"][0].update(met=False))):
@@ -222,6 +245,8 @@ class AnsweredGap(unittest.TestCase):
     def test_a_question_about_another_path_does_not_name_the_file(self):
         self.commit("helper.py", "x = 1\n")
         self.commit("archive/lib/helper.py", "x = 2\n")
+        self.commit("lib/solo.py", "def alone():\n    return 1\n")
+        self.commit("docs/solo.test.py", "x = 3\n")
         self.packet["repos"][0]["head"] = self.sh("rev-parse", "HEAD")
         self.pfile.write_text(json.dumps(self.packet))
         for question, held in (("Does archive/lib/helper.py keep the rule?", False), ("Does helper.py keep the rule?", False),
@@ -230,6 +255,13 @@ class AnsweredGap(unittest.TestCase):
                                ("Does dependencies/0-repo/lib/helper.py keep the rule?", True)):
             self.reviewed(question=question)
             self.assertEqual(self.holds(), held, question)
+        for question, held in (("Does solo.alone keep the rule?", True), ("Does solo.py keep the rule?", True),
+                               ("Does solo.test.py keep the rule?", False),   # another tracked file
+                               ("Does solo.json keep the rule?", False), ("Is solo work kept?", False)):   # no such member; a word
+            self.reviewed(question=question, file="lib/solo.py", path="dependencies/0-repo/lib/solo.py")
+            self.assertEqual(self.holds(), held, question)
+        self.reviewed(question="Does helper.py keep the rule?", file="helper.py", path="dependencies/0-repo/helper.py")
+        self.assertFalse(self.holds())   # at the root the path is only a name, and three files have it
 
     def test_release_lists_what_it_exempted_and_a_repeat_refreshes_it(self):
         rid = self.reviewed()
