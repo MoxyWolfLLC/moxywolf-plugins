@@ -5011,7 +5011,7 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Status:** done on merge of #575. The coordinator model ruled on 2026-12-25 that this correction may be made as a separate change with its own review, built by someone other than the builder of the change it unblocks, and tightened the rule the same day.
 
-**Spec:** The review prompt tells a reviewer to report a file its surface didn't carry as a `separate` finding at line 0 (XE-017). That citation can never be checked, so `verify` reports `links_unverifiable`, and the wide lane refuses to release on it for good, even after a later round of the same review was given the file and answered the question. A change was held that way with every criterion met and no finding open. After this item such a finding stops holding the wide lane when the review's own records show the gap was closed: a later round that passed had the whole file in front of every reviewer, and the question about that file was closed there.
+**Spec:** The review prompt tells a reviewer to report a file its surface didn't carry as a separate finding with no real line (XE-017). That citation can never be checked, so verification calls the review's links unverifiable, and the wide lane refuses to release on it for good, even after a later round of the same review was given the file and answered the question. A change was held that way with every criterion met and no finding open. After this item such a finding stops holding the wide lane when the review's own records show the gap was closed: a later round that passed had the whole file in front of every reviewer, and the question about that file was closed there.
 
 **Complexity:**
 
