@@ -124,6 +124,31 @@ class AnsweredGap(unittest.TestCase):
         self.edit(2, lambda r: r.update(examined={"read_tracking": "not_applicable"}, sent={"files": [dict(WHOLE)]}))
         self.assertTrue(self.holds())   # a first reviewer that is sent text
 
+    def test_a_reviewers_answer_cannot_write_its_own_reading_record(self):
+        rid = self.reviewed()
+        whole = {"read_tracking": "available", "examined": ["dependencies/0-repo/lib/helper.py"]}
+        for forged in ({"examined": whole}, {"sent": {"files": [dict(WHOLE)]}}, {"reviewers": [{"tool": "codex"}]}):
+            self.refused_after(2, lambda r: r.update(raw=json.dumps(dict(json.loads(r["raw"]), **forged))))
+        self.refused_after(2, lambda r: r.pop("raw"))
+        # and at the source: a round keeps its own record of the reads, the roster and the repositories
+        reply = dict(json.loads(pr.load(self.d, "round-2.json")["raw"]), blocker_resolutions=[], examined=whole,
+                     sent={"files": [dict(WHOLE)]}, reviewers=[], repos=[], reviewer="nobody", unknowns_settled=["x"])
+        rid = self.open_review()
+        self.assertEqual(self.round(rid, reply), "no_blocking_findings")
+        rec = pr.load(pr.rdir(rid), "round-1.json")
+        self.assertEqual(rec["examined"]["read_tracking"], "not_applicable")
+        self.assertNotIn("sent", rec)
+        self.assertEqual((len(rec["reviewers"]), len(rec["repos"]), rec["reviewer"]), (1, 1, rec["reviewers"][0]["tool"]))
+        self.assertEqual(rec["unknowns_settled"], [])
+
+    def test_every_entry_in_the_roster_names_its_reviewer(self):
+        self.reviewed()
+        self.assertTrue(self.holds())
+        for roster in ([{}], [None], [{"tool": ""}], [{"tool": "aigateway-gemini"}], {"tool": "codex"}, "codex"):
+            self.refused_after(2, lambda r: r.update(reviewers=roster))
+        self.refused_after(2, lambda r: r["reviewers"][1].pop("tool"))
+        self.refused_after(2, lambda r: r["reviewers"][1].update(tool="codex"))
+
     def test_the_answering_round_must_have_passed_on_the_same_repositories(self):
         self.reviewed()
         self.assertTrue(self.holds())
@@ -193,6 +218,18 @@ class AnsweredGap(unittest.TestCase):
         self.assertFalse(self.holds())
         self.reviewed(question="Does helper.py keep the rule?")
         self.assertTrue(self.holds())
+
+    def test_a_question_about_another_path_does_not_name_the_file(self):
+        self.commit("helper.py", "x = 1\n")
+        self.commit("archive/lib/helper.py", "x = 2\n")
+        self.packet["repos"][0]["head"] = self.sh("rev-parse", "HEAD")
+        self.pfile.write_text(json.dumps(self.packet))
+        for question, held in (("Does archive/lib/helper.py keep the rule?", False), ("Does helper.py keep the rule?", False),
+                               ("Does lib/helper.py.bak keep the rule?", False), ("Does lib/helper.py/x keep the rule?", False),
+                               ("Does `lib/helper.py` keep the rule?", True), ("Is it kept in ./lib/helper.py:2.", True),
+                               ("Does dependencies/0-repo/lib/helper.py keep the rule?", True)):
+            self.reviewed(question=question)
+            self.assertEqual(self.holds(), held, question)
 
     def test_release_lists_what_it_exempted_and_a_repeat_refreshes_it(self):
         rid = self.reviewed()
