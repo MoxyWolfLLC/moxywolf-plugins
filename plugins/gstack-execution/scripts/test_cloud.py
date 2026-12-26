@@ -514,6 +514,19 @@ class Cloud(unittest.TestCase):
         self.assertEqual((self.w.state()["phase"], len(self.w.prompts), self.w.spent(), len(self.w.told)), ("blocked", sessions, spent, 1))
         self.assertIn("9 review rounds", self.w.state()["why"])
 
+    def test_two_unreadable_rounds_use_up_none_of_the_nine(self):
+        self.built()
+        self.w.reviews = ["malformed_output", "output_truncated"]
+        for _ in range(2):
+            self.w.tick()
+        self.assertEqual((self.w.state().get("rounds", 0), self.w.state()["unreadable"], self.w.state()["attempts"]), (0, 2, 2))
+        d = self.w.runs()
+        cloud.write(d / "Acme__app/g/state.json", {**self.w.state(), "attempts": 0})
+        cloud.save(d, "tried again")
+        self.w.reviews = ["empty_output"]
+        self.w.tick()
+        self.assertEqual((self.w.state()["rounds"], self.w.state()["unreadable"]), (1, 2))   # the third counts like any other
+
     def test_a_goal_whose_ninth_round_was_clean_still_merges(self):
         self.built()
         d = self.w.runs()

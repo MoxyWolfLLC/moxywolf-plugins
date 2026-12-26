@@ -42,7 +42,7 @@ import goal_envelope as ge  # noqa: E402
 import goal_local  # noqa: E402
 import goal_spend  # noqa: E402
 import unknowns  # noqa: E402
-from peer_review import CHANGE_ROUNDS, STATUS_CONTEXT  # noqa: E402
+from peer_review import CHANGE_ROUNDS, STATUS_CONTEXT, UNREADABLE, UNREADABLE_FREE  # noqa: E402
 import watch  # noqa: E402
 
 OWNER = gb.OWNER
@@ -711,7 +711,9 @@ def settle_one(runs, folder, item, got, d):
             up["head"] = None                            # nothing built yet, so there's no branch to be at
         st.update(up)
     elif phase == "review":
-        st["rounds"] = st.get("rounds", 0) + 1
+        free = result and result["outcome"] in UNREADABLE and st.get("unreadable", 0) < UNREADABLE_FREE     # XE-095.4
+        counter = "unreadable" if free else "rounds"
+        st[counter] = st.get(counter, 0) + 1
         if not result:
             charge(ledger, flight["usd"])
             result = {"outcome": "error", "note": "the review didn't report", "review_id": None}
