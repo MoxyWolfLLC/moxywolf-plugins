@@ -220,6 +220,16 @@ not share an outcome name. The first is `incomplete_record`; the second is `stal
 a record that cannot be re-resolved either way is `links_unverifiable`, which is a third
 answer rather than a quiet vote for one of the other two.
 
+### A missing file that was read later
+
+A `separate` finding at line 0 says the surface lacked a file, so its citation never re-resolves. It stops
+holding the wide lane's link gate only when the records show that a later round of the same review answered
+it (XE-096): that round passed; every one of its reviewers opened the whole file or was sent it whole, at
+content identical to what is being released; and it closed the question this review raised about that file,
+under the same criterion, in the finding's own round. A diff excerpt, a ledger receipt, a clean verdict and
+a reviewer's prose are none of them enough. The citation is still reported as `links_unverifiable`, and
+`verify` and `release.json` list it under `answered` with the round, the surface path and the question.
+
 ## The approver's reconstruction
 
 The record has always had a field for the decision and none for what the person worked
@@ -268,7 +278,7 @@ DR-113 says the agent may merge on a clean cross-vendor review. The lane says wh
 |---|---|---|
 | `light` | every changed path is light (XE-049.7): `README.md` or `CHANGELOG.md` anywhere, `docs/**`, an existing `test_*.py` (modified, not added), a plugin or marketplace manifest whose only change is `version` fields, `DESIGN.md` whose only change is item `**Status:**` lines (an Amendments-log line is never light); never a `CODEOWNERS` path, `.github/` or a `hooks/` directory, and a light path isn't counted for callers | no cross-vendor review: `open` writes the review folder and `release` hands off with no round, once the check ledger is clear; tests green is GitHub's required check; the agent merges under DR-113 and `record-release` records `agent_merge_autonomous` with lane `light` |
 | `contained` | nothing in the table matched | the agent merges under DR-113 as before |
-| `wide` | shared code (`scripts/`, `lib/`, `packages/`, `schema*/`), a rename of a tracked file, a file more than `wide_callers` (5) tracked files name | the agent merges under DR-113 only with the ledger clear, coverage checked, links verified (`links_unverifiable` counts as verified only when every check that didn't verify is a finding citing a CI log under `evidence/ci-*`, which the dispatcher fetched itself) and no open unknown needing the repository; `release` checks those four at release time (the ledger as it is then, not as it was at `open`) and refuses `release_blocked` naming the ones that do not hold, so the handoff's claim is earned |
+| `wide` | shared code (`scripts/`, `lib/`, `packages/`, `schema*/`), a rename of a tracked file, a file more than `wide_callers` (5) tracked files name | the agent merges under DR-113 only with the ledger clear, coverage checked, links verified (`links_unverifiable` counts as verified only when every check that didn't verify is a finding citing a CI log under `evidence/ci-*`, which the dispatcher fetched itself, or a finding about a missing file that a later round answered, as *A missing file that was read later* says) and no open unknown needing the repository; `release` checks those four at release time (the ledger as it is then, not as it was at `open`) and refuses `release_blocked` naming the ones that do not hold, so the handoff's claim is earned |
 | `closed` | migrations, payment and billing paths, credentials and `.env` files, `agent_token.py`, workflows, rulesets, `CODEOWNERS`, or a deletion of a tracked file | a lane, not a threshold: DR-113 does not apply, the build stops before merging, and the Release Owner merges under their own login or instructs the agent on the pull request |
 
 The closed handoff's instruction names what closed the lane. `record-release` records an agent merge with no instruction on a `closed`-lane review as `agent_merge_out_of_lane`, with the lane and what matched and no authority. The record is written, never refused: a merge that happened is a fact to keep.

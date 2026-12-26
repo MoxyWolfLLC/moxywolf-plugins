@@ -53,7 +53,7 @@ class AnsweredGap(unittest.TestCase):
             "verdict": "blocking_findings", "acceptance": met, "blocker_resolutions": [],
             "findings": [dict(links.BLOCKING["findings"][0], criterion=C4), gap],
             "unknowns": [{"question": question, "needs": "repository", "criterion": C4}]}), "blocking_findings")
-        self.write("def f(x):\n    return x + 1\n"); self.sh("commit", "-qam", "fix")
+        self.write(f"def f(x):\n    return x + 1  # {rid}\n"); self.sh("commit", "-qam", "fix")
         pr.cmd_disposition(self.ns(review_id=rid, items=["F1=fixed"]))
         self.assertEqual(self.round(rid, {
             "verdict": "no_blocking_findings", "acceptance": met, "findings": [],
