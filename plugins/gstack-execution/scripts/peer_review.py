@@ -1244,7 +1244,9 @@ def _names_file(question, rel, paths, tracked, text):
     file name, or as `name.member` for something the file defines. The last two only when no other tracked file
     has that name; a file at the root has no path but its name. A plain word never names a file."""
     own, same = Path(rel), lambda part: sum(getattr(Path(x), part) == getattr(Path(rel), part) for x in tracked) == 1
-    names = set(paths) | ({rel} if "/" in rel else set()) | ({own.name} if same("name") else set())
+    if "/" not in rel and not same("name"):
+        return False
+    names = {rel, *paths} | ({own.name} if same("name") else set())
     others = {Path(x).name for x in tracked}
     for word in (w.rstrip("./-").removeprefix("./") for w in re.findall(r"[\w./-]+", question)):
         if word in names:
@@ -1271,12 +1273,13 @@ def _answer(d, n, asked, f, m, answering, criteria, questions):
         name = name[2:]
     prefixed = [(r, name[len(p):], i) for i, r in enumerate(repos)
                 for p in (f"{i}-{Path(r['path']).name}/", *(surface_prefix(i, r, k) for k in SURFACE_KINDS)) if name.startswith(p)]
-    held = [(r, rel, i, blob) for r, rel, i in prefixed or [(r, name, i) for i, r in enumerate(repos)]
-            if (blob := _regular_blob(r["path"], r["head"], rel))]
+    held = [(r, rel, i) for r, rel, i in prefixed or [(r, name, i) for i, r in enumerate(repos)]
+            if git(r["path"], "ls-tree", r["head"], "--", f":(literal){rel}")]   # a link counts here: it is ambiguous too
     if len(held) != 1:
         return None
-    repo, rel, i, blob = held[0]
-    if _regular_blob(repo["path"], "HEAD", rel) != blob:   # what was read is what is being released
+    repo, rel, i = held[0]
+    blob = _regular_blob(repo["path"], repo["head"], rel)
+    if not blob or _regular_blob(repo["path"], "HEAD", rel) != blob:   # what was read is what is being released
         return None
     # every reviewer read all of it, by the tool's own measurement
     paths = [surface_prefix(i, repo, k) + rel for k in SURFACE_KINDS]
