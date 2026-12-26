@@ -1,28 +1,39 @@
 {
   "schema": "spec-review/3",
-  "review_id": "fe8702bec8424635ae7e8623921f5a8e",
+  "review_id": "a563b969814e42f491eb34d597333a76",
   "doc": "DESIGN.md",
   "item": "GO-040",
-  "scope_sha256": "2221eeea903575c2bb7968be064a4749acffd9ee2a4f35230586a408323b1e82",
-  "reviewed_at": "2026-12-25T17:20:47+00:00",
+  "scope_sha256": "3ef76c1f2f47003721a703482a9f74ad8051b7d0e7decd02fb4194316792369e",
+  "reviewed_at": "2026-12-26T02:42:32+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 294,
+      "output_tokens": 11050,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 10552,
+      "cache_creation_input_tokens": 10984,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 10552,
+        "ephemeral_5m_input_tokens": 10984,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 12161,
-      "output_tokens": 4096,
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 10984,
+      "cache_creation_input_tokens": 11090,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 11090,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 13509,
+      "output_tokens": 3219,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -34,45 +45,54 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 9281,
-      "cache_read_input_tokens": 10552,
-      "cache_creation_input_tokens": 322,
+      "output_tokens": 1619,
+      "cache_read_input_tokens": 22074,
+      "cache_creation_input_tokens": 453,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 322,
+        "ephemeral_5m_input_tokens": 453,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 10552,
-    "write": 10874
+    "read": 33058,
+    "write": 22527
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "GO-040.5",
-        "GO-040.2"
+        "GO-040.2",
+        "GO-040.3",
+        "GO-040.4"
       ],
-      "question": "Every stop other than a failed sealed test 'says how to resume once the cause is gone'. Some causes are totals that carry over, or can't be removed: the $50 and 24-hour caps, the nine review rounds, and a foreign commit on a branch that is never force-pushed. Does a resume reset those counters? Does it adopt the foreign commit through `next`? Or does the goal stop again at once, giving a second issue?"
+      "question": "Who performs the 'main merged in' step when main moves before the pull request opens: a build session or `settle`? Is the merged-in main judged against the envelope and the no-regression rule of criterion 3, given that criterion 3 gives a build session only a plan item or a finding?"
     },
     {
       "id": "A2",
       "requirements": [
-        "GO-040.4",
-        "GO-040.5"
+        "GO-040.2",
+        "GO-040.7"
       ],
-      "question": "A failed sealed test ends the goal. What happens when the sealed test cannot run, for example a decryption or container error? Is it an attempt, a retry, a stop with its own issue, or an ending? Its error text is recorded nowhere, so the issue's reason is undefined."
+      "question": "Criterion 7 says `goal_spend.py` is unchanged, but criterion 2 charges a dead step its 'whole reservation' and elapsed time 'up to what its jobs can take'. Does `goal_spend.py` already provide reservations, or does `cloud.py` add them? If `cloud.py` adds them, criterion 7's account of what the runner adds is incomplete."
     },
     {
       "id": "A3",
       "requirements": [
-        "GO-040.4",
-        "GO-040.5"
+        "GO-040.8",
+        "GO-040 Complexity (Direct use)"
       ],
-      "question": "Does the repeat review that follows a clean review leaving a `needs: repository` question open count toward the nine rounds 'without a clean one'? The first review was clean, so it may not. Only the three-attempts rule would then bound the loop."
+      "question": "Criterion 8 stands in 'the containers', but the item declares no container anywhere. Complexity says the session's separate user is `sudo -u`, nothing of ours. What are the containers, and does the item build or use something that Complexity does not declare?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "GO-040.6",
+        "GO-040 Complexity (Direct use)"
+      ],
+      "question": "Complexity says `watch.py` mints each token from the app key. Criterion 6 says the app key reaches only `plan` and `settle`. Which commands (`seal`, `build`, `check`, `review`, `holdout`) get a minted token, and how do they get one without the key?"
     }
   ]
 }
