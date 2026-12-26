@@ -1256,18 +1256,29 @@ def _answer(review_id, n, asked, f, m, answering, criteria, questions):
     repo, rel, i, blob = held[0]
     if _regular_blob(repo["path"], "HEAD", rel) != blob:   # what was read is what is being released
         return None
-    # every reviewer read all of it
+    # every reviewer read all of it, by the round's own record: an answer carrying any field but a review's
+    # could once have replaced that record, so such a round proves nothing
+    if set(json.loads(answering["raw"])) - set(OUTPUT_SCHEMA["properties"]):
+        return None
     paths = [surface_prefix(i, repo, k) + rel for k in SURFACE_KINDS]
-    reviewers = answering.get("reviewers") or []
+    reviewers = answering["reviewers"]
+    tools = [v["tool"] for v in reviewers]
+    if not tools or not all(t and isinstance(t, str) for t in tools) or len(set(tools)) != len(tools) or tools[0] != answering["reviewer"]:
+        return None
     reads = [_read_whole(answering.get("examined"), answering.get("sent"), paths) if k == 0 else
              _read_whole(v.get("examined"), None, paths) for k, v in enumerate(reviewers)]
     if not reads or not all(reads):
         return None
     # the question this review raised about it then, and closed now
     tracked = [Path(x) for r in repos for x in git(r["path"], "ls-tree", "-r", "-z", "--name-only", r["head"]).split("\0") if x]
-    names = [rel] + [own for own, same in ((Path(rel).name, [x for x in tracked if x.name == Path(rel).name]),
-                                           (Path(rel).stem, [x for x in tracked if x.stem == Path(rel).stem])) if len(same) == 1]
-    about = re.compile(r"(?<![\w-])(?:" + "|".join(map(re.escape, names)) + r")(?![\w-])")
+    own = Path(rel)
+    names = {rel, *paths} | ({own.name} if sum(x.name == own.name for x in tracked) == 1 else set())
+    stem = own.stem if sum(x.stem == own.stem for x in tracked) == 1 else None
+
+    def about(question):   # whole references only: `docs/a.py` doesn't name `a.py`, and `a.b` names the module `a`
+        words = [w.rstrip("./-").removeprefix("./") for w in re.findall(r"[\w./-]+", question)]
+        return any(w in names or (stem and "/" not in w and w.split(".")[0] == stem) for w in words)
+
     criterion = _one_criterion(f.get("criterion"), criteria)
     for q in questions:
         ref = re.fullmatch(re.escape(f"round:{review_id}:{m}:") + r"criterion-(\d+)", str(q.get("closed_by")))
@@ -1276,7 +1287,7 @@ def _answer(review_id, n, asked, f, m, answering, criteria, questions):
                 and q.get("review") == review_id and q["raised_by"] == f"{review_id} round {n}"
                 and q["id"] in (asked.get("unknowns_raised") or ()) and q["id"] in (answering.get("unknowns_settled") or ())
                 and q.get("criterion") == criterion == rows[int(ref.group(1))]["criterion"]
-                and rows[int(ref.group(1))]["met"] is True and about.search(q["question"])):
+                and rows[int(ref.group(1))]["met"] is True and about(q["question"])):
             return {"link": f"round {n} {f['id']} -> {f['file']}:0", "round": n, "finding": f["id"], "file": rel,
                     "repo": repo["path"], "answered_by_round": m, "surface_path": sorted(set(reads)), "question": q["id"]}
     return None
@@ -4614,9 +4625,9 @@ def cmd_round(a):
                               "packet alone" % record["examined"]["offered_count"])
         out = validate(raw, packet, prior, dispositions)
         demoted = demote_new_blockers(out, prior, packet["repos"])   # XE-049.1
-        # GA-010.3: a reviewer key may never land on an executor-written field; the lane is state's
-        out.pop("release_lane", None)
-        record.update(out)
+        # GA-010.3, XE-096.3: a reviewer key may never land on an executor-written field, such as the lane,
+        # the roster or what the reviewer read
+        record.update({k: v for k, v in out.items() if k in OUTPUT_SCHEMA["properties"]})
         # Bind each finding to the content at the reviewed head, not merely to a name.
         record["subjects"] = bind_subjects(out["findings"], packet["repos"], record.get("ledger_runs"))
         # EV-012.6: a location is reported once across the review; a repeat is listed, not counted

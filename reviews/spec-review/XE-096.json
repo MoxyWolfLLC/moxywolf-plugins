@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "fb0b6c2065384734a64f38c65ecd3c0c",
+  "review_id": "6d315a8d354142388e1a4b8549287f8b",
   "doc": "DESIGN.md",
   "item": "XE-096",
-  "scope_sha256": "99bbe9bae311e2a9f55937c29a5fecc24fe7904bd06f4be4347cdba7b1f91e82",
-  "reviewed_at": "2026-12-26T03:39:15+00:00",
+  "scope_sha256": "113b591e885a783ae3a1af363cfc814d27e1e23755c4e6d9284b7e5682213887",
+  "reviewed_at": "2026-12-26T03:53:49+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 1619,
+      "output_tokens": 1497,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 8976,
+      "cache_creation_input_tokens": 9079,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8976,
+        "ephemeral_5m_input_tokens": 9079,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 8976,
-      "cache_creation_input_tokens": 1659,
+      "cache_read_input_tokens": 9079,
+      "cache_creation_input_tokens": 1537,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 1659,
+        "ephemeral_5m_input_tokens": 1537,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 10902,
-      "output_tokens": 2186,
+      "input_tokens": 11208,
+      "output_tokens": 3386,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,20 +45,65 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 663,
-      "cache_read_input_tokens": 10635,
-      "cache_creation_input_tokens": 416,
+      "output_tokens": 1659,
+      "cache_read_input_tokens": 10616,
+      "cache_creation_input_tokens": 362,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 416,
+        "ephemeral_5m_input_tokens": 362,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 19611,
-    "write": 11051
+    "read": 19695,
+    "write": 10978
   },
-  "contradictions": [],
-  "ambiguities": []
+  "contradictions": [
+    {
+      "id": "C1",
+      "requirements": [
+        "XE-096 Complexity",
+        "XE-096.4"
+      ],
+      "scope": "item",
+      "scenario": "The Complexity paragraph says 'Links introduced: none'. Criterion 4 introduces a link from a finding to a ledger question and to two rounds, matched by criterion label and by file name. That link has no declared shape in the Complexity paragraph, which breaks the XE-050.3 commitment that every link has a declared shape.",
+      "smallest_change": "Replace 'Links introduced: none' with a declaration of the finding-to-question link: its endpoints, the match keys (criterion label and file path or name) and that it is read-only. Or reword criterion 4 as a check over existing records only."
+    }
+  ],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-096 Complexity",
+        "XE-096.4"
+      ],
+      "question": "Does the one function in `peer_review.py` also do the question matching, the file-name uniqueness check and the git reads, or does that need extra code? 'Direct use' lists only round records and the ledger."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-096.3",
+        "One release path, checked by code"
+      ],
+      "question": "The plan defines a change's 'head' as the reviewed pull request head SHA. Which ref is the repository's `HEAD` 'when the gate is read': the pull request head, the local checkout, or the target branch?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-096.4",
+        "XE-096.3"
+      ],
+      "question": "At which revision is 'no other tracked file has the same name' judged: the answering round's head or the current `HEAD`? Criterion 3 uses both."
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-096 Complexity",
+        "XE-096.2",
+        "XE-096.4"
+      ],
+      "question": "The Complexity paragraph reads 'the repository', singular. Criteria 2 and 4 handle several repositories per review. Is the repository read per repository, and which one is meant when the finding's path matches files in more than one?"
+    }
+  ]
 }
