@@ -1,0 +1,95 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "c02b504662df4651aa8064441be5d269",
+  "doc": "DESIGN.md",
+  "item": "XE-094",
+  "scope_sha256": "910b383fb477f843190e9142f1756da4526b618936cd87ee777faefa9f01a0dd",
+  "reviewed_at": "2026-12-25T18:26:09+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 2644,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8791,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8791,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8791,
+      "cache_creation_input_tokens": 2684,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2684,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11226,
+      "output_tokens": 2417,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 978,
+      "cache_read_input_tokens": 11475,
+      "cache_creation_input_tokens": 457,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 457,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 20266,
+    "write": 11932
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-094.2"
+      ],
+      "question": "The fallback chain ends with a model summary of the linked page, but the item's Links text makes the model call conditional on --dispatcher. What does a missing abstract get when no dispatcher is named, and does the summary record that reason?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-094.4"
+      ],
+      "question": "Does the refusal to open private-network addresses also cover redirect targets and hostnames that resolve to private addresses, for the entry URL, the doi.org URL and the API links? Or does it cover only the initial URL?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-094.1",
+        "Other plugins in this repository carry their own objective sections and items."
+      ],
+      "question": "Criterion 1 says no file in the repository is an n8n workflow. Does that reach n8n workflow files that belong to other plugins in this repository, or only research-pipeline's?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-094.2",
+        "XE-094.3"
+      ],
+      "question": "When a citation key repeats and the first entry has no abstract, is the later entry's abstract merged before the CrossRef/OpenAlex/arXiv/model lookup, or only after the lookup comes up empty? Does the later entry's abstract count as an abstract in the file, which is kept as it is?"
+    }
+  ]
+}
