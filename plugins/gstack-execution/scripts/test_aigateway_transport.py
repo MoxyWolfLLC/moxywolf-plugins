@@ -152,6 +152,9 @@ class AIGatewayTransport(unittest.TestCase):
         with self.assertRaises(pr.ReviewError) as e:
             pr.run_aigateway("aigateway-deepseek", "p", self.surface(), 30, {"type": "object"})
         self.assertEqual(e.exception.outcome, "output_truncated")
+        self.assertEqual(list(e.exception.raws), ["partial"])   # XE-095.5: what did arrive isn't lost
+        import pickle
+        self.assertEqual(list(pickle.loads(pickle.dumps(e.exception)).raws), ["partial"])   # a lane raises it in a child process
 
         NEXT.update(status=200, body=ok("   ", finish="stop"))
         with self.assertRaises(pr.ReviewError) as e:

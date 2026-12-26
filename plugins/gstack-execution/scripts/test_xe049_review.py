@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -244,6 +245,40 @@ class ReviewLanes(unittest.TestCase):
         self.assertEqual([l["lane"] for l in lanes], [1, 2])
         self.assertEqual(lanes[1]["files"], ["a.py", "b.py"])
         self.assertLess(took, 5.5)   # two three-second lanes run one after the other would take 6
+
+
+    def test_every_lanes_answer_is_kept_when_one_cannot_be_read(self):   # XE-095.5
+        r = Repo(); h = r.commit("x", {"a.py": "z = 2\n", "b.py": "y = 1\n"})
+        packet = {"repos": [{"path": str(r.d), "base": r.base, "head": h}], "acceptance_criteria": ["c1"], "review_lanes": 3}
+        clean, kept = json.dumps(self.out()), []
+        for bad, outcome in (("not json", "malformed_output"), ("", "empty_output")):
+            surf = Path(tempfile.mkdtemp()) / "surface"; surf.mkdir()
+            fake = f"case \"$PWD\" in *gstack-lane2-*) printf '%s' '{bad}';; *) printf '%s' '{clean}';; esac"
+            kept.clear()
+            with mock.patch.object(pr, "_SELFTEST", True), mock.patch.dict(os.environ, GSTACK_PEER_REVIEW_FAKE_CMD=fake), \
+                    self.assertRaises(pr.ReviewError) as e:
+                pr.run_review_lanes("codex", "p", surf, 60, [], pr.lane_groups(packet), packet, None, {}, keep=kept.append)
+            self.assertEqual((e.exception.outcome, kept), (outcome, [clean, bad, clean]))
+
+    def test_a_lane_that_raises_loses_no_other_lanes_answer(self):   # XE-095.5
+        r = Repo(); h = r.commit("x", {"a.py": "z = 2\n", "b.py": "y = 1\n"})
+        packet = {"repos": [{"path": str(r.d), "base": r.base, "head": h}], "acceptance_criteria": ["c1"], "review_lanes": 3}
+        done, kept = [pr.ReviewError("output_truncated", "ceiling", ["cut"]), json.dumps(self.out()), json.dumps(self.out())], []
+        class Pool:
+            def __init__(self, **k): pass
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def submit(self, *a):
+                got = done.pop(0)
+                def result():
+                    if isinstance(got, Exception):
+                        raise got
+                    return got, "m", None, None, None
+                return mock.Mock(result=result)
+        surf = Path(tempfile.mkdtemp()) / "surface"; surf.mkdir()
+        with mock.patch("concurrent.futures.ProcessPoolExecutor", Pool), self.assertRaises(pr.ReviewError) as e:
+            pr.run_review_lanes("codex", "p", surf, 60, [], pr.lane_groups(packet), packet, None, {}, keep=kept.append)
+        self.assertEqual((e.exception.outcome, len(kept), kept[0]), ("output_truncated", 3, "cut"))
 
 
 class ReviewerFallback(unittest.TestCase):

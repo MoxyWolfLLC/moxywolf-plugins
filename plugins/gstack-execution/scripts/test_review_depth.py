@@ -369,6 +369,15 @@ class Xe075Round(unittest.TestCase):
         self.assertEqual(json.loads((d / "round-1-raw-1.txt").read_text()), json.loads(self.CLEAN))
         self.assertEqual((d / "round-1-raw-2.txt").read_text(), self.CLEAN)
 
+    def test_a_truncated_answer_is_on_disk_beside_the_first_reviewers(self):   # XE-095.5
+        def cut(*a, **k):
+            raise pr.ReviewError("output_truncated", "stopped at its ceiling", ["{\"verdict\": "])
+        out, d = self.round(run_aigateway=cut)
+        self.assertEqual(out.get("outcome"), "output_truncated", (out, self.last_err[-800:]))
+        self.assertEqual(json.loads((d / "round-1-raw-1.txt").read_text()), json.loads(self.CLEAN))
+        self.assertEqual((d / "round-1-raw-2.txt").read_text(), "{\"verdict\": ")
+        self.assertEqual(json.loads((d / "state.json").read_text())["outcome"], "output_truncated")
+
     def test_the_second_copy_is_made_before_the_first_reviewers_read_baseline(self):
         calls, real_age, real_surface = [], pr._age_atimes, pr.second_surface
         out, d = self.round(_age_atimes=lambda surf: (calls.append("age"), real_age(surf))[1],
