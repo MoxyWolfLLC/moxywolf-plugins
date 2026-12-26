@@ -225,8 +225,8 @@ answer rather than a quiet vote for one of the other two.
 A `separate` finding at line 0 says the surface lacked a file, so its citation never re-resolves. It stops
 holding the wide lane's link gate only when the records show that a later round of the same review answered
 it (XE-096): that round passed; every one of its reviewers opened the whole file or was sent it whole, at
-content identical to what is being released; and it closed the question this review raised about that file,
-under the same criterion, in the finding's own round. A diff excerpt, a ledger receipt, a clean verdict and
+content identical to what is being released; and it closed the question about that file which the finding's
+own round had raised under the same criterion. A diff excerpt, a ledger receipt, a clean verdict and
 a reviewer's prose are none of them enough. The citation is still reported as `links_unverifiable`, and
 `verify` and `release.json` list it under `answered` with the round, the surface path and the question.
 
