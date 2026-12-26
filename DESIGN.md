@@ -5007,6 +5007,30 @@ Opened 2026-12-01 from the CAO and pstack assessment (`GitHub/Projects/MW Plugin
 
 **Limits:** two is the coordinator model's number, not the owner's: of about 850 recorded rounds, 20 were unreadable, and no change had more than two. A change can therefore run eleven rounds outside syncs and rounds no reviewer ran. A model that ignores the pattern can still send a longer id, and that round is unreadable. The other limits under XE-085 stand.
 
+### XE-096 – A missing file that a later round read in full no longer holds a wide release
+
+**Status:** in progress. The coordinator model ruled on 2026-12-25 that this correction may be made as a separate change with its own review, built by someone other than the builder of the change it unblocks, and tightened the rule the same day.
+
+**Spec:** The review prompt tells a reviewer to report a file its surface didn't carry as a `separate` finding at line 0 (XE-017). That citation can never be checked, so `verify` reports `links_unverifiable`, and the wide lane refuses to release on it for good, even after a later round of the same review was given the file and answered the question. A change was held that way with every criterion met and no finding open. After this item such a finding stops holding the wide lane when the review's own records show the gap was closed: a later round that passed had the whole file in front of every reviewer, and the question about that file was closed there.
+
+**Complexity:**
+
+- Future-proofing: none.
+- Direct use: one function in `peer_review.py` that reads the round records and the questions ledger, called by `verify_links`; one condition in `wide_links_hold`.
+- Interfaces: `verify --json` and the `links` part of `release.json` gain a list, `answered`.
+
+**Links introduced:** none. It reads the review's round records, the branch's questions ledger and the repository.
+
+**Acceptance criteria**
+
+1. The wide lane's link gate doesn't count a `separate` finding at line 0, raised in one round of a review, when criteria 2, 3 and 4 all hold for one later round of the same review, called the answering round. Any other check that doesn't verify holds the release as before, and so does this finding when a record it needs is missing, malformed or contradictory.
+2. The answering round passed: its outcome is `no_blocking_findings` or `fixes_verified`, it carries no error, and it isn't a rejected round. It reviewed the same repositories, in the same order, as the round that raised the finding.
+3. The finding's path names exactly one file in exactly one of those repositories. It is a regular file at the answering round's head, not a link, and its content is the same at the repository's `HEAD` when the gate is read. The answering round's record shows that every one of its reviewers read the whole file from the surface's `changed/`, `callers/` or `dependencies/`: a reviewer with a filesystem opened it, with read tracking available, and a reviewer sent text was sent it whole, not as diff hunks. A round that names no reviewer, or a reviewer with neither record, doesn't count. Nor does a ledger receipt, which can hold part of a file.
+4. One question in the questions ledger ties the two rounds together. This review raised it in the finding's round, it needs `repository`, and it is closed now by the answering round, on a criterion that round's record marks met. Both rounds' records list it, the first as raised and the second as settled. It carries the criterion the finding names, by the criterion's full text or by the one criterion label in it, matched whole, so `GO-040.4` never matches `GO-040.40`. Its text names the file: by path, or by file name or name without extension when no other tracked file in those repositories has the same one. What a reviewer wrote about the settlement is never read as proof.
+5. The citation is still reported as unverifiable, and `verify` still ends `links_unverifiable`. `verify` and `release.json` list each finding exempted this way, with its round and id, the file and its repository, the answering round, the surface path and the question's id. A repeated `release` brings that list up to date. No round record, disposition, question or round count changes.
+
+**Limits:** this loosens a release rule. It shows that every reviewer had the file and that the criterion the question carries was met, not that a reviewer wrote an answer to that question: the ledger closes a question when its criterion is met (EV-012.4). A gap that spans several files needs a finding and a question for each.
+
 ### XE-094 – research-pipeline imports BibTeX with its own script, not an n8n workflow
 
 **Status:** done on merge of #573. The Release Owner, 2026-12-25: "I will NEVER use n8n again" and "Replace n8n with our own code."
@@ -5941,4 +5965,5 @@ Opened 2026-12-23 on Dorian's words (11:57 AM PT): "We are going with LeadFeeder
 - 2026-12-23: XE-085 added: a review out of rounds goes on in a new review without a question, up to nine rounds on one change, and a round is never the owner's to approve. It replaces the question in XE-049.2, .6 and .11 on the owner's words that day ("why ... are you asking me and not just doing it?"). A merge with a finding still open stays the owner's.
 - 2026-12-24: XE-087 added: `release` reports `awaiting_human_release` only when the Release Owner still has to act, and otherwise exits 0 naming the authority the agent merges on. It amends GA-009 criterion 4. It follows Dorian's objection of 2026-12-23 to waiting at the Mac to click for a merge DR-113 already covers.
 - 2026-12-24: GA-015 added on the Release Owner's decision that day: a request for a piece of work covers merging its reviewed changes, and three standing approvals cover production migrations with a checked backup, secrets, and spending within the monthly limits. It amends GA-010 criterion 1, GA-012 (missing coverage no longer always hands the owner the merge), GA-014 criteria 1 and 3, GO-004 criterion 2, GO-006 criterion 2 and XE-049.6 (a spend stop the month's limit covers is raised, not reported), and the constraints *Coverage is mandatory* and *The agent merges on a clean review, not on words*. Their words are in the private approval log. Merging this pull request with their approving review is their approval of the protections it loosens.
+- 2026-12-25: XE-096 added: a `separate` finding at line 0 about a file the surface didn't carry stops holding the wide lane's link gate once a later passing round's records show every reviewer read the whole file and closed the question about it. This loosens a release rule; the citation is still reported as unverifiable.
 - 2026-12-25: XE-095 added: up to two rounds of a change whose answer couldn't be read don't count toward the nine, a side note may name no criterion, and `SURFACE.md` names `UNKNOWNS.md` only when it is there. It amends XE-085 criterion 2, and the number as the constraint *The agent merges on a clean review, not on words* and XE-049.2 repeat it. The coordinator model ruled that agents may settle this, because nine was their number, and chose two.
