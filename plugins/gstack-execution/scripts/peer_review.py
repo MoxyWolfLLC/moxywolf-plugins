@@ -1521,10 +1521,10 @@ def github_name(path):
 
 def apply_ci_runs(packet, specs):
     """XE-018: a fix round moves the head, so the run that is evidence for it moves too.
-    Each spec is REPO=RUN_ID; given any, they replace tests.ci_runs for this and later rounds."""
+    Each spec is REPO=RUN_ID, or `none` for a head without runs; given any, they replace tests.ci_runs for this and later rounds."""
     if specs:
         packet.setdefault("tests", {})["ci_runs"] = [
-            {"repo": k, "run_id": int(v)} for k, v in (s.rsplit("=", 1) for s in specs)]
+            {"repo": k, "run_id": int(v)} for k, v in (s.rsplit("=", 1) for s in specs if s != "none")]
         resolve_ci_runs(packet)
     return packet
 
@@ -1763,7 +1763,9 @@ def ci_job_log(name, run_id, job, archive_dir, evidence_dir, ask=None):
     return block
 
 
-SUMMARY_LINE = re.compile(r"(examined \d+ checks|discovered \d+ test suites|(^|\s)(PASS|FAIL|SKIP)  |version bump: |vocabulary \d|selftest ok|FAILED|passed, \d+ failed)")
+SUMMARY_LINE = re.compile(r"(examined \d+ checks|discovered \d+ test suites|(^|\s)(PASS|FAIL|SKIP)  |version bump: |vocabulary \d|selftest ok|FAILED|passed, \d+ failed|"
+                          r"^> |^running \d+ tests? from |^(ℹ|#) (tests|pass|fail) \d|\b\d+ passed\b)")   # npm, Deno, Node and other runners name what they ran and count it
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
 SUMMARY_CAP = 400   # lines; the gate's own report is a few hundred lines at most
 
 
@@ -1777,7 +1779,7 @@ def ci_job_summary(name, run_id, job, evidence_dir):
         block["error"] = str(e)[:300]
         return block
     text = raw.decode("utf-8", "replace")
-    lines = [re.sub(r"^\S+Z ", "", ln) for ln in text.splitlines() if SUMMARY_LINE.search(ln)]
+    lines = [ln for ln in (ANSI.sub("", re.sub(r"^\S+Z ", "", ln)) for ln in text.splitlines()) if SUMMARY_LINE.search(ln)]
     evidence_dir.mkdir(parents=True, exist_ok=True)
     shown = f"{EVIDENCE_DIR}/ci-{run_id}-job-{job['id']}.summary.txt"
     (evidence_dir.parent / shown).write_text(
@@ -4496,7 +4498,7 @@ def cmd_round(a):
     # the runs this round names are the review's evidence from here on; the packet file keeps open's bytes
     previous_evidence = state.get("evidence_runs")
     state["evidence_runs"] = {k: packet.get("tests", {}).get(k) for k in ("ci_runs", "ledger_runs")
-                              if packet.get("tests", {}).get(k)}
+                              if packet.get("tests", {}).get(k) is not None}      # [] is kept: `--ci-run none` clears what open named
     root = Path(tempfile.mkdtemp(prefix="gstack-peer-"))
     record = {"round": round_no, "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "repos": packet["repos"],
               "release_lane": state.get("release_lane"),   # GA-010.3, on every round record, error rounds included (F5)
@@ -5561,7 +5563,7 @@ def main():
                    help="open anyway despite a check that failed and hasn't passed since; the reason is recorded verbatim (XE-034)")
     o.add_argument("--max-rounds", type=int, default=2); o.add_argument("--timeout", type=int, default=900)
     r = sub.add_parser("round"); r.add_argument("review_id"); r.add_argument("--head", action="append", default=[], metavar="REPO=SHA")
-    r.add_argument("--ci-run", action="append", default=[], metavar="REPO=RUN_ID")
+    r.add_argument("--ci-run", action="append", default=[], metavar="REPO=RUN_ID", help="a CI run at this head, for each one; `none` drops the last round's")
     r.add_argument("--ledger-run", action="append", default=[], metavar="REPO=RUN_ID")
     r.add_argument("--sync", action="store_true", help="XE-049.11: re-check a clean review after main merged in")
     dp = sub.add_parser("disposition"); dp.add_argument("review_id"); dp.add_argument("items", nargs="+")
