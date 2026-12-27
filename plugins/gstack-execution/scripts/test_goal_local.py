@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import goal_local as gl
 
@@ -505,7 +506,6 @@ class ProcessLimit(unittest.TestCase):
 class ImageBeforeInstall(unittest.TestCase):
     """GO-038: the sandbox image is ensured before either install; a symlinked lockfile is refused first."""
     def calls(self, r):
-        from unittest import mock
         seen = []
         with mock.patch.object(gl.gc, "ensure_image", lambda *a, **k: seen.append("image")), \
              mock.patch.object(gl, "pnpm_deps", lambda cand, *a, **k: seen.append("pnpm")), \
@@ -531,6 +531,30 @@ class ImageBeforeInstall(unittest.TestCase):
             r = repo(t)
             os.symlink("/nonexistent/lock", r / "pnpm-lock.yaml")
             self.assertEqual(self.calls(r), ["refused"])
+
+
+class OnBase(unittest.TestCase):
+    """GO-042: a sealed test's own setup runs against the goal's base before the goal is approved."""
+    def test_it_runs_the_source_on_the_briefs_base_and_leaves_no_worktree(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = repo(t)
+            commit(r, {"a.txt": "main\n"})
+            subprocess.run(["git", "switch", "-qc", "next"], cwd=r, check=True)
+            commit(r, {"a.txt": "next\n"})
+            subprocess.run(["git", "clone", "-q", str(r), t + "/c"], check=True, capture_output=True)
+            seen = []
+            def run(cmd, **kw):
+                tree = next(a for a in cmd if a.endswith(":/candidate:ro")).split(":")[0]
+                seen.append((Path(tree, "a.txt").read_text(), Path(tree, ".git").exists(), kw["input"]))
+                return subprocess.CompletedProcess(cmd, 0, 'noise\n{"result": "failed", "detail": "d"}\n', "")
+            with mock.patch.object(gl, "deps_for", lambda c: None):
+                out = gl.on_base(Path(t, "c"), "## Base branch\nnext\n", "SOURCE", run=run)
+                silent = gl.on_base(Path(t, "c"), "", "SOURCE", run=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", "boom"))
+            self.assertEqual(out, {"result": "failed", "detail": "d"})
+            self.assertEqual(seen, [("next\n", False, "SOURCE")])
+            self.assertEqual(silent, {"result": "did_not_report", "detail": "boom"})
+            trees = subprocess.run(["git", "worktree", "list"], cwd=t + "/c", capture_output=True, text=True).stdout
+            self.assertEqual(len(trees.splitlines()), 1)
 
 
 if __name__ == "__main__":

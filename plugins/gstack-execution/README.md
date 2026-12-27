@@ -182,6 +182,7 @@ Optional versioned context now complements the existing executable workflows. No
 
 ## Version history
 
+- **0.179.0**: GO-042. `goal_new.py holdout` checks the sealed test before its hash is written: its steps that use today's product run against the goal's base, and the gemini family compares it with the plan. What's wrong goes back to the drafter, three drafts at most. Tests: `test_goal_new.py`, `test_goal_local.py`.
 - **0.178.0**: GO-041. The cloud runner opens the goal's pull request before the review, waits for the repository's own checks, sends failed ones back to be built, and shows the reviewer the runs. A passing CI job's summary now carries what npm, Deno, Node and similar runners report. Tests: `test_cloud.py`.
 - **0.177.0**: GO-040. `cloud.py` carries an approved goal through build, checks, review, the sealed test and the merge on GitHub Actions, one recorded step at a time, with no session open. Tests: `test_cloud.py`, `test_cloud_user.py`.
 - **0.176.0**: XE-096. This loosens a release rule: a `separate` finding at line 0, which says the surface lacked a file, no longer holds a wide release once a later passing round's records show every reviewer read the whole file, unchanged since, and closed the question about it. The citation is still reported as unverifiable, and `verify` and `release.json` list the exemption under `answered`. A round also takes only a review's own fields from a reviewer's answer, so an answer can't overwrite the record of what was read. Test: `test_xe096_answered_gap.py`.

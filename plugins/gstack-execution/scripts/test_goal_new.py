@@ -28,7 +28,11 @@ class Tool(unittest.TestCase):
         \"\"\"Scenario: y\"\"\"
 ```
 """
-HOLDOUT = "import unittest\nclass Holdout(unittest.TestCase):\n    def test_secret_case_7f3a(self):\n        pass\n"
+HOLDOUT = ("import unittest\nclass Holdout(unittest.TestCase):\n    def test_works_today(self):\n        pass\n"
+           "    def test_secret_case_7f3a(self):\n        pass\n")
+CHECKER = "google/gemini-3.1-pro-preview"
+FINE = {"today": lambda root, brief, source: {"result": "passed", "detail": ""},
+        "post": lambda p, **kw: ('{"faults": []}', CHECKER)}
 
 
 class GoalNew(unittest.TestCase):
@@ -80,7 +84,7 @@ class GoalNew(unittest.TestCase):
             self.run_cmd(gn.cmd_tests, ask=lambda p, cwd: TESTS)
 
     def test_the_holdout_lands_outside_the_repo_private_and_hashed_and_is_never_printed(self):
-        rc, out = self.run_cmd(gn.cmd_holdout, ask=lambda p, cwd: "```python\n" + HOLDOUT + "```")
+        rc, out = self.run_cmd(gn.cmd_holdout, **FINE, ask=lambda p, cwd: "```python\n" + HOLDOUT + "```")
         path = self.home / "g1.py"
         self.assertEqual(rc, 0)
         self.assertEqual(path.read_text(), HOLDOUT)
@@ -94,14 +98,14 @@ class GoalNew(unittest.TestCase):
     def test_a_holdout_folder_inside_the_repo_is_refused(self):
         os.environ["GSTACK_GOAL_HOLDOUTS"] = str(self.root / "hold")
         with self.assertRaises(gn.Refused):
-            self.run_cmd(gn.cmd_holdout, ask=lambda p, cwd: HOLDOUT)
+            self.run_cmd(gn.cmd_holdout, **FINE, ask=lambda p, cwd: HOLDOUT)
         self.assertFalse((self.g / "holdout.sha256").exists())
 
     def test_a_holdout_that_does_not_parse_or_has_no_class_is_refused(self):
         for bad in ("class Holdout(:\n", "import unittest\n", 'DOC = """\nclass Holdout:\n    pass\n"""\n',
                     "def f():\n    class Holdout:\n        pass\n", HOLDOUT + "return 1\n"):
             with self.assertRaises(gn.Refused):
-                self.run_cmd(gn.cmd_holdout, ask=lambda p, cwd: bad)
+                self.run_cmd(gn.cmd_holdout, **FINE, ask=lambda p, cwd: bad)
         self.assertFalse((self.g / "holdout.sha256").exists())
 
     def test_a_drafted_network_guard_is_refused(self):  # 2026-11-02, wfa-gateway-v1's loopback
@@ -114,10 +118,150 @@ class GoalNew(unittest.TestCase):
                   "import socket\ns = socket\nsetattr(s, 'create_connection', None)\n")
         for guard in guards:
             with self.subTest(guard=guard), self.assertRaisesRegex(gn.Refused, "loopback"):
-                self.run_cmd(gn.cmd_holdout, ask=lambda p, cwd: guard + HOLDOUT)
+                self.run_cmd(gn.cmd_holdout, **FINE, ask=lambda p, cwd: guard + HOLDOUT)
         self.assertFalse((self.g / "holdout.sha256").exists())
         self.assertFalse(gn.patches_socket(__import__("ast").parse("import socket\ns = socket.socket()\ns.bind(('127.0.0.1', 0))\n")))
         self.assertIn("loopback", gn.RULES)
+
+    # GO-042: the sealed test is checked before anyone approves it
+    def draft(self, drafts, today=None, answers=None):
+        """cmd_holdout over scripted drafts, base runs and checker answers; (rc, output, what the drafter was asked, the checker's)"""
+        asked, checked, drafts = [], [], iter(drafts)
+        today, answers = iter(today or []), iter(answers or [])
+        def ask(p, cwd):
+            asked.append(p)
+            return next(drafts)
+        def post(p, **kw):
+            checked.append(p)
+            return next(answers, '{"faults": []}'), CHECKER
+        ran = lambda root, brief, source: next(today, {"result": "passed", "detail": ""})
+        try:
+            rc, out = self.run_cmd(gn.cmd_holdout, ask=ask, today=ran, post=post)
+        except gn.Refused as e:
+            rc, out = 1, str(e)
+        return rc, out, asked, checked
+
+    def test_a_first_draft_without_faults_is_kept_and_says_what_was_checked(self):
+        rc, out, asked, checked = self.draft([HOLDOUT])
+        self.assertEqual((rc, len(asked), len(checked)), (0, 1, 1))
+        self.assertIn("test_works_today", asked[0])
+        for part in (BRIEF, PLAN, HOLDOUT):
+            self.assertIn(part, checked[0])
+        self.assertIn('"drafts": 1', out)
+        self.assertIn(f'"checked_by": "{CHECKER}"', out)
+
+    def test_a_setup_the_product_refuses_today_goes_back_to_the_drafter_and_not_to_the_checker(self):
+        second = HOLDOUT + "# second\n"
+        rc, out, asked, checked = self.draft([HOLDOUT, second], today=[{"result": "failed", "detail": "save exited 3 zq81"}])
+        self.assertEqual((rc, len(asked), len(checked)), (0, 2, 1))
+        self.assertIn("save exited 3 zq81", asked[1])
+        self.assertIn(HOLDOUT, asked[1])
+        self.assertEqual((self.home / "g1.py").read_text(), second)
+        self.assertNotIn("zq81", out)
+
+    def test_an_expectation_the_plan_contradicts_goes_back_to_the_drafter(self):
+        fault = '```json\n{"faults": [{"plan": "- it prints", "why": "expects silence zq82"}]}\n```'
+        rc, out, asked, checked = self.draft([HOLDOUT, HOLDOUT + "# second\n"], answers=[fault])
+        self.assertEqual((rc, len(asked), len(checked)), (0, 2, 2))
+        self.assertIn("expects silence zq82", asked[1])
+        self.assertIn('"drafts": 2', out)
+        self.assertNotIn("zq82", out)
+
+    def test_three_faulty_drafts_are_refused_with_nothing_written_and_no_word_of_the_test_shown(self):
+        fault = '{"faults": [{"plan": "- it prints", "why": "zq83"}, {"plan": "not a plan line zq84", "why": "zq85"}]}'
+        rc, out, asked, checked = self.draft([HOLDOUT] * 4, answers=[fault] * 4)
+        self.assertEqual((rc, len(asked), len(checked)), (1, 3, 3))
+        self.assertIn("- it prints", out)
+        for secret in ("zq83", "zq84", "zq85", "7f3a"):
+            self.assertNotIn(secret, out)
+        self.assertFalse((self.g / "holdout.sha256").exists())
+        self.assertFalse((self.home / "g1.py").exists())
+
+    def test_part_of_a_plan_line_is_not_shown_as_a_plan_line(self):
+        rc, out, _, _ = self.draft([HOLDOUT] * 3, answers=['{"faults": [{"plan": "it prints", "why": "x"}]}'] * 3)
+        self.assertEqual(rc, 1)
+        self.assertNotIn("it prints", out)
+        self.assertIn("Say more clearly in PLAN.md", out)
+
+    def test_an_unreadable_check_is_asked_once_more_then_refused(self):
+        rc, _, asked, checked = self.draft([HOLDOUT], answers=["sorry"])
+        self.assertEqual((rc, len(asked), len(checked)), (0, 1, 2))
+        for bad in ("sorry", '{"faults": "none"}', '{"faults": [{"why": "x"}]}', "[]", '{"faults": [{"plan": 1, "why": "x"}]}'):
+            with self.subTest(bad=bad):
+                (self.g / "holdout.sha256").unlink(missing_ok=True)
+                rc, out, asked, checked = self.draft([HOLDOUT], answers=[bad, bad])
+                self.assertEqual((rc, len(checked)), (1, 2))
+                self.assertFalse((self.g / "holdout.sha256").exists())
+
+    def test_a_checker_below_the_floor_and_a_base_run_that_never_reported_are_refused(self):
+        for kw in ({**FINE, "post": lambda p, **kw: ('{"faults": []}', "google/gemini-2.0-flash")},
+                   {**FINE, "today": lambda *a: {"result": "did_not_report", "detail": "zq86"}}):
+            with self.assertRaises(gn.Refused) as said:
+                self.run_cmd(gn.cmd_holdout, **kw, ask=lambda p, cwd: HOLDOUT)
+            self.assertNotIn("zq86", str(said.exception))
+            self.assertFalse((self.g / "holdout.sha256").exists())
+
+    def test_a_drafter_that_fails_on_a_later_draft_shows_nothing_of_the_one_before(self):
+        import subprocess
+        import traceback
+        failing = lambda *a: {"result": "failed", "detail": "zq88"}
+        for error in (subprocess.TimeoutExpired(["codex", HOLDOUT], 1500, output="zq87"), gn.Refused("codex returned nothing: zq87"), OSError("zq87")):
+            drafts = iter([HOLDOUT])
+            def ask(p, cwd):
+                for d in drafts:
+                    return d
+                raise error
+            with self.subTest(error=type(error)):
+                try:
+                    self.run_cmd(gn.cmd_holdout, post=FINE["post"], ask=ask, today=failing)
+                    self.fail("kept")
+                except gn.Refused:
+                    shown = traceback.format_exc()
+                self.assertIn("no answer", shown)
+                for secret in ("zq87", "zq88", "7f3a"):
+                    self.assertNotIn(secret, shown)
+                self.assertFalse((self.g / "holdout.sha256").exists())
+
+    def test_a_draft_left_by_a_drafter_that_then_failed_is_not_kept(self):
+        import subprocess
+        def run(cmd, **kw):
+            Path(cmd[cmd.index("--output-last-message") + 1]).write_text(HOLDOUT)
+            return subprocess.CompletedProcess(cmd, 1, "", "boom")
+        (self.g / "holdout.sha256").write_text("before\n")
+        real, gn.subprocess.run = gn.subprocess.run, run
+        try:
+            with self.assertRaisesRegex(gn.Refused, "no answer"):
+                self.run_cmd(gn.cmd_holdout, **FINE)
+        finally:
+            gn.subprocess.run = real
+        self.assertEqual((self.g / "holdout.sha256").read_text(), "before\n")
+        self.assertFalse((self.home / "g1.py").exists())
+
+    def test_the_drafters_prompt_goes_in_on_stdin_never_as_an_argument(self):
+        import subprocess
+        seen = {}
+        def run(cmd, **kw):
+            seen.update(cmd=cmd, input=kw.get("input"))
+            Path(cmd[cmd.index("--output-last-message") + 1]).write_text("answer")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        real, gn.subprocess.run = gn.subprocess.run, run
+        try:
+            self.assertEqual(gn.codex("sealed zq89", self.root), "answer")
+        finally:
+            gn.subprocess.run = real
+        self.assertEqual(seen["input"], "sealed zq89")
+        self.assertNotIn("zq89", " ".join(seen["cmd"]))
+
+    def test_a_holdout_without_test_works_today_is_refused(self):
+        with self.assertRaisesRegex(gn.Refused, "test_works_today"):
+            self.run_cmd(gn.cmd_holdout, **FINE, ask=lambda p, cwd: HOLDOUT.replace("test_works_today", "test_other"))
+
+    def test_only_test_works_today_runs_against_the_base(self):
+        source = HOLDOUT.replace("def test_secret_case_7f3a(self):\n        pass", "def test_secret_case_7f3a(self):\n        self.fail()")
+        with tempfile.TemporaryDirectory() as t:
+            self.assertEqual(gn.gb.run_holdout(t, source), "failed")
+            self.assertEqual(gn.gb.run_holdout(t, source + gn.ONLY_TODAY), "passed")
+            self.assertEqual(gn.gb.run_holdout(t, source.replace("        pass", "        self.fail()") + gn.ONLY_TODAY), "failed")
 
     def test_the_reading_covers_every_test_and_names_its_reader(self):
         self.write_tests()
