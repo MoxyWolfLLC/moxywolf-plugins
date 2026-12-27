@@ -197,8 +197,8 @@ def codex(prompt, cwd, timeout=1500):
     os.close(fd)
     try:
         r = subprocess.run(["codex", "exec", "-C", str(cwd), "-m", DRAFTER[1], "-c", "model_reasoning_effort=high",
-                            "--sandbox", "read-only", "--skip-git-repo-check", "--output-last-message", last, prompt],
-                           capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=timeout)
+                            "--sandbox", "read-only", "--skip-git-repo-check", "--output-last-message", last, "-"],
+                           capture_output=True, text=True, input=prompt, timeout=timeout)   # stdin: argv shows in `ps` and in a timeout's text
         out = Path(last).read_text()
     finally:
         Path(last).unlink(missing_ok=True)
@@ -342,9 +342,13 @@ The brief:
 The plan:
 {plan}
 """
-    against, asked = [], prompt
+    against, asked, failed = [], prompt, ""
     for n in range(1, DRAFTS + 1):
-        hold = unfence(ask(asked, root))
+        try:
+            hold = unfence(ask(asked, root))
+        except (Refused, OSError, subprocess.SubprocessError) as e:   # its words can hold the draft before it, or this one
+            failed = type(e).__name__
+            break
         refuse_holdout_shape(hold)
         ran = today(root, brief, hold + ONLY_TODAY)
         if ran["result"] == "did_not_report":
@@ -371,6 +375,8 @@ Your last draft:
         raise Refused(f"{DRAFTS} drafts of the holdout were wrong, the last one too. Nothing was written. "
                       + ("They went against: " + " | ".join(shown) + ". Say it more clearly there" if shown else
                          "Say more clearly in PLAN.md what the product does today and what changes") + ", then run `holdout` again")
+    if failed:                                       # raised out here, so no traceback carries the drafter's words
+        raise Refused(f"the drafter gave no answer ({failed}). Nothing was written; see that `codex` runs, then run `holdout` again")
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(home, 0o700)
     path = home / f"{g.name}.py"

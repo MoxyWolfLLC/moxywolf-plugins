@@ -195,6 +195,42 @@ class GoalNew(unittest.TestCase):
             self.assertNotIn("zq86", str(said.exception))
             self.assertFalse((self.g / "holdout.sha256").exists())
 
+    def test_a_drafter_that_fails_on_a_later_draft_shows_nothing_of_the_one_before(self):
+        import subprocess
+        import traceback
+        failing = lambda *a: {"result": "failed", "detail": "zq88"}
+        for error in (subprocess.TimeoutExpired(["codex", HOLDOUT], 1500, output="zq87"), gn.Refused("codex returned nothing: zq87"), OSError("zq87")):
+            drafts = iter([HOLDOUT])
+            def ask(p, cwd):
+                for d in drafts:
+                    return d
+                raise error
+            with self.subTest(error=type(error)):
+                try:
+                    self.run_cmd(gn.cmd_holdout, post=FINE["post"], ask=ask, today=failing)
+                    self.fail("kept")
+                except gn.Refused:
+                    shown = traceback.format_exc()
+                self.assertIn("no answer", shown)
+                for secret in ("zq87", "zq88", "7f3a"):
+                    self.assertNotIn(secret, shown)
+                self.assertFalse((self.g / "holdout.sha256").exists())
+
+    def test_the_drafters_prompt_goes_in_on_stdin_never_as_an_argument(self):
+        import subprocess
+        seen = {}
+        def run(cmd, **kw):
+            seen.update(cmd=cmd, input=kw.get("input"))
+            Path(cmd[cmd.index("--output-last-message") + 1]).write_text("answer")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        real, gn.subprocess.run = gn.subprocess.run, run
+        try:
+            self.assertEqual(gn.codex("sealed zq89", self.root), "answer")
+        finally:
+            gn.subprocess.run = real
+        self.assertEqual(seen["input"], "sealed zq89")
+        self.assertNotIn("zq89", " ".join(seen["cmd"]))
+
     def test_a_holdout_without_test_works_today_is_refused(self):
         with self.assertRaisesRegex(gn.Refused, "test_works_today"):
             self.run_cmd(gn.cmd_holdout, **FINE, ask=lambda p, cwd: HOLDOUT.replace("test_works_today", "test_other"))
