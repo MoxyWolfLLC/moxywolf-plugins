@@ -1763,7 +1763,9 @@ def ci_job_log(name, run_id, job, archive_dir, evidence_dir, ask=None):
     return block
 
 
-SUMMARY_LINE = re.compile(r"(examined \d+ checks|discovered \d+ test suites|(^|\s)(PASS|FAIL|SKIP)  |version bump: |vocabulary \d|selftest ok|FAILED|passed, \d+ failed)")
+SUMMARY_LINE = re.compile(r"(examined \d+ checks|discovered \d+ test suites|(^|\s)(PASS|FAIL|SKIP)  |version bump: |vocabulary \d|selftest ok|FAILED|passed, \d+ failed|"
+                          r"^> |^running \d+ tests? from |^(ℹ|#) (tests|pass|fail) \d|\b\d+ passed\b)")   # npm, Deno, Node and other runners name what they ran and count it
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
 SUMMARY_CAP = 400   # lines; the gate's own report is a few hundred lines at most
 
 
@@ -1777,7 +1779,7 @@ def ci_job_summary(name, run_id, job, evidence_dir):
         block["error"] = str(e)[:300]
         return block
     text = raw.decode("utf-8", "replace")
-    lines = [re.sub(r"^\S+Z ", "", ln) for ln in text.splitlines() if SUMMARY_LINE.search(ln)]
+    lines = [ln for ln in (ANSI.sub("", re.sub(r"^\S+Z ", "", ln)) for ln in text.splitlines()) if SUMMARY_LINE.search(ln)]
     evidence_dir.mkdir(parents=True, exist_ok=True)
     shown = f"{EVIDENCE_DIR}/ci-{run_id}-job-{job['id']}.summary.txt"
     (evidence_dir.parent / shown).write_text(

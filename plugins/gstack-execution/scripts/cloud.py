@@ -13,7 +13,8 @@
   cloud.py settle  --runs R --work W --results D    push, merge and record what the other jobs found
 
 The workflow lives in the private repository that holds the runs branch, never here. Each command is one job on its
-own runner. The app key reaches only plan and settle, which never run a goal's code. build and review get a gateway
+own runner. The app key reaches only plan and settle, which never run a goal's code. plan opens the pull request before a review and waits
+for the repository's own checks (GO-041). build and review get a gateway
 key with its own budget; check gets no secret; holdout gets the certificate's key. A model never decides a merge:
 settle does, at the one head that was tested, reviewed and passed the holdout.
 
@@ -22,6 +23,7 @@ and holdout.enc. A step is recorded before it is started and after it ends, so a
 reservation, counts as an attempt, and the next run carries on from the last recorded head.
 """
 import argparse
+import http.server
 import json
 import os
 import re
@@ -29,8 +31,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
+import urllib.parse
 from decimal import Decimal
 from pathlib import Path
 
@@ -42,7 +46,7 @@ import goal_envelope as ge  # noqa: E402
 import goal_local  # noqa: E402
 import goal_spend  # noqa: E402
 import unknowns  # noqa: E402
-from peer_review import CHANGE_ROUNDS, STATUS_CONTEXT, UNREADABLE, UNREADABLE_FREE  # noqa: E402
+from peer_review import CHANGE_ROUNDS, STATUS_CONTEXT, UNREADABLE, UNREADABLE_FREE, github_job_log  # noqa: E402
 import watch  # noqa: E402
 
 OWNER = gb.OWNER
@@ -59,6 +63,9 @@ STEP_MINUTES = {"build": 235, "review": 135, "holdout": 105, "merge": 60}   # th
 SESSION_ENV = ("PATH", "HOME", "USER", "SHELL", "LANG", "LC_ALL", "TERM", "TMPDIR", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN")
 BUILD_SECONDS = 100 * 60
 SETTLE = {**watch.WRITE, "checks": "read", "statuses": "read", "actions": "read"}   # to push and merge, and to read what release reads first
+PROVE = {**watch.READ, "pull_requests": "write", "statuses": "read", "actions": "read"}   # to open the pull request, and read what its checks said
+CHECKS_SECONDS, QUIET_SECONDS, POLL_SECONDS = 5 * 60, 90, 15   # how long one run waits for checks to end, and for a first one to appear
+MAX_WAITS = 12                     # runs in a row that found the checks unfinished
 CLEAN = ("no_blocking_findings", "fixes_verified")
 REPOS = Path(tempfile.gettempdir()) / "gstack-cloud"   # a review's packet names its checkout by path, so it is the same on every runner
 
@@ -150,6 +157,8 @@ def over_limit(st, ledger, brief):
         reasons = reasons + [f"used {st['minutes'] // 60} runner hours, and the limit is {MAX_MINUTES // 60}"]
     if st["phase"] in ("build", "review") and st.get("rounds", 0) >= CHANGE_ROUNDS:   # what is built now could not be reviewed
         reasons = reasons + [f"used {st['rounds']} review rounds, and one change gets {CHANGE_ROUNDS} (XE-085)"]
+    if st.get("red", 0) >= MAX_ATTEMPTS:                 # a session that changed something each time counts as progress, so this has its own count
+        reasons = reasons + [f"{st['red']} builds in a row failed the repository's own checks. Last: {str(st.get('feedback'))[:1500]}"]
     if st["attempts"] >= MAX_ATTEMPTS:
         reasons = reasons + [f"{st['attempts']} attempts in a row got nowhere. Last: {str(st.get('feedback'))[:1500]}"]
     return "; ".join(reasons)
@@ -205,8 +214,50 @@ def choose(st, d, ledger, brief, plan):
     return over_limit(st, ledger, brief)
 
 
+def proof(st, repo, goal, box, until, call=None):
+    """The repository's own checks at the head to be reviewed, before a review is paid for: (green, wait or failed; what to say).
+    They run on pull requests, so the goal's is opened here. When they are green their runs are saved in `box` for the
+    review, whose job has no GitHub token."""
+    token = watch.mint(repo, PROVE)
+    call, head, began = call or watch.rest(token), st["head"], time.time()
+    if not call("GET", f"repos/{repo}/pulls?state=open&base=main&head={repo.split('/')[0]}:goal/{goal}"):
+        call("POST", f"repos/{repo}/pulls", {"title": f"{goal}: the built goal", "head": f"goal/{goal}", "base": "main", "body":
+             f"**Don't merge this by hand.** The gstack cloud runner is still building and reviewing the approved goal in `goals/{goal}/`; "
+             "it opened this so that the repository's checks run, and merges it when the review and the sealed test have passed.\n\n"
+             "🤖 Generated with [Claude Code](https://claude.com/claude-code)"})
+    while True:
+        state, names = ready(call, repo, head)
+        found = pages(call, f"repos/{repo}/actions/runs?head_sha={head}", "workflow_runs")
+        if state == "green" and (any(x["status"] != "completed" for x in found) or (not found and time.time() - began < QUIET_SECONDS)):
+            state = "wait"                               # GitHub lists nothing yet for a pull request opened a moment ago
+        if state != "wait" or time.time() >= until:
+            break
+        time.sleep(POLL_SECONDS)
+    if state == "wait":
+        return state, ", ".join(names)
+    old = os.environ.get("GITHUB_TOKEN")
+    os.environ["GITHUB_TOKEN"] = token                   # where github_job_log looks for it
+    try:
+        failed = []
+        for x in found:
+            jobs = pages(call, f"repos/{repo}/actions/runs/{x['id']}/jobs", "jobs")
+            if state == "failed":
+                failed += [f"{j['name']} ended:\n{github_job_log(repo, j['id']).decode(errors='replace')[-3000:]}"
+                           for j in jobs if j["conclusion"] in ("failure", "timed_out")]
+            elif x["conclusion"] == "success":
+                keep = {f"runs/{x['id']}": json.dumps(x).encode(), f"runs/{x['id']}/jobs": json.dumps({"total_count": len(jobs), "jobs": jobs}).encode(),
+                        **{f"jobs/{j['id']}/logs": github_job_log(repo, j["id"]) for j in jobs if j["conclusion"] == "success"}}
+                (box / "github").mkdir(exist_ok=True)
+                for path, body in keep.items():
+                    (box / "github" / urllib.parse.quote(f"repos/{repo}/actions/{path}", safe="")).write_bytes(body)
+                write(box / "ci.json", read(box / "ci.json", []) + [x["id"]])
+    finally:
+        os.environ.pop("GITHUB_TOKEN") if old is None else os.environ.update(GITHUB_TOKEN=old)
+    return state, "\n\n".join([", ".join(names), *failed])
+
+
 def plan(runs, work, resume=None):
-    runs, work = Path(runs), Path(work)
+    runs, work, until = Path(runs), Path(work), time.time() + CHECKS_SECONDS
     out = {"build": [], "review": [], "holdout": [], "all": []}
     goals = [p.parent for p in sorted(runs.glob("*/*/holdout.enc"))]
     states = {g: read(g / "state.json") for g in goals}
@@ -218,7 +269,7 @@ def plan(runs, work, resume=None):
             sys.exit(f"{resume} isn't a stopped goal that can be resumed")
         if sum((s or {}).get("phase") in ACTIVE for s in states.values()) >= MAX_GOALS:
             sys.exit(f"{MAX_GOALS} goals are running; resume {resume} when one has ended")
-        states[g].update(phase=states[g].pop("was"), attempts=0)
+        states[g].update(phase=states[g].pop("was"), attempts=0, red=0)
     running = sum((s or {}).get("phase") in ACTIVE for s in states.values())
     for g in goals:
         repo, goal, st = g.parent.name.replace("__", "/", 1), g.name, states[g]
@@ -257,6 +308,17 @@ def plan(runs, work, resume=None):
                 why = "the queue has no spec review of the plan; seal the goal again"
             merged = st["phase"] == "merge" and st.get("pr")   # a merge deletes nothing we need, whatever became of the branch
             why = why or (None if merged else reconcile(st, ref(d, f"origin/goal/{goal}")))
+            if not why and st["phase"] == "review" and has(d, "origin/main", st["head"]):
+                state, said = proof(st, repo, goal, box, until)
+                st["waits"] = st.get("waits", 0) + 1 if state == "wait" else 0
+                if state == "wait" and st["waits"] < MAX_WAITS:
+                    print(f"{repo} {goal}: no review yet, these checks haven't ended: {said}")
+                    shutil.rmtree(box)
+                    write(g / "state.json", st)
+                    continue
+                st["red"] = 0 if state == "green" else st.get("red", 0) + 1
+                if st["red"]:
+                    st.update(phase="build", waits=0, feedback=f"the repository's checks on the pull request failed or never ended: {said}")
             why = why or choose(st, d, g / "ledger.jsonl", brief, plan_text)
             usd = None if why else allowance(st["phase"], g / "ledger.jsonl", brief)
             if not why and usd is None:
@@ -462,6 +524,25 @@ def questions(d, reviews, rid, last):
     return left
 
 
+def replay(folder):
+    """GitHub as `proof` saved it, on this machine only: peer_review.py reads the runs from here as it would from GitHub,
+    and nothing else is there. Returns the server."""
+    class Saved(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            f = Path(folder, urllib.parse.quote(self.path.split("?")[0].lstrip("/"), safe=""))
+            body = f.read_bytes() if f.is_file() else b"{}"
+            self.send_response(200 if f.is_file() else 404)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Saved)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
 def review(work, i, out, run=tool):
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -472,6 +553,8 @@ def review(work, i, out, run=tool):
     shutil.copytree(box / "goal" / "reviews", reviews) if (box / "goal" / "reviews").is_dir() else reviews.mkdir()
     env = {**os.environ, "GSTACK_PEER_REVIEW_DIR": str(reviews), "GSTACK_GOAL_LEDGER": str(out / "ledger.jsonl")}
     (out / "ledger.jsonl").touch()
+    server, ci = replay(box / "github"), read(box / "ci.json", [])
+    env.update(GSTACK_GITHUB_API=f"http://127.0.0.1:{server.server_port}", GITHUB_TOKEN="saved")
     with tempfile.NamedTemporaryFile("w", suffix=".env") as f:
         f.write("AI_GATEWAY_API_KEY=" + os.environ.get("AI_GATEWAY_API_KEY", "") + "\n")
         f.flush()
@@ -483,11 +566,12 @@ def review(work, i, out, run=tool):
             fixed = [f"{x['id']}=fixed" for x in found if x["severity"] == "blocking"]
             if fixed:
                 run("peer_review.py", "disposition", rid, *fixed, env=env)
-            r = run("peer_review.py", "round", rid, "--head", f"{d}={item['head']}", env=env)
+            r = run("peer_review.py", "round", rid, "--head", f"{d}={item['head']}", *[x for n in ci for x in ("--ci-run", f"{d}={n}")], env=env)
         else:
             brief, plan_text = (ge.at(d, "origin/main", f"goals/{item['goal']}/{f}") for f in ("GOAL.md", "PLAN.md"))
             p, plan_file = reviews / "packet.json", d / "goals" / item["goal"] / "PLAN.md"
             p_data = packet(item, brief, plan_text, d, reviews, st["tests"])
+            p_data["tests"]["ci_runs"] = [{"repo": str(d), "run_id": n} for n in ci]
             if st.get("questions"):
                 p_data["tests"]["results"] += ". An earlier review of this goal left these open; settle each from the repository: " + " | ".join(st["questions"])
             write(p, p_data)
@@ -501,6 +585,8 @@ def review(work, i, out, run=tool):
             if rid and r.returncode == 0:
                 r = run("peer_review.py", "round", rid, env=env)
         note = (r.stderr or r.stdout)[-1500:]
+    server.shutdown()
+    server.server_close()
     now = read(reviews / rid / "state.json", {}) if rid else {}
     last = read(reviews / rid / f"round-{now.get('rounds_used')}.json", {}) if rid else {}
     moved = (rid, now.get("rounds_used")) != (item.get("review_id"), prior.get("rounds_used"))
