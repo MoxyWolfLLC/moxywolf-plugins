@@ -3230,7 +3230,7 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 **Status:** done on merge of #577. Opened 2026-12-27 after the cloud runner's first real goal: the code was built and reviewed clean, then the sealed test ended the goal (XE-049.6), and the test was wrong, not the code. It expected an order the plan contradicts, and one of its own setup steps was a save the product has always refused.
 
-**Spec:** Today a sealed test (the holdout) is drafted and hashed, and nothing looks at it until it runs once, at the end, where its own mistake looks the same as a bad build. After this item `goal_new.py holdout` proves the steps that use the product as it already is by running them, has another family compare the test with the plan, and sends what's wrong back to the drafter before the hash is written. What a failed sealed test does to a goal doesn't change: XE-049.6 is the Release Owner's.
+**Spec:** Today a sealed test (the holdout) is drafted and hashed, and nothing looks at it until it runs once, at the end, where its own mistake looks the same as a bad build. After this item drafting one proves the steps that use the product as it already is by running them, has another family compare the test with the plan, and sends what's wrong back to the drafter before the hash is written. What a failed sealed test does to a goal doesn't change: XE-049.6 is the Release Owner's.
 
 **Complexity:**
 
