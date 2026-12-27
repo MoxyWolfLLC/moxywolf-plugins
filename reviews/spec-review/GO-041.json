@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "7c383781877048e290d20104de828128",
+  "review_id": "205e30c8ab5e4efea9efe8a820293dbf",
   "doc": "DESIGN.md",
   "item": "GO-041",
-  "scope_sha256": "a10e90da88173185867d98b0c733cfbf44f510a08ef997db9bd60ffaa2e06e4e",
-  "reviewed_at": "2026-12-27T00:36:49+00:00",
+  "scope_sha256": "650b51fb6f16650bbf1183eb0934b143734cd75aa02e9e83dcb9b7ef6a948e52",
+  "reviewed_at": "2026-12-27T00:46:31+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 3191,
+      "output_tokens": 2310,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 9311,
+      "cache_creation_input_tokens": 9343,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 9311,
+        "ephemeral_5m_input_tokens": 9343,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 9311,
-      "cache_creation_input_tokens": 3231,
+      "cache_read_input_tokens": 9343,
+      "cache_creation_input_tokens": 2350,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 3231,
+        "ephemeral_5m_input_tokens": 2350,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 11618,
-      "output_tokens": 3415,
+      "input_tokens": 11485,
+      "output_tokens": 3888,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,19 +45,19 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1514,
-      "cache_read_input_tokens": 12542,
-      "cache_creation_input_tokens": 618,
+      "output_tokens": 424,
+      "cache_read_input_tokens": 11693,
+      "cache_creation_input_tokens": 184,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 618,
+        "ephemeral_5m_input_tokens": 184,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 21853,
-    "write": 13160
+    "read": 21036,
+    "write": 11877
   },
   "contradictions": [],
   "ambiguities": [
@@ -65,32 +65,10 @@
       "id": "A1",
       "requirements": [
         "GO-041.2",
-        "GO-041.3"
+        "GO-041.3",
+        "GO-041 Not covered in code"
       ],
-      "question": "The twelfth consecutive run that finds the checks unfinished 'counts as one build with failed checks', yet criterion 2 says a later run that finds them unfinished is charged nothing. Does the twelfth run move `red`? Can 'twelfth in a row' be read from `waits`, which 'also counts' other waits? Does that run count toward the three-in-a-row stop?"
-    },
-    {
-      "id": "A2",
-      "requirements": [
-        "GO-041.2",
-        "GO-041.3"
-      ],
-      "question": "For checks that never ended there is no failed job log, and `feedback` is declared only for what criterion 3 tells the session (failed checks and the last 3,000 characters of their logs). What shape does the feedback take when the session is told only the names of checks that never ended?"
-    },
-    {
-      "id": "A3",
-      "requirements": [
-        "GO-041.5"
-      ],
-      "question": "Criterion 5 extends the dispatcher's `ci_job_summary` with a fixed set of runner formats (npm, Deno, Node's test runner, '<n> passed' runners). Does this break the Complexity answers 'nobody lists a repository's test commands' and 'peer_review.py's own reader makes the evidence'? Which of criteria 1 to 4 needs it?"
-    },
-    {
-      "id": "A4",
-      "requirements": [
-        "GO-041.2",
-        "GO-041.4"
-      ],
-      "question": "Is a fix round's review gated on green checks at its new commit exactly as the first round is, or only the first round?"
+      "question": "For a repository that requires `goal-holdout` but never receives it, does the goal wait and then count as failed checks (GO-041.2, and GO-041.3 for the failed-check count), stop at once with no resume (GO-041.3), or stop after its build as 'Not covered in code' says?"
     }
   ]
 }
