@@ -660,7 +660,7 @@ class Cloud(unittest.TestCase):
 
     def test_a_goal_at_a_limit_stops_without_waiting_for_its_checks(self):
         for spent, change, said in ((0, {"rounds": 9}, "9 review rounds"), (0, {"attempts": 3}, "3 attempts"),
-                                    (0, {"minutes": cloud.MAX_MINUTES}, "runner hours"), (31, {}, "stop")):   # the brief's cap is 40, so new work stops at 32
+                                    (0, {"minutes": cloud.MAX_MINUTES}, "runner hours"), (31, {}, "spent"), (22, {}, "too little")):   # the brief's cap is 40, so new work stops at 32
             with self.subTest(said):
                 self.setUp()
                 self.built()
@@ -671,8 +671,21 @@ class Cloud(unittest.TestCase):
                     cloud.charge(d / "Acme__app/g/ledger.jsonl", spent)
                 cloud.save(d, "at a limit")
                 self.w.tick()
-                self.assertEqual((self.w.state()["phase"], self.w.pulls), ("blocked", []))
+                self.assertEqual((self.w.state()["phase"], len(self.w.pulls)), ("blocked", 1))
                 self.assertIn(said, self.w.state()["why"])
+
+    def test_failed_checks_are_acted_on_when_too_little_is_left_for_a_review(self):
+        for check, phase, final in (("tests", "review", None), (cloud.SEALED, "blocked", True)):
+            with self.subTest(check):
+                self.setUp()
+                self.built()
+                self.w.checks = [{"name": check, "status": "completed", "conclusion": "failure"}]
+                d = self.w.runs()
+                cloud.charge(d / "Acme__app/g/ledger.jsonl", 22)   # 25 of the 32 it may start work with: a build fits, a review doesn't
+                cloud.save(d, "spent")
+                before = len(self.w.prompts)
+                self.w.tick()
+                self.assertEqual((self.w.state()["phase"], self.w.state().get("final"), len(self.w.prompts) - before), (phase, final, 0 if final else 1))
 
     def test_checks_that_never_end_are_not_waited_for_forever(self):
         self.built()
