@@ -3203,7 +3203,7 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 ### GO-041 – The repository's own checks run before the review, and the review sees them
 
-**Status:** review. Found by the runner's first real goal on 2026-12-27: its review found no fault in the code and still couldn't pass it, because the plan says the repository's build and tests pass and nothing the reviewer was given showed that.
+**Status:** done on merge of #576. Found by the runner's first real goal on 2026-12-27: its review found no fault in the code and still couldn't pass it, because the plan says the repository's build and tests pass and nothing the reviewer was given showed that.
 
 **Spec:** Today the runner reviews a goal with only the goal tests' names as evidence, and opens the pull request after the sealed test, so the repository's own checks first run when everything else is paid for. A criterion about them can't be met, and each fix session is asked for evidence it can't make. After this item the runner opens the pull request before the first review, waits for the checks there, sends a failure back to be built with the end of the failed job's log, and gives the review each successful run at the commit it reads.
 
