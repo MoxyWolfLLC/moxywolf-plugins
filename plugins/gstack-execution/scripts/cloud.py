@@ -221,16 +221,22 @@ def proof(st, repo, goal, box, until, call=None):
     review, whose job has no GitHub token."""
     token = watch.mint(repo, PROVE)
     call, head, began = call or watch.rest(token), st["head"], time.time()
-    if not call("GET", f"repos/{repo}/pulls?state=open&base=main&head={repo.split('/')[0]}:goal/{goal}"):
-        call("POST", f"repos/{repo}/pulls", {"title": f"{goal}: the built goal", "head": f"goal/{goal}", "base": "main", "body":
-             f"**Don't merge this by hand.** The gstack cloud runner is still building and reviewing the approved goal in `goals/{goal}/`; "
-             "it opened this so that the repository's checks run, and merges it when the review and the sealed test have passed.\n\n"
-             "🤖 Generated with [Claude Code](https://claude.com/claude-code)"})
+    warning = (f"**Don't merge this by hand.** The gstack cloud runner is still building and reviewing the approved goal in `goals/{goal}/`. "
+               "The pull request is open so that the repository's checks run; the runner merges it when the review and the sealed test have passed.")
+    there = call("GET", f"repos/{repo}/pulls?state=open&base=main&head={repo.split('/')[0]}:goal/{goal}")
+    if not there:
+        call("POST", f"repos/{repo}/pulls", {"title": f"{goal}: the built goal", "head": f"goal/{goal}", "base": "main",
+                                             "body": warning + "\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)"})
+    elif warning not in (there[0].get("body") or ""):
+        call("PATCH", f"repos/{repo}/pulls/{there[0]['number']}", {"body": f"{warning}\n\n{there[0].get('body') or ''}"})
     while True:
         state, names = ready(call, repo, head)
         found = pages(call, f"repos/{repo}/actions/runs?head_sha={head}", "workflow_runs")
-        if state == "green" and (any(x["status"] != "completed" for x in found) or (not found and time.time() - began < QUIET_SECONDS)):
-            state = "wait"                               # GitHub lists nothing yet for a pull request opened a moment ago
+        running = [str(x["name"]) for x in found if x["status"] != "completed"]
+        if not found and time.time() - began < QUIET_SECONDS:
+            running = ["any check at all"]               # GitHub lists nothing yet for a pull request opened a moment ago
+        if state == "green" and running:
+            state, names = "wait", running
         if state != "wait" or time.time() >= until:
             break
         time.sleep(POLL_SECONDS)
@@ -310,6 +316,7 @@ def plan(runs, work, resume=None):
             if not why and not (g / "spec-review").is_dir():
                 why = "the queue has no spec review of the plan; seal the goal again"
             merged = st["phase"] == "merge" and st.get("pr")   # a merge deletes nothing we need, whatever became of the branch
+            ended = False
             why = why or (None if merged else reconcile(st, ref(d, f"origin/goal/{goal}")))
             if not why and st["phase"] == "review" and has(d, "origin/main", st["head"]):
                 state, said = proof(st, repo, goal, box, until)
@@ -320,7 +327,7 @@ def plan(runs, work, resume=None):
                     write(g / "state.json", st)
                     continue
                 if state == "sealed":
-                    why = said
+                    why, ended = said, True
                 elif state == "green":
                     st["red"] = 0
                 else:
@@ -331,7 +338,7 @@ def plan(runs, work, resume=None):
                 why = f"too little is left below the goal's spending stop to start a {st['phase']} step"
             if why:
                 shutil.rmtree(box)
-                stop(g, st, why)
+                stop(g, st, why, final=ended)
                 save(runs, f"{goal}: stopped")
                 continue
             st["inflight"] = {"usd": str(usd), "at": int(time.time()), "max": STEP_MINUTES[st["phase"]]}

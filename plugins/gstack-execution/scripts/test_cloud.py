@@ -47,6 +47,7 @@ PLAN = "# Plan\n\n1. Greet\n   - Says hello.\n2. Part\n   - Says goodbye.\n"
 # git's background maintenance writes into a repository a test is deleting
 os.environ.update(GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false", GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
 REAL_TOOL = cloud.tool
+QUIET, CHECKS = cloud.QUIET_SECONDS, cloud.CHECKS_SECONDS
 KEY = Path(tempfile.mkdtemp())
 subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=t", "-days", "2",
                 "-keyout", str(KEY / "k.pem"), "-out", str(KEY / "c.pem")], check=True, capture_output=True)
@@ -202,8 +203,11 @@ class World:
             elif method == "GET" and "/pulls?" in path:
                 return [p for p in self.pulls if p["state"] == "open"]
             elif method == "POST" and path.endswith("/pulls"):
-                self.pulls.append({"number": len(self.pulls) + 1, "state": "open", "merged": False, "head": {"sha": sh(self.origin, "rev-parse", body["head"])}})
+                self.pulls.append({"number": len(self.pulls) + 1, "body": body["body"], "state": "open", "merged": False, "head": {"sha": sh(self.origin, "rev-parse", body["head"])}})
                 return self.pulls[-1]
+            elif method == "PATCH" and "/pulls/" in path:
+                self.pulls[int(path.split("/")[-1]) - 1].update(body)
+                return self.pulls[int(path.split("/")[-1]) - 1]
             elif method == "PUT":
                 p = self.pulls[int(path.split("/")[-2]) - 1]
                 assert p["head"]["sha"] == body["sha"] == sh(self.origin, "rev-parse", "goal/g")
@@ -637,6 +641,9 @@ class Cloud(unittest.TestCase):
         self.assertEqual(self.w.tick()["all"], [])
         self.assertEqual((self.w.state()["phase"], len(self.w.prompts), len(self.w.told)), ("blocked", sessions, 1))
         self.assertNotIn("SECRET", json.dumps(self.w.told))
+        self.assertTrue(self.w.state()["final"])
+        with self.assertRaisesRegex(SystemExit, "can be resumed"):
+            self.w.tick(resume="Acme/app/g")
 
     def test_checks_that_never_end_are_not_waited_for_forever(self):
         self.built()
@@ -644,6 +651,53 @@ class Cloud(unittest.TestCase):
         for _ in range(cloud.MAX_WAITS):
             self.w.tick()
         self.assertIn("never ended: tests", self.w.prompts[-1])
+        self.w.checks, self.w.ci = [], [("in_progress", None)]      # every check run ended, a workflow didn't
+        for _ in range(cloud.MAX_WAITS):
+            self.w.tick()
+        self.assertIn("never ended: ci", self.w.prompts[-1])
+
+    def clocked(self):
+        """The real waiting times, on a clock that only sleeping moves."""
+        now, slept = [1e9], []
+        for p in (mock.patch.object(cloud, "QUIET_SECONDS", QUIET), mock.patch.object(cloud, "CHECKS_SECONDS", CHECKS), mock.patch.object(cloud.time, "time", lambda: now[0]),
+                  mock.patch.object(cloud.time, "sleep", lambda s: (slept.append(s), now.__setitem__(0, now[0] + s)))):
+            p.start()
+            self.addCleanup(p.stop)
+        return now, slept
+
+    def test_an_empty_list_means_no_checks_only_after_ninety_seconds(self):
+        self.built()
+        (now, slept), box, st = self.clocked(), Path(self.w.t, "box"), self.w.state()
+        self.assertEqual((QUIET, CHECKS), (90, 300))
+        self.assertEqual(cloud.proof(st, "Acme/app", "g", box, now[0] + 75)[0], "wait")       # its time ran out first
+        slept.clear()
+        self.assertEqual((cloud.proof(st, "Acme/app", "g", box, now[0] + 300)[0], sum(slept)), ("green", 90))
+        slept.clear()
+        self.w.ci, self.w.logs = [("completed", "success")], {10: b""}
+        box.mkdir()
+        self.assertEqual((cloud.proof(st, "Acme/app", "g", box, now[0] + 300)[0], slept), ("green", []))
+
+    def test_two_goals_share_five_minutes_of_waiting(self):
+        with tempfile.TemporaryDirectory() as t:
+            self.use(World(t, ("g", "h")))
+            main, d = sh(self.w.dev, "rev-parse", "HEAD"), self.w.runs()
+            for g in "gh":
+                sh(self.w.dev, "push", "-q", "origin", f"HEAD:refs/heads/goal/{g}")
+                cloud.write(d / "Acme__app" / g / "state.json", {"phase": "review", "item": 3, "attempts": 0, "minutes": 0, "head": main, "tests": ["t1"]})
+                (d / "Acme__app" / g / "ledger.jsonl").touch()
+            cloud.save(d, "two built goals")
+            self.w.checks = [{"name": "tests", "status": "in_progress", "conclusion": None}]
+            _, slept = self.clocked()
+            self.assertEqual(self.w.tick()["all"], [])
+            self.assertEqual((sum(slept), self.w.state("g")["waits"], self.w.state("h")["waits"]), (300, 1, 1))
+
+    def test_a_pull_request_someone_opened_gets_the_warning_and_keeps_its_text(self):
+        self.built()
+        self.w.rest("t")("POST", "repos/Acme/app/pulls", {"head": "goal/g", "body": "mine"})
+        for _ in range(2):
+            cloud.proof(self.w.state(), "Acme/app", "g", Path(self.w.t, "box"), 0)
+        (p,) = self.w.pulls
+        self.assertEqual((p["body"].count("Don't merge this by hand"), p["body"].endswith("mine")), (1, True))
 
     def test_review_findings_are_built_then_reviewed_again_in_the_same_review(self):
         self.built()
