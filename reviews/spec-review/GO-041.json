@@ -1,17 +1,17 @@
 {
   "schema": "spec-review/3",
-  "review_id": "521d6fc825724674866830c571958f91",
+  "review_id": "e746167eaaa44d69a33d476f606ad5b9",
   "doc": "DESIGN.md",
   "item": "GO-041",
   "scope_sha256": "0ac501dde0bac222328b9beeec1fa4da141f7ef7b717f44b3efa791436920f4d",
-  "reviewed_at": "2026-12-27T01:05:10+00:00",
+  "reviewed_at": "2026-12-27T01:34:42+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 2955,
+      "output_tokens": 2839,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 9414,
       "cache_creation": {
@@ -24,16 +24,16 @@
       "input_tokens": 4,
       "output_tokens": 26,
       "cache_read_input_tokens": 9414,
-      "cache_creation_input_tokens": 2995,
+      "cache_creation_input_tokens": 2879,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 2995,
+        "ephemeral_5m_input_tokens": 2879,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 12017,
-      "output_tokens": 3599,
+      "input_tokens": 11887,
+      "output_tokens": 2899,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,19 +45,19 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1111,
-      "cache_read_input_tokens": 12409,
-      "cache_creation_input_tokens": 558,
+      "output_tokens": 757,
+      "cache_read_input_tokens": 12293,
+      "cache_creation_input_tokens": 358,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 558,
+        "ephemeral_5m_input_tokens": 358,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 21823,
-    "write": 12967
+    "read": 21707,
+    "write": 12651
   },
   "contradictions": [],
   "ambiguities": [
@@ -65,34 +65,17 @@
       "id": "A1",
       "requirements": [
         "GO-041.2",
-        "GO-041.3",
-        "The pre-merge gate is GitHub's, sized to the stakes"
+        "GO-041.3"
       ],
-      "question": "When a required goal-holdout check never reports (the runner never carries the sealed test in the PR), is it 'unfinished' (wait up to 12 runs, then a build with failed checks) or 'failed' (goal stops at once, no session told, not resumable)? The 'Not covered in code' paragraph says only that such a goal 'stops here after its build'."
+      "question": "If a required goal-holdout check has not ended by the twelfth unfinished run, does it count as 'among the failed ones' for criterion 3's non-resumable holdout stop? Or does it take the ordinary failed-checks build path, with the session told the names of checks that never ended?"
     },
     {
       "id": "A2",
       "requirements": [
-        "GO-041.2",
-        "GO-041.3"
-      ],
-      "question": "Unfinished-check runs are 'not charged', yet the twelfth counts as one build with failed checks. Which counter (`waits` or `red`) does this use, does the twelfth run count toward the three-in-a-row stop, and does that build's session get a log tail or only the names of checks that never ended?"
-    },
-    {
-      "id": "A3",
-      "requirements": [
+        "GO-041 Complexity",
         "GO-041.4"
       ],
-      "question": "Criterion 4 passes only runs at the reviewed commit that succeeded, but 'Links introduced' says peer_review.py marks a run at another commit. Can a run at another commit ever reach peer_review.py? If it can't, is the marking needed?"
-    },
-    {
-      "id": "A4",
-      "requirements": [
-        "GO-041.2",
-        "GO-041.3",
-        "GO-041.4"
-      ],
-      "question": "How are workflow runs and checks that were cancelled, skipped, neutral or action_required treated? They are not 'failed or timed out' (criterion 3) or 'ended in success' (criterion 4), but criterion 2 requires every run to have 'ended' and every check to be 'successful'."
+      "question": "Does `--ci-run none` already exist in peer_review.py (XE-018), as the Complexity paragraph's 'Direct use' implies? Or is it a new option that criterion 4 introduces without a declared shape?"
     }
   ]
 }
