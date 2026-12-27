@@ -1,0 +1,96 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "7c383781877048e290d20104de828128",
+  "doc": "DESIGN.md",
+  "item": "GO-041",
+  "scope_sha256": "a10e90da88173185867d98b0c733cfbf44f510a08ef997db9bd60ffaa2e06e4e",
+  "reviewed_at": "2026-12-27T00:36:49+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 3191,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9311,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9311,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9311,
+      "cache_creation_input_tokens": 3231,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3231,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11618,
+      "output_tokens": 3415,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1514,
+      "cache_read_input_tokens": 12542,
+      "cache_creation_input_tokens": 618,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 618,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 21853,
+    "write": 13160
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "GO-041.2",
+        "GO-041.3"
+      ],
+      "question": "The twelfth consecutive run that finds the checks unfinished 'counts as one build with failed checks', yet criterion 2 says a later run that finds them unfinished is charged nothing. Does the twelfth run move `red`? Can 'twelfth in a row' be read from `waits`, which 'also counts' other waits? Does that run count toward the three-in-a-row stop?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "GO-041.2",
+        "GO-041.3"
+      ],
+      "question": "For checks that never ended there is no failed job log, and `feedback` is declared only for what criterion 3 tells the session (failed checks and the last 3,000 characters of their logs). What shape does the feedback take when the session is told only the names of checks that never ended?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "GO-041.5"
+      ],
+      "question": "Criterion 5 extends the dispatcher's `ci_job_summary` with a fixed set of runner formats (npm, Deno, Node's test runner, '<n> passed' runners). Does this break the Complexity answers 'nobody lists a repository's test commands' and 'peer_review.py's own reader makes the evidence'? Which of criteria 1 to 4 needs it?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "GO-041.2",
+        "GO-041.4"
+      ],
+      "question": "Is a fix round's review gated on green checks at its new commit exactly as the first round is, or only the first round?"
+    }
+  ]
+}
