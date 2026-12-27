@@ -7,7 +7,9 @@ them (GO-002, GO-003.3):
 
   goal_new.py tests <goal dir>    the goal tests, drafted by the gpt family through Codex
   goal_new.py holdout <goal dir>  the holdout, by the same family, written outside the repository with
-                                  only its hash entering the folder; the source is never printed
+                                  only its hash entering the folder; the source is never printed. GO-042: before
+                                  it is kept, its steps that work today run against the goal's base and the gemini
+                                  family checks it against the plan; what's wrong goes back to the drafter, twice
   goal_new.py read <goal dir>     the plain-English reading, by the gemini family through AI Gateway,
                                   printed as the goal pull request's `## Plain-English reading` section
   goal_new.py brief-check <goal dir> [--dorian <json file> | --council <json file>]
@@ -46,6 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import goal_brief as gb  # noqa: E402
 import goal_checks  # noqa: E402
 import goal_guard as gguard  # noqa: E402
+import goal_local  # noqa: E402
 import peer_review as pr  # noqa: E402
 
 DRAFTER = ("gpt", pr.REVIEWERS["codex"]["model"])
@@ -204,9 +207,9 @@ def codex(prompt, cwd, timeout=1500):
     return out
 
 
-def aigateway(prompt, timeout=300):
+def aigateway(prompt, timeout=300, max_tokens=8000):
     """One AI Gateway completion on the reader's model. Returns (text, model that ran)."""
-    body = {"model": READER[1], "max_tokens": 8000, "messages": [{"role": "user", "content": prompt}]}
+    body = {"model": READER[1], "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}]}
     req = urllib.request.Request(pr.AIGATEWAY_URL, data=json.dumps(body).encode(),
                                  headers={"Authorization": f"Bearer {pr.aigateway_key()}",
                                           "Content-Type": "application/json"})
@@ -261,7 +264,61 @@ The plan:
     return 0
 
 
-def cmd_holdout(goal_dir, ask=codex):
+def refuse_holdout_shape(hold):
+    try:
+        tree = ast.parse(hold)
+        compile(tree, "holdout", "exec")
+    except SyntaxError as e:
+        raise Refused(f"the holdout doesn't parse: {e.msg} at line {e.lineno}")
+    cls = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Holdout"]
+    if not cls:
+        raise Refused("the holdout has no class Holdout")
+    if not any(isinstance(n, ast.FunctionDef) and n.name == TODAY for n in cls[-1].body):
+        raise Refused(f"the holdout's class has no method {TODAY}")
+    if patches_socket(tree):
+        raise Refused("the holdout patches the socket module: the container already has no network, and a guard of "
+                      "its own blocks loopback, which a Next.js build needs; draft it again without one")
+
+
+TODAY = "test_works_today"
+# appended to the sealed source for the run against the base: unittest's own hook, so nothing else in it runs
+ONLY_TODAY = f"\ndef load_tests(loader, tests, pattern):\n    return __import__('unittest').TestSuite([Holdout('{TODAY}')])\n"
+DRAFTS = 3
+
+
+def faults_in(source, brief, plan, post):
+    """GO-042: what the plan contradicts in a sealed test, by the reader's family. ([{plan, why}], model that ran)"""
+    prompt = f"""A hidden test module was written for this goal by another model. Nothing is built yet. Find where the TEST is wrong:
+- an expected value, order, message, stream or exit code that the brief or the plan contradicts. Work each one out by hand from their words;
+- something it insists on where the plan leaves the choice open;
+- a step that uses the product as it already is (setup included) and isn't also done, with its result checked, in `{TODAY}`.
+A test that fails only because the new work doesn't exist yet is not a fault.
+Output only JSON: {{"faults": [{{"plan": "<the line of the brief or plan it goes against, copied exactly, or an empty string>", "why": "<the test method and what is wrong, in one or two sentences>"}}]}}
+with an empty list when there are none.
+
+The brief:
+{brief}
+
+The plan:
+{plan}
+
+The hidden test:
+{source}
+"""
+    for _ in range(2):                               # a long answer now and then comes back cut off or as prose
+        text, model = post(prompt, timeout=900, max_tokens=64000)
+        if not pr.model_ok(READER_TOOL, model):
+            raise Refused(f"the check of the holdout came from {model!r}, below the floor ({pr.REVIEWERS[READER_TOOL]['floor_name']})")
+        try:
+            got = json.loads(unfence(text))["faults"]
+            if isinstance(got, list) and all(isinstance(f["plan"], str) and isinstance(f["why"], str) for f in got):
+                return got, model
+        except (ValueError, KeyError, TypeError):
+            pass
+    raise Refused("the check of the holdout couldn't be read, twice; run `holdout` again")
+
+
+def cmd_holdout(goal_dir, ask=codex, post=aigateway, today=goal_local.on_base):
     g, root, brief, plan, tests = load(goal_dir)
     home = holdouts()
     if home == root.resolve() or root.resolve() in home.parents:
@@ -272,6 +329,11 @@ It catches a build that passes the goal tests without meeting the plan: follow P
 output stream each message goes to and every exit code it names. One class `Holdout` with 2 to 5 test methods.
 You may read goals/{g.name}/tests/ for the approach, copying anything you reuse as literals. No drafted-by line.
 
+One more method, `{TODAY}`, runs against the repository as it is today, before anything is built, and must pass there.
+It does every step the other methods take that uses the product as it already is, such as making or saving the data they
+need, in the same order and through the same helper methods, and checks each step's result. Read the code to see what the
+product accepts today. If the other methods use nothing that exists today, its body is only a docstring that says so.
+
 {RULES}
 
 The brief:
@@ -280,17 +342,35 @@ The brief:
 The plan:
 {plan}
 """
-    hold = unfence(ask(prompt, root))
-    try:
-        tree = ast.parse(hold)
-        compile(tree, "holdout", "exec")
-    except SyntaxError as e:
-        raise Refused(f"the holdout doesn't parse: {e.msg} at line {e.lineno}")
-    if not any(isinstance(n, ast.ClassDef) and n.name == "Holdout" for n in tree.body):
-        raise Refused("the holdout has no class Holdout")
-    if patches_socket(tree):
-        raise Refused("the holdout patches the socket module: the container already has no network, and a guard of "
-                      "its own blocks loopback, which a Next.js build needs; draft it again without one")
+    against, asked = [], prompt
+    for n in range(1, DRAFTS + 1):
+        hold = unfence(ask(asked, root))
+        refuse_holdout_shape(hold)
+        ran = today(root, brief, hold + ONLY_TODAY)
+        if ran["result"] == "did_not_report":
+            raise Refused(f"the holdout's `{TODAY}` couldn't be run against the goal's base: {ran['detail'][-400:]}")
+        if ran["result"] == "passed":
+            faults, checker = faults_in(hold, brief, plan, post)
+        else:                                        # no paid check of a draft that has to change anyway
+            faults = [{"plan": "", "why": f"`{TODAY}` doesn't pass against the repository as it is today:\n{ran['detail']}"}]
+        if not faults:
+            break
+        against += [f["plan"].strip() for f in faults]
+        asked = f"""{prompt}
+Your last draft is below, with what is wrong in it. Return the whole module again with those mistakes corrected. Keep
+everything else it checks, and never drop a check to get rid of a mistake.
+
+What is wrong:
+""" + "\n".join(f"- {f['why']}" + (f" (against: {f['plan']})" if f["plan"] else "") for f in faults) + f"""
+
+Your last draft:
+{hold}"""
+    else:
+        # the checker's words describe the sealed test, so only lines that are the brief's or the plan's own are shown
+        shown = [q for q in dict.fromkeys(against) if q and q in brief + "\n" + plan]
+        raise Refused(f"{DRAFTS} drafts of the holdout were wrong, the last one too. Nothing was written. "
+                      + ("They went against: " + " | ".join(shown) + ". Say it more clearly there" if shown else
+                         "Say more clearly in PLAN.md what the product does today and what changes") + ", then run `holdout` again")
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(home, 0o700)
     path = home / f"{g.name}.py"
@@ -302,7 +382,8 @@ The plan:
     (g / "holdout.sha256").write_text(sha + "\n")
     print(json.dumps({"holdout_file": str(path), "lines": len(hold.splitlines()), "sha256": sha,
                       "kept_until": "the run's finalize step carries it into the goal pull request (GO-002.8)",
-                      "drafted_by": f"{DRAFTER[0]}/{DRAFTER[1]}"}, indent=2))
+                      "drafted_by": f"{DRAFTER[0]}/{DRAFTER[1]}", "drafts": n, "works_today": "passed",
+                      "checked_by": checker}, indent=2))
     return 0
 
 

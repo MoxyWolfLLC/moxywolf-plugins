@@ -2597,7 +2597,7 @@ Not taken, on the council's advice: design-loop convergence as approval (not bef
 
 1. `/gstack-goal-new <id> "<outcome>"` drafts `goals/<id>/` on a branch from `origin/main`. The agent writes `GOAL.md` and `PLAN.md`. It agrees the outcome with Dorian in one exchange and asks him nothing else before the pull request.
 2. `goal_new.py tests <goal dir>` has the gpt family, through Codex read-only, draft exactly the test files the brief's Goal tests name. Each file carries that family's `drafted-by` line, whatever line the drafter wrote. A reply missing a named file, or adding one, writes nothing and exits 1. A drafted test is never edited by hand: a wrong one is fixed in the brief or plan and drafted again.
-3. `goal_new.py holdout <goal dir>` has the same family draft the holdout against the plan and the pre-mortem. The holdout goes to `~/.goal-holdouts/<id>.py` (folder 700, file 600; `GSTACK_GOAL_HOLDOUTS` overrides), refused when that folder is inside the repository. Only its SHA-256 enters `holdout.sha256`. The command prints the file's path, the secret name `GOAL_<ID>_HOLDOUT` and the environment, never the holdout. A reply that doesn't parse or has no `class Holdout` writes nothing and exits 1. It stays there until the run's finalize step carries it into the goal pull request (GO-002.8).
+3. `goal_new.py holdout <goal dir>` has the same family draft the holdout against the plan and the pre-mortem. The holdout goes to `~/.goal-holdouts/<id>.py` (folder 700, file 600; `GSTACK_GOAL_HOLDOUTS` overrides), refused when that folder is inside the repository. Only its SHA-256 enters `holdout.sha256`. The command prints the file's path, the secret name `GOAL_<ID>_HOLDOUT` and the environment, never the holdout. A reply that doesn't parse or has no `class Holdout` writes nothing and exits 1. GO-042 says what else is checked first. It stays there until the run's finalize step carries it into the goal pull request (GO-002.8).
 4. `goal_new.py read <goal dir>` has the gemini family, through OpenRouter, read every goal test back in plain English. It prints the goal pull request's `## Plain-English reading` section with its `Read by:` line. It refuses a reading that misses a test, a model below the reader's floor, and tests whose drafting family is missing or is the reader's.
 5. `goal_brief.py check` and `baseline` still decide whether the folder is a goal. The command opens the pull request adding `goals/<id>/` alone and tells Dorian, in one message, the link, that it needs his approval, and where the holdout secret goes.
 6. A test covers, with stub drafters: tests written under the drafter's family; a missing file refused with nothing written; a brief with no goal tests; the holdout outside the repository at 600, hashed, its source absent from the output; a holdout folder inside the repository refused; an unparseable holdout and one with no class refused; a reading covering every test with its reader named; a reading that misses a test, one below the floor, and tests drafted by the reader's family, each refused.
@@ -3225,6 +3225,31 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 6. `test_cloud.py` covers 1 to 5 with the real reader over what the runner saved.
 
 **Not covered in code:** a repository that requires GitHub's own `goal-holdout` check can't be built by the runner yet, because that check wants the sealed test carried in the pull request and the runner never puts it there; such a goal stops here after its build. The pull request of a goal that stops stays open, with its warning. Someone could still merge it by hand, as they could the branch today. A check that runs only on pushes to main is seen by neither the review nor the merge.
+
+### GO-042 – A sealed test is checked before anyone approves it
+
+**Status:** review. Opened 2026-12-27 after the cloud runner's first real goal: the code was built and reviewed clean, then the sealed test ended the goal (XE-049.6), and the test was wrong, not the code. It expected an order the plan contradicts, and one of its own setup steps was a save the product has always refused.
+
+**Spec:** Today a sealed test (the holdout) is drafted and hashed, and nothing looks at it until it runs once, at the end, where its own mistake looks the same as a bad build. After this item `goal_new.py holdout` proves the steps that use the product as it already is by running them, has another family compare the test with the plan, and sends what's wrong back to the drafter before the hash is written. What a failed sealed test does to a goal doesn't change: XE-049.6 is the Release Owner's.
+
+**Complexity:**
+
+- Future-proofing: none. No setting and no new command.
+- Direct use: the container, install and runner that `goal_local.py check` already gives a holdout, and GO-007.4's reader and its floor.
+- Interfaces: `Holdout.test_works_today` in the sealed test. `goal_local.on_base(repo, brief, source)` returns `{result, detail}`, as `check` reports a holdout. `goal_new.py holdout`'s output gains `drafts`, `works_today` and `checked_by`.
+
+**Links introduced:** none.
+
+**Acceptance criteria**
+
+1. The drafter is asked for one more method, `test_works_today`: every step the other methods take that uses the product as it already is, each with its result checked, through the same helper methods. A draft whose `class Holdout` has no such method is refused and nothing is written.
+2. That method alone runs against `origin/<the brief's Base branch>`, in the container and with the installs the sealed test's real run uses. When it doesn't pass, the draft goes back to the drafter with what failed. When its container reports nothing, the command is refused.
+3. A draft that passes criterion 2 goes to the reader's family (GO-007.4, same model floor) with the brief and the plan. It looks for what they contradict, for anything the test insists on where the plan leaves the choice open, and for a step that uses today's product and isn't in `test_works_today`. An answer that can't be read is asked for once more, then the command is refused.
+4. What either check finds goes to the same drafter with its draft and the instruction to correct those mistakes, keep everything else and drop no check. There are three drafts at most. If the third is still wrong the command is refused with exit 1, and neither the holdout nor `holdout.sha256` is written or changed.
+5. The holdout stays sealed. The output never holds its source, the failure detail or the checker's words. A refusal after three drafts shows only lines that stand word for word in the brief or the plan. The checker, like the drafter, never builds the goal (GO-003.3).
+6. `test_goal_new.py` covers 1 and 3 to 5, and `test_goal_local.py` covers 2's run on the brief's base.
+
+**Not covered in code:** a mistake both families miss still ends the goal. On the first goal's real sealed test the checker found the wrong order and missed the refused save, which is why the setup is run and not only read. Goal tests get no such check: they are read back to the Release Owner (GO-007.4), and `baseline` runs them.
 
 ## Twelfth objective: the Chief of Staff
 
@@ -6017,6 +6042,7 @@ Opened 2026-12-23 on Dorian's words (11:57 AM PT): "We are going with LeadFeeder
 - 2026-12-23: XE-085 added: a review out of rounds goes on in a new review without a question, up to nine rounds on one change, and a round is never the owner's to approve. It replaces the question in XE-049.2, .6 and .11 on the owner's words that day ("why ... are you asking me and not just doing it?"). A merge with a finding still open stays the owner's.
 - 2026-12-24: XE-087 added: `release` reports `awaiting_human_release` only when the Release Owner still has to act, and otherwise exits 0 naming the authority the agent merges on. It amends GA-009 criterion 4. It follows Dorian's objection of 2026-12-23 to waiting at the Mac to click for a merge DR-113 already covers.
 - 2026-12-24: GA-015 added on the Release Owner's decision that day: a request for a piece of work covers merging its reviewed changes, and three standing approvals cover production migrations with a checked backup, secrets, and spending within the monthly limits. It amends GA-010 criterion 1, GA-012 (missing coverage no longer always hands the owner the merge), GA-014 criteria 1 and 3, GO-004 criterion 2, GO-006 criterion 2 and XE-049.6 (a spend stop the month's limit covers is raised, not reported), and the constraints *Coverage is mandatory* and *The agent merges on a clean review, not on words*. Their words are in the private approval log. Merging this pull request with their approving review is their approval of the protections it loosens.
+- 2026-12-27: GO-042 added: a sealed test is run against today's product where it can be, and compared with the plan by a second family, before its hash is written. It amends GO-007 criterion 3. XE-049.6 is unchanged.
 - 2026-12-27: GO-041 added after the cloud runner's first real goal: the repository's own checks run before the review, and the review sees them. It amends GO-040 criterion 4.
 - 2026-12-25: GO-040 added: approved goals are built, reviewed and merged on GitHub Actions with no session open, on Dorian's words that day ("I need a factory to build in the cloud continuously without me having to be there to babysit it"). XE-049.6, GO-004's spend stop and GO-031's cap are unchanged.
 - 2026-12-25: XE-096 added: a `separate` finding at line 0 about a file the surface didn't carry stops holding the wide lane's link gate once a later passing round's records show every reviewer read the whole file and closed the question about it. This loosens a release rule; the citation is still reported as unverifiable.
