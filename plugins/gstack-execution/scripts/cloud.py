@@ -233,10 +233,10 @@ def proof(st, repo, goal, box, until, call=None):
         state, names = ready(call, repo, head)
         found = pages(call, f"repos/{repo}/actions/runs?head_sha={head}", "workflow_runs")
         running = [str(x["name"]) for x in found if x["status"] != "completed"]
-        if not found and time.time() - began < QUIET_SECONDS:
+        if state == "green" and not found and time.time() - began < QUIET_SECONDS:
             running = ["any check at all"]               # GitHub lists nothing yet for a pull request opened a moment ago
-        if state == "green" and running:
-            state, names = "wait", running
+        if state != "failed" and running:
+            state, names = "wait", sorted({*names, *running})
         if state != "wait" or time.time() >= until:
             break
         time.sleep(POLL_SECONDS)

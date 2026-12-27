@@ -655,6 +655,8 @@ class Cloud(unittest.TestCase):
         for _ in range(cloud.MAX_WAITS):
             self.w.tick()
         self.assertIn("never ended: ci", self.w.prompts[-1])
+        self.w.checks = [{"name": "tests", "status": "in_progress", "conclusion": None}]
+        self.assertEqual(cloud.proof(self.w.state(), "Acme/app", "g", Path(self.w.t, "box"), 0), ("wait", "ci, tests"))
 
     def clocked(self):
         """The real waiting times, on a clock that only sleeping moves."""
