@@ -202,8 +202,8 @@ def codex(prompt, cwd, timeout=1500):
         out = Path(last).read_text()
     finally:
         Path(last).unlink(missing_ok=True)
-    if not out.strip():
-        raise Refused(f"codex returned nothing (rc {r.returncode}): {(r.stderr or '')[-400:]}")
+    if r.returncode or not out.strip():
+        raise Refused(f"codex failed or returned nothing (rc {r.returncode}): {(r.stderr or '')[-400:]}")
     return out
 
 
@@ -371,7 +371,8 @@ Your last draft:
 {hold}"""
     else:
         # the checker's words describe the sealed test, so only lines that are the brief's or the plan's own are shown
-        shown = [q for q in dict.fromkeys(against) if q and q in brief + "\n" + plan]
+        lines = {ln.strip() for ln in (brief + "\n" + plan).splitlines()} - {""}
+        shown = [q for q in dict.fromkeys(against) if q in lines]
         raise Refused(f"{DRAFTS} drafts of the holdout were wrong, the last one too. Nothing was written. "
                       + ("They went against: " + " | ".join(shown) + ". Say it more clearly there" if shown else
                          "Say more clearly in PLAN.md what the product does today and what changes") + ", then run `holdout` again")

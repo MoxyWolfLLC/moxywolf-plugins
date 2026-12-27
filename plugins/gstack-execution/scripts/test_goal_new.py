@@ -177,6 +177,12 @@ class GoalNew(unittest.TestCase):
         self.assertFalse((self.g / "holdout.sha256").exists())
         self.assertFalse((self.home / "g1.py").exists())
 
+    def test_part_of_a_plan_line_is_not_shown_as_a_plan_line(self):
+        rc, out, _, _ = self.draft([HOLDOUT] * 3, answers=['{"faults": [{"plan": "it prints", "why": "x"}]}'] * 3)
+        self.assertEqual(rc, 1)
+        self.assertNotIn("it prints", out)
+        self.assertIn("Say more clearly in PLAN.md", out)
+
     def test_an_unreadable_check_is_asked_once_more_then_refused(self):
         rc, _, asked, checked = self.draft([HOLDOUT], answers=["sorry"])
         self.assertEqual((rc, len(asked), len(checked)), (0, 1, 2))
@@ -215,6 +221,21 @@ class GoalNew(unittest.TestCase):
                 for secret in ("zq87", "zq88", "7f3a"):
                     self.assertNotIn(secret, shown)
                 self.assertFalse((self.g / "holdout.sha256").exists())
+
+    def test_a_draft_left_by_a_drafter_that_then_failed_is_not_kept(self):
+        import subprocess
+        def run(cmd, **kw):
+            Path(cmd[cmd.index("--output-last-message") + 1]).write_text(HOLDOUT)
+            return subprocess.CompletedProcess(cmd, 1, "", "boom")
+        (self.g / "holdout.sha256").write_text("before\n")
+        real, gn.subprocess.run = gn.subprocess.run, run
+        try:
+            with self.assertRaisesRegex(gn.Refused, "no answer"):
+                self.run_cmd(gn.cmd_holdout, **FINE)
+        finally:
+            gn.subprocess.run = real
+        self.assertEqual((self.g / "holdout.sha256").read_text(), "before\n")
+        self.assertFalse((self.home / "g1.py").exists())
 
     def test_the_drafters_prompt_goes_in_on_stdin_never_as_an_argument(self):
         import subprocess
