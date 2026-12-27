@@ -318,6 +318,9 @@ def plan(runs, work, resume=None):
             merged = st["phase"] == "merge" and st.get("pr")   # a merge deletes nothing we need, whatever became of the branch
             ended = False
             why = why or (None if merged else reconcile(st, ref(d, f"origin/goal/{goal}")))
+            low = "too little is left below the goal's spending stop to start a {} step"
+            if not why and st["phase"] == "review":       # a goal that has to stop doesn't wait for its checks first
+                why = over_limit(st, g / "ledger.jsonl", brief) or (allowance("review", g / "ledger.jsonl", brief) is None and low.format("review"))
             if not why and st["phase"] == "review" and has(d, "origin/main", st["head"]):
                 state, said = proof(st, repo, goal, box, until)
                 st["waits"] = st.get("waits", 0) + 1 if state == "wait" else 0
@@ -335,7 +338,7 @@ def plan(runs, work, resume=None):
             why = why or choose(st, d, g / "ledger.jsonl", brief, plan_text)
             usd = None if why else allowance(st["phase"], g / "ledger.jsonl", brief)
             if not why and usd is None:
-                why = f"too little is left below the goal's spending stop to start a {st['phase']} step"
+                why = low.format(st["phase"])
             if why:
                 shutil.rmtree(box)
                 stop(g, st, why, final=ended)
