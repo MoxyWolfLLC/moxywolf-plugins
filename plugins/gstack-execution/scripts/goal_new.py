@@ -348,7 +348,7 @@ The plan:
         refuse_holdout_shape(hold)
         ran = today(root, brief, hold + ONLY_TODAY)
         if ran["result"] == "did_not_report":
-            raise Refused(f"the holdout's `{TODAY}` couldn't be run against the goal's base: {ran['detail'][-400:]}")
+            raise Refused(f"the holdout's `{TODAY}` gave no result against the goal's base; see that Docker runs, then run `holdout` again")
         if ran["result"] == "passed":
             faults, checker = faults_in(hold, brief, plan, post)
         else:                                        # no paid check of a draft that has to change anyway

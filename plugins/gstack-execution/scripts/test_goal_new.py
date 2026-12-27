@@ -189,9 +189,10 @@ class GoalNew(unittest.TestCase):
 
     def test_a_checker_below_the_floor_and_a_base_run_that_never_reported_are_refused(self):
         for kw in ({**FINE, "post": lambda p, **kw: ('{"faults": []}', "google/gemini-2.0-flash")},
-                   {**FINE, "today": lambda *a: {"result": "did_not_report", "detail": "docker is down"}}):
-            with self.assertRaises(gn.Refused):
+                   {**FINE, "today": lambda *a: {"result": "did_not_report", "detail": "zq86"}}):
+            with self.assertRaises(gn.Refused) as said:
                 self.run_cmd(gn.cmd_holdout, **kw, ask=lambda p, cwd: HOLDOUT)
+            self.assertNotIn("zq86", str(said.exception))
             self.assertFalse((self.g / "holdout.sha256").exists())
 
     def test_a_holdout_without_test_works_today_is_refused(self):
