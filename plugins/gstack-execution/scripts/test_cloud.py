@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 import cloud
+import peer_review
 
 GOAL = """# g
 
@@ -94,6 +95,7 @@ class World:
         self.passing, self.envelope, self.holdout, self.reviews = ["t1"], [], "passed", ["no_blocking_findings"]
         self.pulls, self.merged, self.told, self.dispatched, self.checks, self.release_rc = [], [], [], 0, [], 0
         self.n, self.statuses, self.rules, self.unpriced = 0, [], [], False
+        self.ci, self.logs, self.evidence = [], {}, None
 
     # stand-ins
     def clone(self, repo, dest, permissions):
@@ -102,6 +104,10 @@ class World:
         Path(dest).parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["git", "clone", "-q", str(self.origin), str(dest)], check=True)
         return "tok", dict(os.environ)
+
+    def mint(self, repo, permissions):
+        self.permissions = permissions
+        return "tok"
 
     def claude(self, text, cwd, usd):
         self.prompts.append(text)
@@ -137,6 +143,12 @@ class World:
             cloud.write(reviews / rid / "state.json", {"outcome": None, "rounds_used": 0, "max_rounds": 3})
         elif args[1] == "round":
             s = cloud.read(reviews / args[2] / "state.json")
+            named = [int(a.rsplit("=", 1)[1]) for f, a in zip(args, args[1:]) if f == "--ci-run"] or [x["run_id"] for x in self.packet["tests"]["ci_runs"]]
+            with mock.patch.dict(os.environ, {k: env[k] for k in ("GSTACK_GITHUB_API", "GITHUB_TOKEN")}), tempfile.TemporaryDirectory() as t:
+                here = str(cloud.REPOS / "g" / "repo")      # the real reader, against what the runner saved
+                self.evidence = peer_review.fetch_ci_evidence([{"path": here, "head": sh(here, "rev-parse", "HEAD")}],
+                                                              [{"repo": here, "run_id": n} for n in named], Path(t))
+                self.shown = [Path(t, j["summary"]["shown"]).read_text() for e in self.evidence for j in e.get("jobs", []) if "summary" in j]
             s.update(outcome=self.reviews.pop(0), rounds_used=s["rounds_used"] + 1)
             cloud.write(reviews / args[2] / "state.json", s)
             row = {"criterion": "g/1.1. Says hello.", "met": True}
@@ -175,6 +187,14 @@ class World:
                 assert self.permissions.get("statuses") == "read"
                 page = int(path.rsplit("=", 1)[1])
                 return {"statuses": self.statuses[page - 1:page]}               # one a page
+            elif "/actions/runs" in path:
+                assert self.permissions.get("actions") == "read"
+                head = sh(self.origin, "rev-parse", "goal/g")
+                if "/jobs" in path:
+                    n = int(path.split("/")[-2])
+                    return {"jobs": [{"id": n * 10, "name": "tests", "conclusion": self.ci[n - 1][1], "steps": []}] if path.endswith("page=1") else []}
+                return {"workflow_runs": [{"id": i, "name": "ci", "head_sha": head, "status": a, "conclusion": b}
+                                          for i, (a, b) in enumerate(self.ci, 1)] if path.endswith("page=1") else []}
             elif "/rules/" in path:
                 if self.rules is None:
                     raise OSError("unreadable")
@@ -238,10 +258,12 @@ class Cloud(unittest.TestCase):
 
     def use(self, w):
         self.w = w
-        for p in (mock.patch.object(cloud, "clone", lambda *a: self.w.clone(*a)), mock.patch.object(cloud.watch, "mint", lambda *a: "tok"),
+        for p in (mock.patch.object(cloud, "clone", lambda *a: self.w.clone(*a)), mock.patch.object(cloud.watch, "mint", lambda *a: self.w.mint(*a)),
                   mock.patch.object(cloud.watch, "rest", lambda t: self.w.rest(t)), mock.patch.object(cloud.gb, "github", lambda t: None),
                   mock.patch.object(cloud, "approval", lambda *a: ("", False) if self.w.approved else ("not approved", True)),
                   mock.patch.object(cloud.goal_local, "check", lambda *a, **k: self.w.check(*a, **k)),
+                  mock.patch.object(cloud, "QUIET_SECONDS", 0), mock.patch.object(cloud, "CHECKS_SECONDS", 0),
+                  mock.patch.object(cloud, "github_job_log", lambda repo, n: self.w.logs[n]),
                   mock.patch.object(cloud, "REPOS", w.t / "repos"), mock.patch.object(cloud, "tool", lambda *a, **k: self.w.tool(*a, **k)),
                   mock.patch.dict(os.environ, {"RUNS_TOKEN": "x", "GITHUB_REPOSITORY": "Acme/home"})):
             p.start()
@@ -291,7 +313,7 @@ class Cloud(unittest.TestCase):
         self.w.holdout = "failed"
         self.w.tick()
         s = self.w.state()
-        self.assertEqual((s["phase"], s["final"], self.w.pulls), ("blocked", True, []))
+        self.assertEqual((s["phase"], s["final"], self.w.merged), ("blocked", True, []))
         self.assertNotIn("SECRET", json.dumps(s) + json.dumps(self.w.told))
         with self.assertRaises(SystemExit):
             self.w.tick(resume="Acme/app/g")
@@ -567,6 +589,53 @@ class Cloud(unittest.TestCase):
         self.assertEqual(self.w.tick()["all"], [])
         self.assertIn("HALT", self.w.state()["why"])
 
+    REPORT = ["> app@1 test", "\x1b[0m\x1b[38;5;245mrunning 4 tests from ./test/a.test.ts\x1b[0m",
+              "\x1b[32mok\x1b[0m | 4 passed | 0 failed (1s)", "ℹ tests 4", "ℹ fail 0"]
+
+    def test_a_review_waits_for_the_repositorys_checks_and_reads_them(self):
+        self.built()
+        self.w.ci, rounds = [("in_progress", None)], ["blocking_findings", "fixes_verified"]
+        self.w.checks, self.w.reviews = [{"name": "tests", "status": "in_progress", "conclusion": None}], list(rounds)
+        self.assertEqual(self.w.tick()["all"], [])
+        s = self.w.state()
+        self.assertEqual((s["phase"], s["waits"], s["attempts"], len(self.w.pulls), self.w.reviews), ("review", 1, 0, 1, rounds))
+        self.w.checks = [{"name": "tests", "status": "completed", "conclusion": "success"}]
+        self.assertEqual(self.w.tick()["all"], [])            # the check run is done and its workflow run isn't
+        self.w.ci, self.w.logs = [("completed", "success"), ("completed", "skipped")], {
+            10: "".join(f"2026-01-01T00:00:00Z {x}\n" for x in self.REPORT + ["noise"]).encode()}
+        self.w.tick()
+        (e,) = self.w.evidence                                # the skipped run is no evidence
+        self.assertEqual((e["read"], e["head_matches"], e["conclusion"], e["jobs"][0]["summary"]["read"]), (True, True, "success", True))
+        self.assertTrue(self.w.shown[0].endswith("> app@1 test\nrunning 4 tests from ./test/a.test.ts\nok | 4 passed | 0 failed (1s)\nℹ tests 4\nℹ fail 0\n"), self.w.shown[0])
+        self.assertNotIn("noise", self.w.shown[0])
+        self.w.tick()                                         # the fix
+        self.w.evidence = None
+        self.w.tick()                                         # and its round, named with --ci-run
+        self.assertEqual((self.w.state()["phase"], self.w.evidence[0]["head_matches"], len(self.w.pulls)), ("holdout", True, 1))
+
+    def test_failed_checks_go_back_to_be_built_before_a_review_is_paid_for(self):
+        self.built()
+        self.w.checks, self.w.ci = [{"name": "tests", "status": "completed", "conclusion": "failure"}], [("completed", "failure")]
+        self.w.logs, spent = {10: b"x\nAssertionError: 1 != 2\n"}, self.w.spent()
+        self.w.tick()
+        self.assertIn("AssertionError: 1 != 2", self.w.prompts[-1])
+        self.assertEqual((self.w.state()["phase"], self.w.state()["red"], self.w.spent()), ("review", 1, spent + 1.5))
+        for _ in range(4):                                    # each fix changes something, and none of them helps
+            self.w.tick()
+        self.assertEqual((self.w.state()["phase"], len(self.w.prompts), len(self.w.told), self.w.evidence), ("blocked", 4, 1, None))
+        self.assertIn("3 builds in a row failed", self.w.state()["why"])
+        self.w.checks, self.w.ci, self.w.reviews = [], [], ["no_blocking_findings"]
+        self.w.tick(resume="Acme/app/g")
+        self.w.tick()
+        self.assertEqual(self.w.state()["phase"], "holdout")
+
+    def test_checks_that_never_end_are_not_waited_for_forever(self):
+        self.built()
+        self.w.checks = [{"name": "tests", "status": "in_progress", "conclusion": None}]
+        for _ in range(cloud.MAX_WAITS):
+            self.w.tick()
+        self.assertIn("never ended: tests", self.w.prompts[-1])
+
     def test_review_findings_are_built_then_reviewed_again_in_the_same_review(self):
         self.built()
         self.w.reviews = ["blocking_findings", "fixes_verified"]
@@ -599,7 +668,7 @@ class Cloud(unittest.TestCase):
         self.w.tick()
         self.assertEqual((self.w.state()["phase"], self.w.state()["review_id"]), ("holdout", "r1"))
 
-    def test_main_moving_between_plan_and_settle_opens_no_pull_request(self):
+    def test_main_moving_between_plan_and_settle_brings_the_goal_back(self):
         self.built()
         self.w.tick()
         self.w.tick()
@@ -612,9 +681,9 @@ class Cloud(unittest.TestCase):
             return real(*a)
         with mock.patch.object(cloud, "settle", late):
             self.w.tick()
-        self.assertEqual(self.w.pulls, [])
+        self.assertIsNone(self.w.state().get("pr"))
         self.w.tick()
-        self.assertEqual((self.w.state()["phase"], self.w.pulls), ("review", []))
+        self.assertEqual((self.w.state()["phase"], self.w.state().get("pr"), self.w.merged), ("review", None, []))
 
     def test_main_moving_while_the_pull_request_opens_brings_the_goal_back(self):
         self.built()
@@ -627,7 +696,7 @@ class Cloud(unittest.TestCase):
 
             def late(method, path, body=None):
                 got = call(method, path, body)
-                if method == "POST" and path.endswith("/pulls"):
+                if method == "PATCH" and "/pulls/" in path:       # it was opened for the checks; this makes it the one to merge
                     commit(self.w.dev, {"README.md": "new\n"})
                     sh(self.w.dev, "push", "-q", "origin", "main")
                 return got
