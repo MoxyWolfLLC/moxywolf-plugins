@@ -211,7 +211,7 @@ def choose(st, d, ledger, brief, plan):
     """Name this goal's step. Returns a reason to stop, or None."""
     st["task"] = "item" if st["item"] <= len(plan_items(plan)) else "fix"
     if st["phase"] in ("review", "holdout", "merge") and not st.get("pr") and not has(d, "origin/main", st["head"]):
-        st.update(phase="build", task="sync")            # judge what will be merged, not what main used to be
+        st.update(phase="build", task="sync", waits=0)   # judge what will be merged, not what main used to be
     return over_limit(st, ledger, brief)
 
 

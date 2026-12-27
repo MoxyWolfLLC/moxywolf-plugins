@@ -41,9 +41,10 @@ class BuilderUser(test_cloud.Cloud):
         shared, work = Path(tempfile.mkdtemp()), self.w.t / "work"
         shared.chmod(0o777)
         self.w.t.chmod(0o755)                                # so that only what build itself closes keeps the work folder shut
-        holder = subprocess.Popen(["sleep", "600"], env={"MOXYWOLF_AGENT_APP_KEY": SECRET, "PATH": os.environ["PATH"]})
-        self.addCleanup(holder.wait)
+        holder = subprocess.Popen(["sh", "-c", "echo up; read -r _"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env={"MOXYWOLF_AGENT_APP_KEY": SECRET, "PATH": os.environ["PATH"]})
+        self.addCleanup(holder.communicate)
         self.addCleanup(holder.kill)
+        holder.stdout.readline()                             # until it speaks, its environment can still read as empty
         self.assertIn(SECRET, Path(f"/proc/{holder.pid}/environ").read_text())       # there to be found, by the runner's user
         (shared / "claude").write_text(SESSION.format(shared=shared, pid=holder.pid, secret=SECRET[:-1] + "[t]", work=work))
         (shared / "claude").chmod(0o755)

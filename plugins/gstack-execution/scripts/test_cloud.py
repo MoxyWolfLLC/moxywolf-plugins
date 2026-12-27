@@ -687,6 +687,18 @@ class Cloud(unittest.TestCase):
                 self.w.tick()
                 self.assertEqual((self.w.state()["phase"], self.w.state().get("final"), len(self.w.prompts) - before), (phase, final, 0 if final else 1))
 
+    def test_a_build_between_two_waits_starts_the_count_again(self):
+        self.built()
+        self.w.checks = [{"name": "tests", "status": "in_progress", "conclusion": None}]
+        d = self.w.runs()
+        cloud.write(d / "Acme__app/g/state.json", {**self.w.state(), "waits": cloud.MAX_WAITS - 1})
+        cloud.save(d, "eleven waits")
+        commit(self.w.dev, {"other.txt": "x"}, "main moves")
+        sh(self.w.dev, "push", "-q", "origin", "main")
+        self.w.tick()
+        self.w.tick()
+        self.assertEqual((self.w.state()["phase"], self.w.state()["waits"], self.w.state().get("red", 0)), ("review", 1, 0))
+
     def test_checks_that_never_end_are_not_waited_for_forever(self):
         self.built()
         self.w.checks = [{"name": "tests", "status": "in_progress", "conclusion": None}]

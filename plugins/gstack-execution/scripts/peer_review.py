@@ -4498,7 +4498,7 @@ def cmd_round(a):
     # the runs this round names are the review's evidence from here on; the packet file keeps open's bytes
     previous_evidence = state.get("evidence_runs")
     state["evidence_runs"] = {k: packet.get("tests", {}).get(k) for k in ("ci_runs", "ledger_runs")
-                              if packet.get("tests", {}).get(k)}
+                              if packet.get("tests", {}).get(k) is not None}      # [] is kept: `--ci-run none` clears what open named
     root = Path(tempfile.mkdtemp(prefix="gstack-peer-"))
     record = {"round": round_no, "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "repos": packet["repos"],
               "release_lane": state.get("release_lane"),   # GA-010.3, on every round record, error rounds included (F5)
