@@ -74,6 +74,7 @@ class World:
         self.origin, self.runs_origin = self.t / "app.git", self.t / "runs.git"
         for o in (self.origin, self.runs_origin):
             subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(o)], check=True)
+            sh(o, "config", "receive.autogc", "false")          # a push drops the settings above, and tidying up in the background breaks a clone
         self.dev = self.t / "dev"
         subprocess.run(["git", "clone", "-q", str(self.origin), str(self.dev)], check=True, capture_output=True)
         sh(self.dev, "checkout", "-qB", "main")
