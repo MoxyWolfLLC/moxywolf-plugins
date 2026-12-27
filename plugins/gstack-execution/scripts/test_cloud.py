@@ -144,7 +144,9 @@ class World:
             cloud.write(reviews / rid / "state.json", {"outcome": None, "rounds_used": 0, "max_rounds": 3})
         elif args[1] == "round":
             s = cloud.read(reviews / args[2] / "state.json")
-            named = [int(a.rsplit("=", 1)[1]) for f, a in zip(args, args[1:]) if f == "--ci-run"] or [x["run_id"] for x in self.packet["tests"]["ci_runs"]]
+            named = [a for f, a in zip(args, args[1:]) if f == "--ci-run"]
+            assert named or "--head" not in args             # a fix round never leaves the last round's runs standing
+            named = [x["run_id"] for x in peer_review.apply_ci_runs(self.packet, named)["tests"]["ci_runs"]]
             with mock.patch.dict(os.environ, {k: env[k] for k in ("GSTACK_GITHUB_API", "GITHUB_TOKEN")}), tempfile.TemporaryDirectory() as t:
                 here = str(cloud.REPOS / "g" / "repo")      # the real reader, against what the runner saved
                 self.evidence = peer_review.fetch_ci_evidence([{"path": here, "head": sh(here, "rev-parse", "HEAD")}],
@@ -617,6 +619,16 @@ class Cloud(unittest.TestCase):
         self.w.tick()                                         # and its round, named with --ci-run
         self.assertEqual((self.w.state()["phase"], self.w.evidence[0]["head_matches"], len(self.w.pulls)), ("holdout", True, 1))
 
+    def test_a_fix_round_without_runs_drops_the_last_rounds(self):
+        self.built()
+        self.w.ci, self.w.logs, self.w.reviews = [("completed", "success")], {10: b""}, ["blocking_findings", "fixes_verified"]
+        self.w.tick()
+        self.assertEqual(len(self.w.evidence), 1)
+        self.w.ci = [("completed", "skipped")]
+        self.w.tick()
+        self.w.tick()
+        self.assertEqual((self.w.state()["phase"], self.w.evidence), ("holdout", []))
+
     def test_failed_checks_go_back_to_be_built_before_a_review_is_paid_for(self):
         self.built()
         self.w.checks, self.w.ci = [{"name": "tests", "status": "completed", "conclusion": "failure"}], [("completed", "failure")]
@@ -657,6 +669,8 @@ class Cloud(unittest.TestCase):
         self.assertIn("never ended: ci", self.w.prompts[-1])
         self.w.checks = [{"name": "tests", "status": "in_progress", "conclusion": None}]
         self.assertEqual(cloud.proof(self.w.state(), "Acme/app", "g", Path(self.w.t, "box"), 0), ("wait", "ci, tests"))
+        self.w.rules = [{"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "deploy"}]}}]
+        self.assertEqual(cloud.proof(self.w.state(), "Acme/app", "g", Path(self.w.t, "box"), 0), ("wait", "ci, deploy, tests"))
 
     def clocked(self):
         """The real waiting times, on a clock that only sleeping moves."""

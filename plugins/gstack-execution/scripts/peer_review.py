@@ -1521,10 +1521,10 @@ def github_name(path):
 
 def apply_ci_runs(packet, specs):
     """XE-018: a fix round moves the head, so the run that is evidence for it moves too.
-    Each spec is REPO=RUN_ID; given any, they replace tests.ci_runs for this and later rounds."""
+    Each spec is REPO=RUN_ID, or `none` for a head without runs; given any, they replace tests.ci_runs for this and later rounds."""
     if specs:
         packet.setdefault("tests", {})["ci_runs"] = [
-            {"repo": k, "run_id": int(v)} for k, v in (s.rsplit("=", 1) for s in specs)]
+            {"repo": k, "run_id": int(v)} for k, v in (s.rsplit("=", 1) for s in specs if s != "none")]
         resolve_ci_runs(packet)
     return packet
 
@@ -5563,7 +5563,7 @@ def main():
                    help="open anyway despite a check that failed and hasn't passed since; the reason is recorded verbatim (XE-034)")
     o.add_argument("--max-rounds", type=int, default=2); o.add_argument("--timeout", type=int, default=900)
     r = sub.add_parser("round"); r.add_argument("review_id"); r.add_argument("--head", action="append", default=[], metavar="REPO=SHA")
-    r.add_argument("--ci-run", action="append", default=[], metavar="REPO=RUN_ID")
+    r.add_argument("--ci-run", action="append", default=[], metavar="REPO=RUN_ID", help="a CI run at this head, for each one; `none` drops the last round's")
     r.add_argument("--ledger-run", action="append", default=[], metavar="REPO=RUN_ID")
     r.add_argument("--sync", action="store_true", help="XE-049.11: re-check a clean review after main merged in")
     dp = sub.add_parser("disposition"); dp.add_argument("review_id"); dp.add_argument("items", nargs="+")

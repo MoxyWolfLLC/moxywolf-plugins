@@ -579,7 +579,7 @@ def review(work, i, out, run=tool):
             fixed = [f"{x['id']}=fixed" for x in found if x["severity"] == "blocking"]
             if fixed:
                 run("peer_review.py", "disposition", rid, *fixed, env=env)
-            r = run("peer_review.py", "round", rid, "--head", f"{d}={item['head']}", *[x for n in ci for x in ("--ci-run", f"{d}={n}")], env=env)
+            r = run("peer_review.py", "round", rid, "--head", f"{d}={item['head']}", *[x for n in ([f"{d}={n}" for n in ci] or ["none"]) for x in ("--ci-run", n)], env=env)
         else:
             brief, plan_text = (ge.at(d, "origin/main", f"goals/{item['goal']}/{f}") for f in ("GOAL.md", "PLAN.md"))
             p, plan_file = reviews / "packet.json", d / "goals" / item["goal"] / "PLAN.md"
@@ -728,7 +728,7 @@ def ready(call, repo, head):
     required = watch.required_checks(call, repo, "main")
     missing = ["the list of required checks, which couldn't be read"] if required is None else sorted(
         set(required) - {STATUS_CONTEXT} - {r["name"] for r in runs if r["status"] == "completed"})
-    waiting = missing or [r["name"] for r in runs if r["status"] != "completed"]
+    waiting = sorted({*missing, *(r["name"] for r in runs if r["status"] != "completed")})
     return ("failed", failed) if failed else ("wait", waiting) if waiting else ("green", [])
 
 
