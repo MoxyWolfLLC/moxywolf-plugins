@@ -629,6 +629,15 @@ class Cloud(unittest.TestCase):
         self.w.tick()
         self.assertEqual(self.w.state()["phase"], "holdout")
 
+    def test_a_sealed_test_github_ran_itself_never_reaches_a_build_session(self):
+        self.built()
+        self.w.checks = [{"name": n, "status": "completed", "conclusion": "failure"} for n in ("goal-holdout", "tests")]
+        self.w.ci, self.w.logs = [("completed", "failure")], {10: b"SECRET"}
+        sessions = len(self.w.prompts)
+        self.assertEqual(self.w.tick()["all"], [])
+        self.assertEqual((self.w.state()["phase"], len(self.w.prompts), len(self.w.told)), ("blocked", sessions, 1))
+        self.assertNotIn("SECRET", json.dumps(self.w.told))
+
     def test_checks_that_never_end_are_not_waited_for_forever(self):
         self.built()
         self.w.checks = [{"name": "tests", "status": "in_progress", "conclusion": None}]

@@ -65,6 +65,7 @@ BUILD_SECONDS = 100 * 60
 SETTLE = {**watch.WRITE, "checks": "read", "statuses": "read", "actions": "read"}   # to push and merge, and to read what release reads first
 PROVE = {**watch.READ, "pull_requests": "write", "statuses": "read", "actions": "read"}   # to open the pull request, and read what its checks said
 CHECKS_SECONDS, QUIET_SECONDS, POLL_SECONDS = 5 * 60, 90, 15   # how long one run waits for checks to end, and for a first one to appear
+SEALED = "goal-holdout"            # the check of a repository that runs sealed tests on GitHub by itself
 MAX_WAITS = 12                     # runs in a row that found the checks unfinished
 CLEAN = ("no_blocking_findings", "fixes_verified")
 REPOS = Path(tempfile.gettempdir()) / "gstack-cloud"   # a review's packet names its checkout by path, so it is the same on every runner
@@ -215,7 +216,7 @@ def choose(st, d, ledger, brief, plan):
 
 
 def proof(st, repo, goal, box, until, call=None):
-    """The repository's own checks at the head to be reviewed, before a review is paid for: (green, wait or failed; what to say).
+    """The repository's own checks at the head to be reviewed, before a review is paid for: (green, wait, failed or sealed; what to say).
     They run on pull requests, so the goal's is opened here. When they are green their runs are saved in `box` for the
     review, whose job has no GitHub token."""
     token = watch.mint(repo, PROVE)
@@ -235,6 +236,8 @@ def proof(st, repo, goal, box, until, call=None):
         time.sleep(POLL_SECONDS)
     if state == "wait":
         return state, ", ".join(names)
+    if state == "failed" and SEALED in names:            # GO-003.6: no build session may hear of it, so nothing here goes to one
+        return "sealed", f"GitHub's own {SEALED} check didn't pass on the goal's pull request"
     old = os.environ.get("GITHUB_TOKEN")
     os.environ["GITHUB_TOKEN"] = token                   # where github_job_log looks for it
     try:
@@ -316,9 +319,12 @@ def plan(runs, work, resume=None):
                     shutil.rmtree(box)
                     write(g / "state.json", st)
                     continue
-                st["red"] = 0 if state == "green" else st.get("red", 0) + 1
-                if st["red"]:
-                    st.update(phase="build", waits=0, feedback=f"the repository's checks on the pull request failed or never ended: {said}")
+                if state == "sealed":
+                    why = said
+                elif state == "green":
+                    st["red"] = 0
+                else:
+                    st.update(red=st.get("red", 0) + 1, phase="build", waits=0, feedback=f"the repository's checks on the pull request failed or never ended: {said}")
             why = why or choose(st, d, g / "ledger.jsonl", brief, plan_text)
             usd = None if why else allowance(st["phase"], g / "ledger.jsonl", brief)
             if not why and usd is None:
