@@ -3236,18 +3236,18 @@ DC-004 gates question cards, but drafting a goal asks Dorian in two places no ho
 
 - Future-proofing: none. No setting and no new command.
 - Direct use: the container, install and runner that `goal_local.py check` already gives a holdout, and GO-007.4's reader and its floor.
-- Interfaces: `Holdout.test_works_today` in the sealed test. `goal_local.on_base(repo, brief, source)` returns `{result, detail}`, as `check` reports a holdout. `goal_new.py holdout`'s output gains `drafts`, `works_today` and `checked_by`.
+- Interfaces: `Holdout.test_works_today` in the sealed test. `goal_local.on_base(repo, brief, source)` returns `{result, detail}`, as `check` reports a holdout. `goal_new.py holdout`'s output, printed only when a draft is kept, gains `drafts` (how many were written), `works_today` (`passed`) and `checked_by` (the model).
 
 **Links introduced:** none.
 
 **Acceptance criteria**
 
-1. The drafter is asked for one more method, `test_works_today`: every step the other methods take that uses the product as it already is, each with its result checked, through the same helper methods. A draft whose `class Holdout` has no such method is refused and nothing is written.
-2. That method alone runs against `origin/<the brief's Base branch>`, in the container and with the installs the sealed test's real run uses. When it doesn't pass, the draft goes back to the drafter with what failed. When its container reports nothing, the command is refused.
-3. A draft that passes criterion 2 goes to the reader's family (GO-007.4, same model floor) with the brief and the plan. It looks for what they contradict, for anything the test insists on where the plan leaves the choice open, and for a step that uses today's product and isn't in `test_works_today`. An answer that can't be read is asked for once more, then the command is refused.
+1. The drafter is asked for one more method, `test_works_today`: every step the other methods take that uses the product as it already is, each with its result checked, through the same helper methods. A draft whose `class Holdout` has no such method ends the command at once, exit 1 with nothing written, as GO-007.3's other shape refusals do.
+2. That method alone runs against `origin/<the brief's Base branch>`, in the container and with the installs the sealed test's real run uses. When it doesn't pass, the draft goes back to the drafter with what failed. When its container reports nothing, the command ends at once, exit 1 with nothing written.
+3. A draft that passes criterion 2 goes to the reader's family (GO-007.4: gemini, same model floor, never the drafter's family) with the brief and the plan. It answers with a list of faults, each a `plan` line (or empty) and a `why`. It looks for what they contradict, for anything the test insists on where the plan leaves the choice open, and for a step that uses today's product and isn't in `test_works_today`. An answer that can't be read is asked for once more about the same draft, then the command ends, exit 1 with nothing written.
 4. What either check finds goes to the same drafter with its draft and the instruction to correct those mistakes, keep everything else and drop no check. There are three drafts at most. If the third is still wrong the command is refused with exit 1, and neither the holdout nor `holdout.sha256` is written or changed.
 5. The holdout stays sealed. The output never holds its source, the failure detail or the checker's words. A refusal after three drafts shows only lines that stand word for word in the brief or the plan. The checker, like the drafter, never builds the goal (GO-003.3).
-6. `test_goal_new.py` covers 1 and 3 to 5, and `test_goal_local.py` covers 2's run on the brief's base.
+6. `test_goal_new.py` covers 1, 3 to 5 and what follows from 2's result, and `test_goal_local.py` covers 2's run on the brief's base.
 
 **Not covered in code:** a mistake both families miss still ends the goal. On the first goal's real sealed test the checker found the wrong order and missed the refused save, which is why the setup is run and not only read. Goal tests get no such check: they are read back to the Release Owner (GO-007.4), and `baseline` runs them.
 
