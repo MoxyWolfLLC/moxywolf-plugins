@@ -1,0 +1,104 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "293fe636c9384aa185fe17bcefa4b3d3",
+  "doc": "DESIGN.md",
+  "item": "STO-001",
+  "scope_sha256": "72df3dd09f390e7ae9043caa346937047ea4815e5d34272b40f2af8f70a00df4",
+  "reviewed_at": "2026-12-29T21:18:45+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 6732,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 13081,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 13081,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 13081,
+      "cache_creation_input_tokens": 6772,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 6772,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 15416,
+      "output_tokens": 3463,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1616,
+      "cache_read_input_tokens": 19853,
+      "cache_creation_input_tokens": 593,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 593,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 32934,
+    "write": 20446
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "STO-001.16",
+        "The agent merges on a clean review, not on words"
+      ],
+      "question": "Can a stop line in the goal's plan, carrying Dorian's words, remove GA-015's cover for this merge? The merge constraint lists GA-011, GA-014 and GA-015 and never names a plan-level reservation."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "STO-001.12",
+        "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
+      ],
+      "question": "Does the public summary's hand-written one-line gap, or its per-section SHA-256, count as transcript-derived data? .12 says it needs no publish gate. If a gap line can paraphrase run output, who checks that it doesn't?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "STO-001.7",
+        "STO-001.8",
+        "STO-001.11"
+      ],
+      "question": "An isError result returns 'no canvas' with a message naming the field. What does the host pass to the page for it (structuredContent, content text, or the `error` field)? Which of these does the error state read, and what 'tool's own output' is captured for it?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "STO-001.8"
+      ],
+      "question": "What mode label does the page show in the empty, building and error states, where no result and no mode exist?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "STO-001.11"
+      ],
+      "question": "'Captured with no host' conflicts on its face with 'the tool-result message a host sends'. Is the message injected by the capture script, and does that count as 'no host'?"
+    }
+  ]
+}
