@@ -1,27 +1,38 @@
 {
   "schema": "spec-review/3",
-  "review_id": "3bab1adac950442d85a2ef1b0030f12b",
+  "review_id": "e037994585cf4774904bf39f2dc68f3a",
   "doc": "PLAN.md",
   "item": null,
-  "scope_sha256": "aa559b253a8fc640b0916292ef0e720b3697582febe2990d3b1659ccc5ce7a58",
-  "reviewed_at": "2026-12-29T22:31:10+00:00",
+  "scope_sha256": "89bbe30248fd42e95c0884cc98d56a97bb701b5fd077066e4738b0d73b5e792e",
+  "reviewed_at": "2026-12-29T22:33:18+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 7987,
+      "output_tokens": 9327,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 9858,
+      "cache_creation_input_tokens": 9874,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 9858,
+        "ephemeral_5m_input_tokens": 9874,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 11467,
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9874,
+      "cache_creation_input_tokens": 9367,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9367,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 12257,
       "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
@@ -34,44 +45,43 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 2064,
-      "cache_read_input_tokens": 9858,
-      "cache_creation_input_tokens": 8015,
+      "output_tokens": 815,
+      "cache_read_input_tokens": 19241,
+      "cache_creation_input_tokens": 54,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8015,
+        "ephemeral_5m_input_tokens": 54,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 9858,
-    "write": 17873
+    "read": 29115,
+    "write": 19295
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "2 (colour token line)"
+        "2 (call validation order and error paths)"
       ],
-      "question": "The dashboard's listed tokens omit `--ink`, but the page must use `--ink` and may declare no other colour token. Does the dashboard declare `--ink`, and may the page declare it?"
+      "question": "Within a single beat, which field is checked first (text, evidence, note), and which dotted path is returned when a beat has both a missing text and an invalid evidence label? Is a missing beat distinct from a beat with no text?"
     },
     {
       "id": "A2",
       "requirements": [
-        "2 (validation line, unknown tool)",
-        "3 (loadApps call, unknown name)"
+        "2 (valid call structuredContent filtering)"
       ],
-      "question": "For an unknown tool name through `mcpResponse`, is the result the `isError` object that names the tool (item 2) or whatever seo-research's `callTool` does today (item 3)?"
+      "question": "Are unknown fields inside angles, gaps and audit kept or removed from structuredContent? The plan only states removal at the top level and inside each beat."
     },
     {
       "id": "A3",
       "requirements": [
-        "2 (call arguments)",
-        "2 (page audit state)"
+        "3 (mcpResponse call through throwing store and runner)",
+        "3 (mcpResponse signature and meaning as in seo-research today)"
       ],
-      "question": "`audit` is optional in the tool's arguments, but the audit page must show the source excerpt. What does the page show when `mode` is `audit` and `audit` is absent: an error, an empty excerpt, or the canvas?"
+      "question": "Does mcpResponse touch the store or runner for any tools/call before dispatch? If it does, open_story_canvas cannot pass the throwing-store test, so the plan must say mcpResponse leaves them unused for tools it doesn't own."
     }
   ]
 }

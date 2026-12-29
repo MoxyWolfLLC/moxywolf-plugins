@@ -1,18 +1,18 @@
 # Spec review: PLAN.md all
 
-_2026-12-29T22:31:10+00:00 · claude-sonnet-5-5 with claude-fable-5-2 advisor (1 calls)_
+_2026-12-29T22:33:18+00:00 · claude-sonnet-5-5 with claude-fable-5-2 advisor (1 calls)_
 
-I found no pair of requirements that cannot both be satisfied, so the contradictions list is empty. The advisor's reply was cut off and returned nothing, so these three ambiguities come from my own read. No item has a Complexity paragraph, and the plan has no map block.
+The advisor call returned nothing usable (its output was truncated), so these findings are my own analysis. I found no contradictions and the plan has no Complexity paragraphs to check against. Three ambiguities remain.
 
-- A1: item 2's colour-token line is ambiguous. It lists nine tokens the dashboard declares, none of them `--ink`, yet it requires `--ink` as the text on sand and bars any other colour token. Whether the dashboard declares `--ink`, and so whether the page may declare it, can't be decided from the text.
-- A2: item 2 and item 3 differ on an unknown tool name. Item 2 has `call` return `isError: true` naming the tool. Item 3 has the host fail "as seo-research's `callTool` fails today", which the plan doesn't describe. The plan doesn't say which behaviour a caller of `mcpResponse` sees.
-- A3: item 2 makes `audit` optional, but the page in audit mode must show the source excerpt. The plan doesn't say what the page shows when `mode` is `audit` and `audit` is absent.
+- **A1, Item 2, validation order inside a beat.** The plan fixes the order across beats (`S` to `FY`). It doesn't fix the order between a beat's `text`, `evidence` and `note`. A beat with no `text` and a bad `evidence` label could be named as `beats.S.text` or `beats.S.evidence`. The plan also needs separate error paths for a missing beat and a beat with no `text`.
+- **A2, Item 2, nested unknown fields.** The input is filtered "at the top level and inside each beat" only. The plan doesn't say what happens to unknown fields inside `angles`, `gaps` and `audit`, whose shapes the builder chooses.
+- **A3, Item 3, throwing store and runner.** A call to `open_story_canvas` through `mcpResponse` must work with a store and runner that throw on any use. The plan doesn't say whether `mcpResponse` touches them before it dispatches a `tools/call`. This also relates to the requirement that `mcpResponse` keep the meaning it has in seo-research today.
 
 ```json
 {"contradictions": [],
  "ambiguities": [
-  {"id": "A1", "requirements": ["2 (colour token line)"], "question": "The dashboard's listed tokens omit `--ink`, but the page must use `--ink` and may declare no other colour token. Does the dashboard declare `--ink`, and may the page declare it?"},
-  {"id": "A2", "requirements": ["2 (validation line, unknown tool)", "3 (loadApps call, unknown name)"], "question": "For an unknown tool name through `mcpResponse`, is the result the `isError` object that names the tool (item 2) or whatever seo-research's `callTool` does today (item 3)?"},
-  {"id": "A3", "requirements": ["2 (call arguments)", "2 (page audit state)"], "question": "`audit` is optional in the tool's arguments, but the audit page must show the source excerpt. What does the page show when `mode` is `audit` and `audit` is absent: an error, an empty excerpt, or the canvas?"}
+  {"id": "A1", "requirements": ["2 (call validation order and error paths)"], "question": "Within a single beat, which field is checked first (text, evidence, note), and which dotted path is returned when a beat has both a missing text and an invalid evidence label? Is a missing beat distinct from a beat with no text?"},
+  {"id": "A2", "requirements": ["2 (valid call structuredContent filtering)"], "question": "Are unknown fields inside angles, gaps and audit kept or removed from structuredContent? The plan only states removal at the top level and inside each beat."},
+  {"id": "A3", "requirements": ["3 (mcpResponse call through throwing store and runner)", "3 (mcpResponse signature and meaning as in seo-research today)"], "question": "Does mcpResponse touch the store or runner for any tools/call before dispatch? If it does, open_story_canvas cannot pass the throwing-store test, so the plan must say mcpResponse leaves them unused for tools it doesn't own."}
  ]}
 ```
