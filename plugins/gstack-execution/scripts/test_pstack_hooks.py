@@ -1,5 +1,6 @@
 """XE-056: pstack_hooks.py, run as a hook subprocess against throwaway git repos. XE-060 (goals correct-captures-corrections to -5): the Prompt tests below."""
 import json
+import re
 import os
 import subprocess
 import sys
@@ -289,6 +290,106 @@ class Prompt(unittest.TestCase):
             run("prompt", {"prompt": "I told you not to use em dashes", "session_id": "s2"}, env)
             rows = [json.loads(l) for l in Path(t, "corrections-inbox.jsonl").read_text().splitlines()[1:]]
             self.assertEqual([r["session"] for r in rows], ["s1", "s2"])
+
+    def test_cloud_correction_reaches_the_project_copy(self):
+        """XE-076 criteria 2 and 4: no GSTACK_HISTORY_DIR in a cloud session; the line goes to the
+        local inbox and, verbatim, into the context the agent copies to the Project (the mock)."""
+        with tempfile.TemporaryDirectory() as t:
+            env = {"CLAUDE_CODE_REMOTE": "true", "CLAUDE_PLUGIN_DATA": t, "GSTACK_HISTORY_DIR": ""}
+            out = run("prompt", {"prompt": "Why do you keep forgetting that?", "session_id": "c1"}, env)
+            line = Path(t, "corrections-inbox.jsonl").read_text().splitlines()[0]
+            ctx = out["hookSpecificOutput"]["additionalContext"]
+            self.assertIn(line, ctx)
+            self.assertIn("claude/corrections-inbox.jsonl", ctx)
+            self.assertIsNone(run("prompt", {"prompt": "Why do you keep forgetting that?", "session_id": "c1"}, env))
+            self.assertEqual(len(Path(t, "corrections-inbox.jsonl").read_text().splitlines()), 1)
+
+    def test_cloud_correction_prints_one_insert_for_the_shared_inbox(self):
+        """XE-077 criteria 1 and 4: the context names the table and project and holds one insert whose
+        quoted literal, with doubled quotes undone, is the line; a single quote round-trips."""
+        with tempfile.TemporaryDirectory() as t:
+            env = {"CLAUDE_CODE_REMOTE": "true", "CLAUDE_PLUGIN_DATA": t, "GSTACK_HISTORY_DIR": ""}
+            out = run("prompt", {"prompt": "Why don't you merge? You keep asking.", "session_id": "c2"}, env)
+            line = Path(t, "corrections-inbox.jsonl").read_text().splitlines()[0]
+            ctx = out["hookSpecificOutput"]["additionalContext"]
+            self.assertIn("agent_ops.corrections_inbox", ctx)
+            self.assertIn("easplopgieskgqaifajp", ctx)
+            self.assertIn("claude/corrections-inbox.jsonl", ctx)
+            inserts = re.findall(r"insert into agent_ops\.corrections_inbox.*?on conflict do nothing;", ctx, re.S)
+            self.assertEqual(len(inserts), 1)
+            literal = re.search(r"jsonb_to_record\('((?:[^']|'')*)'::jsonb\)", inserts[0]).group(1)
+            self.assertEqual(literal.replace("''", "'"), line)
+            self.assertEqual(json.loads(literal.replace("''", "'"))["text"], "Why don't you merge? You keep asking.")
+
+    def test_a_local_session_still_prints_nothing(self):
+        with tempfile.TemporaryDirectory() as t:
+            env = {"CLAUDE_CODE_REMOTE": "true", "GSTACK_HISTORY_DIR": t}
+            self.assertIsNone(run("prompt", {"prompt": "why do you keep asking", "session_id": "s"}, env))
+            self.assertTrue(Path(t, "corrections-inbox.jsonl").exists())
+
+    def test_reminders_are_not_dorians_words(self):
+        """XE-076 criterion 1: reminder blocks are dropped before matching and storing."""
+        reminder = "<system-reminder>" + "context " * 100 + "</system-reminder>\n"
+        with tempfile.TemporaryDirectory() as t:
+            env = {"GSTACK_HISTORY_DIR": t}
+            run("prompt", {"prompt": reminder + "I told you not to use em dashes", "session_id": "s"}, env)
+            row = json.loads(Path(t, "corrections-inbox.jsonl").read_text().splitlines()[0])
+            self.assertEqual(row["text"], "I told you not to use em dashes")
+        with tempfile.TemporaryDirectory() as t:
+            run("prompt", {"prompt": "  /correct the table", "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
+            row = json.loads(Path(t, "corrections-inbox.jsonl").read_text().splitlines()[0])
+            self.assertEqual(row["text"], "  /correct the table")
+        with tempfile.TemporaryDirectory() as t:
+            run("prompt", {"prompt": "[correction] keep<system-reminder>context</system-reminder> spacing",
+                           "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
+            row = json.loads(Path(t, "corrections-inbox.jsonl").read_text().splitlines()[0])
+            self.assertEqual(row["text"], "[correction] keep spacing")
+        with tempfile.TemporaryDirectory() as t:
+            run("prompt", {"prompt": "I told you<system-reminder>context</system-reminder>\nnot to use em dashes",
+                           "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
+            row = json.loads(Path(t, "corrections-inbox.jsonl").read_text().splitlines()[0])
+            self.assertEqual(row["text"], "I told you\nnot to use em dashes")
+        with tempfile.TemporaryDirectory() as t:
+            run("prompt", {"prompt": "<system-reminder>why do you keep it</system-reminder>\nadd a footer",
+                           "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
+            self.assertFalse(Path(t, "corrections-inbox.jsonl").exists())
+        with tempfile.TemporaryDirectory() as t:
+            long = "x" * 900 + " Why do you keep forgetting that?"
+            run("prompt", {"prompt": long, "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
+            row = json.loads(Path(t, "corrections-inbox.jsonl").read_text().splitlines()[0])
+            self.assertEqual(len(row["text"]), 232)
+            self.assertTrue(row["text"].endswith("Why do you keep forgetting that?"))
+
+    def test_only_what_a_person_typed_is_logged(self):
+        """XE-082 criterion 8: a Project session's prompts also carry other sessions' messages and tool reports."""
+        def logged(prompt):
+            with tempfile.TemporaryDirectory() as t:
+                run("prompt", {"prompt": prompt, "session_id": "s"}, {"GSTACK_HISTORY_DIR": t})
+                f = Path(t, "corrections-inbox.jsonl")
+                return [json.loads(x)["text"] for x in f.read_text().splitlines()] if f.exists() else []
+        wake = ('<wake reason="mention">\n  <project id="c">\n    <thread ts="m">\n'
+                '      <message from="human" trust="%s" author="A" trigger="true">%s</message>\n'
+                "    </thread>\n  </project>\n  <system-note>I told you this is complete</system-note>\n</wake>")
+        self.assertEqual(logged(wake % ("principal", "That&#39;s bullshit. Use the other one")),
+                         ["That's bullshit. Use the other one"])
+        self.assertEqual(logged(wake % ("peer", "I told you to bump it")), [])
+        self.assertEqual(logged(wake % ("principal", "looks good")), [])
+        for missed in ("Again, *why* are you asking me to merge? I thought we corrected this?",  # XE-084
+                       "How is this correction going to go in the system so you stop being stupid?",
+                       "No, why the hell are you asking me and not just doing it?",  # XE-085
+                       "Why do we keep coming back to this?", "You were supposed to have corrected that."):
+            self.assertEqual(logged(wake % ("principal", missed)), [missed])
+        note = "<note>I told you to leave it unmerged</note>"
+        for machine in (
+                f"A message from another thread.\n<coordinator-relay>\n<relay from=\"thread\">{note}</relay>\n</coordinator-relay>",
+                '<coordinator-relay>\n<cited author="user">why do you keep asking me</cited>\n</coordinator-relay>',
+                # XE-091: the same relays without the outer tag
+                f'<system-note>Thread state.</system-note>\n<relay from="thread" session="s">\n{note}\n</relay>',
+                '<relay from="coordinator">\n<cited author="user">why do you keep asking me</cited>\n</relay>',
+                "<task-notification>\n<result>Criterion 3: you need to name the file</result>\n</task-notification>",
+                "[SYSTEM NOTIFICATION - NOT USER INPUT]\nCriterion 3: you need to name the file",
+                "[MESSAGE FROM NON-USER SOURCE - NOT USER INPUT]\nCriterion 3: you need to name the file"):
+            self.assertEqual(logged(machine), [], machine[:60])
 
     def test_resuming_a_goal_points_at_recall(self):
         with tempfile.TemporaryDirectory() as t:

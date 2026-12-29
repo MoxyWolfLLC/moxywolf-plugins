@@ -8,7 +8,7 @@ description: >
   Excel / HTML / CSV / JSON / XML / EPub files into clean Markdown. It wraps
   Microsoft's MarkItDown with batch folder conversion, YAML frontmatter, a
   hash-based manifest for idempotent re-runs, per-file error isolation, and
-  optional LLM image descriptions + OCR via the team OpenRouter key. It is the
+  optional LLM image descriptions + OCR via the team AI Gateway key. It is the
   ingestion front-end of the document-analysis project.
 version: 0.1.0
 ---
@@ -23,7 +23,7 @@ MarkItDown preserves document *structure* (headings, lists, tables, links) rathe
 
 | Command | What it does |
 |---------|-------------|
-| `/markitdown-setup` | Install MarkItDown + the document-set extras + `markitdown-ocr` + `openai` in the sandbox; report `ffmpeg`/`exiftool` availability; resolve the OpenRouter key. Run once per session before converting. |
+| `/markitdown-setup` | Install MarkItDown + the document-set extras + `markitdown-ocr` + `openai` in the sandbox; report `ffmpeg`/`exiftool` availability; resolve the AI Gateway key. Run once per session before converting. |
 | `/markitdown-convert` | Convert a single file or a whole folder into a mirrored Markdown tree, with frontmatter, a manifest, and optional LLM/OCR. |
 | `/extract-terms` | Extract glossary/definition terms from converted Markdown into a lexicon `/glossary-promote` package (for lexicon-workbench's importer). Thin wrapper over the `document-analysis` repo's extractor. |
 
@@ -69,12 +69,12 @@ Per-file failures are isolated: a corrupt or unsupported file is recorded in the
 
 ## LLM image descriptions + OCR
 
-With `--use-llm`, the driver points an OpenAI-compatible client at OpenRouter (`https://openrouter.ai/api/v1`) using the team key, sets `enable_plugins=True`, and passes `llm_client` + `llm_model`. That gives two things:
+With `--use-llm`, the driver points an OpenAI-compatible client at AI Gateway (`https://ai-gateway.vercel.sh/v1`) using the team key, sets `enable_plugins=True`, and passes `llm_client` + `llm_model`. That gives two things:
 
 - **Image descriptions** for images embedded in PPTX/images (MarkItDown's native LLM hook).
 - **Embedded-image OCR** in PDF/DOCX/PPTX/XLSX via the `markitdown-ocr` plugin — scanned pages and image-heavy decks produce real text instead of blanks.
 
-Key resolution order: `OPENROUTER_API_KEY` in the environment, else the `--openrouter-env` file (the team key lives at `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/openrouter.env`). Default model is `openai/gpt-4o` (override with `--llm-model` or `MARKITDOWN_LLM_MODEL`). If no key resolves, the driver warns and falls back to text-only rather than failing.
+Key resolution order: `AI_GATEWAY_API_KEY` in the environment, else the `--gateway-env` file (the team key lives at `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env`). Default model is `openai/gpt-4o` (override with `--llm-model` or `MARKITDOWN_LLM_MODEL`). If no key resolves, the driver warns and falls back to text-only rather than failing.
 
 For high-fidelity PDF beyond LLM-OCR, MarkItDown also supports Azure Document Intelligence — out of scope here, noted in `references/formats-and-extras.md`.
 

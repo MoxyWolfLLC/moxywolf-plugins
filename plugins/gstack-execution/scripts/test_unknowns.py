@@ -206,7 +206,7 @@ def _packet(d, base, head):
             "exclusions": [], "tests": {"commands": [], "results": "", "environment": "test"},
             "release_owner": "fixture-human", "coverage": {"status": "checked", "criteria": [{"item": "fixture", "criterion_no": 1, "declared": "fixture", "probability": 1.0}]},
             "data_use": {"owner": "fixture-human", "classification": "test", "allow_repository": True,
-                         "allow_history": True, "allowed_tools": ["codex", "claude"]}}
+                         "allow_history": True, "allowed_tools": ["codex", "claude"], "no_fallback": "fixture"}}
 
 
 def _reply(round_no, declared=None, met_round2=True):

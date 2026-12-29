@@ -1,0 +1,100 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "a6164a81009d4103aaef7bb21d6f07da",
+  "doc": "DESIGN.md",
+  "item": "XE-084",
+  "scope_sha256": "fd852dac4e681be111002ee2056960813d186b3f7afc89b72a586adc64c0e5d0",
+  "reviewed_at": "2026-12-24T04:18:34+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 4669,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9146,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9146,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9146,
+      "cache_creation_input_tokens": 4709,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 4709,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11472,
+      "output_tokens": 3225,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1488,
+      "cache_read_input_tokens": 13855,
+      "cache_creation_input_tokens": 593,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 593,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 23001,
+    "write": 14448
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-084 Complexity",
+        "Constraints and settled decisions (CODEOWNERS: every hooks/ directory)"
+      ],
+      "question": "The three rule files that get `forbids` are not named, so it cannot be decided whether any is a CODEOWNERS path (a hooks/ directory) needing Dorian's approving review."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-084.1",
+        "XE-084.6",
+        "Constraints and settled decisions (pre-merge gate: GO-029 merged by Dorian under his own login)"
+      ],
+      "question": "Does an owner-only merge of a change whose required checks cannot pass fall under a `release` entry (e.g. a Release Owner decision)? If not, no truthful `(reserved: release)` tag exists for asking about it."
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-084.2",
+        "XE-084.1",
+        "XE-084.6"
+      ],
+      "question": "A rounds-exception question that offers to merge as it stands or park the work is in the `release` category, but criterion 2 passes only an `(escalated: <id>)` tag. Must such a question be split into separate paragraphs, or may a `release` mark also pass criterion 2?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-084.4",
+        "XE-084.1",
+        "XE-084.3"
+      ],
+      "question": "Does the 'request for a protected file's approval' fixture name a merge, contain a `?`, and carry a tag? Without that, whether it passes cannot be decided."
+    }
+  ]
+}

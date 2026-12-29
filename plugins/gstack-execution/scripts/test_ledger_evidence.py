@@ -144,13 +144,13 @@ def test_the_ci_log_net_catches_the_two_new_shapes():
 
 # ---- goal gstack-delivery-through-merge, item 2: a fix round names the runs at its new head ----
 
-def _round(d, root, review_id, reply, head=None, ledger_runs=()):
+def _round(d, root, review_id, reply, head=None, ledger_runs=(), ci_runs=()):
     """One round through cmd_round with the selftest fake reviewer (as test_evidence_links does)."""
     import contextlib, io, types
     pr.REVIEW_DIR = root; pr._SELFTEST = True
     reply_file = root / "reply.json"; reply_file.write_text(json.dumps(reply))
     os.environ["GSTACK_PEER_REVIEW_FAKE_CMD"] = "cat " + str(reply_file)
-    a = types.SimpleNamespace(review_id=review_id, head=[f"{d}={head}"] if head else [], ci_run=[],
+    a = types.SimpleNamespace(review_id=review_id, head=[f"{d}={head}"] if head else [], ci_run=list(ci_runs),
                               ledger_run=[f"{d}={r}" for r in ledger_runs])
     try:
         with contextlib.redirect_stdout(io.StringIO()):
@@ -190,7 +190,7 @@ def _fix_fixture():
     rid = st["review_id"]; rd = root / rid
     pk = json.loads((rd / "packet.json").read_text())     # the round's data-use gate needs the policy
     pk["data_use"] = {"owner": "dorianatmoxywolf", "classification": "internal", "allow_repository": True,
-                      "allow_history": True, "allowed_tools": ["claude", "codex"]}
+                      "allow_history": True, "allowed_tools": ["claude", "codex"], "no_fallback": "fixture"}
     (rd / "packet.json").write_text(json.dumps(pk))
     assert _round(d, root, rid, _reply(True)) == "blocking_findings"
     pr.cmd_disposition(types.SimpleNamespace(review_id=rid, items=["F1=fixed"]))
@@ -216,6 +216,18 @@ def test_a_fix_round_names_a_run_at_its_new_head_and_rewrites_nothing_retained()
     assert st["evidence_runs"]["ledger_runs"][0]["run_id"] == fresh["id"] and st["heads"][-1] == [head2]
     eff = pr.effective_packet(st, json.loads((rd / "packet.json").read_text()))
     assert eff["repos"][0]["head"] == head2 and eff["tests"]["ledger_runs"][0]["run_id"] == fresh["id"]
+
+
+def test_ci_run_none_clears_the_runs_open_named_for_every_later_reader():
+    d, root, rid, rd, head2, old, retained = _fix_fixture()
+    _, _, fresh = run(d, root, "print('fresh')")
+    pk = json.loads((rd / "packet.json").read_text())
+    pk["tests"]["ci_runs"] = [{"repo": str(d), "run_id": 7}]
+    (rd / "packet.json").write_text(json.dumps(pk))
+    assert _round(d, root, rid, _reply(False), head=head2, ledger_runs=[fresh["id"]], ci_runs=["none"]) == "fixes_verified"
+    assert not json.loads((rd / "round-2.json").read_text()).get("ci_runs")
+    st = json.loads((rd / "state.json").read_text())
+    assert pr.effective_packet(st, json.loads((rd / "packet.json").read_text()))["tests"]["ci_runs"] == []
 
 
 def test_a_named_run_at_an_older_head_or_with_a_tampered_or_foreign_receipt_cannot_clear_the_fix():
@@ -319,7 +331,7 @@ def test_a_first_round_checks_its_named_run_against_the_head_it_sends():
     rid = st["review_id"]; rd = root / rid
     pk = json.loads((rd / "packet.json").read_text())
     pk["data_use"] = {"owner": "dorianatmoxywolf", "classification": "internal", "allow_repository": True,
-                      "allow_history": True, "allowed_tools": ["claude", "codex"]}
+                      "allow_history": True, "allowed_tools": ["claude", "codex"], "no_fallback": "fixture"}
     (rd / "packet.json").write_text(json.dumps(pk))
     (d / "README.md").write_text("later\n"); subprocess.run(["git", "-C", str(d), "commit", "-qam", "later"], check=True)
     later = subprocess.run(["git", "-C", str(d), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()

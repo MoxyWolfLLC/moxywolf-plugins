@@ -1,0 +1,80 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "9a7af98b05ac4e5693be2ed519ecf258",
+  "doc": "DESIGN.md",
+  "item": "XE-090",
+  "scope_sha256": "0572f293a713f850b22df0ad53d8aac90ea631559193ca51ec85a5201092e06a",
+  "reviewed_at": "2026-12-24T21:05:48+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 3041,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9029,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9029,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9029,
+      "cache_creation_input_tokens": 3081,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3081,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11316,
+      "output_tokens": 3060,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 605,
+      "cache_read_input_tokens": 12110,
+      "cache_creation_input_tokens": 100,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 100,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 21139,
+    "write": 12210
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-090.3",
+        "XE-090 Links introduced"
+      ],
+      "question": "A saved Council config or learned router rule may hold the name of a model the gateway doesn't serve and that criterion 3 replaces. RENAMED holds only same-model renames, so what does the dispatcher do with such a name? Is it migrated, rejected, or left to fail?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-090.3"
+      ],
+      "question": "Who or what is 'the item's outside adviser', where is its choice recorded, and how is 'same maker and line where one is served' decided? As written, a reviewer can't check a replacement against the plan's text."
+    }
+  ]
+}

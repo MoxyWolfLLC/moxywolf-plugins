@@ -37,7 +37,7 @@ def test_a_round_survives_a_usage_parse_that_raises():
               "release_owner": "fixture-human", "coverage": {"status": "checked", "criteria": [{"item": "fixture", "criterion_no": 1, "declared": "fixture", "probability": 1.0}]},
               "data_use": {"owner": "fixture-human", "classification": "test",
                            "allow_repository": True, "allow_history": True,
-                           "allowed_tools": ["codex", "claude"]}}
+                           "allowed_tools": ["codex", "claude"], "no_fallback": "fixture"}}
         pfile = tmp / "packet.json"; pfile.write_text(json.dumps(pk))
         clean = json.dumps({"verdict": "no_blocking_findings",
                             "acceptance": [{"criterion": "f(1) == 2", "met": True, "evidence": "a.py:2"}],

@@ -81,7 +81,7 @@ def test_a_grant_records_its_human_and_refuses_an_unknown_class():
 def test_data_permission_still_refuses_without_a_grant():
     """The ledger widens what a packet covers. It never removes the refusal."""
     packet = {"owner": "dorian", "data_use": {"owner": "dorian", "classification": "internal",
-              "allow_repository": True, "allow_history": True, "allowed_tools": ["codex"]}}
+              "allow_repository": True, "allow_history": True, "allowed_tools": ["codex"], "no_fallback": "fixture"}}
     data_permission(packet, tool="codex")
     for kwargs in ({}, {"ledger": ledger()}):
         try:

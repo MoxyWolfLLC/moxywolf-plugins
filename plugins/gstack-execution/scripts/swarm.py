@@ -23,8 +23,8 @@ They don't dispatch workers, write run state, merge, deploy or see the holdout.
   swarm.py check <goal dir>                                   validate DEPS.json against PLAN.md
   swarm.py init <run> --goal <goal dir> --base <sha> --budget <usd> [--review-cap N]
                                                               --budget is a dispatch budget, not a spend cap
-                                                              the cap is the brief's Max review rounds per item when
-                                                              the goal has a GOAL.md; --review-cap must then agree
+                                                              --review-cap lowers an item's nine review rounds
+                                                              (XE-085); the brief's number bounds each review
   swarm.py tick <run> [--halt <path>] [--spend-stop]          claims eligible items up to the goal and applicable host ceiling
   swarm.py launched <run> <id> --attempt N                    the Agent call started
   swarm.py launch-sent <run> <id> --attempt N [--halt <path>] [--spend-stop]  opt-in pre-send check
@@ -257,17 +257,6 @@ def mutate(run, fn):
             fcntl.flock(fh, fcntl.LOCK_UN)
 
 
-def goal_review_cap(goal_dir):
-    """The brief's Max review rounds per item, when the goal has a brief (review F8)."""
-    f = Path(goal_dir) / "GOAL.md"
-    if not f.is_file():
-        return None
-    m = re.search(r"^## Max review rounds per item\s*\n+\s*(\d+)", f.read_text(), re.M)
-    if not m:
-        raise ValueError(f"{f} has no Max review rounds per item")
-    return int(m.group(1))
-
-
 def host_file(run):
     host = socket.gethostname()
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,255}", host):
@@ -320,10 +309,8 @@ def _release_unsent(run, s, ceiling, why):
 
 def init(run, goal_dir, base, budget, review_cap=None):
     plan = load_plan(goal_dir)
-    brief_cap = goal_review_cap(goal_dir)
-    if brief_cap is not None and review_cap is not None and review_cap != brief_cap:
-        raise ValueError(f"--review-cap {review_cap} differs from the brief's Max review rounds per item {brief_cap}")
-    review_cap = brief_cap if brief_cap is not None else (review_cap or 3)
+    from peer_review import CHANGE_ROUNDS   # XE-085.3: the brief's Max review rounds bounds one review, not the item
+    review_cap = min(review_cap or CHANGE_ROUNDS, CHANGE_ROUNDS)
     run = Path(run); run.mkdir(parents=True, exist_ok=True)
     if _paths(run)[0].exists():
         raise ValueError(f"{run} already has a swarm; resume it with tick")

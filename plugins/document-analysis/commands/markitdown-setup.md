@@ -29,19 +29,19 @@ which ffmpeg >/dev/null && echo "ffmpeg: present" || echo "ffmpeg: absent (audio
 which exiftool >/dev/null && echo "exiftool: present" || echo "exiftool: absent (image EXIF only — fine for documents)"
 ```
 
-## Step 3: Resolve the OpenRouter key (for --use-llm conversions)
+## Step 3: Resolve the AI Gateway key (for --use-llm conversions)
 
-The team key lives at `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/openrouter.env`. Resolve the mount and report status without echoing the key:
+The team key lives at `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env`. Resolve the mount and report status without echoing the key:
 
 ```bash
-KEY_FILE="$(ls -d /sessions/*/mnt/MoxyWolf\ Vault 2>/dev/null | head -1)/_Shared Knowledge/Agents and Plugins/openrouter.env"
-if [ -f "$KEY_FILE" ] && grep -qE 'OPENROUTER_API_KEY[[:space:]]*=[[:space:]]*["'\'']?sk-or-v1-' "$KEY_FILE"; then
-  echo "OpenRouter key: resolved (LLM/OCR available)"
+KEY_FILE="$(ls -d /sessions/*/mnt/MoxyWolf\ Vault 2>/dev/null | head -1)/_Shared Knowledge/Agents and Plugins/aigateway.env"
+if [ -f "$KEY_FILE" ] && grep -qE 'AI_GATEWAY_API_KEY[[:space:]]*=[[:space:]]*["'\'']?vck_' "$KEY_FILE"; then
+  echo "AI Gateway key: resolved (LLM/OCR available)"
 else
-  echo "OpenRouter key: not resolved — --use-llm will fall back to text-only"
+  echo "AI Gateway key: not resolved — --use-llm will fall back to text-only"
 fi
 ```
 
 ## Step 4: Report
 
-Print a short readiness summary: markitdown version, OCR plugin present?, ffmpeg/exiftool, OpenRouter key resolved?. State whether `/markitdown-convert --use-llm` is available or will fall back to text-only. Do not print the key value.
+Print a short readiness summary: markitdown version, OCR plugin present?, ffmpeg/exiftool, AI Gateway key resolved?. State whether `/markitdown-convert --use-llm` is available or will fall back to text-only. Do not print the key value.

@@ -24,11 +24,11 @@ Confirm the resolved input and output paths with the user in one line before a l
 
 ## Step 2: Decide LLM/OCR
 
-- `--use-llm` present → enable image descriptions + OCR. Resolve the OpenRouter key file:
+- `--use-llm` present → enable image descriptions + OCR. Resolve the AI Gateway key file:
   ```bash
-  KEY_FILE="$(ls -d /sessions/*/mnt/MoxyWolf\ Vault 2>/dev/null | head -1)/_Shared Knowledge/Agents and Plugins/openrouter.env"
+  KEY_FILE="$(ls -d /sessions/*/mnt/MoxyWolf\ Vault 2>/dev/null | head -1)/_Shared Knowledge/Agents and Plugins/aigateway.env"
   ```
-  Pass it via `--openrouter-env "$KEY_FILE"`.
+  Pass it via `--gateway-env "$KEY_FILE"`.
 - Not present → text-only (faster, no API cost). If the input looks scanned/image-heavy (PDFs of scans, slide decks), mention once that `--use-llm` would extract more, but don't force it.
 
 ## Step 3: Run the driver
@@ -37,7 +37,7 @@ Confirm the resolved input and output paths with the user in one line before a l
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/convert.py" \
   --input "<resolved-input>" \
   --out "<resolved-out>" \
-  [--formats <list>] [--use-llm --openrouter-env "$KEY_FILE"] [--force] [--no-recursive] [--timeout <secs>]
+  [--formats <list>] [--use-llm --gateway-env "$KEY_FILE"] [--force] [--no-recursive] [--timeout <secs>]
 ```
 
 For a large folder with `--use-llm` (many vision calls can run long), launch it with the Bash tool's `run_in_background` and tell the user to check back; otherwise run in the foreground. Each file has a `--timeout` (default 300s; `0` disables) so a single hung document or stalled vision call fails that file and the batch keeps going.

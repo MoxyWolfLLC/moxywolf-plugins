@@ -1,0 +1,29 @@
+{
+  "name": "leadfeeder",
+  "version": "0.1.0",
+  "description": "Leadfeeder's official Claude plugin (leadfeeder/leadfeeder-mcp-plugin, Apache-2.0) v1.0.0, vendored unchanged at a pinned commit: six skills over Leadfeeder's hosted MCP server for website-visitor briefs, account research, buyer and contact finding, outreach talking points, and adding organizations to Leadfeeder tags and lists. Each person signs in with their own Leadfeeder account. Not affiliated with or endorsed by Leadfeeder.",
+  "author": {
+    "name": "MoxyWolf LLC"
+  },
+  "keywords": [
+    "leadfeeder",
+    "website-visitors",
+    "intent-signals",
+    "prospecting",
+    "sales"
+  ],
+  "userConfig": {
+    "account_id": {
+      "type": "string",
+      "title": "Leadfeeder Account ID",
+      "description": "Your Leadfeeder account ID. To find it, ask Claude to run get_account_info \u2014 it will list your available accounts and their IDs. Paste the ID here to skip the account selection prompt in every session and enable fully automated scheduled tasks.",
+      "required": false
+    }
+  },
+  "mcpServers": {
+    "Leadfeeder": {
+      "type": "http",
+      "url": "https://mcp.leadfeeder.com/mcp"
+    }
+  }
+}

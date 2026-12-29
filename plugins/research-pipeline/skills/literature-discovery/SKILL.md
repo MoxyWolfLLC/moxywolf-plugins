@@ -28,8 +28,8 @@ This skill has two discovery engines that work together:
 1. **API Engine** — Direct calls to academic databases (OpenAlex, Semantic Scholar, arXiv)
    and web search. Fast, structured, returns metadata-rich results.
 
-2. **Multi-Model Swarm** — Fans the same research query out to 2-3 LLMs via OpenRouter
-   (Perplexity Sonar Pro + Gemini Flash or Claude Sonnet). Each model searches its own
+2. **Multi-Model Swarm** — Fans the same research query out to 2-3 LLMs via AI Gateway
+   (Perplexity Sonar + Gemini Flash or Claude Sonnet). Each model searches its own
    knowledge base and web-grounded sources, finding material the others miss. Results are
    merged, deduplicated, and synthesized by Claude.
 
@@ -66,7 +66,7 @@ Flow:
 - **Supabase MCP** — creating libraries, reading/writing citations
 - **Built-in `WebSearch`** — for general web search across blogs, whitepapers, NIST/DISA docs
 - **`WebFetch` and `Bash` (curl)** — for direct API calls (OpenAlex, Semantic Scholar, arXiv, CrossRef)
-- **OpenRouter API key** + **Council plugin v0.7.0+** — the multi-model swarm reuses Council's `scripts/openrouter_dispatch.py` (and `scripts/openrouter_key.py`), which auto-resolves the key from the `OPENROUTER_API_KEY` env var or the team-shared vault file at `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/openrouter.env`
+- **AI Gateway API key** + **Council plugin v0.27.0+** — the multi-model swarm reuses Council's `scripts/gateway_dispatch.py` (and `scripts/gateway_key.py`), which auto-resolves the key from the `AI_GATEWAY_API_KEY` env var or the team-shared vault file at `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env`
 
 ## Step 1: Understand the Research Need
 
@@ -199,22 +199,22 @@ For each discovered source, classify it:
 ## Step 3b: Multi-Model Research Swarm
 
 After the API and web searches complete, run the multi-model swarm to catch what
-structured APIs miss. This uses OpenRouter to query multiple LLMs in parallel,
+structured APIs miss. This uses AI Gateway to query multiple LLMs in parallel,
 each with different training data, web access, and knowledge bases.
 
 ### How It Works
 
-Send the same research prompt to 2-3 models via Council's `scripts/openrouter_dispatch.py`
-helper, which hits the OpenRouter chat completions endpoint in parallel. Each model
+Send the same research prompt to 2-3 models via Council's `scripts/gateway_dispatch.py`
+helper, which hits the AI Gateway chat completions endpoint in parallel. Each model
 returns sources it knows about. Claude then merges, deduplicates, and validates the
 combined results.
 
 ### Models and Their Strengths
 
-| Model | OpenRouter ID | Strength | Notes |
+| Model | Gateway ID | Strength | Notes |
 |-------|--------------|----------|-------|
-| Perplexity Sonar Pro | `perplexity/sonar-pro` | Web-grounded search, real-time citations with verified URLs | **Primary.** Always use. Best source of real, current URLs. |
-| Google Gemini 2.5 Flash | `google/gemini-2.5-flash-preview-05-20` | Fast, strong on government/standards docs | Use Flash not Pro — Pro's reasoning burns the token budget before generating output. |
+| Perplexity Sonar | `perplexity/sonar` | Web-grounded search, real-time citations with verified URLs | **Primary.** Always use. Best source of real, current URLs. |
+| Google Gemini 2.5 Flash | `google/gemini-2.5-flash` | Fast, strong on government/standards docs | Use Flash not Pro — Pro's reasoning burns the token budget before generating output. |
 | Anthropic Claude Sonnet | `anthropic/claude-sonnet-5` | Deep reasoning, strong cross-domain connections | Good complement to Perplexity. Honest about what it doesn't know. |
 
 ### Models to Avoid
@@ -222,13 +222,13 @@ combined results.
 | Model | Why |
 |-------|-----|
 | `openai/gpt-4o` | Fabricates URLs. Every single URL it returned in testing was `example.com`. Cannot be trusted for source discovery. |
-| `deepseek/deepseek-r1` | Usable — the dispatch helper's 180s default timeout covers R1's reasoning phase. Still slower than chat variants, so default to `deepseek/deepseek-chat` unless deep reasoning is worth the latency. |
-| `google/gemini-2.5-pro-preview-05-06` | Spends most of its token budget on internal reasoning, then hits max_tokens before outputting results. Use Flash instead. |
+| `deepseek/deepseek-r1` | Usable — the dispatch helper's 180s default timeout covers R1's reasoning phase. Still slower than chat variants, so default to `deepseek/deepseek-v3.1` unless deep reasoning is worth the latency. |
+| `google/gemini-2.5-pro` | Spends most of its token budget on internal reasoning, then hits max_tokens before outputting results. Use Flash instead. |
 
 ### Execution Strategy
 
 Run Perplexity + one or two other models as a parallel batch via Council's
-`scripts/openrouter_dispatch.py` (see "Executing via the dispatch helper" below).
+`scripts/gateway_dispatch.py` (see "Executing via the dispatch helper" below).
 The 180s default timeout comfortably accommodates 3 models in one batch; only
 split if you're chaining `deepseek-r1` with another reasoning model.
 
@@ -280,8 +280,8 @@ Format your response as a JSON array:
 
 ### Executing via the dispatch helper
 
-Reuse Council's `scripts/openrouter_dispatch.py` (resolves at
-`${CLAUDE_PLUGIN_ROOT}/../council/scripts/openrouter_dispatch.py` when both plugins
+Reuse Council's `scripts/gateway_dispatch.py` (resolves at
+`${CLAUDE_PLUGIN_ROOT}/../council/scripts/gateway_dispatch.py` when both plugins
 are installed in the same marketplace, or copy it to this plugin if you prefer
 no cross-plugin coupling).
 
@@ -291,14 +291,14 @@ Build a swarm jobs file at `${WORKSPACE_OUTPUTS}/lit-discovery-{run_id}/swarm-jo
 [
   {
     "id": "perplexity",
-    "model": "perplexity/sonar-pro",
+    "model": "perplexity/sonar",
     "messages": [{"role": "user", "content": "{swarm_prompt}"}],
     "temperature": 0.3,
     "max_tokens": 4000
   },
   {
     "id": "gemini",
-    "model": "google/gemini-2.5-flash-preview-05-20",
+    "model": "google/gemini-2.5-flash",
     "messages": [{"role": "user", "content": "{swarm_prompt}"}],
     "temperature": 0.3,
     "max_tokens": 4000
@@ -307,8 +307,7 @@ Build a swarm jobs file at `${WORKSPACE_OUTPUTS}/lit-discovery-{run_id}/swarm-jo
     "id": "claude",
     "model": "anthropic/claude-sonnet-5",
     "messages": [{"role": "user", "content": "{swarm_prompt}"}],
-    "temperature": 0.3,
-    "max_tokens": 4000
+    "max_tokens": 5200
   }
 ]
 ```
@@ -316,7 +315,7 @@ Build a swarm jobs file at `${WORKSPACE_OUTPUTS}/lit-discovery-{run_id}/swarm-jo
 Then dispatch in parallel:
 
 ```bash
-python3 "${COUNCIL_PLUGIN}/scripts/openrouter_dispatch.py" \
+python3 "${COUNCIL_PLUGIN}/scripts/gateway_dispatch.py" \
     --jobs "${WORKSPACE_OUTPUTS}/lit-discovery-${RUN_ID}/swarm-jobs.json" \
     --out  "${WORKSPACE_OUTPUTS}/lit-discovery-${RUN_ID}/swarm" \
     --timeout 180
@@ -354,8 +353,8 @@ After all models respond:
 
 ### Cost Awareness
 
-Actual costs from live testing (March 2026):
-- Perplexity Sonar Pro: ~$0.024 per query (best ROI — most real sources per dollar)
+Measured or estimated per query:
+- Perplexity Sonar: about $0.003 for 5 sources through the gateway (2026-12-24, one run); more for a full 15-source answer
 - Gemini 2.5 Flash: ~$0.005-0.01 per query
 - Claude Sonnet: ~$0.02-0.04 per query
 
@@ -546,6 +545,6 @@ Weekly automated scan (configure via `/schedule`):
 ## Reference
 
 - **`references/api-response-formats.md`** — Parsing guides for OpenAlex, Semantic Scholar, arXiv, CrossRef, DataCite
-- **`references/openrouter-swarm.md`** — Multi-model swarm configuration: model roster, prompt templates, merge algorithm, cost breakdown
+- **`references/gateway-swarm.md`** — Multi-model swarm configuration: model roster, prompt templates, merge algorithm, cost breakdown
 - **`references/deep-research-loop.md`** — The recursive deep-research protocol behind Step 3c: breadth/depth/concurrency, the learnings digest, dry-branch termination, upward propagation, and the declared-budget gate
 - For the Supabase schema, read the migration SQL in the research-pipeline skill.

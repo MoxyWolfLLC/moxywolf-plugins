@@ -97,7 +97,7 @@ def packet(d, base, head, **extra):
           "repos": [{"path": str(d), "base": base, "head": head}], "changed_behavior": "f returns x+1", "exclusions": [],
           "tests": {"commands": [], "results": "", "environment": "test"}, "release_owner": "fixture-human", "coverage": {"status": "checked", "criteria": [{"item": "fixture", "criterion_no": 1, "declared": "fixture", "probability": 1.0}]},
           "data_use": {"owner": "fixture-human", "classification": "test", "allow_repository": True, "allow_history": True,
-                       "allowed_tools": ["codex", "claude"]}}
+                       "allowed_tools": ["codex", "claude"], "no_fallback": "fixture"}}
     pk.update(extra)
     return pk
 

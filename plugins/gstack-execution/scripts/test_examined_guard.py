@@ -51,7 +51,7 @@ def test_a_round_that_read_nothing_is_refused_on_that_and_not_on_its_verdict():
               "release_owner": "fixture-human", "coverage": {"status": "checked", "criteria": [{"item": "fixture", "criterion_no": 1, "declared": "fixture", "probability": 1.0}]},
               "data_use": {"owner": "fixture-human", "classification": "test",
                            "allow_repository": True, "allow_history": True,
-                           "allowed_tools": ["codex", "claude"]}}
+                           "allowed_tools": ["codex", "claude"], "no_fallback": "fixture"}}
         pfile = tmp / "packet.json"; pfile.write_text(json.dumps(pk))
 
         # A reviewer that answers well. atime has one-second resolution and this round takes

@@ -8,7 +8,7 @@ Wraps Microsoft MarkItDown with the workflow MoxyWolf needs around it:
   - a hash-based manifest so unchanged sources are skipped on re-run (idempotent)
   - per-file error isolation (one bad file never kills the batch)
   - optional LLM image descriptions + embedded-image OCR via an OpenAI-compatible
-    client (the team OpenRouter key), when --use-llm is passed
+    client (the team AI Gateway key), when --use-llm is passed
 
 Paths are explicit absolute paths. The calling command resolves the correct
 sandbox mount for the input and output before invoking this script, so the
@@ -126,8 +126,8 @@ def discover_inputs(input_path, recursive):
     return sorted(files), input_path
 
 
-def resolve_openrouter_key(env_file):
-    key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+def resolve_gateway_key(env_file):
+    key = os.environ.get("AI_GATEWAY_API_KEY", "").strip()
     if key:
         return key
     if env_file and os.path.isfile(env_file):
@@ -137,25 +137,25 @@ def resolve_openrouter_key(env_file):
                 if line.startswith("#") or "=" not in line:
                     continue
                 k, _, v = line.partition("=")
-                if k.replace("export", "").strip() == "OPENROUTER_API_KEY":
+                if k.replace("export", "").strip() == "AI_GATEWAY_API_KEY":
                     return v.strip().strip('"').strip("'")
     return ""
 
 
-def make_markitdown(use_llm, llm_model, openrouter_env):
+def make_markitdown(use_llm, llm_model, gateway_env):
     from markitdown import MarkItDown
     if not use_llm:
         return MarkItDown(enable_plugins=False), False, None
-    key = resolve_openrouter_key(openrouter_env)
+    key = resolve_gateway_key(gateway_env)
     if not key:
         sys.stderr.write(
-            "WARN: --use-llm requested but no OpenRouter key found "
-            "(OPENROUTER_API_KEY env or --openrouter-env file). "
+            "WARN: --use-llm requested but no AI Gateway key found "
+            "(AI_GATEWAY_API_KEY env or --gateway-env file). "
             "Falling back to text-only conversion.\n"
         )
         return MarkItDown(enable_plugins=False), False, None
     from openai import OpenAI
-    client = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=key)
+    client = OpenAI(base_url="https://ai-gateway.vercel.sh/v1", api_key=key)
     # enable_plugins=True activates markitdown-ocr (if installed) for embedded-image OCR.
     md = MarkItDown(enable_plugins=True, llm_client=client, llm_model=llm_model)
     return md, True, llm_model
@@ -168,8 +168,8 @@ def main():
     ap.add_argument("--no-recursive", action="store_true", help="Do not descend into subfolders.")
     ap.add_argument("--formats", default="", help="Comma list of source_types to include (e.g. pdf,docx). Default: all supported.")
     ap.add_argument("--use-llm", action="store_true", help="Enable LLM image descriptions + embedded-image OCR.")
-    ap.add_argument("--llm-model", default=os.environ.get("MARKITDOWN_LLM_MODEL", "openai/gpt-4o"), help="OpenRouter vision model slug.")
-    ap.add_argument("--openrouter-env", default="", help="Path to openrouter.env if OPENROUTER_API_KEY isn't already exported.")
+    ap.add_argument("--llm-model", default=os.environ.get("MARKITDOWN_LLM_MODEL", "openai/gpt-4o"), help="AI Gateway vision model slug.")
+    ap.add_argument("--gateway-env", default="", help="Path to aigateway.env if AI_GATEWAY_API_KEY isn't already exported.")
     ap.add_argument("--force", action="store_true", help="Re-convert even if the source hash and settings are unchanged.")
     ap.add_argument("--timeout", type=int, default=int(os.environ.get("MARKITDOWN_TIMEOUT", "300")),
                     help="Per-file conversion timeout in seconds (0 disables). Default 300.")
@@ -198,7 +198,7 @@ def main():
         except Exception:
             manifest = {}
 
-    md, ocr_on, model_used = make_markitdown(args.use_llm, args.llm_model, args.openrouter_env or None)
+    md, ocr_on, model_used = make_markitdown(args.use_llm, args.llm_model, args.gateway_env or None)
     cur_version = _mid_version()
 
     converted, skipped, failed = [], [], []

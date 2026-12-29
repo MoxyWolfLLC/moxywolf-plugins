@@ -1,0 +1,81 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "e746167eaaa44d69a33d476f606ad5b9",
+  "doc": "DESIGN.md",
+  "item": "GO-041",
+  "scope_sha256": "0ac501dde0bac222328b9beeec1fa4da141f7ef7b717f44b3efa791436920f4d",
+  "reviewed_at": "2026-12-27T01:34:42+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 2839,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9414,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9414,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9414,
+      "cache_creation_input_tokens": 2879,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2879,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11887,
+      "output_tokens": 2899,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 757,
+      "cache_read_input_tokens": 12293,
+      "cache_creation_input_tokens": 358,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 358,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 21707,
+    "write": 12651
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "GO-041.2",
+        "GO-041.3"
+      ],
+      "question": "If a required goal-holdout check has not ended by the twelfth unfinished run, does it count as 'among the failed ones' for criterion 3's non-resumable holdout stop? Or does it take the ordinary failed-checks build path, with the session told the names of checks that never ended?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "GO-041 Complexity",
+        "GO-041.4"
+      ],
+      "question": "Does `--ci-run none` already exist in peer_review.py (XE-018), as the Complexity paragraph's 'Direct use' implies? Or is it a new option that criterion 4 introduces without a declared shape?"
+    }
+  ]
+}

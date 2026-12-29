@@ -1,0 +1,88 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "cdf8873938f94b9d92166f7cfece3978",
+  "doc": "DESIGN.md",
+  "item": "GO-034",
+  "scope_sha256": "a5ae32793687ca6c44b7e9f6ed83cde2463a19e04d9d36e56fbf9155a5399191",
+  "reviewed_at": "2026-12-21T17:42:04+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 3061,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 9600,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 9600,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 9600,
+      "cache_creation_input_tokens": 3101,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3101,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 11944,
+      "output_tokens": 2765,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1084,
+      "cache_read_input_tokens": 12701,
+      "cache_creation_input_tokens": 619,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 619,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 22301,
+    "write": 13320
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "GO-034 Spec",
+        "GO-034 Clarifications (second spec review A1)",
+        "GO-034.3"
+      ],
+      "question": "With neither --goal-dir nor --base, the goal folder exists only on its named base, so the brief can't be read from origin/main. How can check's error know the goal's base isn't main and name `--base origin/<branch>`? Is the error text generic? Does changing it conflict with 'a brief that names no base behaves exactly as today'?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "GO-034.3"
+      ],
+      "question": "How is 'origin/<name> differs from the --base in use' decided when --base is given as a bare branch name, as origin/<name>, or as another ref that resolves to the same commit? Which form does the refusal tell the user to pass?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "GO-034.1"
+      ],
+      "question": "Does a valid base name under `git check-ref-format --branch` include forms like `origin/x` or `@{-1}`? Are they accepted as base branch names, or must the section name a plain local branch name?"
+    }
+  ]
+}

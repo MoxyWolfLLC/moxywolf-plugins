@@ -468,13 +468,13 @@ class Swarm(unittest.TestCase):
         reasons = swarm.merge_gate(self.run, "a", self.repo, "main")
         self.assertTrue(any("target moved" in r for r in reasons) and any("isn't built on the target" in r for r in reasons), reasons)
 
-    def test_r1_f8_the_review_cap_is_the_briefs(self):
+    def test_the_briefs_number_bounds_one_review_and_an_item_stops_at_nine(self):   # XE-085.3 (was r1 F8)
         self.plan([self.item("a", ["a/**"])])
         (self.goal / "GOAL.md").write_text("# g\n\n## Max review rounds per item\n1\n")
-        with self.assertRaisesRegex(ValueError, "differs from the brief"):
-            swarm.init(self.run, self.goal, self.base, 10, review_cap=3)
         swarm.init(self.run, self.goal, self.base, 10)
-        self.assertEqual(swarm.load(self.run)["review_cap"], 1)
+        self.assertEqual(swarm.load(self.run)["review_cap"], 9)
+        swarm.init(self.run / "more", self.goal, self.base, 10, review_cap=20)
+        self.assertEqual(swarm.load(self.run / "more")["review_cap"], 9)
 
     # Dorian 2026-11-19: the dollar cap and HALT with workers already running
     def test_the_dispatch_budget_holds_while_workers_run_and_records_an_overrun(self):

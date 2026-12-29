@@ -155,7 +155,7 @@ class Council(unittest.TestCase):
 
     def test_families_are_canonical(self):
         for model, fam in (("claude/opus", "claude"), ("anthropic/claude-opus-5", "claude"), ("claude-opus-5", "claude"),
-                           ("openai/gpt-6-astra", "gpt"), ("gpt/gpt-6", "gpt"), ("openrouter/openai/gpt-6", "gpt"),
+                           ("openai/gpt-6-astra", "gpt"), ("gpt/gpt-6", "gpt"), ("aigateway/openai/gpt-6", "gpt"), ("openrouter/openai/gpt-6", "gpt"),
                            ("google/gemini-3.1-pro-preview", "gemini"), ("deepseek/deepseek-v4.1-flash", "deepseek")):
             self.assertEqual(gcalls.family(model), fam, model)
         for bad in ("", "acme/x", "acme/gpt-6", "openai/claude-opus-5", "mystery-model"):

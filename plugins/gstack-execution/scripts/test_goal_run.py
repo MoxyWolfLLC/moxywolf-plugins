@@ -9,12 +9,14 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import goal_run as gr  # noqa: E402
 import goal_guard as gguard  # noqa: E402
 import spec_review as sr  # noqa: E402
+import test_goal_spend as tgs  # noqa: E402
 gr.SANDBOXED = False   # the container is test_goal_checks' to test; one test below checks merged uses it
 
 BRIEF = """## Goal tests
@@ -25,7 +27,7 @@ BRIEF = """## Goal tests
 $5
 
 ## Provider budgets
-- openrouter: $3
+- aigateway: $3
 
 ## Max calls
 10
@@ -311,10 +313,34 @@ class Runner(RunnerFixture):
     def test_spend_at_eighty_percent_stops(self):
         self.start()
         ledger = Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1", "spend.jsonl")
-        ledger.write_text(json.dumps({"provider": "openrouter", "cost": "2.40", "transport": "openrouter"}) + "\n")
-        ok, out = self.next()
+        ledger.write_text(json.dumps({"provider": "aigateway", "cost": "2.40", "transport": "aigateway"}) + "\n")
+        with tempfile.TemporaryDirectory() as t, unittest.mock.patch.dict(os.environ, tgs.standing(Path(t), limits=None)):
+            self.assertEqual(self.next()[1]["step"], "raise-limit")      # GA-015: tried first, and refused with no limits to read
+            with self.assertRaisesRegex(gr.gs.Refused, "can't be read"):
+                gr.gs.raise_limit(ledger, (ledger.parent / "goal" / "GOAL.md").read_text(), "aigateway", "9", "1", "more")
+            ok, out = self.next()
         self.assertEqual((ok, out["outcome"]), (False, "stopped"))
-        self.assertIn("openrouter spent $2.40 of its $3 budget", out["reason"])
+        self.assertIn("aigateway spent $2.40 of its $3 budget", out["reason"])
+
+    def test_a_spend_stop_inside_the_months_limit_waits_for_the_agent_and_asks_nobody(self):
+        """GA-015: the agent raises the limit and the run carries on; past the month's limit it ends as before."""
+        self.start()
+        d = Path(os.environ["GSTACK_GOAL_RUN_DIR"], "g1")
+        (d / "spend.jsonl").write_text(json.dumps({"provider": "aigateway", "cost": "2.40", "transport": "aigateway"}) + "\n")
+        brief = (d / "goal" / "GOAL.md").read_text()
+        with tempfile.TemporaryDirectory() as t, unittest.mock.patch.dict(os.environ, tgs.standing(Path(t))):
+            ok, out = self.next()
+            self.assertEqual((ok, out["step"]), (None, "raise-limit"))
+            self.assertIn("goal_spend.py raise", out["run"])
+            with self.assertRaisesRegex(gr.Refused, "raise the limit"):
+                gr.act(self.repo, "g1", "vcs.push", "goal/g1", lambda: [], "main")
+            self.assertEqual((gr.load("g1")["outcome"], gr.load("g1").get("messages", [])), (None, []))
+            gr.gs.raise_limit(d / "spend.jsonl", brief, "aigateway", "9", "100", "one more review")
+            self.assertNotEqual((self.next()[1] or {}).get("step"), "raise-limit")
+            with self.assertRaises(gr.gs.Refused):
+                gr.gs.raise_limit(d / "spend.jsonl", brief, "aigateway", "900", "100", "far more")
+            (d / "spend.jsonl").write_text(json.dumps({"provider": "aigateway", "cost": "8", "transport": "aigateway"}) + "\n")
+            self.assertEqual(self.next()[1]["outcome"], "stopped")
 
     def test_a_builder_from_the_drafting_or_reading_family_is_refused(self):
         with self.assertRaisesRegex(gr.Refused, "drafted or read"):
@@ -1209,7 +1235,7 @@ class FinalizedRelease(unittest.TestCase):
         self.seed_plans(items)
         self.packet["model_selection"] = {"status": "checked", "mode": "shadow"}
         self.open(); self.response(); self.round()
-        self.call("release", self.rid)            # exits awaiting_human_release by design; the handoff is the point
+        self.call("release", self.rid)            # writes the handoff; the exit code says who merges (XE-087)
         self.assertTrue((self.root / "reviews" / self.rid / "release.json").is_file(), "the release handoff was written")
         for rel, text in (("goal-runs/g1/RESULT.md", "record\n"), ("goal-runs/g1/holdout.py", "x = 1\n")):
             p = self.repo / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text)
@@ -1318,7 +1344,7 @@ class EndToEndDemonstration(RunnerFixture):
                   "release_owner": "dorianatmoxywolf", "model_selection": {"status": "checked", "mode": "shadow"},
                   "coverage": {"status": "checked", "criteria": [{"item": i, "criterion_no": 1, "declared": criterion, "probability": 0.95} for i in items]},
                   "data_use": {"owner": "dorianatmoxywolf", "classification": "test", "allow_repository": True,
-                               "allow_history": True, "allowed_tools": ["claude", "codex"]}}
+                               "allow_history": True, "allowed_tools": ["claude", "codex"], "no_fallback": "fixture"}}
         if lanes is not None:
             packet["review_lanes"] = lanes                   # XE-049.13: the whole-goal packet carries it; an item packet doesn't
         f = Path(self.tmp.name, f"packet-{head[:7]}.json"); f.write_text(json.dumps(packet))
@@ -1332,7 +1358,7 @@ class EndToEndDemonstration(RunnerFixture):
         r = run("round", rid); self.assertEqual(json.loads(r.stdout).get("outcome"), "no_blocking_findings", r.stdout[-800:] + r.stderr[-800:])
         was = self.git("rev-parse", "--abbrev-ref", "HEAD")
         self.git("checkout", "-q", "--detach", head)      # release reads the working copy at the reviewed head
-        r = run("release", rid, "--target", "main")    # exits awaiting_human_release by design; the handoff is the point
+        r = run("release", rid, "--target", "main")    # writes the handoff; the exit code says who merges (XE-087)
         self.git("checkout", "-q", was)
         self.assertTrue(Path(self.env["GSTACK_PEER_REVIEW_DIR"], rid, "release.json").is_file(), r.stdout[-600:] + r.stderr[-600:])
         return rid
@@ -1561,7 +1587,7 @@ class SpendByItem(unittest.TestCase):
     def seed(self, results, costs, raw=None):
         (self.d / "state.json").write_text(json.dumps({"goal": "s", "outcome": None, "results": results}))
         (self.d / "spend.jsonl").write_text(raw if raw is not None else "".join(
-            json.dumps({"provider": "openrouter", "cost": c, "transport": "api"}) + "\n" for c in costs))
+            json.dumps({"provider": "aigateway", "cost": c, "transport": "api"}) + "\n" for c in costs))
 
     def test_two_items_a_null_cost_and_lines_after_the_last_item(self):
         self.seed([{"item": 1, "spend_lines": 2}, {"item": 2, "spend_lines": 4}], ["0.10", "0.20", None, "1.00", "0.05"])
@@ -1666,6 +1692,16 @@ class BuildReviewFixes(RunnerFixture):
             self.assertIn('"spend_by_item": null', tail)
             self.assertIn('"unavailable"', tail)
 
+
+
+class BaseBranch(RunnerFixture):
+    """GO-034.4: onboarded goal mode runs against main only."""
+    def test_start_refuses_a_goal_with_another_base(self):
+        self.commit("base named", {"goals/g1/GOAL.md": BRIEF + "\n## Base branch\nsite-v2\n"})
+        self.tree = self.git("rev-parse", "main:goals/g1")
+        with self.assertRaisesRegex(gr.Refused, "against main only"):
+            self.start()
+        self.assertEqual(self.branches, [])
 
 if __name__ == "__main__":
     unittest.main()

@@ -26,6 +26,7 @@ ponytail: regexes, not a classifier. A missed correction costs one row /correct 
 a false one costs a line in a local inbox /correct reads and discards. XE-060 widened the list to
 the ways Dorian actually corrects and added a marker ([correction], or a prompt starting /correct).
 """
+import html
 import json
 import os
 import re
@@ -44,12 +45,25 @@ CORRECTION = re.compile(
     r"|\bwhat part of\b.{0,120}?\b(did you miss|don[\'\u2019]?t you get)\b"
     r"|\bstop (this|that|asking|stopping)\b"
     r"|\bi(?:[\'\u2019]?ve| have)?(?: already)? approved\b"
-    r"|\bwhy (did|do|are|would) you\b"
+    r"|\bwhy\b\W{1,3}(?:the \w+ )?(did|do|are|would) you\b"
+    r"|\bwhy do we keep\b|\byou were supposed to have\b"  # XE-085
+    r"|\bstop being\b|\bi thought we (corrected|fixed|settled)\b"  # XE-084
     r"|\byou need to\b"
     r"|\bagain\?\s*$"
     r"|\bbullshit\b", re.I | re.S)
 # XE-060: an explicit marker is always logged.
 MARKER = re.compile(r"\[correction\]|^\s*/correct(?=\s|$)", re.I)
+INBOX_PROJECT = "easplopgieskgqaifajp"   # XE-077: Supabase project moxywolf-crm
+# XE-076: a block that starts a line goes with its line break; an inline block goes alone, so the words
+# around it keep their spacing.
+REMINDER = re.compile(r"^<system-reminder>.*?</system-reminder>\n?|<system-reminder>.*?</system-reminder>", re.S | re.M)
+# XE-082: a Project session's prompts also carry other sessions' messages and tool reports. Dorian's own
+# message arrives in a wake, marked human and principal; what a relay cites was logged where he typed it.
+# ponytail: a list of the envelopes seen. A new kind would be logged until it is added here.
+MACHINE = re.compile(r"<(coordinator-relay|relay(?= from=)|task-notification|cross-session-message)\b"
+                     r"|\[(SYSTEM NOTIFICATION|MESSAGE FROM NON-USER SOURCE)")
+MESSAGE = re.compile(r'<message\b(?=[^>]*\bfrom="human")(?=[^>]*\btrust="principal")(?=[^>]*\btrigger="true")[^>]*>'
+                     r"(.*?)</message>", re.S)
 RESUME_GOAL = re.compile(
     r"\b(resume|pick up|continue|back to|carry on with)\b.{0,40}\bgoal\b|\bgoal/[A-Za-z0-9._-]+", re.I)
 PROSE_RULE = re.compile(r"\b(always|never|must|do not|don'?t)\b", re.I)
@@ -173,18 +187,49 @@ def inbox_has(path, session, text):
     return False
 
 
+def typed(prompt):
+    """The words a person typed: all of a plain prompt, the triggering message of a wake, nothing of a
+    message from another session or a tool."""
+    if prompt.lstrip().startswith("<wake "):
+        return "\n".join(html.unescape(t) for t in MESSAGE.findall(prompt))
+    return "" if MACHINE.search(prompt) else prompt
+
+
 def on_prompt(hook):
-    prompt = hook.get("prompt") or ""
-    if MARKER.search(prompt) or CORRECTION.search(prompt):
+    # XE-076: reminder blocks (attached context, pasted files) are not Dorian's words.
+    prompt = REMINDER.sub("", hook.get("prompt") or "")
+    whole, prompt = prompt, typed(prompt)
+    m = MARKER.search(prompt) or CORRECTION.search(prompt)
+    if m:
         path = inbox_path()
-        session, text = hook.get("session_id"), prompt[:500]
-        if not inbox_has(path, session, text):
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open("a") as f:
-                f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                                    "session": session, "cwd": hook.get("cwd"), "text": text}) + "\n")
-        return None   # XE-060: a logged (or duplicate) correction prints nothing, even one that resumes a goal
-    if RESUME_GOAL.search(prompt):
+        start = 0 if len(prompt) <= 500 else max(0, m.start() - 200)
+        session, text = hook.get("session_id"), prompt[start:start + 500]
+        if inbox_has(path, session, text):
+            return None
+        line = json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                           "session": session, "cwd": hook.get("cwd"), "text": text})
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a") as f:
+            f.write(line + "\n")
+        # XE-060: a logged correction prints nothing, even one that resumes a goal. XE-076: except in a
+        # cloud session, whose container (and inbox) dies with it. A hook holds no Project credential, so
+        # the agent copies the line with the Projects tool.
+        # XE-077: one table every session reaches, whatever Project is attached; the Project doc is the
+        # fallback for a session without the Supabase connector (the hook can't see which it has).
+        if os.environ.get("CLAUDE_CODE_REMOTE") == "true" and not os.environ.get("GSTACK_HISTORY_DIR"):
+            insert = ("insert into agent_ops.corrections_inbox (at, session, cwd, text) "
+                      "select at, session, cwd, text from jsonb_to_record('" + line.replace("'", "''")
+                      + "'::jsonb) as r(at timestamptz, session text, cwd text, text text) on conflict do nothing;")
+            return context("UserPromptSubmit", (
+                "XE-077: Dorian's message was logged as a correction in this cloud container's inbox, "
+                "which is deleted with the session. Before you reply, and without mentioning it unless "
+                "asked, save it to the shared inbox: run this statement with the Supabase connector's "
+                f"execute_sql on project {INBOX_PROJECT} (table agent_ops.corrections_inbox):\n{insert}\n"
+                "Without the Supabase connector, append this exact line to the attached claude.ai Project's "
+                "doc claude/corrections-inbox.jsonl with the Projects tool instead (read it, then write it "
+                "back with the line added; create it if missing):\n" + line))
+        return None
+    if RESUME_GOAL.search(whole):
         return context("UserPromptSubmit", (
             f"XE-056: this resumes goal work. Before acting, rebuild context with "
             f"{PSTACK / 'recall' / 'SKILL.md'}: the goal's GOAL.md and run record, its branch, "

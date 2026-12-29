@@ -15,7 +15,7 @@ Steps:
 
 1. Extract the load-bearing claims — the ones whose falsity would change the argument. Skip the author's own framing, transitions, and common-term definitions.
 2. Resolve each claim to the source it cites, pulling real source text (full text for numeric claims, not just the abstract).
-3. Grade each claim SUPPORTED / PARTIAL / UNSUPPORTED / CONTRADICTED / UNCITED / UNVERIFIABLE, judged by a different model than the one that wrote the article — Council's OpenRouter dispatch, or an isolated-context sub-agent as fallback.
+3. Grade each claim SUPPORTED / PARTIAL / UNSUPPORTED / CONTRADICTED / UNCITED / UNVERIFIABLE, judged by a different model than the one that wrote the article — Council's AI Gateway dispatch, or an isolated-context sub-agent as fallback.
 4. Report grounding rate, source coverage, citation load, and run cost, findings worst-first, each with the claim, what the source actually says, and a one-line fix.
 5. Stop. Offer to soften the PARTIAL claims, to send the UNSUPPORTED and UNCITED ones to `/discover-literature` as targeted gap queries, or to re-run on a revised draft — but make no edits. This is a human-decision queue.
 

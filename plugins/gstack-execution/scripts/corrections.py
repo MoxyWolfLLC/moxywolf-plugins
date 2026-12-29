@@ -9,8 +9,14 @@
   corrections.py apply --table <corrections.md> --shared <dir> --proposals <file>
       applies those lines: `add` appends a prose-only row; `promote` writes feedback_<slug>.md,
       appends the INDEX line and a prose-only row; `build` appends the sighting to the row's source
-      and sets its status to planned (an enforced row stays enforced). Every proposal is checked
+      and sets its status to planned, an enforced row included: its check missed this one. Every proposal is checked
       before anything is written. Prints each path written, once, in order.
+  corrections.py replays --table <corrections.md> --repo <checkout>
+      XE-080: a repeated rule (its source says `again <date>`) may be `enforced` only when its check
+      cell names a replay of the miss: replay: `<test file>::<Class.test>` fails at `<commit>`.
+      Every replay named is run twice, on this checkout, where it must pass, and on that commit with
+      today's test file, where it must fail by assertion. Prints `open: <rule>` for each repeated rule
+      not enforced, then `replayed <n>, open <n>`. Needs full git history.
 
 Exit 0 on success, 2 on any refusal (the reason on stderr, nothing on stdout). Judgment (which
 rule a correction names) stays with the agent, in the items file; this script only moves text.
@@ -21,7 +27,10 @@ byte for byte; no table library, no YAML library.
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 INDEX_LINE = re.compile(r"^- \[(?P<title>[^\]]+)\]\((?P<file>[^)]+\.md)\)\s*(?P<summary>.*)$")
@@ -290,8 +299,7 @@ def apply(table_path, shared, proposals_path):
         _, rule, _, quote, at = p
         i, cells = next((i, c) for i, c in rows if key(c[0]) == key(rule))
         cells[1] = f"{cells[1]}; again {at}: \"{cell_esc(clean(quote))}\""
-        if cells[4] != "enforced":
-            cells[4] = "planned"
+        cells[4] = "planned"
         term = lines[i][len(body(lines[i])):]
         lines[i] = "| " + " | ".join(cells) + " |" + term
     table = "".join(lines)
@@ -315,6 +323,90 @@ def apply(table_path, shared, proposals_path):
     return written
 
 
+AGAIN = re.compile(r"\bagain \d{4}-\d{2}-\d{2}")
+REPLAY = re.compile(r"replay: `(?P<file>[^`:]+\.py)::(?P<test>[\w.]+)` fails at `(?P<sha>[0-9a-f]{7,40})`")
+
+
+TIMEOUT = 300
+
+
+def git(repo, *args):
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+
+
+def run_one(root, file, test):
+    """'pass', 'fail' (by assertion) or 'other': a crash, a skip or a test that isn't there proves nothing."""
+    try:
+        r = subprocess.run([sys.executable, str(Path(root, file)), test], cwd=root, capture_output=True, text=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return "other"
+    last = (r.stderr.strip().splitlines() or [""])[-1]
+    if "\nRan 1 test in " not in "\n" + r.stderr:
+        return "other"
+    if r.returncode == 0 and last == "OK":
+        return "pass"
+    return "fail" if r.returncode == 1 and re.fullmatch(r"FAILED \(failures=\d+\)", last) else "other"
+
+
+def linked(root, file):
+    """True when the path leaves root or passes through a link, so writing it could change some other file."""
+    return Path(file).is_absolute() or Path(root, file).resolve() != Path(root).resolve() / file
+
+
+def replay_problem(repo, m):
+    repo = Path(repo).resolve()  # a replay runs with its own cwd
+    file, test, sha = m.group("file", "test", "sha")
+    if linked(repo, file):
+        return f"{file} is a link or outside the repository"
+    if git(repo, "merge-base", "--is-ancestor", sha, "HEAD").returncode:
+        return f"{sha} is not in this branch's history"
+    if not Path(repo, file).is_file() or run_one(repo, file, test) != "pass":
+        return f"{file}::{test} does not pass now"
+    tmp = tempfile.mkdtemp(prefix="replay-")
+    try:
+        old = Path(tmp, "old")
+        r = git(repo, "worktree", "add", "--detach", str(old), sha)
+        if r.returncode:
+            return f"cannot check out {sha}: {r.stderr.strip()[-200:]}"
+        if linked(old, file):
+            return f"{file} is a link or outside the repository at {sha}"
+        if Path(old, file).exists() and not Path(old, file).is_file():
+            return f"{file} is not a file at {sha}"
+        Path(old, file).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(Path(repo, file), Path(old, file))
+        got = run_one(old, file, test)
+    finally:
+        git(repo, "worktree", "remove", "--force", str(Path(tmp, "old")))
+        shutil.rmtree(tmp, ignore_errors=True)
+    return {"fail": None, "pass": f"{file}::{test} passes on the old version, so it doesn't replay the miss",
+            "other": f"{file}::{test} crashes on the old version instead of failing"}[got]
+
+
+def replays(table_path, repo):
+    problems, lines, ran = [], [], 0
+    for _, cells in table_rows(read(table_path)):
+        rule, source, _, check, status = cells
+        found = list(REPLAY.finditer(check))
+        if check.count("replay:") != len(found):
+            problems.append(f"{rule}: unreadable replay")
+        for m in found:
+            ran += 1
+            try:
+                why = replay_problem(repo, m)
+            except (OSError, ValueError) as e:  # an unreadable replay is a refusal, never a traceback
+                why = f"{m.group('file')} can't be replayed: {e}"
+            if why:
+                problems.append(f"{rule}: {why}")
+        if AGAIN.search(source):
+            if status != "enforced":
+                lines.append(f"open: {rule}")
+            elif not found:
+                problems.append(f"{rule}: repeated and enforced, but names no replay")
+    if problems:
+        raise Refused("\n".join(problems))
+    return lines + [f"replayed {ran}, open {len(lines)}"]
+
+
 def main(argv):
     def opt(name, required=True):
         if name in argv:
@@ -331,7 +423,11 @@ def main(argv):
             for path in apply(opt("--table"), opt("--shared"), opt("--proposals")):
                 print(path)
             return 0
-        raise Refused("usage: corrections.py propose|apply ...")
+        if argv[:1] == ["replays"]:
+            for line in replays(opt("--table"), opt("--repo")):
+                print(line)
+            return 0
+        raise Refused("usage: corrections.py propose|apply|replays ...")
     except Refused as e:
         print(e, file=sys.stderr)
         return 2

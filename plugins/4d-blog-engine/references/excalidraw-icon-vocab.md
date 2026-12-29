@@ -144,7 +144,7 @@ A sealed envelope with a flap and (optional) wax-seal dot. Use for: cold email, 
 
 ### `key`
 
-A simple key with a round bow and a few teeth. Use for: access, secrets, credentials, OpenRouter key.
+A simple key with a round bow and a few teeth. Use for: access, secrets, credentials, AI Gateway key.
 
 ```json
 [

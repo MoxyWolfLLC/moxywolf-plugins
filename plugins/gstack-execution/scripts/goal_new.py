@@ -7,8 +7,10 @@ them (GO-002, GO-003.3):
 
   goal_new.py tests <goal dir>    the goal tests, drafted by the gpt family through Codex
   goal_new.py holdout <goal dir>  the holdout, by the same family, written outside the repository with
-                                  only its hash entering the folder; the source is never printed
-  goal_new.py read <goal dir>     the plain-English reading, by the gemini family through OpenRouter,
+                                  only its hash entering the folder; the source is never printed. GO-042: before
+                                  it is kept, its steps that work today run against the goal's base and the gemini
+                                  family checks it against the plan; what's wrong goes back to the drafter, twice
+  goal_new.py read <goal dir>     the plain-English reading, by the gemini family through AI Gateway,
                                   printed as the goal pull request's `## Plain-English reading` section
   goal_new.py brief-check <goal dir> [--dorian <json file> | --council <json file>]
                                   XE-049.16, at draft time: each PLAN.md item's brief goes to brief_check.py and
@@ -45,10 +47,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import goal_brief as gb  # noqa: E402
 import goal_checks  # noqa: E402
+import goal_guard as gguard  # noqa: E402
+import goal_local  # noqa: E402
 import peer_review as pr  # noqa: E402
 
 DRAFTER = ("gpt", pr.REVIEWERS["codex"]["model"])
-READER_TOOL = "openrouter-gemini"
+READER_TOOL = "aigateway-gemini"
 READER = ("gemini", pr.REVIEWERS[READER_TOOL]["model"])
 FILE = re.compile(r"^=====FILE (.*?)=====\s*$", re.M)
 TEST_FILE = re.compile(r"tests/[\w.-]+\.py")
@@ -119,6 +123,68 @@ def load(goal_dir):
     return g, g.parent.parent, text, (g / "PLAN.md").read_text(), tests
 
 
+# GA-014: approving the goal is Dorian's one step before the test at the end. A plan line that waits on
+# him is refused unless it names, on the same line, which of his own calls it is (`behavior`: the line says
+# what the product does when he uses it, not what the build waits for).
+STOP_REASONS, STOP_TAG = gguard.STOP_REASONS, gguard.STOP_TAG   # one home: the merge gate reads them too
+HIM = r"(?:Dorian|the Release Owner)"
+WAITS_ON_HIM = re.compile(
+    rf"\bwait(?:s|ing)?\b[^.;]*\b{HIM}\b"
+    rf"|\b(?:until|unless|before|after|once|when|if|without)\s+{HIM}(?:'s)?\s+(?:\w+\s+)?(?:say|approv|instruct|confirm|agree|decid|merg|accept|allow|permi|sign|ok|go-ahead|word|yes|review)\w*"
+    rf"|\b(?:need|require|ask|await|get|have|has)(?:s|ing)?\s+{HIM}\b"
+    rf"|\b{HIM}(?:'s)?\s+(?:own\s+)?(?:must\s+|has to\s+|needs to\s+)?(?:approve|instruct|confirm|merge|decide|permission|instruction|approval|go-ahead|sign-off)\w*", re.I)
+NO_WAIT = re.compile(rf"\b(?:not|never|without|nobody|don't|doesn't)\s+(?:\w+\s+)?(?:wait|ask|need)\w*[^.;]*?{HIM}", re.I)
+
+
+def plan_stops(plan):
+    """(kept, refused): PLAN.md's lines that end in a `Stop:` reason, and those that wait on Dorian without one.
+    ponytail: text matching, so a wait worded another way passes here; the merge gate holds only for a
+    `Stop:` line (goal_guard.plan_holds), so such a line can't close a merge."""
+    lines = [ln.strip() for ln in plan.splitlines()]
+    return [x for x in lines if STOP_TAG.search(x)], [x for x in lines if WAITS_ON_HIM.search(NO_WAIT.sub(" ", x)) and not STOP_TAG.search(x)]
+
+
+GAIN = re.compile(r"^When it's done, \S.* can \S", re.M)
+
+
+def refuse_no_gain(brief):
+    """XE-092: a goal says what a person can do when it's done, so supporting work can't become a goal unseen.
+    Whether the line is true is for whoever approves it."""
+    if not GAIN.search(gb.sections(brief).get("Outcome", "")):
+        raise Refused("GOAL.md's Outcome has no line `When it's done, <who> can <do what>.` Name what a person can do "
+                      "then that they can't now. If there's nothing to name, this is supporting work: do the cheapest "
+                      "version of it inside the goal it supports")
+
+
+def same_outcome_as_root(goal):
+    """XE-092: a successor (`<root>--s<n>`) keeps its root's Outcome word for word, so it can't add the line."""
+    root, n = re.subn(r"--s\d+$", "", goal.name)
+    briefs = [goal / "GOAL.md", goal.with_name(root) / "GOAL.md"]
+    if not n or not briefs[1].is_file():
+        return False
+    mine, roots = (gb.sections(b.read_text()).get("Outcome") for b in briefs)
+    return bool(mine) and mine == roots
+
+
+def refuse_extra_stops(brief, plan):
+    """Refuse a plan that makes Dorian wait for something his approval already covers, and one with
+    migrations whose brief doesn't say whether production changes."""
+    kept, refused = plan_stops(plan)
+    if refused:
+        raise Refused("PLAN.md waits on Dorian where his approval of the goal is the instruction (GA-014): "
+                      + " | ".join(r[:200] for r in refused) + ". Drop the wait, or end the line with "
+                      f"`Stop: <{'|'.join(STOP_REASONS)}>` or `Stop: his words \"<quote>\"` when it's his own call")
+    vague = [ln.strip() for ln in plan.splitlines() if re.match(r"\s*[-*]\s+Deletes:", ln) and not gguard.DELETES_LINE.match(ln)]
+    if vague:
+        raise Refused(f"PLAN.md: {vague[0][:200]!r} isn't `- Deletes: `path`, `path`` and nothing else (GA-014)")
+    non_goals = gb.bullet_lines("Non-goals", gb.sections(brief).get("Non-goals", ""), [])
+    if re.search(r"\bmigrations?\b", plan, re.I) and not any(x.lower().startswith("production:") for x in non_goals):
+        raise Refused("PLAN.md has migrations and GOAL.md's Non-goals have no `production:` line. Write `production: no "
+                      "production deployment, database, address or data` when merging into main changes nothing in production; "
+                      "otherwise say what it changes there, and those merges need a checked backup (GA-014, GA-015)")
+    return kept
+
+
 def unfence(s):
     s = s.strip()
     s = re.sub(r"^```[\w-]*\n", "", s)
@@ -131,21 +197,21 @@ def codex(prompt, cwd, timeout=1500):
     os.close(fd)
     try:
         r = subprocess.run(["codex", "exec", "-C", str(cwd), "-m", DRAFTER[1], "-c", "model_reasoning_effort=high",
-                            "--sandbox", "read-only", "--skip-git-repo-check", "--output-last-message", last, prompt],
-                           capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=timeout)
+                            "--sandbox", "read-only", "--skip-git-repo-check", "--output-last-message", last, "-"],
+                           capture_output=True, text=True, input=prompt, timeout=timeout)   # stdin: argv shows in `ps` and in a timeout's text
         out = Path(last).read_text()
     finally:
         Path(last).unlink(missing_ok=True)
-    if not out.strip():
-        raise Refused(f"codex returned nothing (rc {r.returncode}): {(r.stderr or '')[-400:]}")
+    if r.returncode or not out.strip():
+        raise Refused(f"codex failed or returned nothing (rc {r.returncode}): {(r.stderr or '')[-400:]}")
     return out
 
 
-def openrouter(prompt, timeout=300):
-    """One OpenRouter completion on the reader's model. Returns (text, model that ran)."""
-    body = {"model": READER[1], "max_tokens": 8000, "messages": [{"role": "user", "content": prompt}]}
-    req = urllib.request.Request(pr.OPENROUTER_URL, data=json.dumps(body).encode(),
-                                 headers={"Authorization": f"Bearer {pr.openrouter_key()}",
+def aigateway(prompt, timeout=300, max_tokens=8000):
+    """One AI Gateway completion on the reader's model. Returns (text, model that ran)."""
+    body = {"model": READER[1], "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}]}
+    req = urllib.request.Request(pr.AIGATEWAY_URL, data=json.dumps(body).encode(),
+                                 headers={"Authorization": f"Bearer {pr.aigateway_key()}",
                                           "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         env = json.loads(r.read().decode())
@@ -198,7 +264,61 @@ The plan:
     return 0
 
 
-def cmd_holdout(goal_dir, ask=codex):
+def refuse_holdout_shape(hold):
+    try:
+        tree = ast.parse(hold)
+        compile(tree, "holdout", "exec")
+    except SyntaxError as e:
+        raise Refused(f"the holdout doesn't parse: {e.msg} at line {e.lineno}")
+    cls = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Holdout"]
+    if not cls:
+        raise Refused("the holdout has no class Holdout")
+    if not any(isinstance(n, ast.FunctionDef) and n.name == TODAY for n in cls[-1].body):
+        raise Refused(f"the holdout's class has no method {TODAY}")
+    if patches_socket(tree):
+        raise Refused("the holdout patches the socket module: the container already has no network, and a guard of "
+                      "its own blocks loopback, which a Next.js build needs; draft it again without one")
+
+
+TODAY = "test_works_today"
+# appended to the sealed source for the run against the base: unittest's own hook, so nothing else in it runs
+ONLY_TODAY = f"\ndef load_tests(loader, tests, pattern):\n    return __import__('unittest').TestSuite([Holdout('{TODAY}')])\n"
+DRAFTS = 3
+
+
+def faults_in(source, brief, plan, post):
+    """GO-042: what the plan contradicts in a sealed test, by the reader's family. ([{plan, why}], model that ran)"""
+    prompt = f"""A hidden test module was written for this goal by another model. Nothing is built yet. Find where the TEST is wrong:
+- an expected value, order, message, stream or exit code that the brief or the plan contradicts. Work each one out by hand from their words;
+- something it insists on where the plan leaves the choice open;
+- a step that uses the product as it already is (setup included) and isn't also done, with its result checked, in `{TODAY}`.
+A test that fails only because the new work doesn't exist yet is not a fault.
+Output only JSON: {{"faults": [{{"plan": "<the line of the brief or plan it goes against, copied exactly, or an empty string>", "why": "<the test method and what is wrong, in one or two sentences>"}}]}}
+with an empty list when there are none.
+
+The brief:
+{brief}
+
+The plan:
+{plan}
+
+The hidden test:
+{source}
+"""
+    for _ in range(2):                               # a long answer now and then comes back cut off or as prose
+        text, model = post(prompt, timeout=900, max_tokens=64000)
+        if not pr.model_ok(READER_TOOL, model):
+            raise Refused(f"the check of the holdout came from {model!r}, below the floor ({pr.REVIEWERS[READER_TOOL]['floor_name']})")
+        try:
+            got = json.loads(unfence(text))["faults"]
+            if isinstance(got, list) and all(isinstance(f["plan"], str) and isinstance(f["why"], str) for f in got):
+                return got, model
+        except (ValueError, KeyError, TypeError):
+            pass
+    raise Refused("the check of the holdout couldn't be read, twice; run `holdout` again")
+
+
+def cmd_holdout(goal_dir, ask=codex, post=aigateway, today=goal_local.on_base):
     g, root, brief, plan, tests = load(goal_dir)
     home = holdouts()
     if home == root.resolve() or root.resolve() in home.parents:
@@ -209,6 +329,11 @@ It catches a build that passes the goal tests without meeting the plan: follow P
 output stream each message goes to and every exit code it names. One class `Holdout` with 2 to 5 test methods.
 You may read goals/{g.name}/tests/ for the approach, copying anything you reuse as literals. No drafted-by line.
 
+One more method, `{TODAY}`, runs against the repository as it is today, before anything is built, and must pass there.
+It does every step the other methods take that uses the product as it already is, such as making or saving the data they
+need, in the same order and through the same helper methods, and checks each step's result. Read the code to see what the
+product accepts today. If the other methods use nothing that exists today, its body is only a docstring that says so.
+
 {RULES}
 
 The brief:
@@ -217,17 +342,42 @@ The brief:
 The plan:
 {plan}
 """
-    hold = unfence(ask(prompt, root))
-    try:
-        tree = ast.parse(hold)
-        compile(tree, "holdout", "exec")
-    except SyntaxError as e:
-        raise Refused(f"the holdout doesn't parse: {e.msg} at line {e.lineno}")
-    if not any(isinstance(n, ast.ClassDef) and n.name == "Holdout" for n in tree.body):
-        raise Refused("the holdout has no class Holdout")
-    if patches_socket(tree):
-        raise Refused("the holdout patches the socket module: the container already has no network, and a guard of "
-                      "its own blocks loopback, which a Next.js build needs; draft it again without one")
+    against, asked, failed = [], prompt, ""
+    for n in range(1, DRAFTS + 1):
+        try:
+            hold = unfence(ask(asked, root))
+        except (Refused, OSError, subprocess.SubprocessError) as e:   # its words can hold the draft before it, or this one
+            failed = type(e).__name__
+            break
+        refuse_holdout_shape(hold)
+        ran = today(root, brief, hold + ONLY_TODAY)
+        if ran["result"] == "did_not_report":
+            raise Refused(f"the holdout's `{TODAY}` gave no result against the goal's base; see that Docker runs, then run `holdout` again")
+        if ran["result"] == "passed":
+            faults, checker = faults_in(hold, brief, plan, post)
+        else:                                        # no paid check of a draft that has to change anyway
+            faults = [{"plan": "", "why": f"`{TODAY}` doesn't pass against the repository as it is today:\n{ran['detail']}"}]
+        if not faults:
+            break
+        against += [f["plan"].strip() for f in faults]
+        asked = f"""{prompt}
+Your last draft is below, with what is wrong in it. Return the whole module again with those mistakes corrected. Keep
+everything else it checks, and never drop a check to get rid of a mistake.
+
+What is wrong:
+""" + "\n".join(f"- {f['why']}" + (f" (against: {f['plan']})" if f["plan"] else "") for f in faults) + f"""
+
+Your last draft:
+{hold}"""
+    else:
+        # the checker's words describe the sealed test, so only lines that are the brief's or the plan's own are shown
+        lines = {ln.strip() for ln in (brief + "\n" + plan).splitlines()} - {""}
+        shown = [q for q in dict.fromkeys(against) if q in lines]
+        raise Refused(f"{DRAFTS} drafts of the holdout were wrong, the last one too. Nothing was written. "
+                      + ("They went against: " + " | ".join(shown) + ". Say it more clearly there" if shown else
+                         "Say more clearly in PLAN.md what the product does today and what changes") + ", then run `holdout` again")
+    if failed:                                       # raised out here, so no traceback carries the drafter's words
+        raise Refused(f"the drafter gave no answer ({failed}). Nothing was written; see that `codex` runs, then run `holdout` again")
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(home, 0o700)
     path = home / f"{g.name}.py"
@@ -239,12 +389,14 @@ The plan:
     (g / "holdout.sha256").write_text(sha + "\n")
     print(json.dumps({"holdout_file": str(path), "lines": len(hold.splitlines()), "sha256": sha,
                       "kept_until": "the run's finalize step carries it into the goal pull request (GO-002.8)",
-                      "drafted_by": f"{DRAFTER[0]}/{DRAFTER[1]}"}, indent=2))
+                      "drafted_by": f"{DRAFTER[0]}/{DRAFTER[1]}", "drafts": n, "works_today": "passed",
+                      "checked_by": checker}, indent=2))
     return 0
 
 
-def cmd_read(goal_dir, post=openrouter):
+def cmd_read(goal_dir, post=aigateway):
     g, root, brief, plan, tests = load(goal_dir)
+    refuse_extra_stops(brief, plan)
     fams = gb.drafter(g)
     if not fams or None in fams or READER[0] in fams:
         raise Refused(f"the tests' drafting families are {sorted(map(str, fams))}; the reader must be another family")
@@ -498,7 +650,7 @@ def cmd_intake(goal_dir):
     if gone:
         raise Refused(f"Swimlane has no subgraph for {', '.join(gone)}")
 
-    entries, status, kinds, secrets, waiting = {}, {}, set(), "", []
+    entries, status, kinds, secrets, waiting, stops = {}, {}, set(), "", [], []
     for ln in filter(str.strip, secs["Dorian's entries"].splitlines()):
         m = ENTRY.match(ln.strip())
         if not m:
@@ -516,7 +668,14 @@ def cmd_intake(goal_dir):
         if c.group(3) == "pre-approved" and kind != "merge":
             raise Refused(f"Dorian's entries: {eid} is a {kind} entry marked pre-approved; only a merge entry may be, "
                           "the rest are done or clear before approval")
+        if kind == "merge" and c.group(3) in ("pre-approved", "waiting") and re.search(r"\bmigrat|\bdelet", rest, re.I) \
+                and not STOP_TAG.search(rest.split(" Checked:", 1)[0]):
+            raise Refused(f"Dorian's entries: {eid} asks for a merge his approval of the goal already covers (GA-014); drop it, "
+                          f"or end what it asks with his own call, `Stop: <{'|'.join(STOP_REASONS)}>`")
         entries[eid] = kind
+        asks = rest.split(" Checked:", 1)[0].strip()
+        if kind == "merge" and STOP_TAG.search(asks):
+            stops.append(f"{eid} ({kind}): {asks}")
         if c.group(3) == "waiting":
             waiting.append(eid)
         kinds.add(kind)
@@ -529,7 +688,12 @@ def cmd_intake(goal_dir):
     holdout = goal_checks.secret_name(Path(goal_dir).resolve().name)
     if not re.search(rf"\b{re.escape(holdout)}\b", secrets):
         raise Refused(f"Dorian's entries: no secret entry names {holdout}, the goal's holdout secret")
-    print(json.dumps({"grill": grill, "entries": len(entries), "status": dict(sorted(status.items())), "waiting": waiting}))
+    if (g / "GOAL.md").is_file() and not same_outcome_as_root(g.resolve()):
+        refuse_no_gain((g / "GOAL.md").read_text())
+    stops += (refuse_extra_stops((g / "GOAL.md").read_text(), (g / "PLAN.md").read_text())
+              if (g / "PLAN.md").is_file() and (g / "GOAL.md").is_file() else [])
+    print(json.dumps({"grill": grill, "entries": len(entries), "status": dict(sorted(status.items())), "waiting": waiting,
+                      **({"stops": stops} if stops else {})}))
     return 3 if waiting else 0
 
 

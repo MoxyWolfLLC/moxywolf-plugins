@@ -1,7 +1,7 @@
 # Product Orchestrator Plugin
 
 **Author:** MoxyWolf LLC
-**Requires:** Council plugin (v0.7.0+) and the team-shared OpenRouter API key file in the MoxyWolf Vault (see Council's README — no shell-rc edits required)
+**Requires:** Council plugin (v0.27.0+) and the team-shared AI Gateway API key file in the MoxyWolf Vault (see Council's README — no shell-rc edits required)
 
 ## Overview
 
@@ -49,7 +49,7 @@ This plugin wraps the Council deliberation engine. It does not duplicate Council
 
 **Required:**
 - **Council plugin** (v0.7.0+) — provides the deliberation-engine skill that handles multi-model collection, peer review, and synthesis
-- **OpenRouter API key** — stored as a team-shared `.env` file in the vault at `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/openrouter.env`. Council's `scripts/openrouter_key.py` auto-discovers it in either the Cowork bash sandbox vault mount or a native macOS Google Drive mount — no shell-rc edits required. See Council's README for the full lookup order.
+- **AI Gateway API key** — stored as a team-shared `.env` file in the vault at `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env`. Council's `scripts/gateway_key.py` auto-discovers it in either the Cowork bash sandbox vault mount or a native macOS Google Drive mount — no shell-rc edits required. See Council's README for the full lookup order.
 
 **Optional:**
 - **Obsidian vault** (via Google Drive or local mount) — for persisting decision records
@@ -129,6 +129,7 @@ Every deliberation produces a decision record:
 
 ## Version History
 
+- **0.7.1** — XE-090: names Council's AI Gateway scripts and key instead of the OpenRouter ones.
 - **0.7.0** — ST-003. `/product-prd`, `/product-clarify` and `/project-charter` run the `asd-ste100` skill over requirements, acceptance criteria, encoded answers and charter principles (Strict mode), never over a user's or Dorian's words. Advisory only; each run ends with one `asd-ste100:` summary line.
 - **0.5.0** — Add `/product-clarify` and `/product-analyze`, concept-ported from [spec-kit](https://github.com/github/spec-kit) (MIT) — the same origin as the charter/constitution primitive. `/product-clarify` scans a PRD against an ambiguity taxonomy and resolves gaps with ≤5 Impact×Uncertainty-ranked questions encoded back into the PRD, before architecture. `/product-analyze` is DR-004's anticipated read-only cross-artifact consistency check (PRD ↔ architecture ↔ task plan ↔ CHARTER): duplication, ambiguity, underspecification, charter-alignment (auto-CRITICAL), coverage gaps, and inconsistency, as a severity-ranked report + coverage map — it reports, never edits or gates. Both wired into the sprint protocol (clarify after PRD, analyze before execute). Ideas only; no spec-kit code vendored. The paired implementation-time check (`/gstack-verify`, built code vs spec) remains a gstack-execution follow-on.
 - **0.2.0** — Enhanced PRD template. Added User Personas (required, conditional), Non-Functional Requirements, Dependencies & Integrations, Risks & Mitigations, and Verification Approach sections (all optional). New deliberation routing rules for NFR/dependency-driven architecture questions and unmitigated risk-driven scope reconsideration. Section inclusion rules keep lean PRDs lean.

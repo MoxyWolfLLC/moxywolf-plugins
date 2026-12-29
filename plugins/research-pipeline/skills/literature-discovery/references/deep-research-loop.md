@@ -50,7 +50,7 @@ State the shape and the estimated spend before spending anything, and get an exp
 Deep research: "[topic]"
   breadth 4 x depth 2 = up to 16 discovery rounds (usually 8-11 after dry branches)
   estimated: $0.30-0.60 in swarm calls, 4-8 minutes
-  API calls are free; the cost is the OpenRouter swarm at ~$0.03-0.07 per round
+  API calls are free; the cost is the AI Gateway swarm at ~$0.03-0.07 per round
 
 Proceed? (or adjust breadth/depth)
 ```

@@ -1,0 +1,86 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "ff35c064075c4137a55942a93cbec319",
+  "doc": "DESIGN.md",
+  "item": "GO-035",
+  "scope_sha256": "81689f903bbdf26183da80ccfddffb0b21978c09c48aa0ffd21a03a0bed0303a",
+  "reviewed_at": "2026-12-21T18:39:28+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 1448,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 8811,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 8811,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 8811,
+      "cache_creation_input_tokens": 1488,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 1488,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 10870,
+      "output_tokens": 2001,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1088,
+      "cache_read_input_tokens": 10299,
+      "cache_creation_input_tokens": 372,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 372,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 19110,
+    "write": 10671
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "GO-035.1"
+      ],
+      "question": "When a named patch path is refused (absolute, contains .., untracked or a symlink), does the whole install-file copy and the goal run fail, or is only that path skipped? What does 'refused' mean?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "GO-035.3"
+      ],
+      "question": "How is 'the last commit before that work' determined, and how can a reviewer check that the commit named in the goal pull request is it?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "GO-035.2"
+      ],
+      "question": "Does 'a commit from the base's own history' mean any ancestor of origin/<base>, including side-branch commits brought in by a merge commit, or only first-parent commits? GO-035.2 as written accepts any ancestor, and the Links text does not say so."
+    }
+  ]
+}

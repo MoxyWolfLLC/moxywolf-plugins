@@ -20,7 +20,7 @@ For router status, read `council-memory.json` from the workspace:
 
 **If `set <key> <value>`:**
 Edit the relevant section of model-configs.md. Supported keys:
-- `analyst`, `strategist`, `challenger`, `synthesist` → swap a model ID (any valid OpenRouter model)
+- `analyst`, `strategist`, `challenger`, `synthesist` → swap a model ID (any valid AI Gateway model)
 - `temperature` → set default temperature (0.0-1.5)
 - `budget` → set default per-deliberation budget in USD
 - `chairman` → `highest_ranked` (default — peer review decides) or a specific model ID (always uses that model for synthesis)

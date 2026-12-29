@@ -11,7 +11,7 @@ Three tiers of extraction fidelity now available in the plugin:
 | Path | What it does | Cost | Data leaves the machine? |
 |------|-------------|------|--------------------------|
 | Built-in (default) | Text-layer extraction, structure-not-layout. Fine for clean digital docs. | Free (local) | No |
-| `--use-llm` (OpenRouter) | Adds LLM image descriptions + embedded-image OCR. | Per-call LLM cost | Yes — to OpenRouter/model provider |
+| `--use-llm` (AI Gateway) | Adds LLM image descriptions + embedded-image OCR. | Per-call LLM cost | Yes — to AI Gateway/model provider |
 | Azure DI (this doc) | Layout-faithful extraction; best for scanned pages, dense tables, multi-column filings. | ~$0.01/page (see below) | Yes — to Azure |
 
 Reach for DI when the built-in output is garbled by layout (the SEC N-PX filing's interleaved footnotes are the canonical example) or when the source is genuinely scanned and you need more than image-level OCR.
@@ -68,13 +68,13 @@ This is a materially stronger posture than a generic LLM API, which is why DI ma
 When we build it, the shape that matches the existing `--use-llm` pattern:
 
 - `/markitdown-setup` also installs `markitdown[az-doc-intel]`.
-- A `--docintel` flag on `/markitdown-convert` + `convert.py`. It resolves endpoint + key from a vault env file (mirroring the OpenRouter key), e.g. `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/azure-docintel.env` holding `AZURE_DOCINTEL_ENDPOINT=` and `AZURE_API_KEY=`. The driver exports `AZURE_API_KEY` and passes `docintel_endpoint=<endpoint>` + `docintel_api_version="2024-11-30"`.
+- A `--docintel` flag on `/markitdown-convert` + `convert.py`. It resolves endpoint + key from a vault env file (mirroring the AI Gateway key), e.g. `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/azure-docintel.env` holding `AZURE_DOCINTEL_ENDPOINT=` and `AZURE_API_KEY=`. The driver exports `AZURE_API_KEY` and passes `docintel_endpoint=<endpoint>` + `docintel_api_version="2024-11-30"`.
 - Record `docintel: true` (and endpoint host) in the frontmatter + manifest, so it joins the settings-aware skip — turning DI on re-converts previously built files.
 - DI and `--use-llm` can coexist (DI for layout, LLM for image descriptions), but for cost control they'd more likely be used one at a time.
 
 ## Open decisions before building
 
-1. **Auth method** — API key via vault env (simplest, sandbox-friendly) vs Entra ID / `DefaultAzureCredential` (no key in files, but needs an Azure identity wherever conversion runs). Leaning key-via-vault for parity with OpenRouter, pending the research Dorian wants to do.
+1. **Auth method** — API key via vault env (simplest, sandbox-friendly) vs Entra ID / `DefaultAzureCredential` (no key in files, but needs an Azure identity wherever conversion runs). Leaning key-via-vault for parity with AI Gateway, pending the research Dorian wants to do.
 2. **Does MoxyWolf already have an Azure subscription / DI resource**, or is this net-new spend?
 3. **Per-engagement data-egress policy** for client documents — is Azure DI's 24h/no-training posture acceptable where a generic LLM isn't?
 4. **Default vs opt-in** — DI as an explicit `--docintel` flag (assumed) vs auto-fallback when built-in output looks degraded (more magic, harder to reason about cost).

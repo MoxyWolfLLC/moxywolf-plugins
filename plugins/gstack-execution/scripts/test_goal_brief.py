@@ -20,7 +20,7 @@ GOOD = {
     "Goal tests": "- `tests/test_survives.py::Survives.test_record_in_vault` (outcome)\n- `tests/test_survives.py::Survives.test_no_session_only_record` (invariant)",
     "Allowed paths": "- plugins/project-init/skills/session-end/*.md\n- plugins/project-init/scripts/*.py",
     "Spend cap": "$5",
-    "Provider budgets": "- openrouter: $3\n- aigateway: $2",
+    "Provider budgets": "- aigateway: $3\n- openrouter: $2",
     "Max calls": "40",
     "Max items": "3",
     "Max review rounds per item": "3",
@@ -128,7 +128,7 @@ class Check(unittest.TestCase):
         self.refused(self.make(brief(**{"Goal tests": "- test_a (sometimes)"})), "Goal tests: expected")
 
     def test_unbulleted_lines_are_refused_not_dropped(self):
-        self.refused(self.make(brief(**{"Provider budgets": "openrouter: $500"})), "not a '- ' bullet")
+        self.refused(self.make(brief(**{"Provider budgets": "aigateway: $500"})), "not a '- ' bullet")
         self.refused(self.make(brief(**{"Allowed paths": ".github/**"})), "not a '- ' bullet")
 
     def test_holdout_must_be_a_sha256(self):
@@ -231,18 +231,18 @@ class Check(unittest.TestCase):
         self.refused(self.make(brief(**{"Max items": "3 items"})), "Max items must be")
 
     def test_budget_notation_tricks_are_refused(self):
-        for line in ("- openrouter: 1e3", "- openrouter: -$2", "- openrouter: $0", "- : $1", "- openrouter: $1.005"):
+        for line in ("- aigateway: 1e3", "- aigateway: -$2", "- aigateway: $0", "- : $1", "- aigateway: $1.005"):
             with self.subTest(line=line):
                 self.refused(self.make(brief(**{"Provider budgets": line})), "Provider budget must read")
 
     def test_budgets_past_the_cap_are_refused_exactly(self):
-        self.refused(self.make(brief(**{"Provider budgets": "- openrouter: $3.01\n- aigateway: $2"})), "more than the Spend cap")
-        self.assertEqual(self.errs(self.make(brief(**{"Provider budgets": "- openrouter: $2.99\n- aigateway: $2.01"}))), [])
+        self.refused(self.make(brief(**{"Provider budgets": "- aigateway: $3.01\n- openrouter: $2"})), "more than the Spend cap")
+        self.assertEqual(self.errs(self.make(brief(**{"Provider budgets": "- aigateway: $2.99\n- openrouter: $2.01"}))), [])
 
     def test_a_budget_for_a_subscription_cli_is_refused(self):
         for name in ("codex", "Claude", "gemini"):
             with self.subTest(name=name):
-                self.refused(self.make(brief(**{"Provider budgets": f"- openrouter: $3\n- {name}: $1"})),
+                self.refused(self.make(brief(**{"Provider budgets": f"- aigateway: $3\n- {name}: $1"})),
                              f"{name} is a subscription CLI that reports no cost")
 
 
@@ -548,6 +548,33 @@ class SuccessorVerify(unittest.TestCase):
         _, e = self.go(fake_successor([review(commit=ROOT_HEAD)], succ_reviews=[review(state="CHANGES_REQUESTED")]))
         self.assertTrue(any("requested changes" in x for x in e), e)
 
+
+
+class BaseBranch(unittest.TestCase):
+    """GO-034.1: an optional ## Base branch section, one valid branch name; none means main."""
+    setUp, tearDown, make, errs, refused = Check.setUp, Check.tearDown, Check.make, Check.errs, Check.refused
+
+    def test_no_section_means_main(self):
+        self.assertEqual(gb.base_branch(brief()), "main")
+
+    def test_a_named_base_passes(self):
+        g = self.make(brief() + "## Base branch\nsite-v2\n")
+        self.assertEqual(self.errs(g), [])
+        self.assertEqual(gb.base_branch((g / "GOAL.md").read_text()), "site-v2")
+
+    def test_an_empty_section_is_refused(self):
+        self.refused(self.make(brief() + "## Base branch\n\n"), "Base branch")
+
+    def test_more_than_one_line_is_refused(self):
+        self.refused(self.make(brief() + "## Base branch\nsite-v2\nmain\n"), "Base branch")
+
+    def test_a_git_valid_name_starting_with_at_passes(self):   # review F1
+        g = self.make(brief() + "## Base branch\n@topic\n")
+        self.assertEqual(self.errs(g), [])
+
+    def test_an_invalid_branch_name_is_refused(self):
+        for bad in ("site v2", "a..b", "-x", "HEAD"):
+            self.refused(self.make(brief() + f"## Base branch\n{bad}\n"), "Base branch")
 
 if __name__ == "__main__":
     r = unittest.main(exit=False, verbosity=1).result

@@ -7,10 +7,13 @@ permissions are what actually hold. The trigger check reads the workflows on mai
 deployment environments GitHub reports; a deployment wired up somewhere GitHub doesn't report it
 (an app that deploys on push without an environment) is outside what it can see.
 """
+import functools
 import hashlib
+import importlib.util
 import json
 import re
 import subprocess
+from collections import Counter
 from pathlib import Path
 
 import goal_brief as gb
@@ -69,7 +72,7 @@ CHECK_ENVS = {"goal-holdout"}
 TRIGGERS = {"push", "pull_request", "pull_request_target", "workflow_run", "merge_group"}
 UNREADABLE_ON = "an unreadable on: block"
 ENV_USE = re.compile(r"^\s*environment:\s*(?:\n\s*name:\s*)?['\"]?([\w.-]+)", re.M)
-# Hosts each reviewer reaches: OpenRouter for the openrouter transport, the vendor for a CLI.
+# Hosts each reviewer reaches: AI Gateway for the aigateway transport, the vendor for a CLI.
 CLI_HOSTS = {"gpt": ["api.openai.com", "chatgpt.com"], "claude": ["api.anthropic.com"],
              "gemini": ["generativelanguage.googleapis.com"]}
 
@@ -89,7 +92,7 @@ def reviewers(builder):
     for name, cfg in peer_review.REVIEWERS.items():
         if cfg["family"] == fam:
             continue
-        hosts = ["openrouter.ai"] if cfg["transport"] == "openrouter" else CLI_HOSTS.get(cfg["family"], [])
+        hosts = ["ai-gateway.vercel.sh"] if cfg["transport"] == "aigateway" else CLI_HOSTS.get(cfg["family"], [])
         out.append((name, cfg["model"], cfg["family"], hosts))
     return out
 
@@ -213,15 +216,488 @@ def release_relationship(state, head, pr, pinned, scope_problems=()):
     return {"ok": not problems, "finalized_head": finalized, "tested_head": tested, "pr": final_pr, "problems": problems}
 
 
-def closed_lane_instructed(review, pr, comments):
+# --- GA-014: the approval of a goal is the instruction to merge it ------------------------------
+
+PRODUCTION_LINE = re.compile(r"^production:\s*no production deployment\b.*\bdatabase\b", re.I)
+# What may sit in a migration that opens on the goal's approval: statements that add things or change a rule,
+# and never change or remove a value already stored. Anything else, and anything this can't read, stays closed (review F1, F2).
+# Postgres takes every character past ASCII as part of a name, so `x\u00a0$$` starts no string.
+SQL_TOKENS = re.compile(r"""(--[^\n\r]*|/\*(?:(?!/\*).)*?\*/)|('(?:[^']|'')*'|(?<![\w$\x80-\U0010ffff])(\$(?:[A-Za-z_]\w*)?\$).*?\3)
+                            |"((?:[^"]|"")*)"|(?<![\w$\x80-\U0010ffff])[eE]'""", re.S | re.X)
+_NAME, _IF = r"[\w.]+", r"(?:if (?:not )?exists )?"
+ADDITIVE = re.compile("|".join((
+    r"begin|commit", r"set (?:local )?(?:lock|statement)_timeout (?:=|to) .+",
+    rf"create schema {_IF}{_NAME}", rf"create extension {_IF}{_NAME}(?: with)?(?: schema {_NAME})?",
+    rf"create type {_NAME} as (?:enum )?\(\)", rf"alter type {_NAME} add value .+", rf"create sequence .+",
+    r"create (?:unlogged )?table (?!.*\b(?:as|partition of)\b).+", r"create (?:or replace )?(?:function|procedure|view|(?:constraint )?trigger) (?!\S*pg_catalog).+",
+    r"create policy .+", r"comment on .+", r"grant .+", r"revoke .+", r"alter default privileges .+",
+    rf"alter publication {_NAME} add table .+", r"drop (?:policy|trigger|function|procedure|index|view) (?!.*\bcascade\b).+")))
+ALTERS = re.compile(rf"alter table {_IF}(?:only )?{_NAME} (.+)")
+ALTER_ACTION = re.compile("|".join((
+    r"add .+", r"(?:enable|force) row level security", rf"drop constraint {_IF}{_NAME}",
+    rf"alter (?:column )?{_NAME} (?:set default .+|drop default|set not null|drop not null)")))
+INDEXES = re.compile(rf"create (?:unique )?index (?:concurrently )?{_IF}(?:{_NAME} )?on (?:only )?{_NAME}(?: using {_NAME})? ?(\(.+)")
+# Postgres's reserved words that may stand before a parenthesis where it works an expression out on rows already
+# stored. No function can have one of these names, so nothing there runs a function of the repository's own.
+RESERVED = frozenset("""check unique references constraint using with where and or not in any all array then else when on default distinct
+    null varchar character char bit numeric decimal float time timestamp interval""".split())
+MIGRATION_FILE = re.compile(r"(?:.*/)?supabase/migrations/[^/]+\.sql")   # Postgres, whose text `erases` reads
+DELETES_LINE = re.compile(r"^\s*[-*]\s+Deletes:\s*(`[^`]+`(?:\s*,\s*`[^`]+`)*)\.?\s*$", re.M)
+
+
+# GA-014: how a PLAN.md line says it waits on Dorian for one of Dorian's own calls. goal_new.py refuses any other wait.
+STOP_REASONS = ("production", "erase", "spend", "protected", "goal-change", "acceptance", "behavior")
+STOP_TAG = re.compile(r"\bStop:\s*(?:(" + "|".join(STOP_REASONS) + r")\b|his words\s+[\"\u201c][^\"\u201d]+[\"\u201d])\s*\.?\s*$", re.I)
+MERGES = re.compile(r"\b(?:merg|migrat|delet|stage|main\b)", re.I)
+
+
+def plan_holds(plan):
+    """The approved plan's `Stop:` lines that keep a goal's closed merges for Dorian: Dorian's quoted words, one
+    that isn't well formed, and a reason on a line about merging. `acceptance` and `behavior` say what Dorian
+    does with the finished goal. A line can't say which pull request it means, so it holds each closed one."""
+    out = []
+    for line in (ln.strip() for ln in plan.splitlines()):
+        if re.search(r"\bStop:", line, re.I):
+            m = STOP_TAG.search(line)
+            reason = (m.group(1) or "").lower() if m else ""
+            if not reason or (reason not in ("acceptance", "behavior") and MERGES.search(line[:m.start()])):
+                out.append(line)
+    return out
+
+
+def deletes_named(plan):
+    """The paths or globs an approved PLAN.md says it deletes: a `- Deletes: `path`, `path`` criterion
+    that holds nothing else. goal_new.py refuses a plan with a malformed one."""
+    return [g for line in DELETES_LINE.findall(plan) for g in re.findall(r"`([^`]+)`", line)]
+
+
+def production_untouched(brief):
+    """Whether the approved brief says, among its Non-goals, `production: no production deployment,
+    database, ...`. Silence isn't a yes: what a host does with a merge isn't on GitHub to read."""
+    return any(PRODUCTION_LINE.match(x) for x in gb.bullet_lines("Non-goals", gb.sections(brief).get("Non-goals", ""), []))
+
+
+def erases(sql):
+    """The first statement of a migration that may erase stored data, or None when each one is on the short
+    list of those that can't. ponytail: a reader of statements, not a SQL parser, so what it can't read asks;
+    an operator, cast or trigger already in the database that runs code isn't seen."""
+    def outer(s):                                        # without what's in parentheses, which can't be its own words
+        before = None
+        while s != before:
+            before, s = s, re.sub(r"\([^()]*\)", "\x00", s)
+        return " ".join(s.replace("\x00", " () ").split())
+    def token(m):                                        # what's kept here is refused below
+        comment, string, dollar, name = m.groups()
+        if comment:
+            return "/*" if re.match(r"/\*M?!", comment) else " "         # MySQL runs what's inside these
+        if string:
+            return "\\" if "\\'" in string and not dollar else " _text_ "   # anywhere else a backslash can't move the string's end
+        if name and "\\" in name:
+            return "\\"
+        return m.group(0) if name is None else " _q_" + re.sub(r"\W", "_", name, flags=re.A) + " "     # an escape string keeps its quote
+    text = SQL_TOKENS.sub(token, sql)
+    if odd := re.search(r"""['"$\\]|/\*|\*/|\b[uU]&|[^\x00-\x7f]""", text):   # Postgres and Python disagree on what other letters are
+        return f"text it can't read, at {odd.group(0)}"
+    for part in text.split(";"):
+        whole = re.sub(r"\s*\.\s*", ".", " ".join(part.lower().split()))
+        flat = outer(whole)
+        if not flat or ADDITIVE.fullmatch(flat):
+            continue
+        alter, index = ALTERS.fullmatch(flat), INDEXES.fullmatch(whole)
+        if index or alter and all(ALTER_ACTION.fullmatch(a.strip()) for a in alter.group(1).split(",")):
+            rows = re.sub(rf"\breferences {_NAME}|:: ?{_NAME}", "references", index.group(1) if index else whole)
+            rows = re.sub(r"\b(?:primary|foreign) key\b|(?<=\) )include\b|\bas identity\b|\bcharacter varying\b", "unique", rows)
+            rows = re.sub(r"(?<![\w.])(?:now|gen_random_uuid) ?\(\)", "null", rows)    # with nothing passed, the name finds Postgres's own
+            dotted = r"[^\W\d]\w*\.\w|\)\."              # `t.f` can call f(t)
+            if set(re.findall(r"([\w.]+) ?\(", rows)) <= RESERVED and len(re.findall(dotted, rows)) == (0 if index else len(re.findall(dotted, outer(rows)))):
+                continue
+        return whole[:80]
+    return None
+
+
+def asked_of(f):
+    """The question a review answers for migration or workflow `f`, as one of its packet's acceptance criteria."""
+    import peer_review
+    return f"{f} {peer_review.KEEPS_RIGHTS if is_workflow(f) else peer_review.KEEPS_DATA}"
+
+
+# GA-015: what a workflow may not gain on an approval. A new secret's name may appear; a permission, a runner of our
+# own, or an event that runs with this repository's rights on someone else's change may not. An anchor, an alias, a
+# tag, an escape or a line that runs on inside double quotes can hide any of them, and a runner's label is ours unless
+# it's one GitHub lists or an expression, alone.
+# ponytail: GitHub's list as its docs gave it on 2026-12-24 (supported-github-runners, larger-runners-table); a label
+# it adds later is refused until it's added here.
+HOSTED = r"""(?:ubuntu-(?:latest|slim|(?:22|24|26)\.04(?:-arm)?)|windows-(?:latest|2022|2025(?:-vs2026)?|11(?:-vs2026)?-arm)|xcode-27-xlarge|macos-(?:latest(?:-x?large)?|(?:15|26)(?:-(?:intel|x?large))?))"""
+# The ways one runner of GitHub's may be written: a label or an expression, quoted or not, alone, in [ ], or as the one
+# item of a list, with a new key or nothing after it. Any other text is a runner of ours.
+_LABEL = r"""(?P<q>["']?)(?:\$\{\{(?:(?!\}\}).)*\}\}|""" + HOSTED + r""")(?P=q)"""
+GITHUBS = (r"""(?:[ \t]*\[[ \t]*""" + _LABEL.replace("q>", "q1>").replace("=q", "=q1") + r"""[ \t]*\]|(?:[ \t]+|\s*\n[ \t]+(?:-[ \t]+)?)""" + _LABEL
+            + r""")[ \t]*(?:\Z|\n\s*(?:\Z|["']?[\w-]+["']?\s*:(?:\s|$)))""")
+RIGHTS = re.compile(r"""[\w-]+["']?\s*:\s*(?:[|>][-+\d]*\s+)?["']?(?i:write)(?:-all)?\b|\bpull_request_target\b|\bworkflow_run\b|\bself-hosted\b
+                        |[\w<-]+["']?\s*:\s+[&*!]\S*
+                        |\bruns-on["']?\s*:(?!""" + GITHUBS + r""")\s*[^\n]*
+                        |\bsecrets\b(?!\s*\.\s*\w|["']?\s*:\s*(?:$|[#{]))|\\(?:x|u|U)[0-9a-fA-F]{2}|!![a-z]+
+                        |^[^"\n]*(?:"[^"\n]*"[^"\n]*)*"[^"\n]*\\$""", re.X | re.M)
+LIVE = re.compile(r"\b(?:environment|env|target|name)\b[\s\"':=|>+\-\d]*prod(?:uction)?\b|--prod\b|\bdeploy|\bdb push\b|\bpublish\b", re.I)
+
+
+def is_workflow(f):
+    return "/.github/workflows/" in f"/{f}".casefold()
+
+
+def _access(text):
+    """Every line of a workflow that RIGHTS finds something in, by the keys it sits under. A job that sets no
+    `permissions` of its own holds the top-level ones. Refused when the jobs aren't one block each."""
+    under, stack, at, own, jobs = [], [], 0, set(), set()
+    for ln in text.splitlines():
+        m = re.match(r"""((?:\s|-\s)*)["']?([\w-]+)["']?\s*:(?=\s|$)""", ln)
+        if m:
+            stack = [s for s in stack if s[0] < len(m[1])] + [(len(m[1]), m[2])]
+        keys = tuple(k for _, k in stack)
+        if ln[:1] in ("{", "?"):
+            raise Refused("its keys aren't one to a line, so what each part may do can't be read")
+        if keys[:1] == ("jobs",) and ln.strip() and not ln.lstrip().startswith("#"):
+            if len(keys) < 3 and not (m and ln.rstrip().endswith(":")):
+                raise Refused("its jobs aren't written as one block each, so what each may do can't be read")
+            jobs |= {keys[1]} if len(keys) > 1 else set()
+            own |= {keys[1]} if keys[2:] == ("permissions",) else set()
+        under.append((at, keys))
+        at += len(ln) + 1
+    found = Counter()
+    for m in RIGHTS.finditer(text):
+        keys = [k for start, k in under if start <= m.start()][-1]
+        a, z = text.rfind("\n", 0, m.start()) + 1, text.find("\n", m.end())
+        z = len(text) if z < 0 else z
+        if m[0].startswith("runs-on"):                   # its labels may be on the lines below
+            indent = re.match(r"[ \t]*", text[a:])[0]
+            z = m.end() + re.match(rf"[^\n]*(?:\n(?:[ \t]*$|{indent}(?:[ \t]|-\s)[^\n]*))*", text[m.end():], re.M).end()
+        found[keys, " ".join(text[a:z].split())] += 1
+    for (keys, line), n in list(found.items()):
+        if keys[0:1] == ("permissions",):
+            found.update({(("jobs", j) + keys, line): n for j in jobs - own})
+    return found
+
+
+def workflow_problem(path, fork, tip, f):
+    """GA-015: why an approval can't open workflow `f`, from its text at the fork point and at `tip`, or None.
+    ponytail: a reader of lines, not a YAML parser; the review answers `asked_of(f)` for what it can't see."""
+    # a `#` after a quote may be inside it, so what follows is read, not dropped as a comment
+    old, new = ("\n".join(ln if re.search(r"""["'].*\s#""", ln) else _code(ln) for ln in (ge.at(path, at, f) or "").splitlines()) for at in (fork, tip))
+    try:
+        gained = _access(new) - _access(old)
+    except Refused as e:
+        return f"{f} can't be judged: {e}, and access is the Release Owner's call"
+    if gained:
+        return f"{f} gains {', '.join(sorted({line for _, line in gained}))}, and access is the Release Owner's call"
+    if new and not re.search(r"^permissions\s*:", new, re.M) and (not old or re.search(r"^permissions\s*:", old, re.M)):
+        return f"{f} doesn't say what its runs may do in a top-level `permissions:`, and access is the Release Owner's call"
+    if live := LIVE.search(new) or LIVE.search(old):
+        return f"{f} may change what's live ({live.group(0)}), which is the Release Owner's call"
+    return None
+
+
+def migration_problem(path, tip, f):
+    """Why the goal's approval can't open migration `f` at `tip`, from its text alone, or None."""
+    text = ge.at(path, tip, f)
+    if text is None:                                     # nothing left to read, and a database may already hold it
+        return f"it removes the migration {f}, which is the Release Owner's call"
+    if not MIGRATION_FILE.fullmatch(f) or ge.git(path, "ls-tree", tip, "--", f)[:6] not in ("100644", "100755"):
+        return f"{f} isn't a regular .sql file in supabase/migrations/, the only kind the gate can read"
+    found = erases(text)
+    return f"{f} may erase stored data ({found}), which is the Release Owner's call" if found else None
+
+
+def data_questions(repos, lane):
+    """The criteria a review must carry for the migrations and workflows in it that an approval could open. One
+    `erases` or `workflow_problem` refuses stays the Release Owner's whatever a reviewer says, so it isn't asked about."""
+    files = {m["path"] for m in lane["matched"] if m["lane"] == "closed" and m.get("goal_opens") and not m.get("effect")}
+    return [asked_of(f) for f in sorted(files) if any(
+        (workflow_problem(r["path"], r["base"], r["head"], f) if is_workflow(f) else migration_problem(r["path"], r["head"], f)) is None for r in repos)]
+
+
+def _pull_request(bad, name, pr, need, owner, heads):
+    """The checks every approval makes of the pull request itself. False when it can't be judged further."""
+    head = pr.get("head") or {}
+    if str((head.get("repo") or {}).get("full_name")).casefold() != name.casefold():
+        bad(f"the branch {head.get('ref')} isn't in {name}")
+        return False
+    if head.get("sha") not in heads:
+        bad(f"PR #{pr.get('number')} is at {str(head.get('sha'))[:12]}, not the reviewed head")
+    if str(owner or "").casefold() != gb.OWNER:
+        bad(f"the review's Release Owner is {owner}, not {gb.OWNER}")
+    reviews, page = [], 1
+    while True:
+        got = need(f"repos/{name}/pulls/{pr['number']}/reviews?per_page=100&page={page}")
+        reviews += got
+        if len(got) < 100:
+            break
+        page += 1
+    his = [r["state"] for r in reviews if (r.get("user") or {}).get("login") == gb.OWNER
+           and r["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")]
+    if his and his[-1] == "CHANGES_REQUESTED":
+        bad(f"{gb.OWNER} requested changes on PR #{pr['number']}")
+    return True
+
+
+def _range(bad, repo, pr, who):
+    """(fork, tip, entries): the pull request's own range, once nothing in it is closed to `who`."""
+    import peer_review
+    tip = pr["head"]["sha"]
+    fork = ge.git(repo["path"], "merge-base", pr["base"]["sha"], tip).strip()
+    lane = peer_review.release_lane([{"path": repo["path"], "base": fork, "head": tip}])
+    shut = sorted({m.get("effect") or m["path"] for m in lane["matched"] if not m.get("goal_opens")}) if lane["lane"] == "closed" else []
+    if shut:
+        bad(f"{who} doesn't open {', '.join(shut)}")
+    return fork, tip, peer_review.diff_entries(ge.git(repo["path"], "diff", "--raw", "-z", f"{fork}..{tip}"))
+
+
+def _opened(bad, repo, fork, tip, entries, criteria):
+    """Judge each migration and workflow in the range by its text and by what the review was asked. Returns
+    the migrations, whose way to production the caller judges."""
+    import peer_review
+    opens = json.loads(peer_review.LANE_TABLE_DEFAULT.read_text(encoding="utf-8"))["lanes"]["closed"]["goal_opens"]
+    files = sorted({f for f, _, _ in entries if peer_review._closes(f, opens["paths"])})
+    for f in files:
+        problem = workflow_problem(repo["path"], fork, tip, f) if is_workflow(f) else migration_problem(repo["path"], tip, f)
+        if problem:
+            bad(problem)
+        elif asked_of(f) not in criteria:
+            bad(f"the review wasn't asked whether {f} " + ("changes what's live or what a run may do" if is_workflow(f) else "can erase stored data")
+                + "; open a new review, which asks")
+    return [f for f in files if not is_workflow(f)]
+
+
+def goal_authority(repo, name, pr, get, owner, heads=None, criteria=(), backup=None):
+    """GA-014: does the Release Owner's approval of a goal cover this goal pull request into main, whose
+    lane is closed only by what a goal's approval opens (the lane table's `goal_opens`)? `repo` is
+    {path, head}: the checkout and the head the review read. What's judged is the pull request's own range,
+    from where it left main to its head, whatever range a caller holds. `pr` is the pull request as GitHub
+    has it, `get` reads the API (None on a 404), `heads` are the heads the caller accepts for the pull
+    request (the reviewed one, unless it knows better), and `criteria` are the acceptance criteria the
+    passing review answered. `backup` is the checked backup a migration that may reach production needs (GA-015).
+    Returns {ok, goal, problems, ...} with the
+    approving review it stands on. Anything that can't be read is a problem, never a pass, and sets
+    `unreadable`. It judges the authority alone: the review, its gates and the required checks are the
+    callers' own, as in every other lane."""
+    return _judged(_goal_authority, "the goal's approval", repo, name, pr, get, owner, heads, criteria, backup)
+
+
+def _judged(judge, what, repo, name, pr, get, owner, heads, criteria, backup):
+    out = {"ok": False, "goal": None, "problems": [], **({"backup": backup} if backup else {})}
+    try:
+        judge(out, repo, name, pr, get, owner, heads or {repo["head"]}, criteria, backup)
+    except (Exception, SystemExit) as e:
+        out["unreadable"] = True
+        out["problems"].append(f"{what} couldn't be read: {type(e).__name__}: {e}")
+    out["ok"] = not out["problems"]
+    return out
+
+
+# --- GA-015: the Release Owner's request for a piece of work covers merging it --------------------
+
+NEEDS_BACKUP = "take a backup, check it with `check_ledger.py run`, and pass that run's id in --backup-check"
+ASK_GATE = Path(__file__).resolve().parents[2] / "council" / "scripts" / "ask_gate.py"
+
+
+def _gate():
+    spec = importlib.util.spec_from_file_location("ask_gate", ASK_GATE)
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    return gate
+
+
+def approval_log():
+    log = _gate().gate_log()
+    if not log or not Path(log).is_file():
+        raise Refused("there's no approval log here; set GSTACK_GATE_LOG to Projects/_gate-log/gate-decisions.jsonl")
+    return Path(log)
+
+
+def on_record(scope):
+    """The Release Owner's standing line for `scope` in the private approval log, as where to find it: never
+    its words, which a pull request or a handoff may publish. None when there's no line or a later one stops it."""
+    try:
+        hit = _gate().approval(scope, str(approval_log()), strict=True)
+    except ValueError as e:
+        raise Refused(str(e))
+    return {"scope": scope, "line": hit["line"], "said_at": hit.get("requested_at")} if hit else None
+
+
+def request_authority(repo, name, pr, get, owner, heads=None, criteria=(), backup=None, ran=False):
+    """GA-015: goal_authority's question for a pull request that isn't a goal's: does the Release Owner's
+    request for the work, on record for this pull request, cover merging it into main? The same answer shape,
+    with `request` naming the line it stands on. `ran` says the check ledger holds a passing run at the head, for
+    a repository whose tests don't run on GitHub."""
+    judge = functools.partial(_request_authority, ran=ran)
+    return _judged(judge, "the request for this work", repo, name, pr, get, owner, heads, criteria, backup)
+
+
+def _request_authority(out, repo, name, pr, get, owner, heads, criteria, backup, ran):
+    bad = out["problems"].append
+    base = pr.get("base") or {}
+    if base.get("ref") != "main":
+        return bad(f"it goes into {base.get('ref')}, not main")
+
+    def need(path):
+        got = get(path)
+        if got is None:
+            raise Refused(f"GitHub has no {path}")
+        return got
+    if not _pull_request(bad, name, pr, need, owner, heads):
+        return
+    scope = f"{base['repo']['full_name']}#{pr['number']}"
+    out["request"] = on_record(scope)
+    if not out["request"]:
+        bad(f"no request for this work is on record. If the Release Owner asked for it, record their words with "
+            f"`ask_gate.py approve --scope {scope}`; if they didn't, ask")
+    fork, tip, entries = _range(bad, repo, pr, "a request for the work")
+    if _opened(bad, repo, fork, tip, entries, criteria) and not backup:
+        said = (re.sub(r"^\s*[-*]\s+", "", ln) for ln in (ge.at(repo["path"], fork, "DESIGN.md") or "").splitlines())
+        live = production_on_main(name, get)
+        if live or not any(PRODUCTION_LINE.match(ln) for ln in said):
+            bad((f"GitHub records a deployment of main to {live}" if live else
+                 "DESIGN.md on main doesn't say `production: no production deployment, database, ...`")
+                + f", so a migration may reach production: {NEEDS_BACKUP}")
+    if pr.get("merged") is not True:                     # judged before the merge; afterwards the handoff has the answer
+        got = need(f"repos/{name}/commits/{tip}/check-runs?per_page=100")
+        runs = got["check_runs"]
+        if got.get("total_count", len(runs)) > len(runs):
+            raise Refused(f"{tip[:12]} has more check runs than one page")
+        waiting = sorted({r["name"] for r in runs if r.get("status") != "completed"})
+        failed = sorted({r["name"] for r in runs if r.get("status") == "completed" and r.get("conclusion") not in ("success", "neutral", "skipped")})
+        if failed:
+            bad(f"checks failed at the head: {', '.join(failed)}")
+        if waiting:
+            bad(f"checks are still running at the head: {', '.join(waiting)}; run release again when they finish")
+        if not ran and not any(r.get("conclusion") == "success" for r in runs):
+            bad("no check has passed at the head on GitHub or in the check ledger; run the tests there with `check_ledger.py run`")
+
+
+def _goal_authority(out, repo, name, pr, get, owner, heads, criteria, backup):
+    bad = out["problems"].append
+    head, base = pr.get("head") or {}, pr.get("base") or {}
+    ref = str(head.get("ref") or "")
+    goal_id = ref[len("goal/"):] if ref.startswith("goal/") else ""
+    if not ge.GOAL_ID.match(goal_id) or base.get("ref") != "main":
+        return bad(f"{ref or 'the pull request'} into {base.get('ref')} isn't a goal branch into main")
+    out["goal"] = goal_id
+
+    def need(path):                                      # a 404 where GitHub must have an answer is unread, not empty
+        got = get(path)
+        if got is None:
+            raise Refused(f"GitHub has no {path}")
+        return got
+    get = gb.believed(get, name)
+    if not _pull_request(bad, name, pr, need, owner, heads):
+        return
+    fork, tip, entries = _range(bad, repo, pr, "a goal's approval")
+
+    adding = gb._adding_pr(goal_id, name, get)
+    if adding is None:
+        return bad(f"no merged pull request into main adds goals/{goal_id}/, so there is no approval")
+    record, errors = gb.verify(goal_id, adding, name, get)
+    for e in errors:
+        bad(e)
+    out.update(approval_pr=record.get("approval_pr") or adding, approval_review=record.get("review_id"),
+               approval_head=record.get("approval_head") or record.get("head"))
+
+    def approved(f):                                     # at the approved head, which can't change after verify read it
+        text = gb._decode(need(f"repos/{name}/contents/goals/{goal_id}/{f}?ref={record['head']}"))
+        if not text.strip():
+            raise Refused(f"goals/{goal_id}/{f} came back empty")
+        return text
+    brief, plan = approved("GOAL.md"), approved("PLAN.md")
+    names = {e["name"] for e in need(f"repos/{name}/contents/goals?ref=main")}
+    if get(f"repos/{name}/contents/goals/{goal_id}/HALT?ref=main") is not None:
+        bad(f"goals/{goal_id}/HALT is on main")
+    m = re.match(r"^(.+)-([1-9][0-9]*)$", goal_id)
+    stem, n = (m.group(1), int(m.group(2))) if m and int(m.group(2)) > 1 else (goal_id, 1)
+    later = sorted(x for x in names if re.fullmatch(re.escape(stem) + r"-[1-9][0-9]*", x) and int(x.rsplit("-", 1)[1]) > n)
+    if later:
+        bad(f"a later version of this goal is approved: {', '.join(later)}")
+    if gb.base_branch(brief) != "main":
+        bad(f"the goal's base branch is {gb.base_branch(brief)}, not main")
+    for line in plan_holds(plan):
+        bad(f"the approved plan keeps this merge for the Release Owner: {line[:200]!r}")
+
+    allowed = [g.strip("`") for g in gb.bullet_lines("Allowed paths", gb.sections(brief).get("Allowed paths", ""), [])]
+    allowed += [f"goal-runs/{goal_id}/{f}" for f in ("RESULT.md", "holdout.py")]   # what finalize adds (GO-003.7, GO-002.8)
+    outside = sorted({f for f, _, _ in entries if not any(ge.path_in(g, f) for g in allowed)})
+    if outside:
+        bad(f"outside the goal's Allowed paths: {', '.join(outside[:5])}" + (f" and {len(outside) - 5} more" if len(outside) > 5 else ""))
+
+    if _opened(bad, repo, fork, tip, entries, criteria):
+        live = production_on_main(name, get)
+        if not production_untouched(brief):
+            if not backup:
+                bad("the brief's Non-goals don't say `production: no production deployment, database, ...`, so a migration "
+                    f"may reach production: {NEEDS_BACKUP}")
+        elif live:                                       # the brief promised otherwise, and a backup doesn't change what he approved
+            bad(f"GitHub records a deployment of main to {live}, so a migration may reach production, which the approved brief rules out")
+
+    deleted = sorted({f for f, effects, _ in entries if "deletes_tracked_file" in effects})
+    if deleted:
+        named = deletes_named(plan)
+        merged = need(f"repos/{name}/pulls/{adding}")["merge_commit_sha"]
+        made = {}
+        for f in deleted:
+            if not any(ge.path_in(g, f) for g in named) and not _goals_own(repo["path"], name, goal_id, f, merged, fork, get, made):
+                bad(f"it deletes {f}, which this goal didn't create and its PLAN.md doesn't name on a `Deletes:` line")
+
+
+def _goals_own(path, name, goal_id, f, approved_at, fork, get, made):
+    """Whether this goal put `f` on main: it wasn't there when the goal was approved, and every commit
+    of main that touched it since came in through merged pull requests from goal/<id> alone. `made`
+    caches the answer for each commit."""
+    ge.git(path, "merge-base", "--is-ancestor", approved_at, fork)       # raises when main's history isn't here
+    if ge.at(path, approved_at, f) is not None:
+        return False
+    commits = ge.git(path, "log", "--first-parent", "--format=%H", f"{approved_at}..{fork}", "--", f).split()
+    for c in commits:
+        if c not in made:
+            into = [p["head"] for p in get(f"repos/{name}/commits/{c}/pulls") or []
+                    if p.get("merged_at") and (p.get("base") or {}).get("ref") == "main"]
+            made[c] = bool(into) and all(h.get("ref") == f"goal/{goal_id}" and
+                                         str((h.get("repo") or {}).get("full_name")).casefold() == name.casefold() for h in into)
+    return bool(commits) and all(made[c] for c in commits)
+
+
+def production_on_main(name, get):
+    """The environment, when GitHub records a deployment to a Production environment of a commit main
+    holds; else None. It only contradicts a brief: an empty list proves nothing, because a host can
+    deploy without telling GitHub, so production_untouched is needed as well."""
+    deps, page = [], 1
+    while True:
+        got = get(f"repos/{name}/deployments?per_page=100&page={page}")
+        if not isinstance(got, list):
+            raise Refused(f"{name}'s deployments can't be read")
+        deps += got
+        if len(got) < 100:
+            break
+        page += 1
+    seen = {}
+    for d in deps:
+        if str(d.get("environment") or "").lower().startswith("production"):
+            seen.setdefault(d["sha"], d["environment"])
+    for sha, env in seen.items():
+        status = (get(f"repos/{name}/compare/{sha}...main") or {}).get("status")
+        if status in ("ahead", "identical"):
+            return env
+        if status not in ("behind", "diverged"):         # no answer isn't "main doesn't hold it" (review F3)
+            raise Refused(f"GitHub doesn't say whether main holds {sha[:12]}, deployed to {env}")
+    return None
+
+
+def closed_lane_instructed(review, pr, comments, authority=None):
     """GA-011: the whole-goal review decided its lane over main..goal head, so a goal that carries a
     migration (or any closed path or effect) is closed here, where its items' closed lanes were
     deferred. It merges as the bot only on a merge-instruction the agent posted on this pull request,
     quoting the review's Release Owner and covering this pull request. `comments` is the pull
     request's issue comments as GitHub has them; None means they couldn't be read. Returns the
-    problem, or None when the lane isn't closed or an instruction covers it."""
+    problem, or None when the lane isn't closed or an instruction covers it. GA-014: the goal's own
+    approval is that instruction when `authority` (goal_authority's answer) is ok."""
     lane = (review.get("release_lane") or {}).get("lane")
-    if lane != "closed":
+    if lane != "closed" or (authority or {}).get("ok"):
         return None
     matched = "; ".join(m.get("effect") or m.get("path") or "?" for m in (review.get("release_lane") or {}).get("matched") or ())
     if comments is None:
@@ -234,18 +710,20 @@ def closed_lane_instructed(review, pr, comments):
                 and (c.get("user") or {}).get("login") == peer_review.AGENT_LOGIN):
             return None
     return (f"the goal's lane is closed ({matched}): it merges into main only on {review.get('release_owner')}'s "
-            f"merge-instruction on PR #{pr.get('number')} (GA-011)")
+            f"merge-instruction on PR #{pr.get('number')} (GA-011)"
+            + (f"; the goal's approval doesn't cover it: {'; '.join(authority['problems'])} (GA-014)" if authority else ""))
 
 
-def final_merge_allowed(relation, review, checks, pr, comments=None):
+def final_merge_allowed(relation, review, checks, pr, comments=None, authority=None):
     """GO-011.2: the goal pull request into main merges as the bot when release_relationship holds
     (recorded goal pull request, finalized head, whole-goal review pinned to the tested head without
     its holdout), the review is clean with coverage covered, and tests, goal-envelope, goal-tests and
     goal-holdout are green at that head for this pull request into main. GA-011: a closed lane also
-    needs the Release Owner's merge-instruction on the pull request."""
+    needs the goal's approval to cover it (GA-014), or the Release Owner's merge-instruction on the
+    pull request."""
     head = relation.get("finalized_head") or ""
     problems = list(relation.get("problems") or ())
-    closed = closed_lane_instructed(review, pr, comments)
+    closed = closed_lane_instructed(review, pr, comments, authority)
     if closed:
         problems.append(closed)
     problems += [m for ok, m in [

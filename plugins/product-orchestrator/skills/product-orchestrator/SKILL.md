@@ -133,7 +133,7 @@ Honor **progressive opt-in rigor**: tiny/reversible changes ignore the charter; 
 
 ## Invoking Council Deliberation
 
-When deliberation is needed, format the Council invocation with product-specific structure. Do not dispatch models yourself — trigger the `deliberation-engine` skill from the Council plugin, which handles the full pipeline (routing, parallel OpenRouter dispatch, peer review, synthesis).
+When deliberation is needed, format the Council invocation with product-specific structure. Do not dispatch models yourself — trigger the `deliberation-engine` skill from the Council plugin, which handles the full pipeline (routing, parallel AI Gateway dispatch, peer review, synthesis).
 
 ### Preparing the Council Call
 

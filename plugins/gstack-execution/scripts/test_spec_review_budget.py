@@ -596,6 +596,18 @@ class Budget(unittest.TestCase):
             self.assertEqual(code, 1, out)
             self.assertEqual(self.ledger.read_bytes(), before)
 
+    def test_budget_raise_stays_inside_the_months_limit(self):
+        """GA-015: the agent raises the ledger's own stop itself, and only the month's limit is the owner's."""
+        import test_goal_spend as tgs
+        self.init(50)
+        with mock.patch.dict(os.environ, tgs.standing(self.d / "Projects")):
+            for stop, month, ok in ((40, "10", False), (90, "870", False), (90, "100", True)):
+                with self.subTest((stop, month)):
+                    code, out = self.main("budget", "raise", "--stop-usd", stop, "--month-spent", month, "--ledger", self.ledger)
+                    self.assertEqual((code, self.read()["stop_usd"]), (0, 90) if ok else (1, 50), out)
+        code, out = self.main("budget", "raise", "--stop-usd", 99, "--ledger", self.ledger)
+        self.assertEqual(code, 1, out)
+
     def test_budget_init_refuses_nan_negative_and_infinite(self):
         for bad in ("nan", "-1", "inf", "-inf"):
             with self.subTest(stop=bad):

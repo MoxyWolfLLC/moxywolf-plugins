@@ -508,7 +508,7 @@ class Ledger(tgr.RunnerFixture):
         self.assertEqual(call["type"], "in_envelope_code")
         with self.assertRaisesRegex(gr.Refused, "api.known.com"):
             self.act("net.connect", "https://api.known.com/x")
-        self.assertEqual(self.act("net.connect", "openrouter.ai")["allowed"], "net.connect")   # a reviewer's host
+        self.assertEqual(self.act("net.connect", "ai-gateway.vercel.sh")["allowed"], "net.connect")   # a reviewer's host
         with self.assertRaisesRegex(gr.Refused, "api.anthropic.com"):
             self.act("net.connect", "api.anthropic.com")                                       # the builder's own vendor
 
@@ -516,7 +516,7 @@ class Ledger(tgr.RunnerFixture):
         self.start()
         self.act("review.send_code", "codex")
         self.act("external.model_call", "google/gemini-3.1-pro-preview")
-        for klass, res in (("review.send_code", "openrouter-claude"), ("external.model_call", "anthropic/claude-opus-5")):
+        for klass, res in (("review.send_code", "aigateway-claude"), ("external.model_call", "anthropic/claude-opus-5")):
             with self.subTest(res=res), self.assertRaisesRegex(gr.Refused, "Dorian's call"):
                 self.act(klass, res)
 

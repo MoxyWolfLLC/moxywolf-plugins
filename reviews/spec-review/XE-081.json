@@ -1,0 +1,80 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "588a688e190742be8ac96e60173daf56",
+  "doc": "DESIGN.md",
+  "item": "XE-081",
+  "scope_sha256": "83eb27cfac1b23b42557461a35ad8caf1b3d045daca83a01a2e20f1c0b7376fa",
+  "reviewed_at": "2026-12-23T18:42:09+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 4297,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 10716,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 10716,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 10716,
+      "cache_creation_input_tokens": 4337,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 4337,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 12807,
+      "output_tokens": 3073,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 545,
+      "cache_read_input_tokens": 15053,
+      "cache_creation_input_tokens": 207,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 207,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 25769,
+    "write": 15260
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-081.6",
+        "XE-081.7"
+      ],
+      "question": "Is the commit named in the manifest, and in `design evidence: <manifest path> at <commit>`, the commit the screenshots were captured at or the last interface change? Which one is it when later non-interface commits exist?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-081.3"
+      ],
+      "question": "Does 'names one kit for the product' mean the one kit the command introduces, or does it also cover kits the product already imports? The criterion keeps every imported kit and requires one `Kit:` line for each."
+    }
+  ]
+}

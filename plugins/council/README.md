@@ -6,27 +6,27 @@ Council gives any Cowork user access to structured multi-model deliberation. Ins
 
 The smart router learns which questions actually benefit from full deliberation. The autoresearch loop systematically improves deliberation prompts from your actual usage data. And starting in v0.6.0, the Obsidian vault integration means Council reads organizational context before deliberating and writes decision records back to the vault afterward. Verification becomes institutional knowledge.
 
-No backend required. Council dispatches directly to OpenRouter via its public API from within Cowork's bash sandbox.
+No backend required. Council dispatches directly to AI Gateway through its OpenAI-compatible API from within Cowork's bash sandbox.
 
 ## Setup
 
 1. Install the plugin in Cowork.
-2. Make sure the team-shared OpenRouter key file exists in the MoxyWolf Vault at
-   `_Shared Knowledge/Agents and Plugins/openrouter.env` with a single line:
+2. Make sure the team-shared AI Gateway key file exists in the MoxyWolf Vault at
+   `_Shared Knowledge/Agents and Plugins/aigateway.env` with a single line:
    ```
-   OPENROUTER_API_KEY=sk-or-v1-...
+   AI_GATEWAY_API_KEY=vck_...
    ```
    Ask Dorian if the placeholder is still in the file. The vault must be mounted
-   in your Cowork session. Council's `scripts/openrouter_key.py` auto-discovers
+   in your Cowork session. Council's `scripts/gateway_key.py` auto-discovers
    the file in either the Cowork bash sandbox mount or a native macOS Google
    Drive mount — no shell-rc edits required.
 3. Run `/deliberate` with any question.
 
 **Lookup order** when the dispatch script resolves the key:
 
-1. `OPENROUTER_API_KEY` env var, if you've exported it for the session.
-2. File at `$OPENROUTER_KEY_FILE`, if set.
-3. `$MOXYWOLF_VAULT/_Shared Knowledge/Agents and Plugins/openrouter.env`.
+1. `AI_GATEWAY_API_KEY` env var, if you've exported it for the session.
+2. File at `$AIGATEWAY_KEY_FILE`, then `$GSTACK_AIGATEWAY_ENV`, if set.
+3. `$MOXYWOLF_VAULT/_Shared Knowledge/Agents and Plugins/aigateway.env`.
 4. Cowork bash sandbox vault mount (`/sessions/*/mnt/MoxyWolf Vault/...`).
 5. macOS Google Drive vault mount (`~/Library/CloudStorage/GoogleDrive-*/Shared drives/MoxyWolf Shared Files/MoxyWolf Vault/...`).
 
@@ -36,7 +36,7 @@ tried.
 **Quick sanity check** from any bash call:
 
 ```bash
-python3 "${COUNCIL_PLUGIN}/scripts/openrouter_key.py" --where
+python3 "${COUNCIL_PLUGIN}/scripts/gateway_key.py" --where
 ```
 
 prints the source label and path the loader resolved.
@@ -77,7 +77,7 @@ prints the source label and path the loader resolved.
 
 ```
 /council-config show                              # View current settings
-/council-config set analyst meta-llama/llama-3.3-70b-instruct  # Swap a model
+/council-config set analyst meta/llama-3.3-70b  # Swap a model
 /council-config set router always_deliberate      # Change router mode
 /council-config rebuild-router                    # Manually rebuild routing rules
 /council-config reset-router                      # Clear routing rules (keep history)
@@ -127,7 +127,11 @@ A question card (`AskUserQuestion`) reaches Dorian only when it's his to answer 
 
 The `ask_gate` outcome is `{"chosen": {...}, "reversed": true|false}`: what was finally done, Dorian's pick when he reversed the council. `/session-end` writes `reversed: false` on the session's open lines and lists the decisions in the handoff. A card mixing reserved and routine questions is sent as two cards. Questions asked in prose follow the same test under the team rule `_shared-memory/feedback_questions_go_to_council.md`. `GSTACK_ASK_GATE=off` turns the gate off.
 
-**An approved goal covers its own reserved decisions (DC-004.10).** Inside a goal Dorian approved, the nine categories are the lead's call: it decides, the work goes on, and the end report lists each decision. The approval is a line in the shared gate log, `GitHub/Projects/_gate-log/gate-decisions.jsonl` (skill `council:lead`, decision `signed`, his words verbatim in `note`, the scope in `target`), written by `ask_gate.py approve --scope <id> --words "<his words>" --said-at <time>` through `record_decision.py`. Helpers check it themselves with `ask_gate.py approval --scope <id>` and cite its line id, the first 12 hex digits of the line's sha256. His last `council:lead` line for the scope decides: a later `stopped` line revokes the approval. A `reserved:` card with that scope in `metadata.scope` is refused as settled, citing the line, unless `metadata.stop` is `login` (his own GitHub login, his own act under another gate such as a `CODEOWNERS` approval, a rounds exception, a closed-lane merge or the transcript publish gate's confirmation, or a setting the agent can't change), `outside` (work outside the goal), `irreversible` (something irreversible past the goal) or `spend` (money past the spend stop). With no approval line, or no log (`GSTACK_GATE_LOG`, else the Drive folder, else `~/mnt/`), cards pass as before. Spend limits, release lanes and the other repo gates don't change. Known limit: the hook trusts the marker, so a routine card marked `reserved:` passes; the handoff's council list and `decider_council.py score --caller ask_gate` are where that shows. Test: `scripts/test_ask_gate.py`.
+**An approved goal covers its own reserved decisions (DC-004.10).** Inside a goal Dorian approved, the nine categories are the lead's call: it decides, the work goes on, and the end report lists each decision. The approval is a line in the shared gate log, `GitHub/Projects/_gate-log/gate-decisions.jsonl` (skill `council:lead`, decision `signed`, his words verbatim in `note`, the scope in `target`), written by `ask_gate.py approve --scope <id> --words "<his words>" --said-at <time>` through `record_decision.py`. Helpers check it themselves with `ask_gate.py approval --scope <id>` and cite its line id, the first 12 hex digits of the line's sha256. His last `council:lead` line for the scope decides: a later `stopped` line revokes the approval. A `reserved:` card with that scope in `metadata.scope` is refused as settled, citing the line, unless `metadata.stop` is `login` (his own GitHub login, his own act under another gate such as a `CODEOWNERS` approval, a merge with a review finding still open, a closed-lane merge or the transcript publish gate's confirmation, or a setting the agent can't change), `outside` (work outside the goal), `irreversible` (something irreversible past the goal) or `spend` (money past the spend stop). With no approval line, or no log (`GSTACK_GATE_LOG`, else the Drive folder, else `~/mnt/`), cards pass as before. Spend limits, release lanes and the other repo gates don't change. Known limit: the hook trusts the marker, so a routine card marked `reserved:` passes; the handoff's council list and `decider_council.py score --caller ask_gate` are where that shows. Test: `scripts/test_ask_gate.py`.
+
+**Questions in a reply (DC-009).** A `Stop` hook runs `ask_gate.py stop` when a turn ends. It reads the turn's last assistant message, and each question in it (a sentence ending in `?` outside code and quotes) needs a visible tag right after its `?`: `(reserved: <category>)` from the same list, or `(escalated: <line id>)` (`unrun` when `ask` couldn't run). A tag covers only the question it follows. A reply with an untagged question is held once, with the council steps a denied card gets; the second stop always goes through, and a broken gate lets the stop through. Inside an approved goal the prose check reads only the tags. `GSTACK_ASK_GATE=off` turns it off too.
+
+In a claude.ai Project the card is `request_decision`, or `ask_decision` in the project chat, and the same gate runs on it (DC-010). That card has no metadata field, so mark it at the end of the question text: `(reserved: <category>)` or `(escalated: <line id>)`. A question posted as a Project message needs the same tag: gstack-execution's rules hook refuses the post without it (XE-084).
 
 ## Lead mode (DC-005)
 
@@ -174,9 +178,9 @@ The router automatically reduces cost by routing simple queries to single models
 | Analyst | `openai/gpt-4o` | OpenAI |
 | Strategist | `anthropic/claude-sonnet-5` | Anthropic |
 | Challenger | `google/gemini-2.5-flash` | Google |
-| Synthesist | `x-ai/grok-4.3` | xAI |
+| Synthesist | `spacexai/grok-4.3` | xAI |
 
-Customize via `/council-config set analyst meta-llama/llama-3.3-70b-instruct` or any OpenRouter model ID. The router also learns which models perform best for different query categories and adjusts recommendations automatically.
+Customize via `/council-config set analyst meta/llama-3.3-70b` or any AI Gateway model ID. The router also learns which models perform best for different query categories and adjusts recommendations automatically.
 
 ## Router Modes
 
@@ -211,6 +215,13 @@ The store is found on the workspace or Google Drive mount, or given with `--stor
 
 ## Version History
 
+- **0.27.1**: GA-015. The reserved categories no longer cover creating a secret, a reviewed migration with a checked backup, spending inside the monthly limits, or a merge the owner's request for the work covers. Test: `scripts/test_ask_gate.py`.
+- **0.27.0**: XE-090. Council runs on Vercel's AI Gateway instead of OpenRouter, with no OpenRouter fallback. `openrouter_dispatch.py` and `openrouter_key.py` are now `gateway_dispatch.py` and `gateway_key.py`, the key is `AI_GATEWAY_API_KEY` from the vault's `aigateway.env`, and saved `x-ai/` and `meta-llama/` model names still resolve. `load-openrouter-key.sh` is gone. Tests: `scripts/test_gateway_dispatch.py`.
+- **0.26.1**: XE-085. The `spend` category is a purchase or a cost past a limit the owner set, never another review round. `release` covers a merge with a review finding still open in place of a rounds exception. Test: `scripts/test_ask_gate.py`.
+- **0.26.0**: XE-086. The ask gate also runs on the project chat's decision card (`mcp__hearthbot__ask_decision`). Test: `scripts/test_ask_gate.py`.
+- **0.25.1**: XE-084. The `release` category covers a merge only when no approved goal does. Test: `scripts/test_ask_gate.py`.
+- **0.25.0**: DC-010. The ask gate runs on a claude.ai Project's decision card (`mcp__hearthbot__request_decision`), which it never saw before. The card has no metadata, so its mark is `(reserved: <category>)` or `(escalated: <line id>)` at the end of the question. Test: `scripts/test_ask_gate.py`, fired through `hooks.json`.
+- **0.24.0**: DC-009. The ask gate reads a reply's prose questions: a `Stop` hook runs `ask_gate.py stop`, which holds a reply once when a question in it has no `(reserved: <category>)` or `(escalated: <line id>)` tag. Test: `scripts/test_ask_gate.py` (`StopGate`).
 - **0.23.0**: DC-004.10. An approved goal covers its own reserved decisions. `ask_gate.py approve` writes Dorian's approval of a scope as a `council:lead` line in the shared gate log (through `record_decision.py`), `ask_gate.py approval` reads it back with its line id, and a `reserved:` card inside a recorded scope is refused as settled unless `metadata.stop` names one of the four stops. `lead.md`'s brief carries the scope and line id; its report shape adds `Decided:` lines and keeps `Reserved:` for the stops.
 - **0.22.0**: DC-007. `/crew`, `scripts/crew_setup.sh` and the `mw-supervisor` and `mw-developer` CAO profiles: one build item on a local crew of up to five Claude Code workers, each in its own worktree. Test: `scripts/test_crew.py`.
 - **0.21.0**: DC-006. Every ledger open in `decider_council.py` goes through one helper, and a refused open (`EDEADLK` or `EIO`, the Cowork mount's DR-094) answers `ledger_unreadable`, exit 6, instead of a traceback. The ask gate's reason runs the council in the Mac's own shell first. Test: `scripts/test_dc006_ledger_mount.py`.

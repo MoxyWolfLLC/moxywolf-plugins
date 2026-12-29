@@ -16,7 +16,7 @@ Build a graphify knowledge graph over the directory at $1.
    - Copy in code files per the skill's *Corpus rules* (code extensions only; exclude `node_modules`, `.next`, `dist`, `.git`; strip `.md`/`.mdx`/images).
    - If the target is already a clean code-only directory, it may be used in place.
 
-4. **Run the protocol** from graphify-core: install check → key + OpenRouter backend (skip if `--keyless`) → Pass A (`extract --no-cluster`) → Pass B (`cluster-only` then `label --backend openrouter`; skip `label` if `--keyless`) → optional Pass C if `--with-docs`.
+4. **Run the protocol** from graphify-core: install check → key + AI Gateway backend (skip if `--keyless`) → Pass A (`extract --no-cluster`) → Pass B (`cluster-only` then `label --backend aigateway`; skip `label` if `--keyless`) → optional Pass C if `--with-docs`.
 
 5. **Verify** real community names landed (unless `--keyless`), per the skill's confirmation step.
 

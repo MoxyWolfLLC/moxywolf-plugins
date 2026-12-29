@@ -33,7 +33,7 @@ class GoldfishTests(unittest.TestCase):
             "changed_behavior": "f returns x+1", "exclusions": [],
             "tests": {"commands": [], "results": "", "environment": "test"}, "release_owner": "fixture-human",
             "data_use": {"owner": "fixture-human", "classification": "test", "allow_repository": True,
-                         "allow_history": True, "allowed_tools": ["codex", "claude"]},
+                         "allow_history": True, "allowed_tools": ["codex", "claude"], "no_fallback": "fixture"},
             "coverage": {"status": "checked", "criteria": [{"item": "FX-001", "criterion_no": 1, "declared": "fixture", "probability": 0.9}]},
             "model_selection": {"status": "checked", "mode": "shadow", "tier": "floor", "rule": "fixture"},
         }

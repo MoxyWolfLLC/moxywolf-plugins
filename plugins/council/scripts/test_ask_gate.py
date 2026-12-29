@@ -76,7 +76,7 @@ class AskGate(unittest.TestCase):
         reason = self.assertDenied(run(json.dumps(card())))
         self.assertIn("DC-004.10", reason)
         self.assertIn("approved goal", reason)
-        for stop in ("his own GitHub login", "outside the approved goal", "irreversible", "spend stop"):
+        for stop in ("his own GitHub login", "outside the approved goal", "irreversible", "a monthly limit he set"):
             self.assertIn(stop, reason)
         self.assertIn("ask_gate.py approval --scope", reason)
 
@@ -173,6 +173,18 @@ open(a.log, "a").write(json.dumps(row, ensure_ascii=False) + "\\n")
                 f.write(json.dumps(dict(row, decision="stopped", note="hold on")) + "\n")
             self.assertAllowed(run(json.dumps(inside), GSTACK_GATE_LOG=str(log)))
 
+    def test_a_later_line_that_cant_be_read_may_be_the_one_that_stops_it(self):   # GA-015
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "gate-decisions.jsonl"
+            signed = json.dumps({"skill": "council:lead", "approver": "Dorian Cougias", "target": "GO-099", "decision": "signed", "note": "go"}) + "\n"
+            inside = card("reserved:delete")
+            inside["tool_input"]["metadata"]["scope"] = "GO-099"
+            for damaged in ('{"skill": "council:lead", "decision": "sto\n', '"stopped"\n'):
+                log.write_text(signed + damaged)
+                self.assertAllowed(run(json.dumps(inside), GSTACK_GATE_LOG=str(log)))
+                log.write_text(damaged + signed + "\n")
+                self.assertDenied(run(json.dumps(inside), GSTACK_GATE_LOG=str(log)))
+
     def test_an_unknown_category_is_denied(self):
         self.assertDenied(run(json.dumps(card("reserved:convenience"))))
         self.assertDenied(run(json.dumps(card("reserved:"))))
@@ -200,15 +212,170 @@ open(a.log, "a").write(json.dumps(row, ensure_ascii=False) + "\\n")
         self.assertAllowed(run(json.dumps(card()), GSTACK_ASK_GATE="off"))
         self.assertDenied(run(json.dumps(card()), GSTACK_ASK_GATE="on"))
 
+    # DC-010: fired through hooks.json, as the harness does it, because the miss was the matcher and
+    # not the script: the script refused this card all along and nothing ever called it.
+    PROJECT_CARD = "mcp__hearthbot__request_decision"
+
+    def fire(self, question, card=PROJECT_CARD):
+        """Each PreToolUse command whose matcher names the project card tool, run on that card; the deny reasons."""
+        root = GATE.parent.parent
+        event = json.dumps({"hook_event_name": "PreToolUse", "tool_name": card, "tool_input": {
+            "question": question, "recommended": 0, "update_type": "needs_you",
+            "options": [{"label": "Flat", "consequence": "One folder."}, {"label": "Nested", "consequence": "Two."}]}})
+        env = {k: v for k, v in os.environ.items() if k not in ("GSTACK_ASK_GATE", "GSTACK_GATE_LOG")}
+        reasons = []
+        for entry in json.loads((root / "hooks" / "hooks.json").read_text())["hooks"]["PreToolUse"]:
+            if entry["matcher"] != "*" and card not in entry["matcher"].split("|"):
+                continue
+            for h in entry["hooks"]:
+                r = subprocess.run(h["command"], shell=True, input=event, capture_output=True, text=True,
+                                   env=dict(env, CLAUDE_PLUGIN_ROOT=str(root)), timeout=30)
+                if r.stdout.strip():
+                    reasons.append(self.assertDenied(r))
+        return reasons
+
+    def test_an_unmarked_project_card_is_denied_through_the_hook(self):
+        reasons = self.fire("Choose the file layout for the helper")
+        self.assertEqual(len(reasons), 1, "the project decision card reached him: no hook refused it")
+        self.assertIn("(reserved: <category>)", reasons[0])   # the card has no metadata field to mark
+
+    def test_the_project_chat_card_is_held_to_the_same_mark(self):   # XE-086
+        chat = "mcp__hearthbot__ask_decision"
+        self.assertEqual(len(self.fire("Choose the file layout for the helper", chat)), 1, "no hook refused the project chat's card")
+        self.assertEqual(self.fire("Approve the extra $20? (reserved: spend)", chat), [])
+
+    def test_a_marked_project_card_passes_through_the_hook(self):
+        for q in ("Approve the extra $20? (reserved: spend)", "Choose the layout (escalated: 1a2b3c)",
+                  "Choose the layout (escalated: unrun)  "):
+            with self.subTest(q):
+                self.assertEqual(self.fire(q), [])
+
+    def test_a_bad_or_misplaced_project_mark_is_denied(self):
+        for q in ("Choose the layout (reserved: layout)", "Choose the layout (escalated: )",
+                  "(reserved: spend) Choose the layout"):
+            with self.subTest(q):
+                self.assertEqual(len(self.fire(q)), 1)
+
     def test_the_hook_is_declared_on_the_card_tool(self):
         h = json.loads((GATE.parent.parent / "hooks" / "hooks.json").read_text())["hooks"]["PreToolUse"]
-        ask = [x for x in h if x["matcher"] == "AskUserQuestion"]  # DC-005.4: the lead gate sits beside it
+        ask = [x for x in h if "AskUserQuestion" in x["matcher"].split("|")]  # DC-005.4: the lead gate sits beside it
         self.assertEqual(len(ask), 1)
         self.assertIn("scripts/ask_gate.py", ask[0]["hooks"][0]["command"])
         # F3 (review dsecnrwx): the loader auto-loads hooks/hooks.json; declaring it logs a duplicate (README)
         m = json.loads((GATE.parent.parent / ".claude-plugin" / "plugin.json").read_text())
         self.assertNotIn("hooks", m)
 
+
+
+class StopGate(unittest.TestCase):
+    """DC-009.7: ask_gate.py stop, run as the Stop hook runs it, on transcripts in a temporary folder."""
+
+    def stop(self, text, active=False, transcript=True, stdin=None, **env):
+        d = Path(tempfile.mkdtemp())
+        t = d / "t.jsonl"
+        if transcript:
+            lines = [{"type": "user", "message": {"role": "user", "content": "go"}},
+                     {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "earlier?"}]}},
+                     {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "name": "Bash", "input": {}}]}},
+                     {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}]
+            t.write_text("\n".join(json.dumps(x) for x in lines) + "\n")
+        hook = {"hook_event_name": "Stop", "transcript_path": str(t), "stop_hook_active": active}
+        e = {k: v for k, v in os.environ.items() if k != "GSTACK_ASK_GATE"}
+        e.update(env)
+        return subprocess.run([sys.executable, str(GATE), "stop"], input=json.dumps(hook) if stdin is None else stdin,
+                              capture_output=True, text=True, env=e, timeout=30)
+
+    def passed(self, r):
+        self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
+
+    def held(self, r):
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("decider_council.py ask --caller ask_gate", out["reason"])
+        return out["reason"]
+
+    def test_an_untagged_question_is_held_and_quoted(self):
+        reason = self.held(self.stop("Done. Which layout do you want, flat or nested?"))
+        self.assertIn("Which layout do you want, flat or nested?", reason)
+        self.assertIn("(reserved: <category>)", reason)
+
+    def test_each_tag_form_passes(self):
+        for cat in RESERVED:
+            self.passed(self.stop(f"Should I merge #532? (reserved: {cat})"))
+        self.passed(self.stop("Flat or nested? (escalated: 5b09e5193c35)"))
+        self.passed(self.stop("Flat or nested? (escalated: unrun)"))
+        self.passed(self.stop("**Merge it?** (reserved: release)"))
+
+    def test_an_unknown_category_or_empty_id_is_held(self):
+        self.held(self.stop("Merge it? (reserved: whim)"))
+        self.held(self.stop("Merge it? (escalated: )"))
+
+    def test_a_tag_covers_only_the_question_it_follows(self):
+        reason = self.held(self.stop("Flat or nested? Merge it? (reserved: release)"))
+        self.assertIn("Flat or nested?", reason)
+        self.assertNotIn("Merge it?", reason)
+
+    def test_code_and_quotes_are_not_questions(self):
+        for text in ["Run this:\n```\nwhy?\n```\nDone.", "The flag is `--ask?` now.", "> Why are you asking me?\nNoted.",
+                     'He said "why are you asking me?" and I fixed it.', "He said \u201cwhy?\u201d so I fixed it.",
+                     "See https://example.com/a?b=1 for it."]:
+            self.passed(self.stop(text))
+
+    def test_no_question_passes(self):
+        self.passed(self.stop("Merged. Nothing else to do."))
+
+    def test_the_second_stop_always_passes(self):
+        self.passed(self.stop("Which layout?", active=True))
+
+    def test_the_switch_passes(self):
+        self.passed(self.stop("Which layout?", GSTACK_ASK_GATE="off"))
+
+    def test_a_broken_input_passes_loudly(self):
+        r = self.stop("x", stdin="not json")
+        self.passed(r)
+        self.assertIn("ask_gate", r.stderr)
+        r = self.stop("Which layout?", transcript=False)
+        self.passed(r)
+        self.assertIn("ask_gate", r.stderr)
+
+
+class StopGateReview(StopGate):
+    """DC-009 review 20261218-101137-60815d1-25pd78ho: F1/F8 adjacent tags, F2 multi-line quotes, F3 double
+    backticks, F4 the reason quotes the whole question."""
+
+    def test_an_adjacent_tag_is_read(self):
+        self.passed(self.stop("Merge it?(reserved: release)"))
+        self.held(self.stop("Merge it?(reserved: whim)"))
+        self.held(self.stop("Merge it?(escalated: )"))
+        self.held(self.stop("Why?(unrelated aside)"))
+
+    def test_a_quote_across_lines_is_not_a_question(self):
+        self.passed(self.stop('He said "Which layout?\nFlat or nested?" and I recorded it.'))
+        self.passed(self.stop("She wrote \u2018why now?\u2019 in the doc."))
+
+    def test_double_backtick_code_is_not_a_question(self):
+        self.passed(self.stop("The literal is ``why?`` today."))
+
+    def test_the_reason_quotes_the_whole_question(self):
+        reason = self.held(self.stop("Done.\n\nWhich layout should\nwe use?"))
+        self.assertIn("Which layout should we use?", reason)
+        reason = self.held(self.stop('Should I choose "flat" or "nested"?'))
+        self.assertIn('Should I choose "flat" or "nested"?', reason)
+
+
+class StopGateReview2(StopGate):
+    """DC-009 review round 2: F2 straight single quotes, F4 a question that starts with a quote or code."""
+
+    def test_straight_single_quotes_are_quotes_and_apostrophes_are_not(self):
+        self.passed(self.stop("She wrote 'why now?' in the doc."))
+        self.held(self.stop("It's done, isn't it?"))
+
+    def test_the_reason_keeps_a_leading_quote_or_code(self):
+        reason = self.held(self.stop('"Flat" or "nested"?'))
+        self.assertIn('"Flat" or "nested"?', reason)
+        reason = self.held(self.stop("`--fast` or `--full`?"))
+        self.assertIn("`--fast` or `--full`?", reason)
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,26 @@
+{
+  "source": "https://github.com/leadfeeder/leadfeeder-mcp-plugin",
+  "author": "Leadfeeder (Dealfront Group GmbH)",
+  "license": "Apache-2.0",
+  "commit": "cddf27f0771393b01a9a91335b8972e44f48cf45",
+  "map": {
+    "skills/a-getting-started": "a-getting-started",
+    "skills/add-to-pipeline": "add-to-pipeline",
+    "skills/daily-visitor-brief": "daily-visitor-brief",
+    "skills/find-my-buyer": "find-my-buyer",
+    "skills/outreach-companion": "outreach-companion",
+    "skills/visitor-company-brief": "visitor-company-brief",
+    "LICENSE": "LICENSE",
+    "NOTICE": "NOTICE"
+  },
+  "files": {
+    "LICENSE": "312bfbc62ff5cfdc41d2658c2df1369fe5c90f2d8a73f7d08e0b468d821268dd",
+    "NOTICE": "285c31b78cad51b0575f9cb896504cdef1c56567b6131a739ab7ce839376c8be",
+    "a-getting-started/SKILL.md": "dfa86c0b956626412170d9abd846abc5e0259d43a7ec88c2ee99c822f004fb83",
+    "add-to-pipeline/SKILL.md": "a83f76d1c47ad32ac1833b36756f313523faea31544d2c072acbe0e649013544",
+    "daily-visitor-brief/SKILL.md": "2de7826a60fb734bf09b1dd8c62e79870cbd3b85df27e2e87ac732654e708453",
+    "find-my-buyer/SKILL.md": "0d3148d92ab6724a8f4deac3d24da310ade91151cbca8e48ca94b5f00fa1ba7c",
+    "outreach-companion/SKILL.md": "d5175e18895b1476286dac9c27be2ad7d478cdeff714bebdc2fe226b246b4b76",
+    "visitor-company-brief/SKILL.md": "4f8c6bdbb42b42d109da609b701652840b400becd2de48e26ac7dbeb72814857"
+  }
+}

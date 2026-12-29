@@ -18,12 +18,10 @@ a floor AND a margin over the runner-up (XE-028); a near-tie is not a pick.
 Never fabricates. No key or no answer raises JevUnavailable and the caller falls
 back to the heuristic table, which is the behaviour that was there before.
 
-ponytail: one file, stdlib + curl. The key resolver mirrors openrouter_key.py's
-chain rather than inventing a second convention (DR-010).
+ponytail: stdlib + curl. The key comes from gateway_key.py's chain (DR-010).
 """
 from __future__ import annotations
 
-import glob
 import json
 import math
 import os
@@ -32,9 +30,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gateway_key import KeyNotFoundError, load_key  # noqa: E402
+
 ENDPOINT = os.environ.get("JEV_ENDPOINT", "https://ai-gateway.vercel.sh/v1/evaluate")
 MODEL = os.environ.get("JEV_MODEL", "typesafe-ai/jev")
-VAULT_REL = "_Shared Knowledge/Agents and Plugins/aigateway.env"
 
 CATEGORIES = {
     "architecture_decision": "Comparing designs, tradeoffs, migrations, or patterns.",
@@ -98,62 +98,12 @@ class JevUnavailable(RuntimeError):
     """No usable key, or the gateway did not answer. Caller falls back."""
 
 
-def _parse_env_file(path: Path) -> dict:
-    env = {}
-    for raw in path.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        k, _, v = line.partition("=")
-        k = k.strip()
-        if k.startswith("export "):
-            k = k[len("export "):].strip()
-        v = v.strip()
-        if len(v) > 1 and v[0] == v[-1] and v[0] in "\"'":
-            v = v[1:-1]
-        env[k] = v
-    return env
-
-
 def load_gateway_key(*, return_source: bool = False):
-    """AI_GATEWAY_API_KEY, resolved the way DR-010 resolves the OpenRouter key."""
-    direct = os.environ.get("AI_GATEWAY_API_KEY")
-    if direct:
-        return (direct, "AI_GATEWAY_API_KEY env var") if return_source else direct
-
-    candidates, tried = [], []
-    explicit = os.environ.get("AIGATEWAY_KEY_FILE")
-    if explicit:
-        candidates.append(("AIGATEWAY_KEY_FILE env var", Path(explicit)))
-    vault = os.environ.get("MOXYWOLF_VAULT")
-    if vault:
-        candidates.append(("MOXYWOLF_VAULT env var", Path(vault) / VAULT_REL))
-    patterns = [
-        ("Cowork bash sandbox mount", f"/sessions/*/mnt/MoxyWolf Vault/{VAULT_REL}"),
-        ("macOS Google Drive shared drive", str(
-            Path.home() / "Library" / "CloudStorage" / "GoogleDrive-*" / "Shared drives"
-            / "MoxyWolf Shared Files" / "MoxyWolf Vault" / VAULT_REL)),
-    ]
-    for label, pattern in patterns:
-        for m in sorted(glob.glob(pattern)):
-            candidates.append((label, Path(m)))
-
-    for label, path in candidates:
-        tried.append(f"  - {label}: {path}")
-        if not path.is_file():
-            continue
-        key = _parse_env_file(path).get("AI_GATEWAY_API_KEY")
-        if key:
-            src = f"{label} ({path})"
-            return (key, src) if return_source else key
-        tried.append("    (file exists but sets no AI_GATEWAY_API_KEY)")
-
-    raise JevUnavailable(
-        "AI_GATEWAY_API_KEY not found.\n\nSearched:\n"
-        "  - AI_GATEWAY_API_KEY env var (unset)\n"
-        + ("\n".join(tried) if tried else "  (no candidate paths)")
-        + f"\n\nFix: add AI_GATEWAY_API_KEY=vck_... to\n  MoxyWolf Vault/{VAULT_REL}"
-    )
+    """AI_GATEWAY_API_KEY through gateway_key.py, the one loader (DR-010, XE-090)."""
+    try:
+        return load_key(return_source=return_source)
+    except KeyNotFoundError as e:
+        raise JevUnavailable(str(e)) from None
 
 
 def _request_body(state, questions: dict) -> str:

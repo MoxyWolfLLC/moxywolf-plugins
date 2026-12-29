@@ -12,22 +12,22 @@ version: 0.7.0
 
 # Deliberation Engine
 
-Run a 3-stage multi-model deliberation pipeline against OpenRouter. Collect independent responses from multiple LLMs, have them peer-review each other anonymously, then synthesize a final consensus answer. All model calls happen via the bundled `scripts/openrouter_dispatch.py` helper, which fans out N HTTPS requests in parallel from the Cowork workspace bash sandbox.
+Run a 3-stage multi-model deliberation pipeline against AI Gateway. Collect independent responses from multiple LLMs, have them peer-review each other anonymously, then synthesize a final consensus answer. All model calls happen via the bundled `scripts/gateway_dispatch.py` helper, which fans out N HTTPS requests in parallel from the Cowork workspace bash sandbox.
 
 ## Prerequisites
 
-Requires a usable OpenRouter API key. The dispatch helper (`scripts/openrouter_dispatch.py`) resolves it through `scripts/openrouter_key.py`, which checks (1) the `OPENROUTER_API_KEY` env var, (2) `$OPENROUTER_KEY_FILE`, then (3) the team-shared file at `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/openrouter.env` — auto-discovered in either the Cowork bash sandbox vault mount or a native macOS Google Drive mount.
+Requires a usable AI Gateway API key. The dispatch helper (`scripts/gateway_dispatch.py`) resolves it through `scripts/gateway_key.py`, which checks (1) the `AI_GATEWAY_API_KEY` env var, (2) `$AIGATEWAY_KEY_FILE`, then (3) the team-shared file at `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env` — auto-discovered in either the Cowork bash sandbox vault mount or a native macOS Google Drive mount.
 
 Verify before first use:
 
 ```bash
-python3 "${COUNCIL_PLUGIN}/scripts/openrouter_key.py" --where
+python3 "${COUNCIL_PLUGIN}/scripts/gateway_key.py" --where
 ```
 
-This prints the source label and path the loader resolved (e.g. `Cowork bash sandbox mount (/sessions/.../MoxyWolf Vault/.../openrouter.env)`). If it instead prints an error listing every path it tried, halt and tell the user:
+This prints the source label and path the loader resolved (e.g. `Cowork bash sandbox mount (/sessions/.../MoxyWolf Vault/.../aigateway.env)`). If it instead prints an error listing every path it tried, halt and tell the user:
 
 - The MoxyWolf Vault is not mounted in this Cowork session — add it via Cowork → Folders, **or**
-- The vault key file is missing or still has the placeholder value — ask Dorian for the team-shared key and paste it into `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/openrouter.env` (single line: `OPENROUTER_API_KEY=sk-or-v1-...`).
+- The vault key file is missing or still has the placeholder value — ask Dorian for the team-shared key and paste it into `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env` (single line: `AI_GATEWAY_API_KEY=vck_...`).
 
 No 60-second timeout. The dispatch helper's default timeout is 180s per call, so models that need real reasoning time (DeepSeek R1, o1, Claude Opus extended thinking) are usable again.
 
@@ -52,7 +52,7 @@ User Query
           │
           ▼
 ┌─────────────────────────┐
-│ STAGE 1: COLLECT        │  4 parallel HTTPS calls via openrouter_dispatch.py
+│ STAGE 1: COLLECT        │  4 parallel HTTPS calls via gateway_dispatch.py
 │ Each model responds     │  Models get role-specific system prompts
 │ independently           │  + vault context block (if loaded)
 │                         │  See references/stage-prompts.md for prompts
@@ -142,7 +142,7 @@ Before entering the pipeline, call the smart-router skill to decide whether this
 When the router decides a single model is sufficient, bypass the full pipeline:
 
 1. Select the model from `routing_decision.recommended_models[0]`
-2. Call `OPENROUTER_CREATE_CHAT_COMPLETION` with the Strategist system prompt (or the role prompt matching the model's slot if it has one). **If vault context is loaded**, include the `[OPERATIONAL CONTEXT]` block in the system prompt.
+2. Dispatch one job through `scripts/gateway_dispatch.py` with the Strategist system prompt (or the role prompt matching the model's slot if it has one). **If vault context is loaded**, include the `[OPERATIONAL CONTEXT]` block in the system prompt.
 3. Present the response in a simplified format:
 
 ```
@@ -191,7 +191,7 @@ Map each model to its role slot:
 Build a jobs file with one entry per model. Each job has:
 
 - `id`: slot label, e.g. `"stage1-analyst"` (used as the output filename)
-- `model`: the OpenRouter model ID from the lineup (e.g., `openai/gpt-4o`)
+- `model`: the AI Gateway model ID from the lineup (e.g., `openai/gpt-4o`)
 - `messages`: array with a system message (role-specific prompt from `references/stage-prompts.md`, **plus the `[OPERATIONAL CONTEXT]` block if `vault_context_loaded: true`**) and a user message (the query, plus any context the user provided)
 - `temperature`: 0.7 (balanced creativity)
 - `max_tokens`: 2000
@@ -199,14 +199,14 @@ Build a jobs file with one entry per model. Each job has:
 Write the jobs array to `${WORKSPACE_OUTPUTS}/council-{session_id}/stage1-jobs.json`, then dispatch via the bundled helper:
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/openrouter_dispatch.py" \
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/gateway_dispatch.py" \
     --jobs "${WORKSPACE_OUTPUTS}/council-${SID}/stage1-jobs.json" \
     --out  "${WORKSPACE_OUTPUTS}/council-${SID}/stage1" \
     --timeout 180 \
     --max-workers 6
 ```
 
-The helper writes `stage1/{id}.json` for each job (containing the full OpenRouter response on `ok: true`, or an error message on `ok: false`) plus a `stage1/_summary.json` with per-job timing. Read each `{id}.json` to extract `response.choices[0].message.content`.
+The helper writes `stage1/{id}.json` for each job (containing the full AI Gateway response on `ok: true`, or an error message on `ok: false`) plus a `stage1/_summary.json` with per-job timing. Read each `{id}.json` to extract `response.choices[0].message.content`.
 
 Label them internally as Response A, B, C, D — strip all model identifiers before peer review.
 
@@ -238,7 +238,7 @@ The following perspectives were independently generated by other analysts. Use t
 Now provide your response:
 ```
 
-Write a new `stage1-round2-jobs.json` with the same 4 models but the enriched messages, then dispatch via `openrouter_dispatch.py` with `--out stage1-round2/`. The Round 2 responses replace the Round 1 responses for all downstream steps (peer review and synthesis operate on the enriched Round 2 output).
+Write a new `stage1-round2-jobs.json` with the same 4 models but the enriched messages, then dispatch via `gateway_dispatch.py` with `--out stage1-round2/`. The Round 2 responses replace the Round 1 responses for all downstream steps (peer review and synthesis operate on the enriched Round 2 output).
 
 This is the Mixture-of-Agents (MoA) pattern: each agent sees all previous layer outputs before producing its own. Research shows this yields stronger responses than independent generation, particularly for complex reasoning queries. Cost: adds 4 extra API calls (~$0.03-0.05).
 
@@ -269,7 +269,7 @@ Build 4 more jobs in `stage2-jobs.json`. Each job has:
 Dispatch in parallel:
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/openrouter_dispatch.py" \
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/gateway_dispatch.py" \
     --jobs "${WORKSPACE_OUTPUTS}/council-${SID}/stage2-jobs.json" \
     --out  "${WORKSPACE_OUTPUTS}/council-${SID}/stage2" \
     --timeout 180
@@ -299,7 +299,7 @@ Build a single-job `stage3-jobs.json` using the chairman model (highest-ranked f
 Set `max_tokens: 3000` in the job (synthesis needs room to be thorough), then dispatch via the same helper (it handles single jobs identically to batches):
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/openrouter_dispatch.py" \
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/gateway_dispatch.py" \
     --jobs "${WORKSPACE_OUTPUTS}/council-${SID}/stage3-jobs.json" \
     --out  "${WORKSPACE_OUTPUTS}/council-${SID}/stage3" \
     --timeout 240
@@ -357,7 +357,7 @@ After presenting results, log the deliberation outcome to persistent storage. Th
 - `confidence`: the confidence score from Step 5
 - `consensus_level`: derived from ranking spread — "strong" (std_dev < 0.5), "moderate" (0.5-1.0), "weak" (1.0-1.5), "split" (> 1.5)
 - `protocol_used`: "voting" or "consensus" from Step 3
-- `cost_usd`: sum of all API call costs (if available from OpenRouter response metadata, otherwise estimate from model-configs.md pricing)
+- `cost_usd`: sum of all API call costs (if available from AI Gateway response metadata, otherwise estimate from model-configs.md pricing)
 - `latency_ms`: wall-clock time from Step 2 start to Step 7 completion
 - `reviewer_rankings_raw`: the raw per-reviewer ranking arrays from Step 4 (used for self-preference detection)
 - `synthesis_text`: the chairman's Stage 3 output (for value-added computation — NOT stored)
@@ -449,7 +449,7 @@ Only runs if `vault_context_loaded: true` from Pre-Step A. This step writes the 
 
 - If a model call fails or times out, proceed with the remaining models. A deliberation with 3 models is still valuable. The dispatch helper writes one JSON per job — `{id}.json` with `ok: false` indicates a failed model; surface those errors in the output footer.
 - If fewer than 2 models respond in Stage 1, abort and tell the user which models failed (read `_summary.json` for the per-job picture).
-- If the OpenRouter key can't be resolved, the dispatch helper exits with code 2 and a stderr message listing every path it tried. Surface that to the user along with the two likely fixes (mount the MoxyWolf Vault, or paste the team-shared key into `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/openrouter.env`).
+- If the AI Gateway key can't be resolved, the dispatch helper exits with code 2 and a stderr message listing every path it tried. Surface that to the user along with the two likely fixes (mount the MoxyWolf Vault, or paste the team-shared key into `MoxyWolf Vault/_Shared Knowledge/Agents and Plugins/aigateway.env`).
 - If estimated cost exceeds `--budget`, warn the user before proceeding.
 - If vault is not accessible in Pre-Step A, proceed without vault context — log a note in the output footer.
 

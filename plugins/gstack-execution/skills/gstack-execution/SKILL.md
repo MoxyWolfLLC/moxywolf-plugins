@@ -29,7 +29,7 @@ Product Orchestrator is the board of directors. This plugin is the factory floor
 |---------|-------------|---------------------|
 | `/gstack-design-doc` | Create or refresh a repo's `DESIGN.md` as an editable artifact; on approval, written to the repo (canonical) and the project workspace's `06 – Engineering` (mirror), committed, pushed, verified, pulled back; asks for either directory if it is not mounted | Full — Artifact tool + git |
 | `/gstack-build` | **The coding loop.** Design doc first (`DESIGN.md`, canonical in the repo, mirrored to the project workspace), build one item against its acceptance criteria or amend the doc with approval first, feature branch → push → verify → pull back, `/gstack-peer-review` until clean, human release handoff, record merge before marking done | Full — git + the other tool's CLI for the review |
-| `/gstack-goal-new` | Draft a goal (GO-007): brief and plan by the agent, goal tests and holdout by the gpt family, the plain-English reading by the gemini family; opens the goal pull request for Dorian's approval | Git + `codex` CLI + OpenRouter |
+| `/gstack-goal-new` | Draft a goal (GO-007): brief and plan by the agent, goal tests and holdout by the gpt family, the plain-English reading by the gemini family; opens the goal pull request for Dorian's approval | Git + `codex` CLI + AI Gateway |
 | `/gstack-goal` | Run an approved goal (GO-003): each plan item through `/gstack-build` onto `goal/<id>`, then one goal pull request into `main` | Git + the other tool's CLI for the reviews |
 | `/gstack-usability` | Dorian's usability test of a merged goal (GO-011): a guided task sheet on the Preview, his answers triaged into small fixes or the next goal, Production asked once after he signs off | Artifact page with a shared store + the host's Preview |
 | `/gstack-review` | Pre-landing code review with structural checklist | Full — git + grep |
@@ -40,7 +40,7 @@ Product Orchestrator is the board of directors. This plugin is the factory floor
 | `/gstack-investigate` | Root cause debugging with hypothesis testing | Full — git + grep + read |
 | `/gstack-cso` | Security audit (OWASP + STRIDE + supply chain) | Full — grep + code analysis |
 | `/gstack-ship` | Test + review + PR creation pipeline | Partial — needs `gh` CLI for PR |
-| `/gstack-design` | Design system consultation and generation | Full — analysis + code gen |
+| `/gstack-design` | Interface design from a contract, one component kit and screenshots (XE-081) | Full — analysis + code gen |
 | `/gstack-qa` | Browser QA testing with bug fixing | Full — via Claude in Chrome |
 | `/gstack-browse` | Browser-based page verification and dogfooding | Full — via Claude in Chrome |
 
@@ -175,7 +175,7 @@ Adapted from gstack's communication philosophy:
 
 ## Who acts on GitHub, and who merges
 
-The agent acts on GitHub as the `moxywolf-agent` app, never under a person's login: `scripts/agent_token.py exec -- <command>` for git, `agent_token.py api` for REST (GA-005). Under DR-113 the agent merges on its own once a cross-vendor review passes at the exact head, the handoff is written and `tests` is green, and `record-release` records `agent_merge_autonomous`. A change to a `CODEOWNERS` path also waits for the Release Owner's approving review, which GitHub enforces. When the Release Owner tells the agent to merge, it first posts their words on the pull request (`peer_review.py merge-instruction`) and the record is `agent_merge_on_instruction`. Either way it merges through the pull request as the app, pinned to the reviewed head. The steps are in `/gstack-build` Step 6.
+The agent acts on GitHub as the `moxywolf-agent` app, never under a person's login: `scripts/agent_token.py exec -- <command>` for git, `agent_token.py api` for REST (GA-005). Under DR-113 the agent merges on its own once a cross-vendor review passes at the exact head, the handoff is written and `tests` is green, and `record-release` records `agent_merge_autonomous`. A change to a `CODEOWNERS` path also waits for the Release Owner's approving review, which GitHub enforces. The Release Owner's approval of a goal is the instruction to merge that goal's reviewed pull requests, migrations included (GA-014), and their request for any other piece of work covers merging it once it's on record (GA-015, `/gstack-build` Step 6), so don't ask for another: read `lane_in_force` in the handoff. When the Release Owner tells the agent to merge, it first posts their words on the pull request (`peer_review.py merge-instruction`) and the record is `agent_merge_on_instruction`. Either way it merges through the pull request as the app, pinned to the reviewed head. The steps are in `/gstack-build` Step 6.
 
 ## What This Plugin Does NOT Do
 

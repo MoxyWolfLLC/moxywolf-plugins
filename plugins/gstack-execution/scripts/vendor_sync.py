@@ -3,7 +3,8 @@
 
 gstack-execution carries two vendored folders, `pstack/` (Lauren Tan's pstack, MIT, through
 the backnotprop/pstack mirror) and `grill/` (Matt Pocock's grilling skill, MIT); the archify plugin
-carries a third, `plugins/archify/skills/` (tt-a1i/archify, Apache-2.0; XE-071). Each holds a
+carries a third, `plugins/archify/skills/` (tt-a1i/archify, Apache-2.0; XE-071); the leadfeeder plugin
+carries a fourth, `plugins/leadfeeder/skills/` (leadfeeder/leadfeeder-mcp-plugin, Apache-2.0; LF-001). Each holds a
 MANIFEST.json naming its source repository, the pinned commit, a map from source paths to
 folder paths, and the sha256 of every file it ships.
 
@@ -31,7 +32,8 @@ from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent
 FOLDERS = {"pstack": PLUGIN / "pstack", "grill": PLUGIN / "grill",
-           "archify": PLUGIN.parent / "archify" / "skills"}   # XE-071: name -> vendored folder
+           "archify": PLUGIN.parent / "archify" / "skills",   # XE-071: name -> vendored folder
+           "leadfeeder": PLUGIN.parent / "leadfeeder" / "skills"}   # LF-001
 OWN = {"MANIFEST.json", "README.md"}  # written by us, not copied from upstream
 
 
@@ -100,8 +102,9 @@ def broken_links(folder):
     bad = []
     for md in sorted(folder.rglob("*.md")):
         for target in re.findall(r"\]\(([^)#\s]+)", md.read_text(errors="replace")):
-            # XE-071: a URI of any scheme, an absolute path or an ellipsis is example syntax, not a file link
-            if re.match(r"[A-Za-z][\w+.-]*:", target) or target.startswith(("/", "#")) or target.strip(".\u2026") == "":
+            # XE-071: a URI of any scheme, an absolute path or an ellipsis is example syntax, not a file link;
+            # LF-001: so is a `{placeholder}` a template fills in
+            if re.match(r"[A-Za-z][\w+.-]*:", target) or target.startswith(("/", "#", "{")) or target.strip(".\u2026") == "":
                 continue
             if not (md.parent / target).exists():
                 bad.append(f"{md.relative_to(folder).as_posix()} -> {target}")

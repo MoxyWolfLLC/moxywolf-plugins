@@ -1,0 +1,122 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "09efd24bf5c14a268d50163e1b0ceb51",
+  "doc": "DESIGN.md",
+  "item": "XE-078",
+  "scope_sha256": "2c8155960347aca68f46c17975d94551b053eda3ddc5bb06ea82dca5c8faf287",
+  "reviewed_at": "2026-12-22T07:46:06+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 5237,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 10996,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 10996,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 10996,
+      "cache_creation_input_tokens": 5277,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 5277,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 13128,
+      "output_tokens": 3074,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 2143,
+      "cache_read_input_tokens": 16273,
+      "cache_creation_input_tokens": 782,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 782,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 27269,
+    "write": 17055
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "XE-078.7",
+        "XE-078 Clarifications",
+        "XE-078.4"
+      ],
+      "question": "Do the up-to-three backoff retries inside one `send` each count toward `limits.max_requests`, or only a later `send` of the same request? Criterion 4 says the intent to send is 'taken back' on a failed `codex queue`. The Clarifications say a re-send after a failed delivery 'counts'."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "XE-078.6"
+      ],
+      "question": "Session-file values are 'never written to a record', but a turn that fails the session-file check is 'recorded as invalid_response' with a reason. May that reason name the failed property (not read-only, network reachable, model below the floor)? If it may, the record exposes session-file-derived facts."
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "XE-078.6",
+        "XE-078 Clarifications",
+        "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
+      ],
+      "question": "`state.json` holds what Codex's session file says of each turn. Is it transcript-derived data under the constraint? If so, is it owner-only, and does it need the publish gate? The plan declares only the records folder as owner-only."
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "XE-078 Links introduced"
+      ],
+      "question": "The records folder is 'inside the goal's repository', 'durable', and 'readable by its owner only'. Are records committed to the repository or kept untracked? Which folder does the owner-only rule cover?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "XE-078.2",
+        "XE-078 Spec",
+        "XE-078.6"
+      ],
+      "question": "`kind: review` is an accepted request kind, but the Spec says the coordinator is 'not a reviewer' and the record says `independent_review: false`. What does a `review`-kind answer mean, and what may it be used for?"
+    },
+    {
+      "id": "A6",
+      "requirements": [
+        "XE-078.1",
+        "XE-078 Links introduced"
+      ],
+      "question": "A second `setup` keeps a stored thread that cannot be read. `state.json` is described as a thread id that a reader 'assumes' is live. Which status or flag stops a consumer treating an unreadable thread as live?"
+    },
+    {
+      "id": "A7",
+      "requirements": [
+        "XE-078.3",
+        "XE-078.6"
+      ],
+      "question": "When the Codex app runs the turn, the record's sandbox and network come from `setup`, not from that turn. How is the app-held turn's actual sandbox established, given that the session-file check stays local and is not recorded?"
+    }
+  ]
+}
