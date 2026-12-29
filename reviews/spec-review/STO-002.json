@@ -1,0 +1,64 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "c56035db01e24d20b1dbb623e14968d9",
+  "doc": "DESIGN.md",
+  "item": "STO-002",
+  "scope_sha256": "0d6a9fe4d149feeeda1d7d599665c4c11a587580821c1c4d6e7fc5671a79cb6d",
+  "reviewed_at": "2026-12-29T21:19:45+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 3612,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 10800,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 10800,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 10800,
+      "cache_creation_input_tokens": 3652,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 3652,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 12781,
+      "output_tokens": 3111,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 380,
+      "cache_read_input_tokens": 14452,
+      "cache_creation_input_tokens": 114,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 114,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 25252,
+    "write": 14566
+  },
+  "contradictions": [],
+  "ambiguities": []
+}
