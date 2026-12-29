@@ -5651,7 +5651,7 @@ Opened 2026-12-29 on Dorian's words (11:03 AM PT): "Implement STORIFY v0.2.0 as 
 
 ### STO-001 – STORIFY ships as a standalone storytelling plugin, with a story canvas app for Workshop and Audit
 
-**Status:** approved, not started.
+**Status:** planned. Approved, not started.
 
 **Spec:** A writer who wants the story and not the blog pipeline types one command, gives it an idea, a source document, a link, a product or a draft, and gets the requested kind of writing back. The method is six beats: Someone (the customer or hero and their mission), Tension, Obstacle, Risk, Intervention (guide, proof and journey) and Future You (the observable outcome and the higher purpose). The brand is normally the guide, not the hero. Three modes: Quick, the default, builds the canvas privately and returns clean copy after at most one essential question; Workshop shows the canvas, competing angles and evidence gaps and drafts after the author chooses; Audit assesses a draft and leaves it unchanged. It uses the author's existing voice guidance, keeps their facts, sources, approved wording, uncertainty and argument, and never invents a customer, an anecdote, a result or a capability. Current, pilot, planned and hypothetical outcomes stay apart. It never publishes, sends, calls a paid service or starts the 4D Blog Engine; a draft can enter 4D later through 4D's own entry point with every 4D gate intact. The plugin is the attached candidate brought to this repository's conventions, not a rewrite. Where the session has the story canvas tool, which STO-002's host supplies, Workshop and Audit also open a story canvas inside Claude as an MCP app; without the tool they show the same canvas as text in the chat. The canvas holds the six beats with an evidence label on each, the angles to choose from, the gaps, the draft and its DRAFT or HOLD status. The app has no model and makes no paid call; Claude writes in the chat. The teaching it draws on is Chris Hewitt's; the workflow, checks and app are MoxyWolf's independent adaptation and say so. Why: the first proposal folded story into 4D by reassigning half of its 100-point gate, which would have weakened 4D's checks and forced a blog workflow onto a one-paragraph ask.
 
@@ -5693,7 +5693,7 @@ Opened 2026-12-29 on Dorian's words (11:03 AM PT): "Implement STORIFY v0.2.0 as 
 
 ### STO-002 – One hosted server, moxywolf-mcp, serves every MoxyWolf MCP app
 
-**Status:** approved, not started. It is done when the follow-up change in criterion 6 merges, not at the first merge.
+**Status:** planned. Approved, not started. It is done when the follow-up change in criterion 6 merges, not at the first merge.
 
 **Spec:** Today one MCP app is hosted from this repository: the SEO research dashboard, on the Vercel project seo-research-mcp, which the org reaches through one connector (SEO-002). A second app would need a second project and a second connector, and so would every app after it. After this item one project, moxywolf-mcp, serves every MoxyWolf MCP app from one address: the SEO research dashboard, unchanged, and STORIFY's story canvas beside it. A person adds one connector once and each new app appears in it. The STIGViewer apps stay in STIGViewer's own server, since they belong to that product. Why: Dorian, 2026-12-29, after asking where each existing app runs: "change the name of seo-research-mcp to moxywolf-mcp and let's put storify there as well".
 
