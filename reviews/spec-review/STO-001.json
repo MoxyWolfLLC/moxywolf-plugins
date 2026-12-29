@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "293fe636c9384aa185fe17bcefa4b3d3",
+  "review_id": "0d70fe6a45644b3fbe41d5560385e954",
   "doc": "DESIGN.md",
   "item": "STO-001",
-  "scope_sha256": "72df3dd09f390e7ae9043caa346937047ea4815e5d34272b40f2af8f70a00df4",
-  "reviewed_at": "2026-12-29T21:18:45+00:00",
+  "scope_sha256": "ce18c2e7962381e822b40dd4990f6042f81451939995b8811435d240c658d1a8",
+  "reviewed_at": "2026-12-29T22:02:56+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 6732,
+      "output_tokens": 3669,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 13081,
+      "cache_creation_input_tokens": 13057,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 13081,
+        "ephemeral_5m_input_tokens": 13057,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 13081,
-      "cache_creation_input_tokens": 6772,
+      "cache_read_input_tokens": 13057,
+      "cache_creation_input_tokens": 3709,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 6772,
+        "ephemeral_5m_input_tokens": 3709,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 15416,
-      "output_tokens": 3463,
+      "input_tokens": 15338,
+      "output_tokens": 4059,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,60 +45,66 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1616,
-      "cache_read_input_tokens": 19853,
-      "cache_creation_input_tokens": 593,
+      "output_tokens": 1245,
+      "cache_read_input_tokens": 16766,
+      "cache_creation_input_tokens": 790,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 593,
+        "ephemeral_5m_input_tokens": 790,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 32934,
-    "write": 20446
+    "read": 29823,
+    "write": 17556
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "STO-001.16",
-        "The agent merges on a clean review, not on words"
+        "STO-001.12",
+        "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
       ],
-      "question": "Can a stop line in the goal's plan, carrying Dorian's words, remove GA-015's cover for this merge? The merge constraint lists GA-011, GA-014 and GA-015 and never names a plan-level reservation."
+      "question": "STO-001.12 says the public summary is not transcript-derived and needs no publish gate. Do per-run verdicts, one-line gap descriptions and SHA-256s of sections of the private record count as 'built from a session file'? If they do, the publish gate applies to the summary."
     },
     {
       "id": "A2",
       "requirements": [
-        "STO-001.12",
-        "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
+        "STO-001.12"
       ],
-      "question": "Does the public summary's hand-written one-line gap, or its per-section SHA-256, count as transcript-derived data? .12 says it needs no publish gate. If a gap line can paraphrase run output, who checks that it doesn't?"
+      "question": "The summary must carry no organization's or product's name, yet both records must name the client and model each run used. Are client and model names allowed in the summary, or are they described generically?"
     },
     {
       "id": "A3",
       "requirements": [
-        "STO-001.7",
         "STO-001.8",
-        "STO-001.11"
+        "STO-001.7"
       ],
-      "question": "An isError result returns 'no canvas' with a message naming the field. What does the host pass to the page for it (structuredContent, content text, or the `error` field)? Which of these does the error state read, and what 'tool's own output' is captured for it?"
+      "question": "The page shows the mode of the result it holds, Workshop or Audit. In the empty, building and error states there is no valid result, and a `quick` call returns `isError` with no canvas. What mode label, if any, do those states show?"
     },
     {
       "id": "A4",
       "requirements": [
-        "STO-001.8"
+        "STO-001.3",
+        "STO-001.9"
       ],
-      "question": "What mode label does the page show in the empty, building and error states, where no result and no mode exist?"
+      "question": "The `open_story_canvas` tool is classed `read-only`, and GOVERNANCE.md says nothing here writes to another system. The page sends `ui/update-model-context` to hand the writer's angle to Claude. Does that fit `read-only`, or does it need a different tier or a stated carve-out?"
     },
     {
       "id": "A5",
       "requirements": [
+        "STO-001.10"
+      ],
+      "question": "The dashboard declares 'a tint and an ink for teal, blue, gold and orange, and sand'. Does sand have a tint and an ink pair, or is it a single token? This decides which tokens the page must match."
+    },
+    {
+      "id": "A6",
+      "requirements": [
         "STO-001.11"
       ],
-      "question": "'Captured with no host' conflicts on its face with 'the tool-result message a host sends'. Is the message injected by the capture script, and does that count as 'no host'?"
+      "question": "Screenshots are 'captured with no host', but the states after building depend on 'the `ui/notifications/tool-result` message a host sends'. What posts that message in the capture, and does a harness-posted message count as the host's?"
     }
   ]
 }
