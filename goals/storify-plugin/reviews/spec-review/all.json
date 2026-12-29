@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "78689b14e69f45bda2bc672506b5df14",
+  "review_id": "981ae68bce7940a4ab39f3fe5f33c5f8",
   "doc": "PLAN.md",
   "item": null,
-  "scope_sha256": "342f115868a20671f1199c15cd071e06e693bad75d8a1b191e1e9d945448caf3",
-  "reviewed_at": "2026-12-29T23:08:49+00:00",
+  "scope_sha256": "d5990a5d4ceb38f8b0c7d69cb1c94be0050d85f6647455fc84448a777f60316e",
+  "reviewed_at": "2026-12-29T23:35:30+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 12090,
+      "output_tokens": 9528,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 10266,
+      "cache_creation_input_tokens": 10348,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 10266,
+        "ephemeral_5m_input_tokens": 10348,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,16 +23,16 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 10266,
-      "cache_creation_input_tokens": 12130,
+      "cache_read_input_tokens": 10348,
+      "cache_creation_input_tokens": 9568,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 12130,
+        "ephemeral_5m_input_tokens": 9568,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 13021,
+      "input_tokens": 12719,
       "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
@@ -45,52 +45,60 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1206,
-      "cache_read_input_tokens": 22396,
-      "cache_creation_input_tokens": 229,
+      "output_tokens": 1399,
+      "cache_read_input_tokens": 19916,
+      "cache_creation_input_tokens": 192,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 229,
+        "ephemeral_5m_input_tokens": 192,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 32662,
-    "write": 22625
+    "read": 30264,
+    "write": 20108
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "5. The acceptance records (command's --mode quick|workshop|audit argument)",
-        "1. The plugin folder (statements (a) to (g) of SKILL.md and commands/storify.md)"
+        "STO-001 item 2 bullet 4",
+        "STO-001 item 2 bullet 5"
       ],
-      "question": "Must commands/storify.md define and accept a `--mode quick|workshop|audit` argument? Item 5 chooses every mode with it, but item 1 doesn't list it among the seven statements. Item 1 also limits edits to the carried command file to what a line requires."
+      "question": "Inside one beat, is `text` or `evidence` checked first when both are invalid? What dotted path names an invalid nested field in `angles`, `gaps` or `audit.findings`?"
     },
     {
       "id": "A2",
       "requirements": [
-        "2. The story canvas module and page (invalid-call bullet: order of checks, beat with no text, missing or unknown evidence label)"
+        "STO-001 item 2 bullet 6",
+        "STO-001 item 2 bullet 3"
       ],
-      "question": "Within one beat, is `text` checked before `evidence` or the reverse? When both are missing, which dotted path is named (`beats.S.text` or `beats.S.evidence`)? What path is named for a beat with no `text`, which the plan doesn't list?"
+      "question": "Does an empty or whitespace-only `error` string in `structuredContent` count as 'holds error'? If it does, what does the error state show?"
     },
     {
       "id": "A3",
       "requirements": [
-        "2. The story canvas module and page (page-state bullet: audit before hold)",
-        "2. The story canvas module and page (call arguments: optional status and hold_reason)"
+        "STO-001 item 1 bullet 2",
+        "STO-001 item 5 bullet 1"
       ],
-      "question": "An audit-mode call may carry `status: hold` and a `hold_reason`, and the validator accepts it. The page shows only the audit state in that case. Must the hold and its reason still be visible, or must the call be rejected?"
+      "question": "Item 5 picks a mode with the command's `--mode quick|workshop|audit` argument. Does item 1 require `commands/storify.md` to accept `--mode`? The command file is carried from the candidate and changed only where a line requires it."
     },
     {
       "id": "A4",
       "requirements": [
-        "3. The host (apps.mjs exports apps and loadApps())",
-        "3. The host (duplicate tool name or resource URI makes loadApps() throw)"
+        "STO-001 item 5 bullet 2",
+        "STO-001 item 5 bullet 3"
       ],
-      "question": "Does loadApps() read the exported `apps` array at call time, so a test can add a duplicate entry? Or is the list fixed inside the module, which would leave the duplicate-throw line untestable in-process?"
+      "question": "The 'claim with no evidence' scenario needs an unsupported claim. A product fact with no document must be left out of the input. May the unsupported claim be a product fact, or must it be a non-product claim?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "STO-001 item 2 bullet 10"
+      ],
+      "question": "Screenshots are captured 'with the working tree clean', and the posting script is 'not committed'. Where do the script and the captured PNGs live during capture so the tree stays clean?"
     }
   ]
 }
