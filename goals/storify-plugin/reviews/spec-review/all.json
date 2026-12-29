@@ -1,27 +1,27 @@
 {
   "schema": "spec-review/3",
-  "review_id": "f6e3284d3d7b4af68fcc5f99e2d84b7c",
+  "review_id": "3bab1adac950442d85a2ef1b0030f12b",
   "doc": "PLAN.md",
   "item": null,
-  "scope_sha256": "cb6e2bddc729bacfceb72b1413e48fb61d77961529da561732c5bcffa3693253",
-  "reviewed_at": "2026-12-29T22:27:55+00:00",
+  "scope_sha256": "aa559b253a8fc640b0916292ef0e720b3697582febe2990d3b1659ccc5ce7a58",
+  "reviewed_at": "2026-12-29T22:31:10+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 9223,
+      "output_tokens": 7987,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 8903,
+      "cache_creation_input_tokens": 9858,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8903,
+        "ephemeral_5m_input_tokens": 9858,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 10512,
+      "input_tokens": 11467,
       "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
@@ -34,62 +34,44 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1803,
-      "cache_read_input_tokens": 8903,
-      "cache_creation_input_tokens": 9546,
+      "output_tokens": 2064,
+      "cache_read_input_tokens": 9858,
+      "cache_creation_input_tokens": 8015,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 9546,
+        "ephemeral_5m_input_tokens": 8015,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 8903,
-    "write": 18449
+    "read": 9858,
+    "write": 17873
   },
-  "contradictions": [
-    {
-      "id": "C1",
-      "requirements": [
-        "Item 5, bullet on docs/evidence/storify/acceptance-0.2.0.md (summary holds no organization's or product's name other than STORIFY and the client and model names)",
-        "Item 5, last bullet (the full record and both files under docs/evidence/storify/ each state that no 4D command ran)"
-      ],
-      "scope": "item",
-      "scenario": "The summary file must state that no 4D command ran. That needs the product name 4D, which the summary's name restriction bars. Nothing in the plan exempts it.",
-      "smallest_change": "Add 4D to the permitted names for the no-4D statement in the summary, or word that statement so it names no product."
-    }
-  ],
+  "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "Item 1, test_contract.py bullet (the candidate's ten checks and no others, exits 0)",
-        "Item 1, GOVERNANCE.md and plugin.json bullets (replaced file, rewritten manifest, methodology file not carried)"
+        "2 (colour token line)"
       ],
-      "question": "Do the candidate's ten checks still pass once GOVERNANCE.md is replaced, plugin.json is rewritten and the methodology file is dropped? If any would fail, which ones may be changed?"
+      "question": "The dashboard's listed tokens omit `--ink`, but the page must use `--ink` and may declare no other colour token. Does the dashboard declare `--ink`, and may the page declare it?"
     },
     {
       "id": "A2",
       "requirements": [
-        "Item 2, color-token bullet (only tokens that exist in dashboard.html; tint and ink tokens for teal, blue, gold, sand and orange; --ink only for text; no background with RGB all below 64)"
+        "2 (validation line, unknown tool)",
+        "3 (loadApps call, unknown name)"
       ],
-      "question": "Does dashboard.html declare a tint and ink token for every evidence label and status, DRAFT and HOLD included? What does the page do if one is missing?"
+      "question": "For an unknown tool name through `mcpResponse`, is the result the `isError` object that names the tool (item 2) or whatever seo-research's `callTool` does today (item 3)?"
     },
     {
       "id": "A3",
       "requirements": [
-        "Item 2, call input bullet (each beat has an evidence label)",
-        "Item 2, error bullet (only an unknown evidence label is an error)"
+        "2 (call arguments)",
+        "2 (page audit state)"
       ],
-      "question": "Is evidence required on each beat? If a beat has none, is the call valid, and what label does the page show?"
-    },
-    {
-      "id": "A4",
-      "requirements": [
-        "Item 5, installed-clients bullet (Claude Code marketplace added and plugin installed; Mac's installed marketplace and plugins unchanged afterwards)"
-      ],
-      "question": "How is the Claude Code run isolated or cleaned up so the Mac's own installed marketplace and plugins are as they were before the item started?"
+      "question": "`audit` is optional in the tool's arguments, but the audit page must show the source excerpt. What does the page show when `mode` is `audit` and `audit` is absent: an error, an empty excerpt, or the canvas?"
     }
   ]
 }
