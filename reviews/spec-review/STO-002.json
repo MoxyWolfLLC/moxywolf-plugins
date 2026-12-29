@@ -1,17 +1,17 @@
 {
   "schema": "spec-review/3",
-  "review_id": "c56035db01e24d20b1dbb623e14968d9",
+  "review_id": "296863e396354baf87d1b3b4ce66fb9e",
   "doc": "DESIGN.md",
   "item": "STO-002",
   "scope_sha256": "0d6a9fe4d149feeeda1d7d599665c4c11a587580821c1c4d6e7fc5671a79cb6d",
-  "reviewed_at": "2026-12-29T21:19:45+00:00",
+  "reviewed_at": "2026-12-29T22:04:17+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 3612,
+      "output_tokens": 4184,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 10800,
       "cache_creation": {
@@ -24,16 +24,16 @@
       "input_tokens": 4,
       "output_tokens": 26,
       "cache_read_input_tokens": 10800,
-      "cache_creation_input_tokens": 3652,
+      "cache_creation_input_tokens": 4224,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 3652,
+        "ephemeral_5m_input_tokens": 4224,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 12781,
-      "output_tokens": 3111,
+      "input_tokens": 13181,
+      "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,20 +45,45 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 380,
-      "cache_read_input_tokens": 14452,
-      "cache_creation_input_tokens": 114,
+      "output_tokens": 1431,
+      "cache_read_input_tokens": 15024,
+      "cache_creation_input_tokens": 287,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 114,
+        "ephemeral_5m_input_tokens": 287,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 25252,
-    "write": 14566
+    "read": 25824,
+    "write": 15311
   },
   "contradictions": [],
-  "ambiguities": []
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "STO-002 criterion 6",
+        "STO-002 criterion 7"
+      ],
+      "question": "Does a switch whose Workshop canvas call fails (recorded as a gap) still count as 'a switch that holds'? That decides whether the same-day follow-up change that removes the old entry point may proceed, and when the announcement is released."
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "STO-002 criterion 7",
+        "STO-002 criterion 2"
+      ],
+      "question": "Does the unedited check_deployed.py pass when tools/list also contains open_story_canvas? If it asserts an exact tool set or count, it fails on the host and the 'unedited' requirement can't be met."
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "STO-002 criterion 4",
+        "STO-002 criterion 6"
+      ],
+      "question": "The follow-up change deletes the old api/ entry point and vercel.json. Do any seo-research tests that passed on the base exercise them? If so, are they repointed to the host or removed, given criterion 4 allows no removed or weakened assertion?"
+    }
+  ]
 }
