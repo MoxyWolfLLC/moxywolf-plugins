@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "e037994585cf4774904bf39f2dc68f3a",
+  "review_id": "78689b14e69f45bda2bc672506b5df14",
   "doc": "PLAN.md",
   "item": null,
-  "scope_sha256": "89bbe30248fd42e95c0884cc98d56a97bb701b5fd077066e4738b0d73b5e792e",
-  "reviewed_at": "2026-12-29T22:33:18+00:00",
+  "scope_sha256": "342f115868a20671f1199c15cd071e06e693bad75d8a1b191e1e9d945448caf3",
+  "reviewed_at": "2026-12-29T23:08:49+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 9327,
+      "output_tokens": 12090,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 9874,
+      "cache_creation_input_tokens": 10266,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 9874,
+        "ephemeral_5m_input_tokens": 10266,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,16 +23,16 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 9874,
-      "cache_creation_input_tokens": 9367,
+      "cache_read_input_tokens": 10266,
+      "cache_creation_input_tokens": 12130,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 9367,
+        "ephemeral_5m_input_tokens": 12130,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 12257,
+      "input_tokens": 13021,
       "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
@@ -45,43 +45,52 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 815,
-      "cache_read_input_tokens": 19241,
-      "cache_creation_input_tokens": 54,
+      "output_tokens": 1206,
+      "cache_read_input_tokens": 22396,
+      "cache_creation_input_tokens": 229,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 54,
+        "ephemeral_5m_input_tokens": 229,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 29115,
-    "write": 19295
+    "read": 32662,
+    "write": 22625
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "2 (call validation order and error paths)"
+        "5. The acceptance records (command's --mode quick|workshop|audit argument)",
+        "1. The plugin folder (statements (a) to (g) of SKILL.md and commands/storify.md)"
       ],
-      "question": "Within a single beat, which field is checked first (text, evidence, note), and which dotted path is returned when a beat has both a missing text and an invalid evidence label? Is a missing beat distinct from a beat with no text?"
+      "question": "Must commands/storify.md define and accept a `--mode quick|workshop|audit` argument? Item 5 chooses every mode with it, but item 1 doesn't list it among the seven statements. Item 1 also limits edits to the carried command file to what a line requires."
     },
     {
       "id": "A2",
       "requirements": [
-        "2 (valid call structuredContent filtering)"
+        "2. The story canvas module and page (invalid-call bullet: order of checks, beat with no text, missing or unknown evidence label)"
       ],
-      "question": "Are unknown fields inside angles, gaps and audit kept or removed from structuredContent? The plan only states removal at the top level and inside each beat."
+      "question": "Within one beat, is `text` checked before `evidence` or the reverse? When both are missing, which dotted path is named (`beats.S.text` or `beats.S.evidence`)? What path is named for a beat with no `text`, which the plan doesn't list?"
     },
     {
       "id": "A3",
       "requirements": [
-        "3 (mcpResponse call through throwing store and runner)",
-        "3 (mcpResponse signature and meaning as in seo-research today)"
+        "2. The story canvas module and page (page-state bullet: audit before hold)",
+        "2. The story canvas module and page (call arguments: optional status and hold_reason)"
       ],
-      "question": "Does mcpResponse touch the store or runner for any tools/call before dispatch? If it does, open_story_canvas cannot pass the throwing-store test, so the plan must say mcpResponse leaves them unused for tools it doesn't own."
+      "question": "An audit-mode call may carry `status: hold` and a `hold_reason`, and the validator accepts it. The page shows only the audit state in that case. Must the hold and its reason still be visible, or must the call be rejected?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "3. The host (apps.mjs exports apps and loadApps())",
+        "3. The host (duplicate tool name or resource URI makes loadApps() throw)"
+      ],
+      "question": "Does loadApps() read the exported `apps` array at call time, so a test can add a duplicate entry? Or is the list fixed inside the module, which would leave the duplicate-throw line untestable in-process?"
     }
   ]
 }
