@@ -1,38 +1,27 @@
 {
   "schema": "spec-review/3",
-  "review_id": "988d934dc4d04bf482b9d1b3a122f5fb",
+  "review_id": "f6e3284d3d7b4af68fcc5f99e2d84b7c",
   "doc": "PLAN.md",
   "item": null,
-  "scope_sha256": "4d5968f5319296b4e5a719b1808dcd45c14a7aaa435df41420622f41b2c954ff",
-  "reviewed_at": "2026-12-29T22:08:12+00:00",
+  "scope_sha256": "cb6e2bddc729bacfceb72b1413e48fb61d77961529da561732c5bcffa3693253",
+  "reviewed_at": "2026-12-29T22:27:55+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 4472,
+      "output_tokens": 9223,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 5874,
+      "cache_creation_input_tokens": 8903,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 5874,
+        "ephemeral_5m_input_tokens": 8903,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 4,
-      "output_tokens": 26,
-      "cache_read_input_tokens": 5874,
-      "cache_creation_input_tokens": 4512,
-      "cache_creation": {
-        "ephemeral_5m_input_tokens": 4512,
-        "ephemeral_1h_input_tokens": 0
-      },
-      "type": "message"
-    },
-    {
-      "input_tokens": 8369,
+      "input_tokens": 10512,
       "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
@@ -45,48 +34,62 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 879,
-      "cache_read_input_tokens": 10386,
-      "cache_creation_input_tokens": 54,
+      "output_tokens": 1803,
+      "cache_read_input_tokens": 8903,
+      "cache_creation_input_tokens": 9546,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 54,
+        "ephemeral_5m_input_tokens": 9546,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 16260,
-    "write": 10440
+    "read": 8903,
+    "write": 18449
   },
   "contradictions": [
     {
       "id": "C1",
       "requirements": [
-        "Item 5 (docs/evidence/storify/acceptance-0.2.0.md: no organization's or product's name beyond STORIFY)",
-        "Item 5 (docs/evidence/storify/acceptance-0.2.0.md: names the client and model each run used)"
+        "Item 5, bullet on docs/evidence/storify/acceptance-0.2.0.md (summary holds no organization's or product's name other than STORIFY and the client and model names)",
+        "Item 5, last bullet (the full record and both files under docs/evidence/storify/ each state that no 4D command ran)"
       ],
       "scope": "item",
-      "scenario": "The hand-written acceptance record must name the client and the model for each run. Those are product names such as Claude Code, Cowork or a model name. The same record may name no product beyond STORIFY.",
-      "smallest_change": "Allow client and model names in that record as an explicit exception, or move them to installed-clients-0.2.0.md and have the acceptance record refer to runs by neutral run IDs."
+      "scenario": "The summary file must state that no 4D command ran. That needs the product name 4D, which the summary's name restriction bars. Nothing in the plan exempts it.",
+      "smallest_change": "Add 4D to the permitted names for the no-4D statement in the summary, or word that statement so it names no product."
     }
   ],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "Item 2 (every color token has the same name and value as in plugins/seo-research/server/dashboard.html, no other token)",
-        "Item 2 (no background color has red, green and blue all below 64)"
+        "Item 1, test_contract.py bullet (the candidate's ten checks and no others, exits 0)",
+        "Item 1, GOVERNANCE.md and plugin.json bullets (replaced file, rewritten manifest, methodology file not carried)"
       ],
-      "question": "If dashboard.html declares a dark background token (all channels below 64), the page must inherit it and also not use it as a background. Which rule wins, and which tokens may serve as backgrounds?"
+      "question": "Do the candidate's ten checks still pass once GOVERNANCE.md is replaced, plugin.json is rewritten and the methodology file is dropped? If any would fail, which ones may be changed?"
     },
     {
       "id": "A2",
       "requirements": [
-        "Item 1 (Audit doesn't rewrite unless separately asked)",
-        "Item 2 (a draft in audit mode returns isError: true)"
+        "Item 2, color-token bullet (only tokens that exist in dashboard.html; tint and ink tokens for teal, blue, gold, sand and orange; --ink only for text; no background with RGB all below 64)"
       ],
-      "question": "If the writer separately asks for a rewrite after an audit, where is the rewrite shown? Audit mode rejects a draft, so it can't go through open_story_canvas in audit mode. The plan doesn't say whether it appears as text or through a Workshop call."
+      "question": "Does dashboard.html declare a tint and ink token for every evidence label and status, DRAFT and HOLD included? What does the page do if one is missing?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "Item 2, call input bullet (each beat has an evidence label)",
+        "Item 2, error bullet (only an unknown evidence label is an error)"
+      ],
+      "question": "Is evidence required on each beat? If a beat has none, is the call valid, and what label does the page show?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "Item 5, installed-clients bullet (Claude Code marketplace added and plugin installed; Mac's installed marketplace and plugins unchanged afterwards)"
+      ],
+      "question": "How is the Claude Code run isolated or cleaned up so the Mac's own installed marketplace and plugins are as they were before the item started?"
     }
   ]
 }
