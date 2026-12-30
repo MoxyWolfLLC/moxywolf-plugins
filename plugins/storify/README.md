@@ -1,4 +1,4 @@
-# STORIFY | MoxyWolf storytelling command (0.2.0 candidate)
+# STORIFY | MoxyWolf storytelling command (0.2.0)
 
 **Story, not a production pipeline.**
 
@@ -8,7 +8,7 @@ Credit: the six-beat teaching is Chris Hewitt's. The workflow, the checks and th
 
 ## Usage
 
-The proposed standalone plugin is named `storify`, with `commands/storify.md`. The normal MoxyWolf plugin namespace would present `/storify:storify`; the short human-facing command name is STORIFY. Command exposure and aliases vary by client, and must be tested in the actual installed client before claiming a particular slash command works. The skill itself can also be used by asking "Storify this" in a session where it has been loaded.
+The STORIFY plugin is named `storify`, with `commands/storify.md`. The normal MoxyWolf plugin namespace would present `/storify:storify`; the short human-facing command name is STORIFY. Command exposure and aliases vary by client, and must be tested in the actual installed client before claiming a particular slash command works. The skill itself can also be used by asking "Storify this" in a session where it has been loaded.
 
 Examples:
 - `/storify:storify Turn this product description into a 90-second partner pitch.`
@@ -36,7 +36,7 @@ No background task, automatic publication, posting, git operation, account chang
 
 Run local checks with `python -m unittest discover -s tests -v` from this directory.
 
-Status: candidate package checked structurally; no installed-client or independent model-behavior test yet. Not added to the MoxyWolf marketplace or published.
+Status: the STORIFY plugin, version 0.2.0, is in the MoxyWolf marketplace. It isn't announced yet.
 
 ## User guide
 
@@ -74,6 +74,10 @@ It uses the voice guidance you already have and keeps your facts, sources, appro
 ### Taking a draft into 4D later
 
 STORIFY stops at the draft. If you want that draft to go through the blog pipeline, you run the 4D Blog Engine's own command, `/blog-start`, and give it the draft. Every 4D gate then applies as it would to any other draft. STORIFY never starts 4D for you.
+
+## One connector
+
+You don't add a connector for STORIFY. The story canvas and the SEO research dashboard come from one connector, the SEO Research connector your organization already has, once the shared host of STO-002 is switched on. That host runs on the Vercel project `seo-research-mcp`. Until the switch, the story canvas is shown as text in the chat, and the command works the same either way.
 
 ## Version history
 

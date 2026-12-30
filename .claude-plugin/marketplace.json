@@ -1118,6 +1118,25 @@
         "mcp-app",
         "dashboard"
       ]
+    },
+    {
+      "name": "storify",
+      "source": "./plugins/storify",
+      "description": "Standalone narrative-writing command inspired by Chris Hewitt's STORIFY framework. Turns a brief or draft into reader-centered, evidence-grounded narrative without the 4D Blog Engine pipeline. Drafts only; no publishing.",
+      "version": "0.2.0",
+      "author": {
+        "name": "MoxyWolf LLC"
+      },
+      "category": "content",
+      "keywords": [
+        "storytelling",
+        "writing",
+        "brand",
+        "narrative",
+        "pitch",
+        "story",
+        "STORIFY"
+      ]
     }
   ]
 }

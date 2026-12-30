@@ -55,6 +55,10 @@ One Supabase table, `public.seo_research_files` in the research-pipeline project
 - It doesn't match Ahrefs' backlink index. The numbers are good for trends and new or lost links.
 - It doesn't replace searchfit-seo's audits and strategy; it hands numbers to them.
 
+## One connector
+
+The SEO Research connector is the only one the organization needs for MoxyWolf's MCP apps. Once the shared host of STO-002 is switched on, this dashboard and STORIFY's story canvas both come from that one connector, the one the organization already has, served from the Vercel project `seo-research-mcp`. Until then the connector serves the dashboard alone, and the story canvas is shown as text in the chat.
+
 ## Version history
 
 - **0.5.0** (2026-12-29, STO-002): the dashboard is also served by the shared host in `mcp-host/`, which mounts it beside STORIFY's story canvas through the new `server/app.mjs`, and no tool changes its name, schema or behaviour.
