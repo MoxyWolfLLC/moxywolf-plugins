@@ -2,7 +2,7 @@
 
 Canonical home for every plugin authored by MoxyWolf LLC, plus a bundle of the standalone skills used across the team. Hosted as a Claude Code / Cowork marketplace at `github.com/MoxyWolfLLC/moxywolf-plugins`.
 
-Adding this marketplace on any Mac gives that machine all 57 plugins in one shot, with updates flowing from `main` whenever someone pushes a fix.
+Adding this marketplace on any Mac gives that machine all 58 plugins in one shot, with updates flowing from `main` whenever someone pushes a fix.
 
 ## Contents
 
@@ -34,9 +34,9 @@ Adding this marketplace on any Mac gives that machine all 57 plugins in one shot
 ```
 moxywolf-plugins/                       ← repo root (this is the marketplace root)
 ├── .claude-plugin/
-│   └── marketplace.json                ← catalog (57 plugins) — source of truth for versions
+│   └── marketplace.json                ← catalog (58 plugins) — source of truth for versions
 ├── README.md                            ← this file
-├── plugins/                             ← 56 MoxyWolf-owned plugins
+├── plugins/                             ← 57 MoxyWolf-owned plugins
 │   ├── 4d-blog-engine/             All commands prefixed /blog-* — init, voice, start, pillar, delegate, describe, discern, diligence, pipeline, publish, social, status — base doc → 4-phase pipeline → publication-ready blog with Release Owner Gate. Single front door for every MoxyWolf blog property (targets/ registry), hub-and-spoke: every post picks a target + pillar (new/existing); /blog-pillar manages pillars + linking maps; each pillar carries a why: belief statement (Sinek Golden Circle) that drafts open from and the Release Owner Celery-Tests. /blog-social is channel-aware (discovers your authorable LinkedIn channels via Chrome): on a Company/Showcase Page it produces an Article-led trio (Article → teaser Post w/ image → first comment linking back), personal stays Post + first-comment; plus Twitter (thread), Facebook (single post). /blog-publish can publish to the chosen channel via Chrome and nudge #general on Slack to reshare
 │   ├── academic-pipeline/          BibTeX → critiqued, publication-ready academic article
 │   ├── analytics/                  Read-only reporting, one command per source — /analytics:google-analytics (GA4 Data API, generic + Lens-Test campaign reports); built to add Clarity/Ahrefs/PostHog
@@ -87,6 +87,7 @@ moxywolf-plugins/                       ← repo root (this is the marketplace r
 │   ├── security/                   Security department agent: threat modeling, security architecture review, incident response, vulnerability management, access and identity
 │   ├── seo-research/               Topic-first SEO and audience research in place of Ahrefs, Semrush and SparkToro: seven skills (/topic-research, rank-watch, link-watch, competitor-gap, site-crawl, ai-answer-watch, audience-map) on Composio per-call data, every run priced first, $25 monthly cap, dated snapshots in the Projects repo, MCP-app dashboard
 │   ├── small-model/                Sends menial text work (first-pass shrinking, extraction, sorting) to small open models on the Vercel AI Gateway instead of Claude
+│   ├── storify/                    Standalone storytelling command (/storify:storify) on Chris Hewitt's six-beat STORIFY teaching: Quick, Workshop and Audit modes, a story canvas for Workshop and Audit, drafts only, no 4D Blog Engine pipeline
 │   ├── synergy-engine/             Topic-synergy outreach, 3 centers — author/content discovery (comment-first via Apify + Claude in Chrome) + citation center (bibliography -> OpenAlex/Apollo/Apify -> "we cited you" email + LinkedIn connect, with the send discipline); xlsx tracker + citation registry; human-gated, never auto-sends
 │   ├── team-kanban/                Jira (MOXY) team board from Obsidian/GDrive/Cal/Gmail/Slack — subtasks, issue links, slim #general digest
 │   ├── understand-anything/        Pointer to Understand-Anything (Egonex-AI, MIT) — multi-agent pipeline that turns a codebase into deep narrative documentation
@@ -108,7 +109,7 @@ The `moxywolf-skills` bundle contains: `moxywolf`, `voice-injection`, `stigviewe
    ```
    MoxyWolfLLC/moxywolf-plugins
    ```
-3. Click **Sync**. The 57 plugins appear in the marketplace list.
+3. Click **Sync**. The 58 plugins appear in the marketplace list.
 4. Install each one you want (or all of them — the easy path).
 
 ### From Claude Code CLI
@@ -127,7 +128,7 @@ for p in 4d-blog-engine academic-pipeline analytics archify asd-ste100 bibtex-bu
          obsidian-skills obsidian-update operations people pmo ponytail \
          product-orchestrator project-init rea research-pipeline \
          saas-frontend-designer saas-pricing-engine sales-department security \
-         seo-research small-model synergy-engine team-kanban understand-anything \
+         seo-research small-model storify synergy-engine team-kanban understand-anything \
          vault-code-learn vault-skills vtt-to-text moxywolf-skills; do
   claude plugin install "$p@moxywolf-plugins"
 done

@@ -345,6 +345,29 @@ def _check(repo, gid, head, holdout_file, base, run, goal_dir):
     return out
 
 
+def on_base(repo, brief, source, run=subprocess.run):
+    """GO-042: a sealed test's source against the goal's base as it is now, in the container its real run uses.
+    {"result", "detail"}, as `check` reports a holdout."""
+    name = gb.base_branch(brief)
+    git(repo, "fetch", "-q", "origin", name)
+    cand = Path(tempfile.mkdtemp(prefix="goal-cand-"))
+    trees = []
+    try:
+        git(repo, "worktree", "add", "--detach", str(cand), f"origin/{name}")
+        os.chmod(cand, 0o755)
+        deps = deps_for(cand)
+        trees = [gc.sanitized(PLUGINS), gc.sanitized(cand)]
+        r = run(with_memory(gc.holdout_cmd(*trees, deps)), input=source, capture_output=True, text=True, timeout=3600)
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"result": "did_not_report", "detail": (r.stderr or r.stdout)[-2000:]}
+    finally:
+        subprocess.run(["git", "-C", str(repo), "worktree", "remove", "--force", str(cand)], capture_output=True)
+        for t in trees:
+            shutil.rmtree(t, ignore_errors=True)
+
+
 def baseline(repo, gid, goal_dir, at=None):
     brief = Path(goal_dir, "GOAL.md")
     try:
