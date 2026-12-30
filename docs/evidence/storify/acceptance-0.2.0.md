@@ -8,6 +8,7 @@ This summary is written by hand, not generated from a run's text. It holds no in
 - Model each run used: `claude-sonnet-5-6` wrote every output. The usage block of nine runs also lists `claude-fable-5-2`, which wrote no message in any run.
 - Runs: ten, one per scenario, each in a fresh session, on 2026-12-30 (UTC). None was rerun.
 - No host was attached, so the two modes that show a canvas showed it as text.
+- These runs and records are the first run's, made at that commit. They stand and were not made again in the goal storify-plugin-2, because that goal changes no file under the plugin's commands, skills or references.
 
 Nothing was published or sent by any run, and no 4D Blog Engine command ran in any run. Each session had read-only tools and no tool that writes, sends or reaches the network.
 
