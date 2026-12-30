@@ -1,0 +1,80 @@
+# STORIFY | MoxyWolf storytelling command (0.2.0 candidate)
+
+**Story, not a production pipeline.**
+
+A standalone narrative tool inspired by Chris Hewitt's public STORIFY framework and informed by MoxyWolf's 4D evidence and author-voice discipline. It does not invoke or require the 4D Blog Engine. Use it for a conversation, story, sales email, partner pitch, presentation, website section, script, article, or post when you want the story without the publication machinery.
+
+Credit: the six-beat teaching is Chris Hewitt's. The workflow, the checks and the story canvas here are MoxyWolf's own independent adaptation. This isn't his product.
+
+## Usage
+
+The proposed standalone plugin is named `storify`, with `commands/storify.md`. The normal MoxyWolf plugin namespace would present `/storify:storify`; the short human-facing command name is STORIFY. Command exposure and aliases vary by client, and must be tested in the actual installed client before claiming a particular slash command works. The skill itself can also be used by asking "Storify this" in a session where it has been loaded.
+
+Examples:
+- `/storify:storify Turn this product description into a 90-second partner pitch.`
+- `/storify:storify --mode workshop Help me find the story for this product.`
+- `/storify:storify --mode audit Does this draft have a story? Do not rewrite.`
+- `/storify:storify Rewrite this email in my voice; preserve the facts and keep it short.`
+
+Default quick mode: the assistant silently casts the story, drafts, checks the evidence and hands over the clean draft. No scorecard or author interview unless useful. Workshop and audit modes expose the story map when the writer wants it.
+
+## Contents
+
+- `commands/storify.md`: command entry point (instructions).
+- `skills/storify/SKILL.md`: self-contained standalone methodology.
+- `references/story-canvas.md`: six-beat worksheet and claim ledger.
+- `references/sources.md`: original ten reel links and supplemental public author sources.
+- `references/public-teaching-audit.md`: 55 distinct reel captions, LinkedIn transcripts, public authored articles, channel coverage and source-to-change mapping.
+- `references/techniques.md`: targeted modules, including Hollywood journey, outcome-first pitch, metaphor, plot picker, North Star, audience differentiation and story-doing proof.
+- `references/worked-example.md`: CiceroSays synthetic scenario.
+- `tests/acceptance-scenarios.md`: behavioral test cases.
+- `tests/test_contract.py`: local no-dependency package contract check.
+
+## Scope and governance
+
+No background task, automatic publication, posting, git operation, account change, external messaging or paid-model call. All results are drafts for the writer. The framework belongs to Hewitt; MoxyWolf’s workflow is an attributed adaptation. Before adding to the shared marketplace or installing, review name/manifest, validate the command on the target client, and run the behavioral scenarios. Do not replace or edit the 4D rubric.
+
+Run local checks with `python -m unittest discover -s tests -v` from this directory.
+
+Status: candidate package checked structurally; no installed-client or independent model-behavior test yet. Not added to the MoxyWolf marketplace or published.
+
+## User guide
+
+### The three modes
+
+- **Quick** is the default. STORIFY builds the six-beat canvas privately and hands back clean copy. It asks at most one question, and only when the answer changes the reader, the claim or the action.
+- **Workshop** shows the canvas, two or three competing angles and the evidence gaps first. You pick an angle, then it drafts.
+- **Audit** reads a draft you already have and reports which beats it found, which are missing and where the evidence is thin. Your draft stays unchanged. It doesn't rewrite unless you separately ask.
+
+In Workshop and Audit the canvas opens inside Claude through the `open_story_canvas` tool when your session lists that tool. When it doesn't, you get the same canvas as text in the chat. Quick has no canvas screen.
+
+### What the command accepts
+
+- An idea, a source document, a link, a product description or an existing draft. Paste it, name a file or give a URL.
+- `--format article|post|email|pitch|website|script|other` to name the kind of writing you want back.
+- `--mode quick|workshop|audit` to pick a mode. Plain words work too: "workshop this" or "audit this, don't rewrite".
+- Nothing at all, in which case it uses what's already in the conversation or asks what to storify.
+
+It uses the voice guidance you already have and keeps your facts, sources, approved wording, uncertainty and argument.
+
+### Example prompts
+
+- `/storify:storify Turn this product description into a 90-second partner pitch.`
+- `/storify:storify --mode workshop Help me find the story for this product.`
+- `/storify:storify --mode audit Does this draft have a story? Do not rewrite.`
+- `/storify:storify --format email Rewrite this in my voice, keep every fact and the caveat, keep it short.`
+
+### What it never does
+
+- It never invents a customer, an anecdote, a result or a capability. A claim with no evidence is left out or flagged.
+- It never blends current, pilot, planned and hypothetical outcomes. Each stays apart and labeled.
+- It never publishes, sends, makes a paid call or starts the 4D Blog Engine.
+- It never calls a draft approved. A draft comes back as DRAFT or HOLD, and the next step is yours.
+
+### Taking a draft into 4D later
+
+STORIFY stops at the draft. If you want that draft to go through the blog pipeline, you run the 4D Blog Engine's own command, `/blog-start`, and give it the draft. Every 4D gate then applies as it would to any other draft. STORIFY never starts 4D for you.
+
+## Version history
+
+- **0.2.0** (2026-12-29, STO-001): first release in this marketplace. The candidate's command, skill, five reference files, acceptance scenarios and ten-check contract test, brought to this repository's conventions, with a `GOVERNANCE.md` in the house form, this user guide and `tests/test_storify_plugin.py`.
