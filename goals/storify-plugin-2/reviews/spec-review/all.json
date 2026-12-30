@@ -1,0 +1,115 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "f0779e021b504e02a75ed6de35972370",
+  "doc": "PLAN.md",
+  "item": null,
+  "scope_sha256": "49ad60ae8e66b838382a7547f72285d2c99d1b1fd409f26462cf772aec9a8fb3",
+  "reviewed_at": "2026-12-30T06:00:09+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 13083,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 11376,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 11376,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 11376,
+      "cache_creation_input_tokens": 13123,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 13123,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 14393,
+      "output_tokens": 4096,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1185,
+      "cache_read_input_tokens": 24499,
+      "cache_creation_input_tokens": 54,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 54,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 35875,
+    "write": 24553
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "item 1 (d) Audit doesn't rewrite unless separately asked",
+        "item 1 (a) canvas opens through open_story_canvas in Workshop and Audit",
+        "item 2 draft in audit mode returns isError"
+      ],
+      "question": "If an Audit is separately asked to rewrite, where does the rewrite go, given open_story_canvas refuses a draft in audit mode? Is it shown as text, or is the call made in workshop mode?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "item 3 seo-research moves from 0.4.0 to 0.5.0",
+        "item 3 every seo-research test that passes on the base still passes, no assertion removed or weakened"
+      ],
+      "question": "If a seo-research or repository test asserts version 0.4.0 or manifest and marketplace parity, may that assertion be updated for the bump?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "item 5 this goal changes no file under plugins/storify/commands/, skills/ or references/",
+        "item 1 carried files changed only where a line requires it (sources.md strings, seven statements)"
+      ],
+      "question": "Do the carried files already meet every item 1 line, so that no edit is needed? If any doesn't, do the first run's acceptance records still stand?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "item 2 fields are checked in the order mode, title, the beats from S to FY, then the optional fields",
+        "item 2 a beat with no text, a missing or unknown evidence label, an optional field of the wrong type"
+      ],
+      "question": "What is the order of checks inside one beat (text, evidence, note)? Which path is named when a beat has several invalid fields?"
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "item 1 the goal branch is goal/storify-plugin-2",
+        "item 5 every run is on the goal branch goal/storify-plugin",
+        "item 5 installed-clients installs made from the goal branch"
+      ],
+      "question": "Which branch do the installs and the full SHA in the summary refer to, and are the installed-clients installs redone in this goal or do they stand with the first run?"
+    },
+    {
+      "id": "A6",
+      "requirements": [
+        "item 4 STO-002 Status line says the host is merged",
+        "item 3 the merge is the goal's pull request merging into main"
+      ],
+      "question": "Is the Status sentence 'the host is merged' to be written on the goal branch before the merge, or only at the merge?"
+    }
+  ]
+}

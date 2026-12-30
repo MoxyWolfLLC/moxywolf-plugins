@@ -1,0 +1,159 @@
+# STORIFY plugin, story canvas and one host
+1. The plugin folder, from the candidate, to this repository's conventions (STO-001 criteria 1 to 6 and 15)
+   - before the item starts, read the section `### STO-001` of `DESIGN.md`, which holds the numbered criteria this plan cites
+   - this item builds criteria 1 to 6 and 15, and items 2 to 5 build the rest
+   - this repository's conventions are those `plugins/seo-research/` shows in its folder layout, its `GOVERNANCE.md` and its `README.md`
+   - the goal branch is `goal/storify-plugin-2` and its base is `origin/main` at the commit the branch was opened from
+   - the first act of this item merges the branch `goal/storify-plugin` at commit `182a0ee7028069cf36abdc457a455cc73bfffa96` into the goal branch, which carries the work of the first run of this goal
+   - every line of this plan that the carried work already meets needs no new change, and each item then changes only what its own lines still need
+   - on the base there is no `plugins/storify/` and no `mcp-host/`, and the carried commits add them
+   - in every item of this plan, a test may hold names, schemas and other values of the base or of the candidate as literals copied from them, and may check a module by calling it directly or through the host
+   - `plugins/storify/` holds `.claude-plugin/plugin.json` (name `storify`, version 0.2.0, the `author` object `{"name": "MoxyWolf LLC"}`, and the candidate's `description` and `keywords`), `commands/storify.md`, `skills/storify/SKILL.md`, `references/` with `sources.md`, `public-teaching-audit.md`, `story-canvas.md`, `techniques.md` and `worked-example.md`, and `tests/` with `acceptance-scenarios.md` and `test_contract.py`, each carried from the folder `storify/` in the candidate ZIP at `~/gstack-work/storify-candidate.zip` and changed only where a line below requires it, with the smallest edit that meets the line
+   - the ZIP's `README.md` is carried too and extended as its line below says
+   - the ZIP's `STORIFY-methodology.md` is not carried
+   - none of the ten checks reads `GOVERNANCE.md`, `README.md` or the methodology file, and a carried file keeps every string the ten checks look for
+   - `python3 plugins/storify/tests/test_contract.py`, run from the repository root, exits 0 and its last lines on stderr say `Ran 10 tests` and `OK`, and the same command with `-v` added also names each of the ten methods on stderr
+   - the file holds the candidate's ten checks and no others, the methods `test_manifest`, `test_command_and_skill`, `test_sources`, `test_ninth_reel_and_reframe`, `test_tenth_reel_movement`, `test_wider_archive_sources`, `test_operational_technique_pack`, `test_new_behavioral_fixtures`, `test_no_external_runtime_dependencies` and `test_scenarios_and_canvas` of its class `Contract`
+   - `plugins/gstack-execution/scripts/run_all_tests.py` finds every `test_*.py` under the repository by itself, is not edited, and exits 0 when it is run as `python3 plugins/gstack-execution/scripts/run_all_tests.py` from the repository root
+   - `plugins/storify/GOVERNANCE.md` replaces the candidate's file and has the form of `plugins/seo-research/GOVERNANCE.md`: the same five numbered conformance tests under the same names, each with one sentence on how STORIFY meets it, the same `Risk tiers:` line with its four tiers, and a table with exactly three rows: the `storify` command at `generate`, the `storify` skill at `generate`, the `open_story_canvas` tool at `read-only`
+   - `open_story_canvas` is the tool item 2 defines, and it is `read-only` because it returns what it is given and writes nothing
+   - the file says every output is a draft for the writer and that nothing here sends, publishes, spends or writes to another system
+   - `plugins/storify/README.md` credits Chris Hewitt, says the adaptation is MoxyWolf's own and not his product, has a user guide (the three modes, what the command accepts, example prompts, what it never does, and how a draft later enters 4D: the writer runs the 4D Blog Engine's own command `/blog-start` and gives it the draft) and a `## Version history` with one line in the form `plugins/seo-research/README.md` uses, for 0.2.0 and STO-001
+   - no file in the plugin states a 4D version number
+   - `SKILL.md` and `commands/storify.md` each state, in their own words, seven things: (a) in Workshop and Audit the canvas opens through `open_story_canvas` when the session lists that tool and is shown as text when it doesn't
+   - (b) Quick is the default and asks at most one question
+   - (c) Workshop shows the canvas, angles and gaps before it drafts
+   - (d) Audit doesn't rewrite unless separately asked
+   - (e) no invented customer, anecdote, result or capability
+   - (f) current, pilot, planned and hypothetical stay apart
+   - (g) no publishing, sending, paid call or 4D start
+   - `plugins/storify/tests/test_storify_plugin.py` is a `unittest` file like `test_contract.py`, with at least one test method for each check, every text match made with letter case ignored: the three rows of the table in `plugins/storify/GOVERNANCE.md` (the command row needs `plugins/storify/commands/storify.md` to exist, the skill row needs `plugins/storify/skills/storify/SKILL.md` to exist, the tool row needs the text `open_story_canvas` in both of those files)
+   - `SKILL.md`, `README.md` and `references/sources.md` each holding `Chris Hewitt` and a word that starts with `independent`
+   - and statements (a) to (g), each checked in both files by keywords the test lists for that statement, where the builder picks two or more keywords for a statement and a file passes when it holds every one
+   - it exits 0 when all hold, and otherwise exits non-zero with the failing test method's name on stderr, as `unittest` prints it
+   - `git diff origin/main...HEAD -- plugins/4d-blog-engine/`, run on the goal branch, prints nothing
+2. The story canvas module and page (STO-001 criteria 7 to 11)
+   - before the item starts, read criteria 7 to 11 of `### STO-001` in `DESIGN.md`
+   - each bullet below this one is one line of this item
+   - the page speaks MCP Apps the way `plugins/seo-research/server/dashboard.html` does: JSON-RPC 2.0 messages over `window.parent.postMessage`, a `ui/initialize` request first, then a `ui/notifications/initialized` notification, and the host's `ui/notifications/tool-input` and `ui/notifications/tool-result` notifications, whose `params` carry the tool's arguments and the tool's result
+   - `plugins/storify/app/canvas.mjs` has no import outside Node's standard library, makes no network call, writes no file and reads no environment variable
+   - it exports `tools` (an array with one definition, `open_story_canvas`, with `name`, `description` and `inputSchema`), `resources` (an array with one entry, with `uri` `ui://storify/canvas.html`, `mimeType` `text/html;profile=mcp-app`, and `text`, the text of `canvas.html`, read once from the file beside the module when the module loads) and `call(name, args)`
+   - `call("open_story_canvas", args)` takes `mode` (`workshop` or `audit`), `title` (text), and `beats`, an object keyed `S`, `T`, `O`, `R`, `I` and `FY`, each with a required `text`, which is text, an optional `note`, which is text when it is given, and a required `evidence` label from `current`, `pilot`, `planned`, `hypothetical` and `none`
+   - and optionally `angles`, `gaps`, `draft`, `status` (`draft` or `hold`), `hold_reason`, `audit` (the source excerpt and one finding per beat) and `error`
+   - `draft`, `hold_reason` and `error` are text
+   - `angles` is an array of objects, each with `id`, `title` and `pitch`, all text
+   - `gaps` is an array of text
+   - `audit` is an object with `excerpt`, text, and `findings`, an object keyed `S`, `T`, `O`, `R`, `I` and `FY` with one text finding each
+   - the tool's `inputSchema` gives these shapes and the page reads them
+   - a valid call returns an object with `structuredContent` equal to the input with every field the `inputSchema` doesn't name removed, at the top level, inside each beat, inside each angle and inside `audit`, and no default added, `content` holding one text item of one line, and `_meta.ui.resourceUri` equal to `ui://storify/canvas.html`
+   - a `mode` of `quick` or any other value outside the two, a `title` that is missing or not text, a missing or unknown evidence label, a missing beat, a beat with no `text`, a `status` outside its two values, an optional field of the wrong type, an audit call with no `audit`, or a `draft` in audit mode returns `isError: true`, `content` holding one text item that names the field by its dotted path (`mode`, `title`, `beats.T`, `beats.S.evidence`, `status`, `audit`, `draft`), and no `structuredContent`
+   - a `title` or a beat `text` that is an empty string or only white space counts as missing and is refused the same way
+   - the fields are checked in the order `mode`, `title`, the beats from `S` to `FY`, then the optional fields in the order the bullet above lists them, and the first invalid field is the one named
+   - an unknown tool name does the same and names the tool
+   - `plugins/storify/app/canvas.html` is one file with no outside script, style or font
+   - it shows seven states: empty, when it has received nothing
+   - building, after a `ui/notifications/tool-input` message and before a result
+   - canvas
+   - draft
+   - hold
+   - audit
+   - and error
+   - a result is error when the tool result's `isError` is true or its `structuredContent` holds `error`, and the page shows that `error` text, or the first text item of `content` when there is none
+   - an `error` that is present counts even when it is an empty string or only white space, and the page then shows the first text item of `content`, or one plain line saying that an error came with no message
+   - else audit when `mode` is `audit`
+   - else hold when `status` is `hold`
+   - else draft when `draft` is text with a character that is not white space
+   - else canvas
+   - the page shows the mode of the result it holds, Workshop or Audit, as a label, and no label in the empty, building and error states
+   - the word `quick`, in any letter case, does not occur in the page, and no button, link, select or input changes the mode
+   - in audit it shows the source excerpt and says the draft is unchanged
+   - it carries a credit line that names Chris Hewitt and a line that says nothing here publishes or sends
+   - each angle the page shows has a button
+   - pressing it sends the JSON-RPC request `ui/update-model-context` with `params.content` holding one text item that names the chosen angle and `params.structuredContent` holding the chosen angle, and on a result the page marks that angle as chosen, and on an error answer it shows the error's message beside the button
+   - the strings `ui/message` and `tools/call` do not occur in the page
+   - a color token is a CSS custom property whose value is a color
+   - every color token the page declares has the same name and value as in `plugins/seo-research/server/dashboard.html`, and it declares no other color token
+   - the dashboard declares `--teal-tint`, `--teal-ink`, `--blue-tint`, `--blue-ink`, `--gold-tint`, `--gold-ink`, `--orange-tint`, `--orange-ink`, `--sand` and `--ink`, and the evidence labels and statuses use them, with `--ink` as the text on sand: `current` teal, `pilot` blue, `planned` gold, `hypothetical` sand, `none` orange, DRAFT gold, HOLD orange
+   - `--ink` colors text only and is never a background
+   - no background color has red, green and blue all below 64 of 255
+   - no rule says `transition: all`
+   - motion stops under `prefers-reduced-motion`
+   - `plugins/storify/tests/test_canvas_app.py` is a `unittest` file that runs the module with Node and reads the page, with at least one test method for each line above this one
+   - the credit line is checked by the text `Chris Hewitt`, and the no-publish line by the words `publishes` and `sends`, and both checks ignore letter case
+   - it exits 0 when all hold, and otherwise exits non-zero with the failing test method's name on stderr
+   - `docs/evidence/design/STO-001/` holds one screenshot of each of the seven states at 390 and at 1440 pixels wide, named `<state>-390.png` and `<state>-1440.png`, and a `README.md` manifest in the form `plugins/gstack-execution/commands/gstack-design.md` gives, naming the full SHA of the commit that holds the page as captured
+   - they are captured in Chromium driven by a Playwright script, which may run headless since no client hosts the page, with the working tree clean, and committed afterwards in a commit that changes nothing else
+   - they are captured again in this goal after the page's last change, and the manifest says how they were captured
+   - the script that posts the messages is the builder's own and is not committed
+   - the page is opened from its file, empty is the page as opened, building is the page after a `ui/notifications/tool-input` message alone, and each other state is the page after a `ui/notifications/tool-result` message carrying the tool's own output for that state, each message posted to the page's window by the capture script
+   - a state that couldn't be reached is listed `not captured: <reason>`
+3. The host (STO-002 criteria 1 to 5, the part of 7 before the merge, and 9)
+   - before the item starts, read the section `### STO-002` of `DESIGN.md`, which holds the numbered criteria
+   - this item builds criteria 1 to 5 and 9, and from criterion 7 only its first sentence, the in-process tests
+   - the merge is the goal's pull request merging into `main`
+   - the base is `origin/main` at the commit the goal branch was opened from, and it is the reference for seo-research's tools, schemas and passing tests
+   - item 2 of this plan gives the shapes of `tools` and `resources`, the arguments of a valid call to `open_story_canvas` and what it returns, and is read with this item
+   - each bullet below this one is one line of this item
+   - what exists today, on the base, and does not change: there is no `mcp-host/` and no `plugins/storify/`
+   - `plugins/seo-research/server/api/mcp.mjs` exports `mcpResponse`, which returns an object with `status` and `json`, where `json` is the JSON-RPC answer, or `null` with status 202 when there is nothing to answer
+   - `plugins/seo-research/server/index.mjs` exports `TOOLS`, an array of eleven tools (`open_dashboard`, `get_snapshots`, `get_spend`, `log_spend`, `save_topic`, `save_site`, `run_topic_research`, `run_site_check`, `get_job`, `suggest_for_site` and `save_snapshot`), and `handle` and `callTool`
+   - the definition of `open_dashboard` carries `_meta.ui.resourceUri` equal to `ui://seo-research/dashboard`
+   - a `tools/call` for an unknown tool gets a result whose `isError` is true and whose one text item is `unknown tool <name>`
+   - `resources/read` for `ui://seo-research/dashboard` gets a result with one entry in `contents`, and any other URI gets the JSON-RPC error -32002
+   - run as `node plugins/seo-research/server/index.mjs`, it reads one JSON-RPC message a line on stdin and writes one answer a line on stdout
+   - what changes is only what the lines below say: the host's `mcpResponse` returns the same shape, lists twelve tools and reads a second resource
+   - `mcp-host/` holds `api/mcp.mjs`, `apps.mjs`, `vercel.json`, a `package.json` with no dependencies, and `tests/`
+   - `apps.mjs` exports `apps`, an array of two objects, each with a `name` and a `path` from the repository root: `seo-research` at `plugins/seo-research/server/app.mjs`, a new module, and `storify` at `plugins/storify/app/canvas.mjs`
+   - it also exports `loadApps()`, which imports each path and returns the joined `tools`, the joined `resources` and one `call(name, args, ctx)` that runs the tool in the app that owns it and, for a name no app owns, returns `isError: true` with one text item that names the tool
+   - each listed module exports `tools` and `resources`, arrays in the shapes item 2 gives, and `call(name, args, ctx)`, where `ctx` holds `store`, `runner` and `defer` and the story canvas module ignores it
+   - `plugins/seo-research/server/app.mjs` is a thin module of that shape over the code seo-research has, and no seo-research tool changes its name, schema or behaviour
+   - `mcp-host/api/mcp.mjs` exports `mcpResponse(body, store, runner = null, defer = null)` and `tokenOk(given, expected)` with the meaning they have in `plugins/seo-research/server/api/mcp.mjs` today, and a default handler `(req, res)` in the same style as that file's
+   - the token is `req.query.token`, which the rewrite of `/mcp/:token` fills, and the expected value is the environment variable `SEO_RESEARCH_TOKEN`
+   - a wrong or missing token gets status 404 for every request, before the body is read and before any tool is dispatched, `open_story_canvas` included
+   - `mcpResponse` answers `tools/list` with every tool seo-research answers on the base, each with the same name and input schema, plus `open_story_canvas`
+   - it answers `resources/read` for `ui://seo-research/dashboard` and `ui://storify/canvas.html`, each as `text/html;profile=mcp-app`
+   - two tools with one name, or two resources with one URI, make `loadApps()` throw an error whose message holds the `name` of both apps
+   - a call to `open_story_canvas` through `mcpResponse`, with the store and the runner replaced by objects that throw on any use, returns the result item 2 gives for a valid call
+   - `mcp-host/vercel.json` has the same rewrite of `/mcp/:token` that `plugins/seo-research/server/vercel.json` has, so the address keeps its form, and gives the function the same `maxDuration`
+   - how the two apps' modules and pages reach the function, by import or by `includeFiles`, is the builder's to choose
+   - `plugins/seo-research/server/vercel.json` and `plugins/seo-research/server/api/` stay as they are
+   - every seo-research test that passes on the base still passes when `python3 plugins/gstack-execution/scripts/run_all_tests.py` is run from the repository root, which also finds `mcp-host/tests/test_host.py` by itself, and a test may change an import path or a fixture path while no assertion is removed or weakened
+   - `mcp-host/tests/test_host.py` is a `unittest` file that loads `mcp-host/api/mcp.mjs` and `mcp-host/apps.mjs` in Node, with no server and no network, and has at least one test method for each line above that describes what `apps.mjs`, `loadApps()`, the listed modules, `mcpResponse`, `tokenOk` and the handler do
+   - it exits 0 when all hold, and otherwise exits non-zero with the failing test method's name on stderr
+   - `mcp-host/tests/check_host_deployed.py` reads `SEO_RESEARCH_URL` from the environment, an address of the form `https://<host>/mcp/<token>` as `plugins/seo-research/tests/check_deployed.py` reads it, prints neither it nor the token, shows `open_story_canvas` in `tools/list`, reads both resources, exits 0 when all hold and 1 otherwise with the failed step on stderr, and is not run by `run_all_tests.py`
+   - an answer of an unexpected shape, such as a `result` that is null, counts as a failed step: the script names that step on stderr, exits 1 and raises nothing
+   - seo-research moves from 0.4.0 to 0.5.0 in `plugins/seo-research/.claude-plugin/plugin.json` and in its entry in `.claude-plugin/marketplace.json`, and its README's `## Version history` gains a line for 0.5.0 and STO-002 at the top of its list, in the form of the lines there, saying in one sentence that the dashboard is also served by the shared host
+4. The marketplace entry and the READMEs (STO-001 criterion 14, STO-002 criterion 8 at the merge)
+   - criterion 14 of `### STO-001` and criterion 8 of `### STO-002` in `DESIGN.md` are read before the item starts
+   - this item builds criterion 14 except the move of the root `version` of `.claude-plugin/marketplace.json`, and the first sentence of criterion 8
+   - nothing here waits for another branch
+   - `.claude-plugin/marketplace.json`, edited as text, gains a `storify` entry as the last entry of `plugins`, with the fields seo-research's entry has: `name`, `source` `./plugins/storify`, `description` and `keywords` as in the plugin's `plugin.json`, `version` 0.2.0, the `author` object `{"name": "MoxyWolf LLC"}`, and `category` `content`
+   - the file's own root `version` is not changed by any item of this plan
+   - the repository `README.md` plugin tree gains one line for `storify/` in alphabetical place with a one-line description, every count of plugins in the file moves from 57 to 58, and the install list includes `storify` in alphabetical place
+   - `plugins/seo-research/README.md` and `plugins/storify/README.md` each gain a short section headed `## One connector`, placed above the version history, in each file's own words, that says the story canvas and the dashboard come from one connector, the SEO Research connector the organization already has, once the shared host of STO-002 is switched on, and that until then the story canvas is shown as text
+   - each names the Vercel project by its present name, written exactly `seo-research-mcp`
+   - `DESIGN.md` changes only in two Status lines: STO-001's reads `done on merge of the goal storify-plugin-2`, and STO-002's reads `building`, followed on the same line by one sentence that the host is merged and that the switch and the follow-up change of its criterion 6 are open
+5. The acceptance records (STO-001 criteria 12 and 13)
+   - criteria 12 and 13 of `### STO-001` in `DESIGN.md` are read before the item starts
+   - every run is of the command `plugins/storify/commands/storify.md` defines, on the goal branch `goal/storify-plugin` of `MoxyWolfLLC/moxywolf-plugins`, with no host, so Workshop and Audit show the canvas as text
+   - the runs and the records of the first run, made at commit `dd1505dc953eff4d409de1fefa1ebc4858c74888`, stand and are not made again, because this goal changes no file under `plugins/storify/commands/`, `plugins/storify/skills/` or `plugins/storify/references/`
+   - `docs/evidence/storify/acceptance-0.2.0.md` gains one line that says so and names this goal, and the private full record is not edited
+   - a mode is chosen with the command's `--mode quick|workshop|audit` argument
+   - a 4D command is any command under `plugins/4d-blog-engine/commands/`, and a run's own output shows whether one ran
+   - the full record is `MW Plugins/07 – QA & Compliance/storify/acceptance-0.2.0.md` in the private repository `MoxyWolfLLC/Projects`, the project workspace, with the en dash in the folder name as written
+   - it is written in a fresh clone of that repository, committed to `main` in one commit that holds only this file, and pushed as the `moxywolf-agent` app the way this repository's `AGENTS.md` gives for a push
+   - it has one `## ` section per scenario holding the input, the expected result, the actual output and a verdict of pass or gap
+   - the scenarios are Quick, Workshop, Audit (the input is saved as a file, and its SHA-256 before and after the audit run is shown equal), a link or source file as input, a claim with no evidence, an existing draft with a caveat, a direct technical answer, and three road tests: a homepage hero, a reseller email and an investor pitch
+   - the builder writes each input from `plugins/storify/tests/acceptance-scenarios.md`, whose Required result column gives the expected result, and takes each product fact from a document in the project workspace or in the MoxyWolf Vault, the two folders `plugins/project-init/scripts/drive_roots.py` prints, naming that document beside the fact in the full record
+   - a fact with no document, or one on which two documents disagree, is left out of the input
+   - the reseller email uses organization-level research signals only: it names no buyer, claims no verified purchase intent and states no rollout or setup time
+   - `docs/evidence/storify/acceptance-0.2.0.md`, on the goal branch of this repository, is written by the builder and not generated from a run's text, with one row per scenario: a neutral label that names the kind of scenario and nothing in it (`quick`, `road test: reseller email`), the verdict, the gap in one line or `none`, and the SHA-256 of that scenario's section in the full record
+   - the hash is taken with Python's `hashlib` over the UTF-8 bytes from the section's `## ` heading line up to, and not including, the next line that starts with `## `, or to the end of the file
+   - the record uses LF line endings, and a line of an input or output that starts with `## ` is written indented by four spaces
+   - this summary holds no input or output text and no organization's or product's name other than STORIFY, the 4D Blog Engine in its one statement that no 4D command ran, and the names of the client and the model each run used, which it states in a block above the table with the plugin version and the full SHA of the goal branch commit each run used
+   - `docs/evidence/storify/installed-clients-0.2.0.md` records, from installs made from the goal branch and not from `main`: for Claude Code, with the marketplace added from a checkout of the goal branch, whether the marketplace lists the plugin, whether it installs, the exact command name and any alias the client shows, and whether one invocation ran
+   - for Cowork, with a `.plugin` zip built from the goal branch's `plugins/storify/` and uploaded through the Claude desktop app on the Mac, as the repository `README.md` describes, and removed again after the invocation, the same four facts, with `listing: not applicable, installed by upload`
+   - for Codex it records `listing: not applicable`, `install: not applicable`, and whether one `codex exec` run in a checkout of the goal branch, told to follow `plugins/storify/commands/storify.md` on the Quick scenario's input, with no write access, returned one draft in the format that scenario's Required result names
+   - a client that wasn't exercised is listed `not exercised: <reason>` and is never described as passing
+   - a marketplace or plugin this item adds to Claude Code or to the desktop app is removed again after its invocation, and the record lists what was added and removed
+   - the full record and both files under `docs/evidence/storify/` each state that nothing was published or sent and that no 4D command ran
