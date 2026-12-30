@@ -12,6 +12,7 @@ import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 APP_MIME = "text/html;profile=mcp-app"
@@ -31,6 +32,12 @@ URL = os.environ.get("SEO_RESEARCH_URL")
 if not URL:
     fail("read the address", "SEO_RESEARCH_URL is not set")
 if not re.fullmatch(r"https://[^/\s]+/mcp/[^/\s]+", URL):
+    fail("read the address", "SEO_RESEARCH_URL is not of the form https://<host>/mcp/<token>")
+try:  # the form above lets a host through that can't be parsed, such as an unclosed bracket
+    HOST_OK = bool(urllib.parse.urlsplit(URL).hostname)
+except ValueError:
+    HOST_OK = False
+if not HOST_OK:
     fail("read the address", "SEO_RESEARCH_URL is not of the form https://<host>/mcp/<token>")
 
 
