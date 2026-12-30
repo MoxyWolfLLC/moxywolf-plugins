@@ -754,6 +754,21 @@ runpy.run_path(sys.argv[1], run_name="__main__")
                     for leak in ["s3cr3t-token-0123456789", "host.invalid"]:
                         self.assertNotIn(leak, run.stdout + run.stderr)
 
+    def test_deployed_check_names_the_address_step_for_a_host_it_cannot_parse(self):
+        # The address is checked before any call, so a host that can't be parsed fails the address step, not tools/list.
+        script = str(HOST / "tests" / "check_host_deployed.py")
+        for address in ["https://[broken/mcp/s3cr3t-token-0123456789", "https://[::1/mcp/s3cr3t-token-0123456789",
+                        "https://:443/mcp/s3cr3t-token-0123456789"]:
+            with self.subTest(address=address):
+                run = subprocess.run(["python3", script], capture_output=True, text=True, timeout=30,
+                                     env={"PATH": os.environ.get("PATH", ""), "SEO_RESEARCH_URL": address})
+                self.assertEqual(run.returncode, 1)
+                self.assertNotIn("Traceback", run.stdout + run.stderr)
+                lines = run.stderr.strip().splitlines()
+                self.assertEqual(len(lines), 1, run.stderr)
+                self.assertTrue(lines[0].startswith("FAIL read the address"), lines[0])
+                self.assertNotIn("s3cr3t-token-0123456789", run.stdout + run.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
