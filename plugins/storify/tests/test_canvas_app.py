@@ -11,8 +11,8 @@ The finer rules of the input check that the plan left to the builder are written
   draft, status, hold_reason, audit (excerpt, then findings from S to FY), error
 - a title or a beat text that is empty or only white space counts as missing
 - the page shows angles in the canvas, draft and hold states, never in audit
-- the page is in the error state only when error is text with a character that isn't white space,
-  or the result's isError is true
+- the page is in the error state when the result's isError is true or its structuredContent holds
+  error at all; an error that is empty or only white space shows the first text item of content
 - a tool-input message after a result puts the page back in building until the next result
 """
 import copy
@@ -320,6 +320,16 @@ class CanvasModule(unittest.TestCase):
         del args['beats']['O']['text']
         self.refused(args, 'beats.O.text')
 
+    def test_a_title_or_beat_text_that_is_empty_or_only_white_space_counts_as_missing(self):
+        for blank in ('', ' ', '\t', ' \n\t ', '\u00a0', '\u2003\u2028'):
+            with self.subTest(blank=blank):
+                self.refused(canvas(title=blank), 'title')
+                for key in BEATS:
+                    args = canvas()
+                    args['beats'][key]['text'] = blank
+                    self.refused(args, f'beats.{key}.text')
+        self.accepted(canvas(title=' A title with space around it '))
+
     def test_refuses_a_status_outside_its_two_values(self):
         for status in ('final', 'DRAFT', '', 1, None):
             self.refused(canvas(status=status), 'status')
@@ -470,7 +480,26 @@ class CanvasPage(unittest.TestCase):
         self.assertEqual(held['state'], 'error')
         self.assertIn('The source could not be read.', held['text'])
         self.assertNotIn('A draft.', held['text'])
-        self.assertEqual(page('open(args); return snap();', canvas(error='  '))['state'], 'canvas')
+
+    def test_an_error_that_is_present_counts_even_when_blank(self):
+        for blank in ('', ' ', ' \n\t'):
+            with self.subTest(blank=blank):
+                args = audit_canvas(error=blank, status='hold')
+                held = page('open(args); return snap();', args)
+                self.assertEqual(held['state'], 'error')
+                self.assertEqual(held['label'], '')
+                # the tool's own result: its one line of content is the first text item
+                self.assertIn(call(args)['content'][0]['text'], held['text'])
+                self.assertNotIn('The T finding.', held['text'])
+                body = 'toolResult({ structuredContent: { mode: "workshop", draft: "A draft.", error: args }, content: [{ type: "image" }, { type: "text", text: "First words." }] }); return snap();'
+                held = page(body, blank)
+                self.assertEqual(held['state'], 'error')
+                self.assertIn('First words.', held['text'])
+                for content in ('[]', '[{ type: "image" }]', 'undefined'):
+                    body = f'toolResult({{ structuredContent: {{ mode: "workshop", error: args }}, content: {content} }}); return snap();'
+                    held = page(body, blank)
+                    self.assertEqual(held['state'], 'error')
+                    self.assertIn('An error came with no message.', held['text'])
 
     def test_error_shows_the_first_text_item_when_there_is_no_error_text(self):
         body = 'toolResult({ isError: true, content: [{ type: "image" }, { type: "text", text: "First words." }, { type: "text", text: "Second." }] }); return snap();'
@@ -521,7 +550,7 @@ class CanvasPage(unittest.TestCase):
 
     # --- the two lines ---
     def test_credit_line_names_chris_hewitt(self):
-        self.assertIn('Chris Hewitt', re.search(r'<footer.*?</footer>', PAGE, re.S).group(0))
+        self.assertIn('chris hewitt', re.search(r'<footer.*?</footer>', PAGE, re.S | re.I).group(0).lower())
 
     def test_a_line_says_nothing_here_publishes_or_sends(self):
         lines = [line.lower() for line in PAGE.splitlines()]

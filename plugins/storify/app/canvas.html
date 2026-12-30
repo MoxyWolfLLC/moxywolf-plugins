@@ -87,18 +87,19 @@
   function stateOf(result, building) {
     if (!result) return building ? "building" : "empty";
     const canvas = result.structuredContent || {};
-    if (result.isError === true || shownText(canvas.error)) return "error";
+    // An `error` that is present counts, even when it is empty or only white space.
+    if (result.isError === true || canvas.error !== undefined) return "error";
     if (canvas.mode === "audit") return "audit";
     if (canvas.status === "hold") return "hold";
     if (shownText(canvas.draft)) return "draft";
     return "canvas";
   }
-  // The `error` text, or the first text item of `content` when there is none.
+  // The `error` text, or the first text item of `content` when there is none, or one plain line.
   function errorText(result) {
     const canvas = result.structuredContent || {};
     if (shownText(canvas.error)) return canvas.error;
     const item = (Array.isArray(result.content) ? result.content : []).find((c) => c && c.type === "text" && typeof c.text === "string");
-    return item ? item.text : "The story canvas tool returned an error.";
+    return item ? item.text : "An error came with no message.";
   }
   // No label in the empty, building and error states.
   function modeLabel(state, result) {
