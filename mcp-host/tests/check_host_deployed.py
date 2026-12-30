@@ -36,8 +36,8 @@ if not re.fullmatch(r"https://[^/\s]+/mcp/[^/\s]+", URL):
 
 def post(step, msg):
     """One JSON-RPC call. A failure names the step and the kind of error, never the address."""
-    req = urllib.request.Request(URL, json.dumps(msg).encode(), {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
     try:
+        req = urllib.request.Request(URL, json.dumps(msg).encode(), {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
         with urllib.request.urlopen(req, timeout=30) as r:
             return r.status, json.loads(r.read().decode() or "null")
     except urllib.error.HTTPError as e:
@@ -46,9 +46,16 @@ def post(step, msg):
         fail(step, f"no usable answer ({type(e).__name__})")
 
 
+def part(answer, *keys):
+    """answer[k1][k2]..., or None as soon as a level is not an object: any JSON shape is safe to ask."""
+    for key in keys:
+        answer = answer.get(key) if isinstance(answer, dict) else None
+    return answer
+
+
 step = "tools/list shows open_story_canvas"
 status, answer = post(step, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
-tools = (answer or {}).get("result", {}).get("tools") if isinstance(answer, dict) else None
+tools = part(answer, "result", "tools")
 if status != 200 or not isinstance(tools, list):
     fail(step, f"status {status}, no tool list")
 names = sorted(str(t.get("name")) for t in tools if isinstance(t, dict))
@@ -59,7 +66,7 @@ passed(step, f"{len(names)} tools")
 for n, uri in enumerate(RESOURCES, start=2):
     step = f"resources/read {uri}"
     status, answer = post(step, {"jsonrpc": "2.0", "id": n, "method": "resources/read", "params": {"uri": uri}})
-    contents = (answer or {}).get("result", {}).get("contents") if isinstance(answer, dict) else None
+    contents = part(answer, "result", "contents")
     if status != 200 or not isinstance(contents, list) or len(contents) != 1 or not isinstance(contents[0], dict):
         fail(step, f"status {status}, not one entry in contents")
     entry = contents[0]

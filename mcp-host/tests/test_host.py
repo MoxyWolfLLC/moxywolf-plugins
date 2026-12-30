@@ -705,6 +705,55 @@ class HostTests(unittest.TestCase):
         for leak in [secret, "s3cr3t-token-0123456789", "example.invalid"]:
             self.assertNotIn(leak, run.stdout + run.stderr)
 
+    def test_deployed_check_fails_the_step_and_raises_nothing_on_any_answer(self):
+        # The child replaces urlopen, so nothing reaches the network. Each answer is given at each of the three calls.
+        stub = r'''
+import json, runpy, sys, urllib.error, urllib.request
+at, body, calls = int(sys.argv[2]), sys.argv[3], []
+class Reply:
+    status = 200
+    def __init__(self, text): self.text = text
+    def read(self): return self.text.encode()
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+def urlopen(req, timeout=None):
+    msg = json.loads(req.data.decode())
+    calls.append(msg)
+    if len(calls) - 1 == at:
+        if body == "no route": raise urllib.error.URLError("no route")
+        if body == "time-out": raise TimeoutError()
+        return Reply(body)
+    if msg["method"] == "tools/list":
+        return Reply(json.dumps({"result": {"tools": [{"name": "open_story_canvas"}]}}))
+    entry = {"uri": msg["params"]["uri"], "mimeType": "text/html;profile=mcp-app", "text": "<html></html>"}
+    return Reply(json.dumps({"result": {"contents": [entry]}}))
+urllib.request.urlopen = urlopen
+runpy.run_path(sys.argv[1], run_name="__main__")
+'''
+        script = str(HOST / "tests" / "check_host_deployed.py")
+        env = {"PATH": os.environ.get("PATH", ""), "SEO_RESEARCH_URL": "https://host.invalid/mcp/s3cr3t-token-0123456789"}
+
+        def check(at, body):
+            return subprocess.run(["python3", "-c", stub, script, str(at), body], capture_output=True, text=True, timeout=30, env=env)
+
+        good = check(-1, "")
+        self.assertEqual((good.returncode, good.stderr), (0, ""), "the stand-in's own good answers pass every step")
+        bodies = ["null", "[]", '"text"', "5", "true", "{}", '{"result":null}', '{"result":[]}', '{"result":"text"}',
+                  '{"result":5}', '{"result":{"tools":null,"contents":null}}', '{"result":{"tools":{},"contents":{}}}',
+                  '{"result":{"tools":[null,"open_story_canvas",5],"contents":[null]}}', '{"result":{"contents":["<html>"]}}',
+                  '{"result":{"contents":[[]]}}', "not json", "", "no route", "time-out"]
+        for at, step in enumerate(["tools/list shows open_story_canvas", f"resources/read {DASHBOARD_URI}", f"resources/read {CANVAS_URI}"]):
+            for body in bodies:
+                with self.subTest(step=step, answer=body):
+                    run = check(at, body)
+                    self.assertEqual(run.returncode, 1)
+                    self.assertNotIn("Traceback", run.stdout + run.stderr)
+                    lines = run.stderr.strip().splitlines()
+                    self.assertEqual(len(lines), 1, run.stderr)
+                    self.assertTrue(lines[0].startswith(f"FAIL {step}"), lines[0])
+                    for leak in ["s3cr3t-token-0123456789", "host.invalid"]:
+                        self.assertNotIn(leak, run.stdout + run.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
