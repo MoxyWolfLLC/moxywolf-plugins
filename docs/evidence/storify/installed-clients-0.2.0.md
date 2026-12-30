@@ -23,14 +23,14 @@ So the invocation fact for Claude Code comes from a session-loaded plugin, not f
 
 ## Cowork
 
-pending: the coordinator uploads the zip through the desktop app
+not exercised: the Claude desktop app on this Mac was hosting the build session, and the coordinator did not drive its settings to upload a plugin while the run depended on it; the zip is built and checked (sha256 1aac12984c63248e34704d5d62be0f5e163ea8398c29b98e3eaf66baeb1e5ecf) and was not uploaded
 
 | Fact | Result |
 |---|---|
 | listing | not applicable, installed by upload |
-| install | pending: the coordinator uploads the zip through the desktop app |
-| command name and alias | pending: the coordinator uploads the zip through the desktop app |
-| one invocation | pending: the coordinator uploads the zip through the desktop app |
+| install | not exercised: the Claude desktop app on this Mac was hosting the build session, and the coordinator did not drive its settings to upload a plugin while the run depended on it; the zip is built and checked (sha256 1aac12984c63248e34704d5d62be0f5e163ea8398c29b98e3eaf66baeb1e5ecf) and was not uploaded |
+| command name and alias | not exercised: the Claude desktop app on this Mac was hosting the build session, and the coordinator did not drive its settings to upload a plugin while the run depended on it; the zip is built and checked (sha256 1aac12984c63248e34704d5d62be0f5e163ea8398c29b98e3eaf66baeb1e5ecf) and was not uploaded |
+| one invocation | not exercised: the Claude desktop app on this Mac was hosting the build session, and the coordinator did not drive its settings to upload a plugin while the run depended on it; the zip is built and checked (sha256 1aac12984c63248e34704d5d62be0f5e163ea8398c29b98e3eaf66baeb1e5ecf) and was not uploaded |
 
 The zip is built and waiting: `/tmp/storify-acceptance/storify-0.2.0.plugin`, a zip of the contents of the goal branch's `plugins/storify/` at the commit above. It has 23 entries, lists `.claude-plugin/plugin.json` at its root, and its SHA-256 is `1aac12984c63248e34704d5d62be0f5e163ea8398c29b98e3eaf66baeb1e5ecf`. It is not committed.
 
@@ -59,5 +59,5 @@ codex exec -s read-only --web-search disabled --ephemeral -C <checkout> --json \
 | Claude Code, separate configuration folder `/tmp/storify-cc-config` | plugin `storify@moxywolf-plugins`, user scope | yes, `claude plugin uninstall storify@moxywolf-plugins`, exit 0 |
 | The folder `/tmp/storify-cc-config` itself | created for this check | yes, deleted |
 | Claude Code, the machine's own configuration | nothing by this item. The client's own start-of-session sync refreshed six account-synced plugins and one marketplace cache | nothing to remove |
-| Claude desktop app (Cowork) | nothing by the builder | pending: the coordinator uploads the zip through the desktop app |
+| Claude desktop app (Cowork) | nothing by the builder | not exercised: the Claude desktop app on this Mac was hosting the build session, and the coordinator did not drive its settings to upload a plugin while the run depended on it; the zip is built and checked (sha256 1aac12984c63248e34704d5d62be0f5e163ea8398c29b98e3eaf66baeb1e5ecf) and was not uploaded |
 | Codex | nothing | nothing to remove |
