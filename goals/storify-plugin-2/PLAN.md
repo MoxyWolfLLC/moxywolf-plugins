@@ -6,6 +6,7 @@
    - the goal branch is `goal/storify-plugin-2` and its base is `origin/main` at the commit the branch was opened from
    - the first act of this item merges the branch `goal/storify-plugin` at commit `182a0ee7028069cf36abdc457a455cc73bfffa96` into the goal branch, which carries the work of the first run of this goal
    - every line of this plan that the carried work already meets needs no new change, and each item then changes only what its own lines still need
+   - at that commit `plugins/storify/commands/storify.md` and `plugins/storify/skills/storify/SKILL.md` already name `open_story_canvas` and state the seven things item 1 lists, so this goal changes no file under `plugins/storify/commands/`, `plugins/storify/skills/` or `plugins/storify/references/`
    - on the base there is no `plugins/storify/` and no `mcp-host/`, and the carried commits add them
    - in every item of this plan, a test may hold names, schemas and other values of the base or of the candidate as literals copied from them, and may check a module by calling it directly or through the host
    - `plugins/storify/` holds `.claude-plugin/plugin.json` (name `storify`, version 0.2.0, the `author` object `{"name": "MoxyWolf LLC"}`, and the candidate's `description` and `keywords`), `commands/storify.md`, `skills/storify/SKILL.md`, `references/` with `sources.md`, `public-teaching-audit.md`, `story-canvas.md`, `techniques.md` and `worked-example.md`, and `tests/` with `acceptance-scenarios.md` and `test_contract.py`, each carried from the folder `storify/` in the candidate ZIP at `~/gstack-work/storify-candidate.zip` and changed only where a line below requires it, with the smallest edit that meets the line
@@ -47,6 +48,7 @@
    - the tool's `inputSchema` gives these shapes and the page reads them
    - a valid call returns an object with `structuredContent` equal to the input with every field the `inputSchema` doesn't name removed, at the top level, inside each beat, inside each angle and inside `audit`, and no default added, `content` holding one text item of one line, and `_meta.ui.resourceUri` equal to `ui://storify/canvas.html`
    - a `mode` of `quick` or any other value outside the two, a `title` that is missing or not text, a missing or unknown evidence label, a missing beat, a beat with no `text`, a `status` outside its two values, an optional field of the wrong type, an audit call with no `audit`, or a `draft` in audit mode returns `isError: true`, `content` holding one text item that names the field by its dotted path (`mode`, `title`, `beats.T`, `beats.S.evidence`, `status`, `audit`, `draft`), and no `structuredContent`
+   - a field inside an array is named with its position, counted from 0, as one more dotted segment, as in `angles.0.title` for the first angle's title and `gaps.1` for the second gap
    - a `title` or a beat `text` that is an empty string or only white space counts as missing and is refused the same way
    - the fields are checked in the order `mode`, `title`, the beats from `S` to `FY`, then the optional fields in the order the bullet above lists them, and the first invalid field is the one named
    - an unknown tool name does the same and names the tool
@@ -122,6 +124,8 @@
    - it exits 0 when all hold, and otherwise exits non-zero with the failing test method's name on stderr
    - `mcp-host/tests/check_host_deployed.py` reads `SEO_RESEARCH_URL` from the environment, an address of the form `https://<host>/mcp/<token>` as `plugins/seo-research/tests/check_deployed.py` reads it, prints neither it nor the token, shows `open_story_canvas` in `tools/list`, reads both resources, exits 0 when all hold and 1 otherwise with the failed step on stderr, and is not run by `run_all_tests.py`
    - an answer of an unexpected shape, such as a `result` that is null, counts as a failed step: the script names that step on stderr, exits 1 and raises nothing
+   - a failure before or during a call is handled the same way: when `SEO_RESEARCH_URL` is not set or is not of that form, the failed step is reading the address, and the script names it on stderr, exits 1 and raises nothing
+   - a call that gets no route, a time-out or an answer that isn't JSON fails its own step, and the script names that step on stderr, exits 1 and raises nothing
    - seo-research moves from 0.4.0 to 0.5.0 in `plugins/seo-research/.claude-plugin/plugin.json` and in its entry in `.claude-plugin/marketplace.json`, and its README's `## Version history` gains a line for 0.5.0 and STO-002 at the top of its list, in the form of the lines there, saying in one sentence that the dashboard is also served by the shared host
 4. The marketplace entry and the READMEs (STO-001 criterion 14, STO-002 criterion 8 at the merge)
    - criterion 14 of `### STO-001` and criterion 8 of `### STO-002` in `DESIGN.md` are read before the item starts
