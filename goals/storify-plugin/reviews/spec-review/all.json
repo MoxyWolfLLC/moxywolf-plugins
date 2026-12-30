@@ -1,27 +1,38 @@
 {
   "schema": "spec-review/3",
-  "review_id": "df365b73e2ae41818048b3d5e441457a",
+  "review_id": "1e0bb67290d54922a2ce218c9bf05eaf",
   "doc": "PLAN.md",
   "item": null,
-  "scope_sha256": "9c0578c43f170bee5ef6bce4c340471f913799c61e0af1a137f9bede276598d4",
-  "reviewed_at": "2026-12-30T00:07:04+00:00",
+  "scope_sha256": "214013e69b836adf2f9b93cddea55961bae86ea0dde431a969d610aa0a142c30",
+  "reviewed_at": "2026-12-30T01:31:58+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 130,
+      "output_tokens": 12896,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 10701,
+      "cache_creation_input_tokens": 10906,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 10701,
+        "ephemeral_5m_input_tokens": 10906,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 12310,
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 10906,
+      "cache_creation_input_tokens": 12936,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 12936,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 13432,
       "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
@@ -34,37 +45,43 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 14208,
-      "cache_read_input_tokens": 10701,
-      "cache_creation_input_tokens": 158,
+      "output_tokens": 923,
+      "cache_read_input_tokens": 23842,
+      "cache_creation_input_tokens": 54,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 158,
+        "ephemeral_5m_input_tokens": 54,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 10701,
-    "write": 10859
+    "read": 34748,
+    "write": 23896
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "Item 2: validation bullet (isError, dotted path, field order)",
-        "Item 2: call() argument-shape bullet (angles, audit.findings)"
+        "2. The story canvas module and page (STO-001 criteria 7 to 11)"
       ],
-      "question": "Which dotted path is named when an inner field is invalid: an angle's id, title or pitch with the wrong type, audit.excerpt missing, a missing key in audit.findings, or a beat's optional note with the wrong type? Is a missing finding for a beat an error at all?"
+      "question": "Within one beat, is `text` or `evidence` checked first, and what dotted path is named for a beat with no `text`, a wrong-typed `note`, or a bad entry inside `angles`, `gaps` or `audit`?"
     },
     {
       "id": "A2",
       "requirements": [
-        "Item 1: statement (d), Audit doesn't rewrite unless separately asked",
-        "Item 2: validation bullet, a draft in audit mode returns isError"
+        "2. The story canvas module and page (STO-001 criteria 7 to 11)",
+        "3. The host (STO-002 criteria 1 to 5, the part of 7 before the merge, and 9)"
       ],
-      "question": "When the writer separately asks for a rewrite in Audit, where is the rewrite shown, given that open_story_canvas rejects a draft in audit mode? Is it plain text outside the canvas, or a second call in workshop mode?"
+      "question": "Does the `open_story_canvas` definition in `tools` carry `_meta.ui.resourceUri`, as `open_dashboard` does, or only `name`, `description` and `inputSchema`? The host's `tools/list` must list it."
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "3. The host (STO-002 criteria 1 to 5, the part of 7 before the merge, and 9)"
+      ],
+      "question": "The host serves both resources as `text/html;profile=mcp-app`, but the plan doesn't say what MIME type the base gives the dashboard. If it differs, does that count as a change beyond 'twelve tools and a second resource'?"
     }
   ]
 }
