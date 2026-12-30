@@ -1,6 +1,6 @@
 # Design evidence: STO-001
 
-Captured at commit 243f586a74cdd1cceb0384de4c97b87a711e72f2, 2026-12-29.
+Captured at commit 790dc210e5eb6472041524cdbfedc9a367df1ad9, 2026-12-30.
 
 | Screen | State | 390 | 1440 |
 |---|---|---|---|
@@ -12,7 +12,7 @@ Captured at commit 243f586a74cdd1cceb0384de4c97b87a711e72f2, 2026-12-29.
 | Story canvas | audit | audit-390.png | audit-1440.png |
 | Story canvas | error | error-390.png | error-1440.png |
 
-The screen is `plugins/storify/app/canvas.html`, opened from its file with no host, in headless Chromium driven by Playwright, with the working tree clean at the commit above. Each screenshot is the full page at a viewport 390 or 1440 pixels wide.
+The screen is `plugins/storify/app/canvas.html`, opened from its file with no host, in headless Chromium driven by Playwright, with the working tree clean at the commit above. Each screenshot is the full page at a viewport 390 or 1440 pixels wide. All fourteen were captured again in goal storify-plugin-2 after the page's last change, which made an `error` that is present but blank count as an error.
 
 - empty is the page as opened.
 - building is the page after a `ui/notifications/tool-input` message alone.
