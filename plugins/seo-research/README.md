@@ -55,8 +55,13 @@ One Supabase table, `public.seo_research_files` in the research-pipeline project
 - It doesn't match Ahrefs' backlink index. The numbers are good for trends and new or lost links.
 - It doesn't replace searchfit-seo's audits and strategy; it hands numbers to them.
 
+## One connector
+
+The SEO Research connector is the only one the organization needs for MoxyWolf's MCP apps. Once the shared host of STO-002 is switched on, this dashboard and STORIFY's story canvas both come from that one connector, the one the organization already has, served from the Vercel project `seo-research-mcp`. Until then the connector serves the dashboard alone, and the story canvas is shown as text in the chat.
+
 ## Version history
 
+- **0.5.0** (2026-12-29, STO-002): the dashboard is also served by the shared host in `mcp-host/`, which mounts it beside STORIFY's story canvas through the new `server/app.mjs`, and no tool changes its name, schema or behaviour.
 - **0.4.0** (2026-12-15, SEO-008): a site's checks are checkboxes, ticked by default, and Run checked starts them together, each as its own run. Suggest buttons on a site's keywords and competitors propose what to track: the keywords the site ranks for and the sites sharing them (Ahrefs), or, for a site that doesn't rank yet, Google Ads ideas from the saved topics and the domains most often in their top 10. Tick the ones you want and Add checked. In a topic report, each ranking and cited page is a link, and each row opens to show the page's title, address and snippet (new runs save them). New tool: `suggest_for_site`.
 - **0.3.3** (2026-12-15, SEO-007): a run's progress, result and error show where it was pressed. Update research shows them in the report, under its header, and its button reads Updating… while it runs; a site check shows them in that site's panel; Research it and Re-run keep them at the top.
 - **0.3.2** (2026-12-15, SEO-006): a finished run reads as new. My topics shows the last run's time in your time zone ("Today, 6:51 AM") instead of "Yesterday" for a morning run, and "No searches to grade" instead of "not run" for a topic with no volumes. After a run the page says what changed against the run before. The report has an Update research button and a Past runs list; any saved run opens with `open_dashboard {topic, run}`, and no run is ever changed.

@@ -1,0 +1,11 @@
+{
+  "name": "moxywolf-mcp-host",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The shared host for MoxyWolf MCP apps: one endpoint that serves every app in apps.mjs. No dependencies: it speaks MCP's JSON-RPC itself, as seo-research's server does.",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {}
+}
