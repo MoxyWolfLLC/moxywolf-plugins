@@ -1,0 +1,103 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "34da42c574b24b2b9811bbbe9ec7dbf3",
+  "doc": "PLAN.md",
+  "item": null,
+  "scope_sha256": "e363709d105b1fd3a13d36c76613e19d26e4b79c219888312c1f90270e02e7b0",
+  "reviewed_at": "2026-12-30T08:21:52+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 11976,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 11680,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 11680,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 11680,
+      "cache_creation_input_tokens": 12016,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 12016,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 14565,
+      "output_tokens": 4096,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 1120,
+      "cache_read_input_tokens": 23696,
+      "cache_creation_input_tokens": 54,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 54,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 35376,
+    "write": 23750
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "Item 1: test_storify_plugin checks (SKILL.md and references/sources.md each hold Chris Hewitt and a word starting with independent)",
+        "Item 1: this goal changes no file under plugins/storify/skills/ or plugins/storify/references/"
+      ],
+      "question": "The plan says the carried commands/storify.md and SKILL.md already name open_story_canvas and state the seven things. It never says the carried SKILL.md and references/sources.md hold 'Chris Hewitt' and a word starting with 'independent'. If they don't, the new test fails and the files can't be edited. Must the carried files already hold them, or may those two files be edited for this?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "Item 5: the runs and the records of the first run stand and are not made again; the private full record is not edited",
+        "Item 5: the builder writes the full record, the docs/evidence/storify/acceptance-0.2.0.md summary and installed-clients-0.2.0.md"
+      ],
+      "question": "Which parts of item 5 does this goal build, and which are carried? Is installed-clients-0.2.0.md a carried record that stands, or must installs be redone from the new goal branch?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "Item 5: every run is on the goal branch goal/storify-plugin; installs are made from the goal branch",
+        "Item 1: the goal branch is goal/storify-plugin-2"
+      ],
+      "question": "Does 'the goal branch' in item 5's installs and Codex run mean goal/storify-plugin or goal/storify-plugin-2?"
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "Item 2: audit is an object with excerpt and findings; status hold with hold_reason"
+      ],
+      "question": "Are audit.excerpt, every audit.findings key (S, T, O, R, I, FY) and hold_reason (when status is hold) required? Without this the first invalid field named in the error can't be decided."
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "Item 2: error state is shown when isError is true, with the first text item of content when there is no error text"
+      ],
+      "question": "What does the page show when isError is true, there is no error field, and content has no text item?"
+    }
+  ]
+}
