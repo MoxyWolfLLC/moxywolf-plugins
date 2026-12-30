@@ -1,38 +1,27 @@
 {
   "schema": "spec-review/3",
-  "review_id": "981ae68bce7940a4ab39f3fe5f33c5f8",
+  "review_id": "df365b73e2ae41818048b3d5e441457a",
   "doc": "PLAN.md",
   "item": null,
-  "scope_sha256": "d5990a5d4ceb38f8b0c7d69cb1c94be0050d85f6647455fc84448a777f60316e",
-  "reviewed_at": "2026-12-29T23:35:30+00:00",
+  "scope_sha256": "9c0578c43f170bee5ef6bce4c340471f913799c61e0af1a137f9bede276598d4",
+  "reviewed_at": "2026-12-30T00:07:04+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 9528,
+      "output_tokens": 130,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 10348,
+      "cache_creation_input_tokens": 10701,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 10348,
+        "ephemeral_5m_input_tokens": 10701,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 4,
-      "output_tokens": 26,
-      "cache_read_input_tokens": 10348,
-      "cache_creation_input_tokens": 9568,
-      "cache_creation": {
-        "ephemeral_5m_input_tokens": 9568,
-        "ephemeral_1h_input_tokens": 0
-      },
-      "type": "message"
-    },
-    {
-      "input_tokens": 12719,
+      "input_tokens": 12310,
       "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
@@ -45,60 +34,37 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1399,
-      "cache_read_input_tokens": 19916,
-      "cache_creation_input_tokens": 192,
+      "output_tokens": 14208,
+      "cache_read_input_tokens": 10701,
+      "cache_creation_input_tokens": 158,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 192,
+        "ephemeral_5m_input_tokens": 158,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 30264,
-    "write": 20108
+    "read": 10701,
+    "write": 10859
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "STO-001 item 2 bullet 4",
-        "STO-001 item 2 bullet 5"
+        "Item 2: validation bullet (isError, dotted path, field order)",
+        "Item 2: call() argument-shape bullet (angles, audit.findings)"
       ],
-      "question": "Inside one beat, is `text` or `evidence` checked first when both are invalid? What dotted path names an invalid nested field in `angles`, `gaps` or `audit.findings`?"
+      "question": "Which dotted path is named when an inner field is invalid: an angle's id, title or pitch with the wrong type, audit.excerpt missing, a missing key in audit.findings, or a beat's optional note with the wrong type? Is a missing finding for a beat an error at all?"
     },
     {
       "id": "A2",
       "requirements": [
-        "STO-001 item 2 bullet 6",
-        "STO-001 item 2 bullet 3"
+        "Item 1: statement (d), Audit doesn't rewrite unless separately asked",
+        "Item 2: validation bullet, a draft in audit mode returns isError"
       ],
-      "question": "Does an empty or whitespace-only `error` string in `structuredContent` count as 'holds error'? If it does, what does the error state show?"
-    },
-    {
-      "id": "A3",
-      "requirements": [
-        "STO-001 item 1 bullet 2",
-        "STO-001 item 5 bullet 1"
-      ],
-      "question": "Item 5 picks a mode with the command's `--mode quick|workshop|audit` argument. Does item 1 require `commands/storify.md` to accept `--mode`? The command file is carried from the candidate and changed only where a line requires it."
-    },
-    {
-      "id": "A4",
-      "requirements": [
-        "STO-001 item 5 bullet 2",
-        "STO-001 item 5 bullet 3"
-      ],
-      "question": "The 'claim with no evidence' scenario needs an unsupported claim. A product fact with no document must be left out of the input. May the unsupported claim be a product fact, or must it be a non-product claim?"
-    },
-    {
-      "id": "A5",
-      "requirements": [
-        "STO-001 item 2 bullet 10"
-      ],
-      "question": "Screenshots are captured 'with the working tree clean', and the posting script is 'not committed'. Where do the script and the captured PNGs live during capture so the tree stays clean?"
+      "question": "When the writer separately asks for a rewrite in Audit, where is the rewrite shown, given that open_story_canvas rejects a draft in audit mode? Is it plain text outside the canvas, or a second call in workshop mode?"
     }
   ]
 }
