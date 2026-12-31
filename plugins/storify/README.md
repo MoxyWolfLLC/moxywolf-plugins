@@ -46,7 +46,7 @@ Status: the STORIFY plugin, version 0.2.1, is in the MoxyWolf marketplace. It is
 - **Workshop** shows the canvas, two or three competing angles and the evidence gaps first. You pick an angle, then it drafts.
 - **Audit** reads a draft you already have and reports which beats it found, which are missing and where the evidence is thin. Your draft stays unchanged. It doesn't rewrite unless you separately ask.
 
-In Workshop and Audit the canvas opens inside Claude through the `open_story_canvas` tool when your session lists that tool. When it doesn't, you get the same canvas as text in the chat. Quick has no canvas screen.
+In Workshop and Audit the canvas opens inside Claude through the `open_story_canvas` tool when your session lists that tool. When it doesn't, you get the same canvas as text in the chat. Quick has no canvas screen. On the canvas, choosing an angle starts the draft: the click tells Claude which angle you chose, and the draft shows up in the canvas without you typing anything.
 
 ### What the command accepts
 
