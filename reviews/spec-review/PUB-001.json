@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "30d2d556b3b54c5eb2c386f95b1eeaae",
+  "review_id": "28412f714b6a445b813ebd064ab38fb7",
   "doc": "DESIGN.md",
   "item": "PUB-001",
-  "scope_sha256": "249db3a7960b99453be0f81ca33ecc03a9b7d61dedf65d57d8d508b0a80b1fbd",
-  "reviewed_at": "2026-12-31T20:55:50+00:00",
+  "scope_sha256": "a83d5183ed6d886420e892241332af96df4b7b9b32491a53e721f4b25cfb3007",
+  "reviewed_at": "2026-12-31T22:31:52+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 11195,
+      "output_tokens": 7705,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 15697,
+      "cache_creation_input_tokens": 16091,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 15697,
+        "ephemeral_5m_input_tokens": 16091,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,16 +23,16 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 15697,
-      "cache_creation_input_tokens": 11235,
+      "cache_read_input_tokens": 16091,
+      "cache_creation_input_tokens": 7745,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 11235,
+        "ephemeral_5m_input_tokens": 7745,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 17871,
+      "input_tokens": 18205,
       "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
@@ -45,8 +45,8 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1341,
-      "cache_read_input_tokens": 26932,
+      "output_tokens": 600,
+      "cache_read_input_tokens": 23836,
       "cache_creation_input_tokens": 54,
       "cache_creation": {
         "ephemeral_5m_input_tokens": 54,
@@ -56,34 +56,27 @@
     }
   ],
   "cache": {
-    "read": 42629,
-    "write": 26986
+    "read": 39927,
+    "write": 23890
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "PUB-001 criterion 5",
-        "PUB-001 criterion 8"
+        "PUB-001.7"
       ],
-      "question": "For a 4D piece the proof is a folder. Which files are the 'proof files' that get hashed, rechecked before each publish, and written to the gate log row?"
+      "question": "Initials of two letters or more are accepted, but a word such as 'me' or 'user' is refused. Is 'ME' accepted as initials? What test separates a person's initials from a non-person word of two or more letters?"
     },
     {
       "id": "A2",
       "requirements": [
-        "PUB-001 criterion 7",
-        "PUB-001 criterion 8"
+        "PUB-001 Preconditions",
+        "PUB-001.6",
+        "PUB-001.9",
+        "PUB-001.15"
       ],
-      "question": "When the post-approval re-read finds a non-word change and a new card is shown, is the first approval recorded as stopped ('draft changed') before the new card? Does the new card then get its own row?"
-    },
-    {
-      "id": "A3",
-      "requirements": [
-        "PUB-001 criterion 8",
-        "PUB-001 criterion 10"
-      ],
-      "question": "Does 'after the run's last card' sharing the gate log happen before or after the final publish and confirm? What is the gate log line if the run ends at an unconfirmed publish?"
+      "question": "The precondition says no post or draft has the same title on a platform where this run makes a draft. Criteria 6, 9 and 15 only stop and ask on a duplicate. If the writer says to go on, is the precondition met, or must the run end?"
     }
   ]
 }
