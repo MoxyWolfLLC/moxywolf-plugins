@@ -5694,7 +5694,7 @@ Opened 2026-12-29 on Dorian's words (11:03 AM PT): "Implement STORIFY v0.2.0 as 
 
 ### STO-002 – One hosted server, moxywolf-mcp, serves every MoxyWolf MCP app
 
-**Status:** building. Criteria 1 to 5, 8 and 9, and the part of criterion 7 before the merge, are done on merge of #584; the amendment of criteria 6 and 7, the page path and the deployed check's tool list are done on merge of #585; the switch and the follow-up change of its criterion 6 are open.
+**Status:** building. Criteria 1 to 5, 8 and 9, and the part of criterion 7 before the merge, are done on merge of #584; the amendment of criteria 6 and 7, the page path and the deployed check's tool list on merge of #585; the switch held on 2026-12-31, and its follow-up change and record are done on merge of #587. Open: one Workshop call from a client that opens the story canvas (criterion 7), which holds the announcement.
 
 **Spec:** Today one MCP app is hosted from this repository: the SEO research dashboard, on the Vercel project seo-research-mcp, which the org reaches through one connector (SEO-002). A second app would need a second project and a second connector, and so would every app after it. After this item one project, moxywolf-mcp, serves every MoxyWolf MCP app from one address: the SEO research dashboard, unchanged, and STORIFY's story canvas beside it. A person adds one connector once and each new app appears in it. The STIGViewer apps stay in STIGViewer's own server, since they belong to that product. Why: Dorian, 2026-12-29, after asking where each existing app runs: "change the name of seo-research-mcp to moxywolf-mcp and let's put storify there as well".
 
