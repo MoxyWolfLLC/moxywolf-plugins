@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "b67e027e1b95415588ce9f0b74dc41cc",
+  "review_id": "8813127a84c349518e8fc3b62cde1d15",
   "doc": "DESIGN.md",
   "item": "STO-002",
-  "scope_sha256": "bb308e82118be6594fb712058c39691a108a729983d877523548e6fe15df96bf",
-  "reviewed_at": "2026-12-31T19:28:27+00:00",
+  "scope_sha256": "2eaf68988e7cd0925a4f01b45e38ab12d55b60ef24d6b97f43b10867396d30d4",
+  "reviewed_at": "2026-12-31T20:34:07+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 3824,
+      "output_tokens": 4497,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 11253,
+      "cache_creation_input_tokens": 11501,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 11253,
+        "ephemeral_5m_input_tokens": 11501,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,17 +23,17 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 11253,
-      "cache_creation_input_tokens": 3864,
+      "cache_read_input_tokens": 11501,
+      "cache_creation_input_tokens": 4537,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 3864,
+        "ephemeral_5m_input_tokens": 4537,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 13373,
-      "output_tokens": 4096,
+      "input_tokens": 14067,
+      "output_tokens": 2469,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
       "cache_creation": {
@@ -45,38 +45,46 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1026,
-      "cache_read_input_tokens": 15117,
-      "cache_creation_input_tokens": 465,
+      "output_tokens": 1181,
+      "cache_read_input_tokens": 16038,
+      "cache_creation_input_tokens": 270,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 465,
+        "ephemeral_5m_input_tokens": 270,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 26370,
-    "write": 15582
+    "read": 27539,
+    "write": 16308
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "STO-002.6",
-        "STO-002.7"
+        "Constraints and settled decisions: 'This repository serves no web page\u2026' bullet",
+        "STO-002.8",
+        "STO-002 Clarifications: 'Has the switch happened, and which change edits this document's constraint and SEO-002's Links line?'"
       ],
-      "question": "Does 'a switch that holds' (which gates the STORIFY announcement in criterion 6) include the Workshop canvas-opening call, or only the production build and the host's deployed check? Criterion 7 says a failed canvas call holds the announcement but is not a reason to roll back."
+      "question": "The constraint already names `moxywolf-mcp` and `mcp-host/`. The clarification and criterion 8 say it names them only from the follow-up change's merge. Which describes the document today, and does the follow-up still edit that constraint?"
     },
     {
       "id": "A2",
       "requirements": [
-        "STO-002.7",
-        "STO-002.9",
-        "STO-002.4"
+        "STO-002.1",
+        "STO-002 Clarifications: 'Is the host previewed before the switch?'"
       ],
-      "question": "Which script is 'seo-research's preview check' that the PR's Vercel preview must pass unchanged? If it asserts seo-research's version or tool count, the minor version bump in criterion 9 and the added tool would break it, and criterion 4 requires every test that passed on the base to still pass."
+      "question": "Criterion 1 lets the function carry the apps' modules and pages 'by import or by includeFiles'. The apps are outside `mcp-host/`, and an `includeFiles` path starting `../` was shown to bring in no page. Is `includeFiles` still an allowed option for the pages, or is import the only way that satisfies criterion 1?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "STO-002.4",
+        "STO-002.6"
+      ],
+      "question": "Criterion 6's follow-up removes `plugins/seo-research/server/vercel.json` and `api/`. Must seo-research tests that exercise the old entry point keep passing with no assertion removed (criterion 4), or are they moved or exempted at the removal?"
     }
   ]
 }

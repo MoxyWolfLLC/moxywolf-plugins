@@ -224,16 +224,19 @@ class ServerTests(unittest.TestCase):
 
 HOSTED_JS = r"""
 import { handle } from "../server/index.mjs";
-import handler, { tokenOk, mcpResponse } from "../server/api/mcp.mjs";
+// The hosted entry point is the shared host's (STO-002): seo-research's own api/ folder went after the switch.
+import handler, { tokenOk, mcpResponse } from "../../../mcp-host/api/mcp.mjs";
 import { supabaseStore } from "../server/store-supabase.mjs";
 const out = {};
-// The hosted path over a memory store: the same handle() the connector reaches.
+// The hosted path over a memory store: the host's mcpResponse(), which the connector reaches.
 const mem = new Map();
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const store = { all: async () => new Map(mem), insert: async (p, b) => (mem.has(p) ? false : (mem.set(p, b), true)),
   cas: async (p, e, b) => (same(mem.get(p), e) ? (mem.set(p, b), true) : false) };
 const init = await mcpResponse({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }, store);
-out.init = [init.status, init.json.result.serverInfo.version, init.json.result.serverInfo.commit];
+out.init = [init.status, init.json.result.serverInfo.name, init.json.result.serverInfo.version, init.json.result.serverInfo.commit];
+// seo-research's own answer, which the old entry point passed on: its handle() still gives its own version.
+out.own = (await handle({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }, store)).result.serverInfo;
 out.note = (await mcpResponse({ jsonrpc: "2.0", method: "notifications/initialized" }, store)).status;
 await mcpResponse({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "log_spend", arguments: { skill: "topic-research", target: "ODRL", estimated_usd: 0.57 } } }, store);
 const batch = await mcpResponse([{ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "open_dashboard", arguments: {} } }, { jsonrpc: "2.0", id: 4, method: "resources/read", params: { uri: "ui://seo-research/dashboard" } }], store);
@@ -267,7 +270,7 @@ mem.clear();
 mem.set("topics.json", { version: 1, topics: [], hidden: ["drone-fly-zone"] });
 mem.set("sites.json", { version: 1, sites: [{ domain: "stigviewer.com", keywords: ["stig viewer"] }] });
 const ran = [];
-const { composioRunner } = await import("../server/api/mcp.mjs");
+const { composioRunner } = await import("../../../mcp-host/api/mcp.mjs");
 const viaRun = await composioRunner(() => ({ via: "composio connect (consumer key)", spent: () => 0.1, calls: () => [], run: async () => ({ tasks: [] }) })).site("x.com", "links", {});
 out.via = [viaRun.via, viaRun.snapshot.billed_via];
 const runner = {
@@ -366,7 +369,8 @@ class HostedTests(unittest.TestCase):
             f.unlink()
         self.assertEqual(r.returncode, 0, r.stderr)
         o = json.loads(r.stdout)
-        self.assertEqual(o["init"], [200, "0.4.0", None])
+        self.assertEqual(o["init"], [200, "moxywolf-mcp", "0.1.0", None])
+        self.assertEqual(o["own"], {"name": "seo-research", "version": "0.4.0"})
         self.assertEqual(o["note"], 202)
         self.assertEqual(o["batch"][:3], [200, 2, "SEO research: $0.57 of $25 spent in " + o["batch"][2].split(" spent in ")[1]])
         self.assertEqual(o["batch"][3], "text/html;profile=mcp-app")
@@ -430,7 +434,7 @@ class HostedTests(unittest.TestCase):
     def test_only_the_store_reaches_the_network(self):
         code = (PLUGIN / "server" / "store-supabase.mjs").read_text()
         self.assertEqual(set(re.findall(r"env\.([A-Z_]+)", code)), {"SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"})
-        api = (PLUGIN / "server" / "api" / "mcp.mjs").read_text()
+        api = (REPO / "mcp-host" / "api" / "mcp.mjs").read_text()
         self.assertEqual(set(re.findall(r"env\.([A-Z_]+)", api)), {"SEO_RESEARCH_TOKEN", "VERCEL_GIT_COMMIT_SHA"})
         self.assertNotIn("fetch(", api)
         # SEO-004: the paid calls live in research.mjs alone, with the one Composio key and Composio's tool router.
@@ -724,10 +728,14 @@ class StaticTests(unittest.TestCase):
         self.assertEqual(m["name"], "seo-research")
         self.assertRegex(m["version"], r"^\d+\.\d+\.\d+$")
         for rel in ["README.md", "references/prices.md", "references/sources.md", "references/snapshots.md", "server/package.json", "server/package-lock.json",
-                    "server/api/mcp.mjs", "server/store-supabase.mjs", "server/vercel.json"]:
+                    "server/index.mjs", "server/app.mjs", "server/store-supabase.mjs"]:
             self.assertTrue((PLUGIN / rel).is_file(), rel)
+        # STO-002 criterion 6: after the switch the shared host is the hosted entry point, and the old one is gone.
+        for rel in ["server/api", "server/vercel.json"]:
+            self.assertFalse((PLUGIN / rel).exists(), rel)
+        self.assertTrue((REPO / "mcp-host" / "api" / "mcp.mjs").is_file())
         self.assertFalse((PLUGIN / ".mcp.json").exists(), "SEO-002: the plugin starts no server of its own")
-        vj = json.loads((PLUGIN / "server" / "vercel.json").read_text())
+        vj = json.loads((REPO / "mcp-host" / "vercel.json").read_text())
         self.assertEqual(vj["rewrites"], [{"source": "/mcp/:token", "destination": "/api/mcp?token=:token"}])
         self.assertEqual(json.loads((PLUGIN / "server" / "package.json").read_text())["dependencies"], {})
 
