@@ -4,6 +4,7 @@
 Reads SEO_RESEARCH_URL (https://<host>/mcp/<token>) from the environment, as
 plugins/seo-research/tests/check_deployed.py does, and never prints it, the host or the token.
 Writes nothing: tools/list, then resources/read for the dashboard and for the story canvas.
+With HOST_TOOLS_BEFORE set to comma-separated tool names, tools/list must hold each of them too.
 Exits 0 when every step holds, and 1 on the first that doesn't, with that step on stderr.
 Run it by hand after the switch. It is not one of the repository's suites.
 """
@@ -69,6 +70,14 @@ names = sorted(str(t.get("name")) for t in tools if isinstance(t, dict))
 if "open_story_canvas" not in names:
     fail(step, f"{len(names)} tools, open_story_canvas is not one of them: {names}")
 passed(step, f"{len(names)} tools")
+
+before = [n.strip() for n in os.environ.get("HOST_TOOLS_BEFORE", "").split(",") if n.strip()]
+if before:
+    step = "tools/list keeps every tool listed before the switch"
+    gone = sorted(set(before) - set(names))
+    if gone:
+        fail(step, f"missing: {gone}")
+    passed(step, f"{len(before)} names")
 
 for n, uri in enumerate(RESOURCES, start=2):
     step = f"resources/read {uri}"
