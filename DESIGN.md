@@ -5727,6 +5727,7 @@ Opened 2026-12-29 on Dorian's words (11:03 AM PT): "Implement STORIFY v0.2.0 as 
 - Does `check_deployed.py` gate the switch? No. It asserts SEO-002's version, tool count and spend figures, which production stopped matching before this item, so the host's own deployed check is the gate, with the tool names listed before the switch as its reference. Dorian, 2026-12-31 11:23 AM PT.
 - Is the host previewed before the switch? Yes, as a preview built locally with the root set to `mcp-host/`. The first such build showed that an `includeFiles` path starting `../` brings in no page. Dorian, 2026-12-31 11:23 AM PT.
 - Do the STIGViewer apps move? No. They stay in STIGViewer's own server. Dorian, 2026-12-29 12:49 PM PT.
+- Has the switch happened, and which change edits this document's constraint and SEO-002's Links line? The switch happened on 2026-12-31 on Dorian's word ("do the switch", 12:17 PM PT) and held, with no rollback; `docs/evidence/storify/host-rename.md` records it. The follow-up change of criterion 6 is the one that makes those two lines say `moxywolf-mcp` and `mcp-host/`, as criterion 8 gives, so they name the new project from that change's merge and not before. Where criteria 6 and 8 and the Links line speak of the time before the switch, they describe the order the work was done in.
 
 **Not in this item:** any change to what the SEO research dashboard does; a second token or per-app access; moving seo-research's data; the STIGViewer partner app; a host for OpenControls products.
 
