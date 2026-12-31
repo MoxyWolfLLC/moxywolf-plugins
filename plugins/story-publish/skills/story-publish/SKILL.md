@@ -6,7 +6,7 @@ allowed-tools: [Read, AskUserQuestion, Bash, mcp__Claude_in_Chrome__tabs_context
 
 # story-publish: a finished story to Substack, then Medium
 
-This skill publishes a story the writer has already finished. Substack gets the original. Medium gets a copy made by Medium's own import tool, which names the Substack post as the original. Everything happens in the writer's own Chrome, where the writer is already signed in.
+This skill publishes a story the writer has already finished. Substack gets the original. Medium gets the same story, typed into Medium's editor, with its canonical link set to the Substack post so that Medium names it as the original. Everything happens in the writer's own Chrome, where the writer is already signed in.
 
 Two facts set the route, both read 2026-12-31. Medium issues no new integration tokens and allows no new integrations. Substack's official APIs read profiles, posts and statistics and write nothing. So there is no supported way to publish by API, and this skill does not try one.
 
@@ -77,7 +77,7 @@ Read the post's title, subtitle and whole body from the live page. Compare them 
 
 1. Read the publications the account can post to. Ask which one when there is more than one.
 2. Look for the title among that publication's drafts and published posts. When you find it, stop and ask the writer what to do.
-3. Make a draft with the title, the subtitle and the body.
+3. Make a draft with the title, the subtitle and the body. Type each run of text in one pass, with the line breaks in it: a separate press of the Enter key loses the editor's focus and drops text (seen 2026-12-31). Substack's editor turns `## ` at the start of a line into a heading, `- ` into a list item and `> ` into a quote.
 4. Read the whole draft back. Compare the title, the subtitle and each paragraph, heading, link, list and block quote with the story. A missing or changed word, or a link that goes to a different address, is a **word difference**. Any other difference is a **format difference**.
 5. On a word difference, correct the draft one time and read it back again. If a word difference remains, stop and publish nothing.
 6. List each image the story names by a local path. Ask the writer to add them to the draft by hand, and wait for the writer to say they are in. Then read the draft again. The images you find are part of what the card shows.
@@ -111,22 +111,25 @@ The gate log is a record for people to read. It holds nothing back. When the rec
 
 Then publish. Read the live address from the browser, load it, and confirm the title. If you cannot tell whether the publish happened, read the publication's list of posts. If that does not settle it, stop with `Substack: unconfirmed`. Never click publish a second time.
 
-## Step 7: The Medium import
+## Step 7: The Medium draft
 
 Run this part only when Substack's own setting for the post shows that everyone can read it and the live page shows no paywall. If you cannot read the setting, stop. For a post that only paid subscribers can read, skip Medium and say why.
 
+Do not use Medium's import tool. In the rehearsal of 2026-12-31 it dropped a real post's subtitle, section headings and several lists, and turned each em dash into a hyphen.
+
 1. Look for the title among the writer's Medium drafts and stories. When you find it, stop and ask.
-2. Open Medium's import tool and give it the Substack address.
-3. Read the imported draft back against the story under the rule in step 4.
-4. Ask for up to five tags.
+2. Make a new Medium draft. Type the title, the subtitle and the body into Medium's editor, each run of text in one pass. A line that starts with `* ` becomes a list item. Medium's own keys make a heading (Cmd+Option+1) and a quote (Cmd+Option+5) of the line the cursor is on.
+3. Read the draft back against the story under the rule in step 4.
+4. Open the draft's story settings and its Advanced Settings. Tick "This story was originally published elsewhere". Clear the canonical link field first, because Medium fills it with the draft's own address, then type the Substack address and save. Read the saved value back. When it is not the Substack address, correct it one time, and stop if it is still not equal.
+5. Ask for up to five tags.
 
 ## Step 8: The second approval card, publish and check
 
-Show a second card under the rules of step 5, with the Medium draft's address, the tags, Medium's own setting for an email to subscribers, the format differences, the images and the proof. The Substack approval does not cover Medium. A change to the tags after the card needs a new card.
+Show a second card under the rules of step 5, with the Medium draft's address, the canonical link as saved, the tags, Medium's own setting for an email to subscribers, the format differences, the images and the proof. The Substack approval does not cover Medium. A change to the tags after the card needs a new card.
 
 Record and publish under the rules of step 6. Stop with `Medium: unconfirmed` when you cannot confirm the publish.
 
-After a confirmed publish, read the page's canonical link. Do not change it. When it is not the Substack address, name Medium's own canonical setting for the writer.
+After a confirmed publish, read the page's canonical link. Do not change it after the publish. When it is not the Substack address, name Medium's own canonical setting for the writer.
 
 ## Step 9: Share the gate log, then report
 
@@ -143,7 +146,7 @@ A platform's line is `draft <address>` when a draft exists and was not published
 
 ## Rehearsal
 
-`--rehearsal` is for trying the steps without publishing. It takes the place of the proof, so step 1's proof tests are skipped. With an address and no story file, the read-back compares against the text of the live post.
+`--rehearsal` is for trying the steps without publishing. It takes the place of the proof, so step 1's proof tests are skipped. An address is used only as the canonical link: the live post is not compared with the story file.
 
 Three rules hold in a rehearsal:
 

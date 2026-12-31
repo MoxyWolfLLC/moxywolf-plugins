@@ -1,5 +1,5 @@
 ---
-description: Publish a finished story to Substack, then import it to Medium, through your own Chrome. Each publish waits for your approval on a card.
+description: Publish a finished story to Substack, then to Medium, through your own Chrome. Each publish waits for your approval on a card.
 argument-hint: "<story file> <proof folder> [--approver \"Full Name\"] [--substack-url <address of the live post>] [--rehearsal]"
 ---
 

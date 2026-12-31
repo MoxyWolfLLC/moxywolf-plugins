@@ -1,8 +1,8 @@
 # story-publish
 
-Publishes a finished story to Substack, then imports it to Medium. It works in your own Chrome, where you're already signed in, and it publishes only when you approve on a card.
+Publishes a finished story to Substack, then to Medium. It works in your own Chrome, where you're already signed in, and it publishes only when you approve on a card.
 
-Substack gets the original. Medium gets a copy made by Medium's own import tool, which names the Substack post as the original. That tells search engines which one to prefer. It's a signal, not a guarantee.
+Substack gets the original. Medium gets the same story, typed into Medium's editor, with its canonical link set to the Substack post. That tells search engines which one to prefer. It's a signal, not a guarantee.
 
 ## Why the browser
 
@@ -12,6 +12,8 @@ Two facts, both read 2026-12-31:
 - **Substack:** its official APIs read profiles, posts and statistics. Nothing official writes a post.
 
 The libraries that do write to Substack use your session cookie against internal endpoints. This plugin stores no Substack or Medium credential.
+
+It doesn't use Medium's import tool either. In a rehearsal on 2026-12-31 the import dropped a real post's subtitle, headings and several lists.
 
 ## What you need
 
@@ -50,7 +52,7 @@ To run the Medium part alone for a post that's already live on your Substack:
 ## The two approval cards
 
 1. **Substack.** The plugin makes a draft, reads it back against your story, and asks you to add any local images by hand. It asks whether subscribers get an email, with no default. Then it shows an approval card with the publication, the audience, the email setting, any format differences and the proof. Your answer on that card is the only thing that publishes. A typed "yes" in the chat doesn't.
-2. **Medium.** After the Substack post is live, the plugin imports it to Medium, reads the draft back, asks for up to five tags, and shows a second approval card with Medium's own email setting. Approving Substack doesn't approve Medium.
+2. **Medium.** After the Substack post is live, the plugin types the story into a new Medium draft, reads it back, sets the canonical link to your Substack post, asks for up to five tags, and shows a second approval card with the saved canonical link and Medium's own email setting. Approving Substack doesn't approve Medium.
 
 After you approve, the plugin reads the draft again. If a word changed, it stops. If a setting or an image changed, it shows a new card.
 
