@@ -4,7 +4,7 @@
 // It serves the dashboard as an MCP app (ui://seo-research/dashboard) and reads and writes the
 // plugin's data: topics, sites, the spend log and dated snapshots (references/snapshots.md). The data
 // is a map of relative paths to JSON bodies, held by a store. Hosted, the store is Supabase
-// (store-supabase.mjs, used by api/mcp.mjs on Vercel). Run directly over stdio, the store is a folder
+// (store-supabase.mjs, used by mcp-host/api/mcp.mjs on Vercel). Run directly over stdio, the store is a folder
 // (SEO_RESEARCH_DATA and only that; it never looks for the old Drive folder), which is how the tests run it. Paid data is never fetched here: a Research or
 // Run press in the dashboard sends a chat message, and Claude runs the skill, which asks about cost first.
 //
