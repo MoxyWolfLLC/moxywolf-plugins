@@ -1,0 +1,7 @@
+{
+  "name": "story-publish",
+  "version": "0.1.0",
+  "description": "Publishes a finished story to Substack, then imports it to Medium, through the writer's own Chrome. Each publish needs a named approval card, and a story needs its STORIFY or 4D proof. Stores no Substack or Medium credential.",
+  "author": {"name": "MoxyWolf LLC"},
+  "keywords": ["substack","medium","publishing","story","cross-post","canonical","content"]
+}
