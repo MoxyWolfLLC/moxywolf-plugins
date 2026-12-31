@@ -1,6 +1,6 @@
 // The shared host (STO-002): POST /mcp/<token> (vercel.json rewrites it here) answers for every app in ../apps.mjs.
 // MCP streamable HTTP for claude.ai connectors. JSON responses only, no SSE stream and no session.
-// It becomes the serving entry point at the switch; until then plugins/seo-research/server/api/mcp.mjs serves.
+// It is the serving entry point since the switch of 2026-12-31 (docs/evidence/storify/host-rename.md).
 import { timingSafeEqual } from "node:crypto";
 import { loadApps } from "../apps.mjs";
 // apps.mjs loads each app by a path it works out at run time, which Vercel's file tracing can't follow.
@@ -16,8 +16,8 @@ const SUPPORTED = ["2025-06-18", "2025-03-26", "2024-11-05"];
 // seo-research's own sentences, unchanged, then one for the story canvas.
 const INSTRUCTIONS = "seo-research reads and edits its own data. run_topic_research and run_site_check are paid: the server runs them through Composio within the org's $25 month cap, for the dashboard's buttons. In chat, paid research runs through the plugin's skills, which ask about cost first. open_story_canvas shows a STORIFY story canvas from what it is given: it has no model, stores nothing and costs nothing.";
 
-// seo-research's context, as its own entry point builds it. composioRunner and afterAnswer are copies of the two in
-// plugins/seo-research/server/api/mcp.mjs, which is removed after the switch (STO-002 criterion 6).
+// seo-research's context. composioRunner and afterAnswer came from seo-research's own entry point,
+// plugins/seo-research/server/api/mcp.mjs, which was removed after the switch (STO-002 criterion 6).
 // What Composio charged rides on the result, or on the error when a run fails part way.
 async function charged(c, run) {
   try { return { snapshot: { ...(await run(c)), billed_via: c.via }, usd: c.spent(), calls: c.calls(), via: c.via }; }

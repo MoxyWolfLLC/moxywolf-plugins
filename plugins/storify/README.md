@@ -1,4 +1,4 @@
-# STORIFY | MoxyWolf storytelling command (0.2.0)
+# STORIFY | MoxyWolf storytelling command (0.2.1)
 
 **Story, not a production pipeline.**
 
@@ -36,7 +36,7 @@ No background task, automatic publication, posting, git operation, account chang
 
 Run local checks with `python -m unittest discover -s tests -v` from this directory.
 
-Status: the STORIFY plugin, version 0.2.0, is in the MoxyWolf marketplace. It isn't announced yet.
+Status: the STORIFY plugin, version 0.2.1, is in the MoxyWolf marketplace. It isn't announced yet.
 
 ## User guide
 
@@ -77,8 +77,9 @@ STORIFY stops at the draft. If you want that draft to go through the blog pipeli
 
 ## One connector
 
-You don't add a connector for STORIFY. The story canvas and the SEO research dashboard come from one connector, the SEO Research connector your organization already has, once the shared host of STO-002 is switched on. That host runs on the Vercel project `seo-research-mcp`. Until the switch, the story canvas is shown as text in the chat, and the command works the same either way.
+You don't add a connector for STORIFY. The story canvas and the SEO research dashboard come from one connector, the SEO Research connector your organization already has. Since the switch of 2026-12-31 the shared host of STO-002 serves both from the Vercel project `moxywolf-mcp`, at the address the project had before, `seo-research-mcp-cyan.vercel.app`, which still answers. The record is `docs/evidence/storify/host-rename.md`. A client opening the story canvas is not recorded there yet. Where the canvas doesn't open, it is shown as text in the chat, and the command works the same either way.
 
 ## Version history
 
+- **0.2.1** (2026-12-31, STO-002): the One connector note names the Vercel project as it is now, `moxywolf-mcp`, after the host switch. No change to the command, the skill, the references or the canvas.
 - **0.2.0** (2026-12-29, STO-001): first release in this marketplace. The candidate's command, skill, five reference files, acceptance scenarios and ten-check contract test, brought to this repository's conventions, with a `GOVERNANCE.md` in the house form, this user guide and `tests/test_storify_plugin.py`.
