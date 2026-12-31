@@ -1,0 +1,73 @@
+{
+  "schema": "spec-review/3",
+  "review_id": "a69a07be378947f5979d952ef400913d",
+  "doc": "DESIGN.md",
+  "item": "PUB-001",
+  "scope_sha256": "ec76a68bbf4a10388dbe06d3bc9395bfc07b3cf530bba4269ea394db708f5ab0",
+  "reviewed_at": "2026-12-31T20:06:14+00:00",
+  "executor": "claude-sonnet-5-5",
+  "advisor": "claude-fable-5-2",
+  "advisor_calls": 1,
+  "usage": [
+    {
+      "input_tokens": 4,
+      "output_tokens": 5815,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 15306,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 15306,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 4,
+      "output_tokens": 26,
+      "cache_read_input_tokens": 15306,
+      "cache_creation_input_tokens": 5855,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 5855,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    },
+    {
+      "input_tokens": 17293,
+      "output_tokens": 4096,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "advisor_message",
+      "model": "claude-fable-5-2"
+    },
+    {
+      "input_tokens": 2,
+      "output_tokens": 505,
+      "cache_read_input_tokens": 21161,
+      "cache_creation_input_tokens": 54,
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 54,
+        "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+    }
+  ],
+  "cache": {
+    "read": 36467,
+    "write": 21215
+  },
+  "contradictions": [],
+  "ambiguities": [
+    {
+      "id": "A1",
+      "requirements": [
+        "PUB-001.7",
+        "PUB-001.8"
+      ],
+      "question": "After an approve answer, the second read may find a non-word change: a setting, a format difference or an image. Criterion 7 says the skill shows a new card. Criterion 8 says an approval the second read overtakes is recorded as stopped, with a note that the draft changed. Is the first card's approve answer recorded as stopped in that case, or does it get no row until the new card is answered? Does 'overtakes' cover only word differences?"
+    }
+  ]
+}
