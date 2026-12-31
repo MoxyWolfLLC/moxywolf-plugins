@@ -77,7 +77,7 @@ STORIFY stops at the draft. If you want that draft to go through the blog pipeli
 
 ## One connector
 
-You don't add a connector for STORIFY. The story canvas and the SEO research dashboard come from one connector, the SEO Research connector your organization already has, once the shared host of STO-002 is switched on. That host runs on the Vercel project `seo-research-mcp`. Until the switch, the story canvas is shown as text in the chat, and the command works the same either way.
+You don't add a connector for STORIFY. The story canvas and the SEO research dashboard come from one connector, the SEO Research connector your organization already has. Since the switch of 2026-12-31 the shared host of STO-002 serves both from the Vercel project `moxywolf-mcp`, at the address the project had before, `seo-research-mcp-cyan.vercel.app`, which still answers. The record is `docs/evidence/storify/host-rename.md`. A client opening the story canvas is not recorded there yet. Where the canvas doesn't open, it is shown as text in the chat, and the command works the same either way.
 
 ## Version history
 

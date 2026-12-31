@@ -15,7 +15,7 @@ claude plugin install seo-research@moxywolf-plugins
 
 If the marketplace is already added, run `claude plugin marketplace update moxywolf-plugins` first. In Cowork, use **Personal plugins**, then **Refresh**, then install.
 
-The plugin carries the skills; the dashboard and the data come from the **SEO Research** connector. An org owner adds it once in claude.ai as a custom connector, with the server's address (which carries its secret token) from the Vercel project `seo-research-mcp`. Everyone in the org then connects to it, on the web, the desktop app or a phone, with no Mac running.
+The plugin carries the skills; the dashboard and the data come from the **SEO Research** connector. An org owner adds it once in claude.ai as a custom connector, with the server's address (which carries its secret token) from the Vercel project `moxywolf-mcp`. Everyone in the org then connects to it, on the web, the desktop app or a phone, with no Mac running.
 
 ## Setup
 
@@ -42,7 +42,7 @@ Prices, the slugs behind them and the date they were read: `references/prices.md
 
 Each Research or Run button shows its cost, and one press runs it: the dashboard calls the server's own `run_topic_research` or `run_site_check`, the server makes the DataForSEO calls through Composio's instant account, saves the snapshot and the spend line, and the result fills the dashboard. No message goes to the chat and no model is involved. A press that would pass the $25 cap is refused and says so. A dashboard topic run covers volume, trend, difficulty, related searches with stages, the top 10, and ChatGPT's citations; the audience map, Google Trends countries and keyword clustering stay with the skills in chat. Where MCP apps don't render, `open_dashboard` returns the same numbers as text, and every action works by asking Claude in chat.
 
-The server is `server/index.mjs`, served on Vercel as MCP over HTTP at `/mcp/<token>` by `server/api/mcp.mjs`, with no dependencies. It holds one paid key, `COMPOSIO_API_KEY`, used only by `server/research.mjs`: Dorian's Composio consumer key, which bills his Composio wallet through Composio Connect (a project key would go through the tool router and bill its project's org). A wrong token gets a 404. Its ten tools are `open_dashboard`, `get_snapshots`, `get_spend`, `log_spend`, `save_topic`, `save_site`, `save_snapshot`, `run_topic_research`, `run_site_check` and `get_job`. A run started from the dashboard answers at once with a job, and the server finishes it after answering. `save_topic` and `save_site` edit only `topics.json` and `sites.json`; `save_snapshot` adds one dated snapshot and never overwrites one.
+The server is `server/index.mjs`, served on Vercel as MCP over HTTP at `/mcp/<token>` by the shared host's `mcp-host/api/mcp.mjs`, with no dependencies. It holds one paid key, `COMPOSIO_API_KEY`, used only by `server/research.mjs`: Dorian's Composio consumer key, which bills his Composio wallet through Composio Connect (a project key would go through the tool router and bill its project's org). A wrong token gets a 404. Its ten tools are `open_dashboard`, `get_snapshots`, `get_spend`, `log_spend`, `save_topic`, `save_site`, `save_snapshot`, `run_topic_research`, `run_site_check` and `get_job`. A run started from the dashboard answers at once with a job, and the server finishes it after answering. `save_topic` and `save_site` edit only `topics.json` and `sites.json`; `save_snapshot` adds one dated snapshot and never overwrites one.
 
 ## Where the data lives
 
@@ -57,7 +57,7 @@ One Supabase table, `public.seo_research_files` in the research-pipeline project
 
 ## One connector
 
-The SEO Research connector is the only one the organization needs for MoxyWolf's MCP apps. Once the shared host of STO-002 is switched on, this dashboard and STORIFY's story canvas both come from that one connector, the one the organization already has, served from the Vercel project `seo-research-mcp`. Until then the connector serves the dashboard alone, and the story canvas is shown as text in the chat.
+The SEO Research connector is the only one the organization needs for MoxyWolf's MCP apps. This dashboard and STORIFY's story canvas both come from that one connector, the one the organization already has. Since the switch of 2026-12-31 the shared host of STO-002 serves both from the Vercel project `moxywolf-mcp`, at the address the project had before, `seo-research-mcp-cyan.vercel.app`, which still answers. The record is `docs/evidence/storify/host-rename.md`. A client opening the story canvas is not recorded there yet.
 
 ## Version history
 
