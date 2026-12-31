@@ -761,7 +761,7 @@ class CanvasPage(unittest.TestCase):
         shown = {
             'draft': (canvas(angles=ANGLES, draft='A draft.'), ['audit']),
             'hold': (canvas(status='hold', hold_reason='Awaiting approval.', draft='A draft.'), ['audit']),
-            'hold with no draft': (canvas(status='hold'), ['audit']),
+            'hold with no draft': (canvas(status='hold'), []),
             'audit': (audit_canvas(angles=ANGLES), ['rewrite']),
             'canvas': (canvas(angles=ANGLES, gaps=['A gap.']), []),
             'error': (canvas(error='Broken.', draft='A draft.'), []),
