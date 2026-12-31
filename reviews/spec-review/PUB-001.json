@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "a69a07be378947f5979d952ef400913d",
+  "review_id": "30d2d556b3b54c5eb2c386f95b1eeaae",
   "doc": "DESIGN.md",
   "item": "PUB-001",
-  "scope_sha256": "ec76a68bbf4a10388dbe06d3bc9395bfc07b3cf530bba4269ea394db708f5ab0",
-  "reviewed_at": "2026-12-31T20:06:14+00:00",
+  "scope_sha256": "249db3a7960b99453be0f81ca33ecc03a9b7d61dedf65d57d8d508b0a80b1fbd",
+  "reviewed_at": "2026-12-31T20:55:50+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 5815,
+      "output_tokens": 11195,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 15306,
+      "cache_creation_input_tokens": 15697,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 15306,
+        "ephemeral_5m_input_tokens": 15697,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,16 +23,16 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 15306,
-      "cache_creation_input_tokens": 5855,
+      "cache_read_input_tokens": 15697,
+      "cache_creation_input_tokens": 11235,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 5855,
+        "ephemeral_5m_input_tokens": 11235,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 17293,
+      "input_tokens": 17871,
       "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
@@ -45,8 +45,8 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 505,
-      "cache_read_input_tokens": 21161,
+      "output_tokens": 1341,
+      "cache_read_input_tokens": 26932,
       "cache_creation_input_tokens": 54,
       "cache_creation": {
         "ephemeral_5m_input_tokens": 54,
@@ -56,18 +56,34 @@
     }
   ],
   "cache": {
-    "read": 36467,
-    "write": 21215
+    "read": 42629,
+    "write": 26986
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "PUB-001.7",
-        "PUB-001.8"
+        "PUB-001 criterion 5",
+        "PUB-001 criterion 8"
       ],
-      "question": "After an approve answer, the second read may find a non-word change: a setting, a format difference or an image. Criterion 7 says the skill shows a new card. Criterion 8 says an approval the second read overtakes is recorded as stopped, with a note that the draft changed. Is the first card's approve answer recorded as stopped in that case, or does it get no row until the new card is answered? Does 'overtakes' cover only word differences?"
+      "question": "For a 4D piece the proof is a folder. Which files are the 'proof files' that get hashed, rechecked before each publish, and written to the gate log row?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "PUB-001 criterion 7",
+        "PUB-001 criterion 8"
+      ],
+      "question": "When the post-approval re-read finds a non-word change and a new card is shown, is the first approval recorded as stopped ('draft changed') before the new card? Does the new card then get its own row?"
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "PUB-001 criterion 8",
+        "PUB-001 criterion 10"
+      ],
+      "question": "Does 'after the run's last card' sharing the gate log happen before or after the final publish and confirm? What is the gate log line if the run ends at an unconfirmed publish?"
     }
   ]
 }
