@@ -463,7 +463,8 @@ class HostTests(unittest.TestCase):
         for app in self.o["apps"]:
             self.assertIn(f'import "../../{app["path"]}";', entry, app["name"])
         include = json.loads((HOST / "vercel.json").read_text())["functions"]["api/mcp.mjs"]["includeFiles"]
-        self.assertEqual(include, "../plugins/{seo-research/server/dashboard.html,storify/app/canvas.html}")
+        # Vercel resolves the pattern from the repository root, not from mcp-host/: a path starting ../ brings in no file.
+        self.assertEqual(include, "plugins/{seo-research/server/dashboard.html,storify/app/canvas.html}")
         for page in ["plugins/seo-research/server/dashboard.html", "plugins/storify/app/canvas.html"]:
             self.assertTrue((REPO / page).is_file(), page)
 
@@ -768,6 +769,45 @@ runpy.run_path(sys.argv[1], run_name="__main__")
                 self.assertEqual(len(lines), 1, run.stderr)
                 self.assertTrue(lines[0].startswith("FAIL read the address"), lines[0])
                 self.assertNotIn("s3cr3t-token-0123456789", run.stdout + run.stderr)
+
+    def test_deployed_check_wants_every_tool_listed_before_the_switch(self):
+        # HOST_TOOLS_BEFORE names the tools the address listed before the switch; one that is gone fails its own step.
+        stub = r'''
+import json, runpy, sys, urllib.request
+class Reply:
+    status = 200
+    def __init__(self, text): self.text = text
+    def read(self): return self.text.encode()
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+def urlopen(req, timeout=None):
+    msg = json.loads(req.data.decode())
+    if msg["method"] == "tools/list":
+        return Reply(json.dumps({"result": {"tools": [{"name": "open_story_canvas"}, {"name": "open_dashboard"}]}}))
+    entry = {"uri": msg["params"]["uri"], "mimeType": "text/html;profile=mcp-app", "text": "<html></html>"}
+    return Reply(json.dumps({"result": {"contents": [entry]}}))
+urllib.request.urlopen = urlopen
+runpy.run_path(sys.argv[1], run_name="__main__")
+'''
+        script = str(HOST / "tests" / "check_host_deployed.py")
+
+        def check(before):
+            env = {"PATH": os.environ.get("PATH", ""), "SEO_RESEARCH_URL": "https://host.invalid/mcp/s3cr3t-token-0123456789"}
+            if before is not None:
+                env["HOST_TOOLS_BEFORE"] = before
+            return subprocess.run(["python3", "-c", stub, script], capture_output=True, text=True, timeout=30, env=env)
+
+        for before in [None, "", "open_dashboard", " open_dashboard , open_story_canvas "]:
+            with self.subTest(before=before):
+                run = check(before)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+        gone = check("open_dashboard,get_spend,save_topic")
+        self.assertEqual(gone.returncode, 1)
+        self.assertNotIn("Traceback", gone.stdout + gone.stderr)
+        lines = gone.stderr.strip().splitlines()
+        self.assertEqual(len(lines), 1, gone.stderr)
+        self.assertTrue(lines[0].startswith("FAIL tools/list keeps every tool listed before the switch"), lines[0])
+        self.assertIn("get_spend", lines[0]); self.assertIn("save_topic", lines[0]); self.assertNotIn("open_dashboard", lines[0])
 
 
 if __name__ == "__main__":
