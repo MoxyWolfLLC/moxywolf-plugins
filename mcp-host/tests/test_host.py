@@ -450,12 +450,9 @@ class HostTests(unittest.TestCase):
 
     def test_vercel_json_keeps_the_rewrite_and_the_duration(self):
         mine = json.loads((HOST / "vercel.json").read_text())
-        theirs = json.loads((SEO_SERVER / "vercel.json").read_text())
         self.assertEqual(mine["rewrites"], [{"source": "/mcp/:token", "destination": "/api/mcp?token=:token"}])
-        self.assertEqual(mine["rewrites"], theirs["rewrites"])
         self.assertEqual(list(mine["functions"]), ["api/mcp.mjs"])
         self.assertEqual(mine["functions"]["api/mcp.mjs"]["maxDuration"], 300)
-        self.assertEqual(mine["functions"]["api/mcp.mjs"]["maxDuration"], theirs["functions"]["api/mcp.mjs"]["maxDuration"])
 
     def test_the_function_carries_both_apps(self):
         """The modules by import, the pages by includeFiles: each path in the list is imported by the entry point."""
@@ -468,10 +465,14 @@ class HostTests(unittest.TestCase):
         for page in ["plugins/seo-research/server/dashboard.html", "plugins/storify/app/canvas.html"]:
             self.assertTrue((REPO / page).is_file(), page)
 
-    def test_seo_research_keeps_its_own_entry_point(self):
-        for rel in ["vercel.json", "api/mcp.mjs", "index.mjs", "app.mjs"]:
+    def test_seo_research_old_entry_point_is_gone(self):
+        """Criterion 6: after the switch held, the host is the one hosted entry point in the repository."""
+        for rel in ["index.mjs", "app.mjs"]:
             self.assertTrue((SEO_SERVER / rel).is_file(), rel)
-        self.assertEqual(sorted(p.name for p in (SEO_SERVER / "api").iterdir()), ["mcp.mjs"])
+        for rel in ["vercel.json", "api"]:
+            self.assertFalse((SEO_SERVER / rel).exists(), rel)
+        tracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--", "*vercel.json", "*/api/mcp.mjs"], capture_output=True, text=True, check=True)
+        self.assertEqual(sorted(tracked.stdout.split()), ["mcp-host/api/mcp.mjs", "mcp-host/vercel.json"])
 
     # ---- apps.mjs, loadApps() and the listed modules (criterion 3) ----
 
