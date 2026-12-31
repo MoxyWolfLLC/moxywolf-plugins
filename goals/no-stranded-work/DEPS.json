@@ -1,0 +1,84 @@
+{
+ "version": 1,
+ "items": {
+  "1": {
+   "id": "clone-census",
+   "writes": [
+    "plugins/project-init/scripts/clone_census.py",
+    "plugins/project-init/scripts/test_clone_census.py"
+   ],
+   "start_after": [],
+   "integrate_after": [],
+   "contracts": [],
+   "estimate_usd": 1.2
+  },
+  "2": {
+   "id": "session-start-stranded",
+   "writes": [
+    "plugins/project-init/skills/session-start/SKILL.md"
+   ],
+   "start_after": [
+    "clone-census"
+   ],
+   "integrate_after": [],
+   "contracts": [],
+   "estimate_usd": 0.8
+  },
+  "3": {
+   "id": "session-end-stranded",
+   "writes": [
+    "plugins/project-init/skills/session-end/SKILL.md"
+   ],
+   "start_after": [
+    "clone-census",
+    "safe-push"
+   ],
+   "integrate_after": [],
+   "contracts": [],
+   "estimate_usd": 0.8
+  },
+  "4": {
+   "id": "safe-push",
+   "writes": [
+    "plugins/gstack-execution/scripts/safe_push.py",
+    "plugins/gstack-execution/scripts/test_safe_push.py"
+   ],
+   "start_after": [],
+   "integrate_after": [],
+   "contracts": [],
+   "estimate_usd": 1.2
+  },
+  "5": {
+   "id": "mirror-design",
+   "writes": [
+    "plugins/gstack-execution/scripts/mirror_design.py",
+    "plugins/gstack-execution/scripts/test_mirror_design.py",
+    "plugins/gstack-execution/commands/gstack-build.md"
+   ],
+   "start_after": [
+    "safe-push"
+   ],
+   "integrate_after": [],
+   "contracts": [],
+   "estimate_usd": 1.2
+  },
+  "6": {
+   "id": "version-bumps",
+   "writes": [
+    "plugins/project-init/.claude-plugin/plugin.json",
+    "plugins/gstack-execution/.claude-plugin/plugin.json",
+    ".claude-plugin/marketplace.json"
+   ],
+   "start_after": [
+    "clone-census",
+    "session-start-stranded",
+    "session-end-stranded",
+    "safe-push",
+    "mirror-design"
+   ],
+   "integrate_after": [],
+   "contracts": [],
+   "estimate_usd": 0.3
+  }
+ }
+}
