@@ -51,7 +51,7 @@
   button { font: inherit; font-weight: 700; cursor: pointer; border-radius: 10px; padding: 8px 14px; min-height: 40px; background: var(--blue-tint); color: var(--blue-ink); border: 1px solid var(--blue-ink); }
   button:hover { background: var(--card); }
   button:focus-visible { outline: 2px solid var(--blue-ink); outline-offset: 2px; }
-  button[disabled] { cursor: default; background: var(--sand); color: var(--muted); border-color: var(--line); }
+  button[aria-disabled="true"], button[aria-disabled="true"]:hover { cursor: default; background: var(--sand); color: var(--muted); border-color: var(--line); }
   .angle-error { color: var(--orange-ink); }
   .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--orange-tint); border: 2px solid var(--orange-ink); animation: pulse 1.4s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.3; } }
@@ -80,7 +80,9 @@
   const BEATS = [["S", "Someone"], ["T", "Tension"], ["O", "Obstacle"], ["R", "Risk"], ["I", "Intervention"], ["FY", "Future You"]];
   const EVIDENCE = { current: "Current", pilot: "Pilot", planned: "Planned", hypothetical: "Hypothetical", none: "No evidence" };
   // result: the tool result the page holds. building: a tool-input came and no result yet.
-  const S = { result: null, building: false, pendingTitle: "", chosen: null, sending: null, angleErrors: {} };
+  // choice: the angle the writer clicked, { i, phase, told }. phase is sending, sent, fallback, or alone when no host frames the page.
+  // told: the host took the model context.
+  const S = { result: null, building: false, pendingTitle: "", choice: null };
 
   const shownText = (value) => typeof value === "string" && value.trim() !== "";
   // The first that fits wins: error, audit (by mode), hold, draft, canvas.
@@ -106,7 +108,10 @@
     if (state === "empty" || state === "building" || state === "error") return "";
     return (result.structuredContent || {}).mode === "audit" ? "Audit" : "Workshop";
   }
-  // What the page hands Claude when the writer picks an angle: model context, never a chat message.
+  // What a click on an angle sends: the choice as model context, then one chat message that starts the draft.
+  function angleMessage(angle) {
+    return { role: "user", content: [{ type: "text", text: `I chose the angle "${said(angle.title)}". Write the draft and show it in the story canvas.` }] };
+  }
   function angleContext(angle) {
     return {
       content: [{ type: "text", text: `The writer chose the angle "${angle.title}" (id: ${angle.id}) on the story canvas.` }],
@@ -133,7 +138,7 @@
     if (m.method === "ui/notifications/tool-result" && m.params) hold(m.params, false, "");
     if (m.id !== undefined && m.method === "ui/resource-teardown") send({ jsonrpc: "2.0", id: m.id, result: {} });
   });
-  function hold(result, building, pendingTitle) { Object.assign(S, { result, building, pendingTitle, chosen: null, sending: null, angleErrors: {} }); render(); }
+  function hold(result, building, pendingTitle) { Object.assign(S, { result, building, pendingTitle, choice: null }); render(); }
   let ready = false; // nothing is sent before the handshake, so ui/initialize is the first message
   function sizeChanged() { if (ready) send({ jsonrpc: "2.0", method: "ui/notifications/size-changed", params: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight } }); }
 
@@ -160,18 +165,32 @@
     const beats = canvas.beats && typeof canvas.beats === "object" ? canvas.beats : {};
     return h("div", { class: "grid" }, BEATS.map(([key, name]) => beatCard(key, name, beats[key], findings && findings[key])));
   }
+  // An angle can't be chosen while a choice is on its way or once Claude has it. After a fallback the other angles can.
+  const locked = (i) => !!S.choice && (S.choice.phase === "sending" || S.choice.phase === "sent" || (S.choice.phase === "fallback" && S.choice.i === i));
+  function choiceNote(choice, angle) {
+    if (choice.phase === "sending") return "Sending your choice to Claude.";
+    if (choice.phase === "sent") return "Sent to Claude. The draft is on its way.";
+    if (choice.phase === "alone") return "Open this canvas from Claude to choose an angle.";
+    // The host refused the message. "Passed on" is only said when the host took the context.
+    return choice.told ? "Your choice was passed on. Ask Claude to go on." : `Claude didn't get your choice. Tell Claude you chose "${said(angle.title)}".`;
+  }
   function angleCards(canvas) {
     const angles = Array.isArray(canvas.angles) ? canvas.angles.filter((a) => a && typeof a === "object") : [];
     if (!angles.length) return null;
     return h("section", { class: "stack" },
       h("h2", null, "Angles"),
-      h("p", { class: "small muted" }, "Choose one and Claude sees your choice in the chat."),
-      h("div", { class: "grid" }, angles.map((angle, i) => h("div", { class: i === S.chosen ? "card chosen" : "card" },
-        h("div", { class: "row between" }, h("h3", null, said(angle.title)), i === S.chosen && h("span", { class: "pill ev-current" }, "Chosen")),
-        h("p", { class: "prose" }, said(angle.pitch)),
-        h("div", { class: "row" },
-          h("button", { type: "button", "data-angle": String(i), "aria-pressed": String(i === S.chosen), disabled: S.sending !== null }, i === S.chosen ? "Chosen" : S.sending === i ? "Telling Claude" : "Choose this angle"),
-          S.angleErrors[i] && h("span", { class: "small angle-error", role: "alert" }, S.angleErrors[i]))))));
+      h("p", { class: "small muted" }, "Choose one and Claude starts the draft with that angle."),
+      h("div", { class: "grid" }, angles.map((angle, i) => {
+        const choice = S.choice && S.choice.i === i ? S.choice : null;
+        const chosen = !!choice && choice.phase !== "alone";
+        const calm = chosen && choice.phase !== "fallback";
+        return h("div", { class: chosen ? "card chosen" : "card" },
+          h("div", { class: "row between" }, h("h3", null, said(angle.title)), chosen && h("span", { class: "pill ev-current" }, "Chosen")),
+          h("p", { class: "prose" }, said(angle.pitch)),
+          h("div", { class: "row" },
+            h("button", { type: "button", "data-angle": String(i), "aria-pressed": String(chosen), "aria-disabled": String(locked(i)) }, !chosen ? "Choose this angle" : choice.phase === "sending" ? "Sending to Claude" : "Chosen"),
+            choice && h("span", calm ? { class: "small muted" } : { class: "small angle-error", role: "alert" }, choiceNote(choice, angle))));
+      })));
   }
   function gapList(canvas) {
     const gaps = Array.isArray(canvas.gaps) ? canvas.gaps.filter(shownText) : [];
@@ -222,25 +241,31 @@
   }
 
   // ---------- the one control: choosing an angle ----------
+  // A choice moves on and the page redraws, unless a new result or a later choice took its place.
+  // The redraw replaced the button, so focus goes back to it.
+  function moved(mine, phase) {
+    if (S.choice !== mine) return;
+    mine.phase = phase; render();
+    const again = document.querySelector(`button[data-angle="${mine.i}"]`); if (again) again.focus();
+  }
   document.getElementById("view").addEventListener("click", (ev) => {
-    const button = ev.target.closest("button[data-angle]"); if (!button || S.sending !== null) return;
-    const i = Number(button.dataset.angle), held = S.result;
-    const angle = (held.structuredContent.angles || []).filter((a) => a && typeof a === "object")[i]; if (!angle) return;
-    S.sending = i; delete S.angleErrors[i]; render();
-    request("ui/update-model-context", angleContext(angle))
-      .then(() => { if (S.result === held) S.chosen = i; })
-      .catch((e) => { if (S.result === held) S.angleErrors[i] = e.message || String(e); })
-      .finally(() => {
-        if (S.result !== held) return;
-        S.sending = null; render();
-        const again = document.querySelector(`button[data-angle="${i}"]`); if (again) again.focus(); // the redraw replaced the button
-      });
+    const button = ev.target.closest("button[data-angle]"); if (!button) return;
+    const i = Number(button.dataset.angle); if (locked(i)) return;
+    const angle = (S.result.structuredContent.angles || []).filter((a) => a && typeof a === "object")[i]; if (!angle) return;
+    const mine = S.choice = { i, phase: "", told: false };
+    if (!inHost) { moved(mine, "alone"); return; }
+    moved(mine, "sending");
+    // Both go at once, the context first. The message names the angle itself, so it doesn't wait for the context's answer.
+    request("ui/update-model-context", angleContext(angle)).then(() => { mine.told = true; moved(mine, mine.phase); }, () => {});
+    // The one chat message, sent only here. Refused (isError), an error, or ten seconds with no answer: the fallback.
+    request("ui/message", angleMessage(angle), 10000)
+      .then((result) => moved(mine, result && result.isError ? "fallback" : "sent"), () => moved(mine, "fallback"));
   });
 
   // ---------- start ----------
   render();
   if (inHost) {
-    request("ui/initialize", { protocolVersion: "2025-06-18", appInfo: { name: "storify-story-canvas", version: "0.2.0" }, appCapabilities: {} })
+    request("ui/initialize", { protocolVersion: "2025-06-18", appInfo: { name: "storify-story-canvas", version: "0.3.0" }, appCapabilities: {} })
       .then(() => { send({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} }); ready = true; sizeChanged(); })
       .catch(() => {});
   }
