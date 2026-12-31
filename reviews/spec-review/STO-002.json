@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "296863e396354baf87d1b3b4ce66fb9e",
+  "review_id": "b67e027e1b95415588ce9f0b74dc41cc",
   "doc": "DESIGN.md",
   "item": "STO-002",
-  "scope_sha256": "0d6a9fe4d149feeeda1d7d599665c4c11a587580821c1c4d6e7fc5671a79cb6d",
-  "reviewed_at": "2026-12-29T22:04:17+00:00",
+  "scope_sha256": "bb308e82118be6594fb712058c39691a108a729983d877523548e6fe15df96bf",
+  "reviewed_at": "2026-12-31T19:28:27+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 4184,
+      "output_tokens": 3824,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 10800,
+      "cache_creation_input_tokens": 11253,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 10800,
+        "ephemeral_5m_input_tokens": 11253,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,16 +23,16 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 10800,
-      "cache_creation_input_tokens": 4224,
+      "cache_read_input_tokens": 11253,
+      "cache_creation_input_tokens": 3864,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 4224,
+        "ephemeral_5m_input_tokens": 3864,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 13181,
+      "input_tokens": 13373,
       "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
@@ -45,45 +45,38 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 1431,
-      "cache_read_input_tokens": 15024,
-      "cache_creation_input_tokens": 287,
+      "output_tokens": 1026,
+      "cache_read_input_tokens": 15117,
+      "cache_creation_input_tokens": 465,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 287,
+        "ephemeral_5m_input_tokens": 465,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     }
   ],
   "cache": {
-    "read": 25824,
-    "write": 15311
+    "read": 26370,
+    "write": 15582
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "STO-002 criterion 6",
-        "STO-002 criterion 7"
+        "STO-002.6",
+        "STO-002.7"
       ],
-      "question": "Does a switch whose Workshop canvas call fails (recorded as a gap) still count as 'a switch that holds'? That decides whether the same-day follow-up change that removes the old entry point may proceed, and when the announcement is released."
+      "question": "Does 'a switch that holds' (which gates the STORIFY announcement in criterion 6) include the Workshop canvas-opening call, or only the production build and the host's deployed check? Criterion 7 says a failed canvas call holds the announcement but is not a reason to roll back."
     },
     {
       "id": "A2",
       "requirements": [
-        "STO-002 criterion 7",
-        "STO-002 criterion 2"
+        "STO-002.7",
+        "STO-002.9",
+        "STO-002.4"
       ],
-      "question": "Does the unedited check_deployed.py pass when tools/list also contains open_story_canvas? If it asserts an exact tool set or count, it fails on the host and the 'unedited' requirement can't be met."
-    },
-    {
-      "id": "A3",
-      "requirements": [
-        "STO-002 criterion 4",
-        "STO-002 criterion 6"
-      ],
-      "question": "The follow-up change deletes the old api/ entry point and vercel.json. Do any seo-research tests that passed on the base exercise them? If so, are they repointed to the host or removed, given criterion 4 allows no removed or weakened assertion?"
+      "question": "Which script is 'seo-research's preview check' that the PR's Vercel preview must pass unchanged? If it asserts seo-research's version or tool count, the minor version bump in criterion 9 and the added tool would break it, and criterion 4 requires every test that passed on the base to still pass."
     }
   ]
 }
