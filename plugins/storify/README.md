@@ -1,4 +1,4 @@
-# STORIFY | MoxyWolf storytelling command (0.2.1)
+# STORIFY | MoxyWolf storytelling command (0.3.0)
 
 **Story, not a production pipeline.**
 
@@ -36,7 +36,7 @@ No background task, automatic publication, posting, git operation, account chang
 
 Run local checks with `python -m unittest discover -s tests -v` from this directory.
 
-Status: the STORIFY plugin, version 0.2.1, is in the MoxyWolf marketplace. It isn't announced yet.
+Status: the STORIFY plugin, version 0.3.0, is in the MoxyWolf marketplace. It isn't announced yet.
 
 ## User guide
 
@@ -46,7 +46,7 @@ Status: the STORIFY plugin, version 0.2.1, is in the MoxyWolf marketplace. It is
 - **Workshop** shows the canvas, two or three competing angles and the evidence gaps first. You pick an angle, then it drafts.
 - **Audit** reads a draft you already have and reports which beats it found, which are missing and where the evidence is thin. Your draft stays unchanged. It doesn't rewrite unless you separately ask.
 
-In Workshop and Audit the canvas opens inside Claude through the `open_story_canvas` tool when your session lists that tool. When it doesn't, you get the same canvas as text in the chat. Quick has no canvas screen.
+In Workshop and Audit the canvas opens inside Claude through the `open_story_canvas` tool when your session lists that tool. When it doesn't, you get the same canvas as text in the chat. Quick has no canvas screen. On the canvas, choosing an angle starts the draft: the click tells Claude which angle you chose, and the draft shows up in the canvas without you typing anything.
 
 ### What the command accepts
 
@@ -81,5 +81,6 @@ You don't add a connector for STORIFY. The story canvas and the SEO research das
 
 ## Version history
 
+- **0.3.0** (2026-12-31, STO-001 criterion 9 as amended): choosing an angle on the story canvas starts the draft. The click passes the angle to Claude and sends one chat message that asks for the draft, the card says the choice was sent, and when the host refuses the message the card tells you to ask Claude to go on. The skill and the command have Claude show the draft in the canvas and keep the chat reply to a line or two. Before this the card turned to Chosen and nothing followed.
 - **0.2.1** (2026-12-31, STO-002): the One connector note names the Vercel project as it is now, `moxywolf-mcp`, after the host switch. No change to the command, the skill, the references or the canvas.
 - **0.2.0** (2026-12-29, STO-001): first release in this marketplace. The candidate's command, skill, five reference files, acceptance scenarios and ten-check contract test, brought to this repository's conventions, with a `GOVERNANCE.md` in the house form, this user guide and `tests/test_storify_plugin.py`.

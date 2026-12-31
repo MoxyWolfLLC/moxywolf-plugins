@@ -14,6 +14,10 @@ The finer rules of the input check that the plan left to the builder are written
 - the page is in the error state when the result's isError is true or its structuredContent holds
   error at all; an error that is empty or only white space shows the first text item of content
 - a tool-input message after a result puts the page back in building until the next result
+- on an angle click the page sends the context request and the message back to back and doesn't wait
+  for the context's answer; when the message is refused and the context was refused too, the card says
+  Claude didn't get the choice in place of saying it was passed on
+- after a fallback the other angles can be chosen, each a new click with its own message
 """
 import copy
 import json
@@ -37,6 +41,14 @@ ANGLES = [
     {'id': 'a1', 'title': 'The reviewer who caught it', 'pitch': 'Lead with the caveat a reviewer kept.'},
     {'id': 'a2', 'title': 'The cost of a missed source', 'pitch': 'Lead with what a wrong claim costs.'},
 ]
+
+HINT = 'Choose one and Claude starts the draft with that angle.'
+SENDING = 'Sending your choice to Claude.'
+SENT = 'Sent to Claude. The draft is on its way.'
+FALLBACK = 'Your choice was passed on. Ask Claude to go on.'
+MESSAGE = f'I chose the angle "{ANGLES[1]["title"]}". Write the draft and show it in the story canvas.'
+# The handshake is done, a canvas with angles is open and the second angle is clicked.
+CHOOSE = 'await answer({ result: {} }); open(args); await click(1); '
 
 READ_INPUT = 'let input = ""; for await (const chunk of process.stdin) input += chunk; input = JSON.parse(input);\n'
 
@@ -74,7 +86,7 @@ class El {
   all(tag, out = []) { for (const k of this.kids) if (k instanceof El) { if (k.tag === tag) out.push(k); k.all(tag, out); } return out; }
 }
 let focused = null, onMessage = null;
-const sent = [];
+const sent = [], timers = [];   // timers: every setTimeout the page made, for the test to fire
 const ids = { title: new El("h1"), mode: new El("span"), view: new El("div") };
 ids.mode.hidden = true; // the page's markup carries the hidden attribute
 const document = {
@@ -85,24 +97,26 @@ const document = {
 const window = { addEventListener: (type, fn) => { if (type === "message") onMessage = fn; } };
 window.parent = input.inHost ? { postMessage: (msg) => sent.push(msg) } : window;
 const script = readFileSync("./canvas.html", "utf8").match(/<script>([\\s\\S]*?)<\\/script>/)[1];
-new Function("window", "document", "setTimeout", script)(window, document, () => 0);
+new Function("window", "document", "setTimeout", script)(window, document, (fn, ms) => timers.push({ fn, ms }));
 
 const tick = () => new Promise((done) => setImmediate(done));
 const deliver = (msg, source = window.parent) => onMessage({ source, data: { jsonrpc: "2.0", ...msg } });
 const toolInput = (args) => deliver({ method: "ui/notifications/tool-input", params: { arguments: args } });
 const toolResult = (result) => deliver({ method: "ui/notifications/tool-result", params: result });
 const open = (args) => toolResult(call("open_story_canvas", args));
-const answer = async (extra) => { deliver({ id: sent.at(-1).id, ...extra }); await tick(); };
+// Answers the last request sent, or the last one with this method name.
+const answer = async (extra, method) => { deliver({ id: sent.filter((m) => !method || m.method === method).at(-1).id, ...extra }); await tick(); };
+const count = (method) => sent.filter((m) => m.method === method).length;
 const click = async (i) => { ids.view.listeners.click({ target: ids.view.all("button")[i] }); await tick(); };
 const snap = () => ({
   state: document.body.dataset.state, title: ids.title.textContent, label: ids.mode.hidden ? "" : ids.mode.textContent,
   text: ids.view.textContent, pills: ids.view.all("span").map((s) => [s.attrs.class, s.textContent]),
-  buttons: ids.view.all("button").map((b) => ({ text: b.textContent, angle: b.attrs["data-angle"], pressed: b.attrs["aria-pressed"], disabled: "disabled" in b.attrs })),
+  buttons: ids.view.all("button").map((b) => ({ text: b.textContent, angle: b.attrs["data-angle"], pressed: b.attrs["aria-pressed"], disabled: "disabled" in b.attrs || b.attrs["aria-disabled"] === "true" })),
   focused: focused ? focused.attrs["data-angle"] : null,
 });
 const AsyncFunction = (async () => {}).constructor;
-const steps = new AsyncFunction("sent", "tick", "deliver", "toolInput", "toolResult", "open", "answer", "click", "snap", "args", input.body);
-process.stdout.write(JSON.stringify(await steps(sent, tick, deliver, toolInput, toolResult, open, answer, click, snap, input.args)));
+const steps = new AsyncFunction("sent", "timers", "count", "tick", "deliver", "toolInput", "toolResult", "open", "answer", "click", "snap", "args", input.body);
+process.stdout.write(JSON.stringify(await steps(sent, timers, count, tick, deliver, toolInput, toolResult, open, answer, click, snap, input.args)));
 '''
 
 
@@ -556,7 +570,7 @@ class CanvasPage(unittest.TestCase):
         lines = [line.lower() for line in PAGE.splitlines()]
         self.assertTrue(any('nothing here' in line and 'publishes' in line and 'sends' in line for line in lines))
 
-    # --- angles ---
+    # --- angles: choosing one is criterion 9 ---
     def test_each_angle_has_a_button(self):
         for args in (canvas(angles=ANGLES), canvas(angles=ANGLES, draft='A draft.'), canvas(angles=ANGLES, status='hold')):
             held = page('open(args); return snap();', args)
@@ -567,42 +581,137 @@ class CanvasPage(unittest.TestCase):
         self.assertEqual(held['buttons'], [])
         self.assertNotIn('The reviewer who caught it', held['text'])
 
-    def test_pressing_the_button_sends_update_model_context(self):
-        sent = page('open(args); await click(1); return sent;', canvas(angles=ANGLES))
-        request = sent[-1]
-        self.assertEqual(request['jsonrpc'], '2.0')
-        self.assertEqual(request['method'], 'ui/update-model-context')
-        self.assertIn('id', request)
-        content = request['params']['content']
+    def test_the_hint_says_what_a_click_does(self):
+        held = page('open(args); return snap();', canvas(angles=ANGLES))
+        self.assertIn(HINT, held['text'])
+        self.assertIn('starts the draft', HINT)
+
+    def test_a_click_sends_update_model_context_then_one_message(self):
+        sent = page(CHOOSE + 'return sent;', canvas(angles=ANGLES))
+        requests = [msg for msg in sent if msg.get('method') in ('ui/update-model-context', 'ui/message')]
+        self.assertEqual([msg['method'] for msg in requests], ['ui/update-model-context', 'ui/message'])
+        context, message = requests
+        for request in requests:
+            self.assertEqual(request['jsonrpc'], '2.0')
+            self.assertIn('id', request)
+        content = context['params']['content']
         self.assertEqual([item['type'] for item in content], ['text'])
         self.assertIn(ANGLES[1]['title'], content[0]['text'])
         self.assertIn(ANGLES[1]['id'], content[0]['text'])
-        self.assertEqual(request['params']['structuredContent'], {'chosen_angle': ANGLES[1]})
+        self.assertEqual(context['params']['structuredContent'], {'chosen_angle': ANGLES[1]})
+        # one message, role user, one text block that names the angle and asks for the draft
+        self.assertEqual(message['params'], {'role': 'user', 'content': [{'type': 'text', 'text': MESSAGE}]})
+        self.assertIn(ANGLES[1]['title'], MESSAGE)
+        self.assertIn('draft', MESSAGE.lower())
 
-    def test_on_a_result_the_page_marks_the_angle_as_chosen(self):
-        before, after = page('open(args); await click(1); const a = snap(); await answer({ result: {} }); return [a, snap()];', canvas(angles=ANGLES))
-        self.assertEqual([b['pressed'] for b in before['buttons']], ['false', 'false'])
-        self.assertEqual([b['pressed'] for b in after['buttons']], ['false', 'true'])
-        self.assertEqual(after['buttons'][1]['text'], 'Chosen')
-        self.assertIn(['pill ev-current', 'Chosen'], after['pills'])
-        self.assertEqual(after['focused'], '1')
+    def chose(self, held, note, open_to_choose):
+        """The second angle's card is the chosen one and says `note`; `open_to_choose` lists the buttons still usable."""
+        self.assertEqual([b['pressed'] for b in held['buttons']], ['false', 'true'])
+        self.assertIn(['pill ev-current', 'Chosen'], held['pills'])
+        self.assertIn(note, held['text'])
+        self.assertEqual([not b['disabled'] for b in held['buttons']], open_to_choose)
+        self.assertEqual(held['focused'], '1')
 
-    def test_on_an_error_answer_the_page_shows_the_message_beside_the_button(self):
-        body = 'open(args); await click(0); await answer({ error: { code: -32000, message: "The host said no." } }); return snap();'
+    def test_the_card_says_sending_at_once(self):
+        held = page(CHOOSE + 'return snap();', canvas(angles=ANGLES))
+        self.chose(held, SENDING, [False, False])
+        self.assertEqual(held['buttons'][1]['text'], 'Sending to Claude')
+
+    def test_when_the_host_accepts_the_card_says_sent(self):
+        held = page(CHOOSE + 'await answer({ result: {} }, "ui/update-model-context"); await answer({ result: {} }, "ui/message"); return snap();', canvas(angles=ANGLES))
+        self.chose(held, SENT, [False, False])
+        self.assertEqual(held['buttons'][1]['text'], 'Chosen')
+        self.assertNotIn(FALLBACK, held['text'])
+        # the message alone is enough: the context request's own answer isn't waited for
+        held = page(CHOOSE + 'await answer({ result: {} }, "ui/message"); return snap();', canvas(angles=ANGLES))
+        self.chose(held, SENT, [False, False])
+
+    def test_when_the_result_has_is_error_the_card_shows_the_fallback(self):
+        held = page(CHOOSE + 'await answer({ result: {} }, "ui/update-model-context"); await answer({ result: { isError: true } }, "ui/message"); return snap();', canvas(angles=ANGLES))
+        self.chose(held, FALLBACK, [True, False])
+        self.assertNotIn(SENT, held['text'])
+        self.assertEqual(len([p for p in held['pills'] if p[0] == 'small angle-error']), 1)
+
+    def test_when_the_request_returns_an_error_the_card_shows_the_fallback(self):
+        body = CHOOSE + 'await answer({ result: {} }, "ui/update-model-context"); await answer({ error: { code: -32000, message: "Message sending denied" } }, "ui/message"); return snap();'
         held = page(body, canvas(angles=ANGLES))
-        self.assertIn('The host said no.', held['text'])
-        self.assertIn(['small angle-error', 'The host said no.'], held['pills'])
-        self.assertEqual([b['pressed'] for b in held['buttons']], ['false', 'false'])
-        alone = page('open(args); await click(0); return [snap(), sent];', canvas(angles=ANGLES), in_host=False)
-        self.assertEqual(alone[1], [])                                       # opened from its file, it posts nothing
-        self.assertEqual(len([p for p in alone[0]['pills'] if p[0] == 'small angle-error']), 1)
+        self.chose(held, FALLBACK, [True, False])
+        self.assertNotIn(SENT, held['text'])
 
-    def test_never_sends_a_chat_message_and_never_calls_a_tool(self):
-        self.assertNotIn('ui/message', PAGE)
+    def test_when_no_answer_comes_in_ten_seconds_the_card_shows_the_fallback(self):
+        body = CHOOSE + '''await answer({ result: {} }, "ui/update-model-context");
+          const waits = timers.filter((t) => t.ms === 10000); const before = snap();
+          waits[0].fn(); await tick(); const after = snap();
+          await answer({ result: {} }, "ui/message");            // an answer that comes too late changes nothing
+          return [waits.length, before, after, snap()];'''
+        waits, before, after, late = page(body, canvas(angles=ANGLES))
+        self.assertEqual(waits, 1)                                           # the message request alone waits ten seconds
+        self.chose(before, SENDING, [False, False])
+        self.chose(after, FALLBACK, [True, False])
+        self.chose(late, FALLBACK, [True, False])
+        self.assertNotIn(SENT, late['text'])
+
+    def test_a_fallback_never_says_passed_on_when_the_context_was_refused_too(self):
+        body = CHOOSE + 'await answer({ error: { code: -32601, message: "No such method." } }, "ui/update-model-context"); await answer({ result: { isError: true } }, "ui/message"); return snap();'
+        held = page(body, canvas(angles=ANGLES))
+        self.chose(held, f'Claude didn\'t get your choice. Tell Claude you chose "{ANGLES[1]["title"]}".', [True, False])
+        self.assertNotIn(FALLBACK, held['text'])
+
+    def test_after_a_fallback_another_angle_can_be_chosen(self):
+        body = CHOOSE + '''await answer({ result: { isError: true } }, "ui/message");
+          await click(1); const same = count("ui/message");               // the refused angle's own button does nothing
+          await click(0); await answer({ result: {} }, "ui/message");
+          return [same, count("ui/message"), sent.filter((m) => m.method === "ui/message").at(-1).params.content[0].text, snap()];'''
+        same, total, text, held = page(body, canvas(angles=ANGLES))
+        self.assertEqual((same, total), (1, 2))
+        self.assertIn(ANGLES[0]['title'], text)
+        self.assertEqual([b['pressed'] for b in held['buttons']], ['true', 'false'])
+        self.assertIn(SENT, held['text'])
+
+    def test_sends_a_message_only_for_that_click(self):
+        self.assertEqual(len(re.findall(r'ui/message', PAGE)), 1)            # one place in the page names the request
+        body = '''const counts = [];
+          const note = () => counts.push(count("ui/message"));
+          note();                                                          // on load
+          await answer({ result: {} }); note();                            // after the handshake
+          toolInput(args); note(); open(args); note();                     // a tool-input and a tool-result
+          await click(0); note();                                          // the click: one
+          await click(0); await click(1); note();                          // a second click while sending
+          await answer({ result: {} }, "ui/message"); note();
+          await click(0); await click(1); note();                          // a click after it was sent
+          toolInput(args); open(args); note();                             // a new canvas
+          return [counts, sent];'''
+        counts, sent = page(body, canvas(angles=ANGLES))
+        self.assertEqual(counts, [0, 0, 0, 0, 1, 1, 1, 1, 1])
+        self.assertEqual({msg.get('method') for msg in sent},
+                         {'ui/initialize', 'ui/notifications/initialized', 'ui/notifications/size-changed', 'ui/update-model-context', 'ui/message'})
+        self.assertEqual(len([msg for msg in sent if msg.get('method') == 'ui/update-model-context']), 1)
+
+    def test_never_calls_a_tool(self):
         self.assertNotIn('tools/call', PAGE)
-        body = 'await answer({ result: {} }); toolInput(args); open(args); await click(0); await answer({ result: {} }); return sent;'
-        methods = {msg.get('method') for msg in page(body, canvas(angles=ANGLES))}
-        self.assertEqual(methods, {'ui/initialize', 'ui/notifications/initialized', 'ui/notifications/size-changed', 'ui/update-model-context'})
+        self.assertNotIn('tools/', PAGE)
+
+    def test_a_new_result_clears_the_choice_and_a_late_answer_does_not_bring_it_back(self):
+        body = CHOOSE + 'open(args); const a = snap(); await answer({ result: {} }, "ui/message"); return [a, snap()];'
+        for held in page(body, canvas(angles=ANGLES)):
+            self.assertEqual([b['pressed'] for b in held['buttons']], ['false', 'false'])
+            self.assertEqual([b['disabled'] for b in held['buttons']], [False, False])
+            self.assertNotIn(['pill ev-current', 'Chosen'], held['pills'])
+            self.assertNotIn(SENT, held['text'])
+
+    def test_opened_from_its_file_a_click_posts_nothing_and_says_why(self):
+        held, sent = page('open(args); await click(0); return [snap(), sent];', canvas(angles=ANGLES), in_host=False)
+        self.assertEqual(sent, [])
+        self.assertIn(['small angle-error', 'Open this canvas from Claude to choose an angle.'], held['pills'])
+        self.assertEqual([b['disabled'] for b in held['buttons']], [False, False])
+        self.assertNotIn(['pill ev-current', 'Chosen'], held['pills'])
+
+    def test_state_changes_are_announced_and_the_buttons_keep_focus(self):
+        self.assertIn('<div id="view" aria-live="polite">', PAGE)            # every note is drawn inside this region
+        # a button that can't be pressed says so with aria-disabled, so it keeps the focus it has
+        self.assertNotRegex(PAGE, r'\bdisabled\s*:')
+        held = page(CHOOSE + 'return snap();', canvas(angles=ANGLES))
+        self.assertEqual(held['focused'], '1')
 
     def test_ignores_a_message_that_is_not_from_the_host(self):
         body = 'deliver({ method: "ui/notifications/tool-result", params: { structuredContent: args } }, {}); return snap();'
