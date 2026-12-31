@@ -464,7 +464,7 @@ class HostTests(unittest.TestCase):
             self.assertIn(f'import "../../{app["path"]}";', entry, app["name"])
         include = json.loads((HOST / "vercel.json").read_text())["functions"]["api/mcp.mjs"]["includeFiles"]
         # Vercel resolves the pattern from the repository root, not from mcp-host/: a path starting ../ brings in no file.
-            self.assertEqual(include, "plugins/{seo-research/server/dashboard.html,storify/app/canvas.html}")
+        self.assertEqual(include, "plugins/{seo-research/server/dashboard.html,storify/app/canvas.html}")
         for page in ["plugins/seo-research/server/dashboard.html", "plugins/storify/app/canvas.html"]:
             self.assertTrue((REPO / page).is_file(), page)
 
