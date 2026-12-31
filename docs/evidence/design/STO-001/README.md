@@ -1,6 +1,6 @@
 # Design evidence: STO-001
 
-Captured at commit 549be1b174742dc6dbb818a1708373aa46c10cd3, 2026-12-31.
+Captured at commit b6f2048a65f29413f4d65ec50eeb88c30724dc38, 2026-12-31.
 
 | Screen | State | 390 | 1440 |
 |---|---|---|---|
@@ -16,7 +16,7 @@ Captured at commit 549be1b174742dc6dbb818a1708373aa46c10cd3, 2026-12-31.
 | Story canvas | audit asked | audit-asked-390.png | audit-asked-1440.png |
 | Story canvas | rewrite asked | rewrite-asked-390.png | rewrite-asked-1440.png |
 
-The screen is `plugins/storify/app/canvas.html`, in headless Chromium driven by Playwright. The commit above is the page's last change, which gave the canvas one control each way between Workshop and Audit (criteria 8 and 9 as amended on 2026-12-31). The capture ran with the working tree clean one commit later, at 40b1b2ed, which changed no interface file. Each screenshot is the full page at a viewport 390 or 1440 pixels wide. All twenty-two were captured in the same run. The draft and hold screenshots now show `Audit this draft` under the draft, and the audit screenshot shows `Rewrite with these findings`.
+The screen is `plugins/storify/app/canvas.html`, in headless Chromium driven by Playwright. The commit above is the page's last change, which took the audit control off a hold that shows no draft; the change before it gave the canvas one control each way between Workshop and Audit (criteria 8 and 9 as amended on 2026-12-31). The capture ran with the working tree clean one commit later, at 40b1b2ed, which changed no interface file. Each screenshot is the full page at a viewport 390 or 1440 pixels wide. All twenty-two were captured in the same run. The draft and hold screenshots now show `Audit this draft` under the draft, and the audit screenshot shows `Rewrite with these findings`.
 
 The seven states of criterion 11 are captured with no host, the page opened from its file:
 
