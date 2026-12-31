@@ -61,6 +61,7 @@ The SEO Research connector is the only one the organization needs for MoxyWolf's
 
 ## Version history
 
+- **0.5.1** (2026-12-31, STO-002): after the host switch the old hosted entry point, `server/vercel.json` and `server/api/`, is removed, since the shared host in `mcp-host/` serves the dashboard. The One connector note names the Vercel project as it is now, `moxywolf-mcp`. No tool changes its name, schema or behaviour.
 - **0.5.0** (2026-12-29, STO-002): the dashboard is also served by the shared host in `mcp-host/`, which mounts it beside STORIFY's story canvas through the new `server/app.mjs`, and no tool changes its name, schema or behaviour.
 - **0.4.0** (2026-12-15, SEO-008): a site's checks are checkboxes, ticked by default, and Run checked starts them together, each as its own run. Suggest buttons on a site's keywords and competitors propose what to track: the keywords the site ranks for and the sites sharing them (Ahrefs), or, for a site that doesn't rank yet, Google Ads ideas from the saved topics and the domains most often in their top 10. Tick the ones you want and Add checked. In a topic report, each ranking and cited page is a link, and each row opens to show the page's title, address and snippet (new runs save them). New tool: `suggest_for_site`.
 - **0.3.3** (2026-12-15, SEO-007): a run's progress, result and error show where it was pressed. Update research shows them in the report, under its header, and its button reads Updating… while it runs; a site check shows them in that site's panel; Research it and Re-run keep them at the top.
