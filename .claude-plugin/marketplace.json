@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/hesreallyhim/claude-code-json-schema/main/marketplace.schema.json",
   "name": "moxywolf-plugins",
   "description": "Canonical MoxyWolf plugin marketplace. Hosts every plugin authored by MoxyWolf LLC plus a bundle of the standalone skills used across the team. Source of truth lives in the MoxyWolf Vault on Google Drive.",
-  "version": "1.281.0",
+  "version": "1.282.0",
   "owner": {
     "name": "MoxyWolf LLC",
     "email": "dorianc@moxywolf.com"
@@ -1123,7 +1123,7 @@
       "name": "storify",
       "source": "./plugins/storify",
       "description": "Standalone narrative-writing command inspired by Chris Hewitt's STORIFY framework. Turns a brief or draft into reader-centered, evidence-grounded narrative without the 4D Blog Engine pipeline. Drafts only; no publishing.",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "author": {
         "name": "MoxyWolf LLC"
       },
