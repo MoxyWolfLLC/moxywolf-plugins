@@ -21,7 +21,7 @@ Arguments: the test story file, `--rehearsal`, the approver's name.
 - Read-back, first: 1 word difference, the link. Substack kept the typed Markdown link as plain characters. No other difference.
 - One correction: the link's words were selected and linked through the editor's link box.
 - Read-back, second: 0 word differences, 0 format differences. The link's address was equal.
-- Email question: asked with no default. Dorian answered web only. The run set it on the draft and read it back on a second opening of the settings.
+- Email question: asked with no default. Dorian answered web only. The run set it on the draft and read it back on a second opening of the settings, with no load of the page between.
 - Audience: Substack showed paid subscribers only, the publication's own default. The run did not change it and the card showed it.
 - Recorder: checked before the card.
 - Card: two answers, stop and stop with a note. Dorian answered Stop. Recorded as stopped and shared.
@@ -43,6 +43,10 @@ Arguments: the same test story file, `--rehearsal`, the approver's name, and the
 - Card: two answers. It showed the canonical link as saved and the tag. Dorian answered Stop. Recorded as stopped and shared.
 - Publish controls clicked: none.
 - Final report: five lines, the first `rehearsal: nothing published`.
+
+## A check after the runs
+
+Review round two asked what the skill does with a paid default. On run one's draft, after its card, the audience was set to Everyone on the settings screen and the screen closed with Cancel. After the page loaded again the audience was still Everyone, and Substack had ticked the email box again. So the audience stays on a draft and the email choice does not. `SKILL.md` now sets Everyone on a new draft before the card, and sets the email choice again just before the publish. No card was shown for this check and nothing was published. Run one's draft is left with the audience Everyone.
 
 ## What the runs changed in the skill
 
