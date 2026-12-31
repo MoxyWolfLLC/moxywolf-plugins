@@ -250,14 +250,12 @@
         gapList(canvas),
       ];
     }
-    // `Audit this draft` sits under the draft, or on the hold card when a hold shows no draft.
-    const ask = (state === "draft" || state === "hold") && askControl("audit");
-    const drafted = draftCard(canvas, state === "hold" ? "hold" : "draft", ask);
+    // `Audit this draft` sits under the draft. A hold that shows no draft has nothing to audit and no control.
+    const drafted = draftCard(canvas, state === "hold" ? "hold" : "draft", (state === "draft" || state === "hold") && askControl("audit"));
     return [
       state === "hold" && h("section", { class: "card hold" },
         h("div", { class: "row" }, h("span", { class: "pill st-hold" }, "HOLD"), h("h2", null, "This story is on hold")),
-        shownText(canvas.hold_reason) && h("p", { class: "prose" }, canvas.hold_reason),
-        !drafted && ask),
+        shownText(canvas.hold_reason) && h("p", { class: "prose" }, canvas.hold_reason)),
       drafted,
       beatGrid(canvas, null),
       angleCards(canvas),
