@@ -14,6 +14,7 @@ Trigger when the user is wrapping a Cowork session and wants the work persisted 
 - `/session-end [project-name]`
 - `/session-end [project-name] --author=<name>` *(skip the author prompt)*
 - `/session-end [project-name] --handoff-to=<name>` *(skip the baton-pass prompt; implies an active handoff)*
+- `/session-end [project-name] --handoff-to=opencontrols` *(or `moxywolf`: hand the next task to Dorian's other Cowork account, Step 5a)*
 - `/session-end [project-name] --solo` *(skip the baton-pass prompt; writes no `for:` field)*
 - `/session-end [project-name] --archive` *(also write a dated archive copy)*
 - "session-end" / "end session" / "wrap session"
@@ -157,7 +158,7 @@ The slash command accepts three optional flags that skip the prompt:
 - `--handoff-to=<name>` — sets the baton-pass target without asking. Example: `/session-end Nexus --handoff-to=dorian-c`. Implies an active baton-pass.
 - `--solo` — explicitly marks a non-handoff session. Skips Question 2 (writes no `for` field) but still asks Question 1 unless `--author` is also passed.
 
-Combining flags is fine: `/session-end Nexus --author=dorian --handoff-to=michael` skips both prompts. If a flag value isn't one of the four known names, fall back to asking the corresponding question rather than writing a bad value.
+Combining flags is fine: `/session-end Nexus --author=dorian --handoff-to=michael` skips both prompts. If `--handoff-to` isn't one of the four names, run `python3 <project-init>/scripts/account_handoff.py accounts`. If that fails, say why, leave `FOR` unset and send nothing. A name it prints is Dorian's other Cowork account, not a teammate: skip Question 2, leave `FOR` unset, give no Slack reminder, and do Step 5a. If a flag value is in neither list, fall back to asking the corresponding question rather than writing a bad value.
 
 #### When to remind the user to ping Slack
 
@@ -296,6 +297,10 @@ For org-shared projects that's `GitHub/Projects/[PROJECT_NAME]/00 – Project Hu
 **Org-shared projects: commit and push the handoff.** It lives in the `MoxyWolfLLC/Projects` repo, so teammates only see it once it's pushed. Stage that project's folder only (`git add "[PROJECT_NAME]/"`, never `git add -A` at the repo root, since other projects share the repo), commit, push as the `moxywolf-agent` GitHub App (`agent_token.py exec`, GA-005), verify with `git ls-remote`, then pull back so the local clone matches. Run git on the Mac itself, through Desktop Commander's `start_process` (session-start Step 3b): `device_bash` is a Linux VM with no GitHub login. If the push is rejected because a teammate pushed first, `git pull --ff-only` can't help: pull with rebase only when the rebase touches nothing but this project's folder; otherwise stop and report. Report the handoff commit's hash in the end-of-session summary.
 
 Always overwrite. Drive versioning preserves the previous version. Don't ask the user to confirm overwrite — the canonical file is meant to be replaced each session.
+
+### Step 5a: Send it to the other account (SM-015)
+
+Only when `--handoff-to` named an account. Once the handoff is pushed, load the `account-handoff` skill and follow it for the first open-work item. Put the pull request link in the Step 8 report. If it refuses or fails, report the reason; the project handoff is already saved, so carry on.
 
 ### Step 5b: (Optional) Write the dated archive copy
 
@@ -522,7 +527,7 @@ Keep it factual. Dorian can open the file in Obsidian to review the full handoff
 - **No writable GitHub repos listed in project instructions.** Skip Step 5c entirely — don't ask the user to nominate a repo. Project instructions are the source of truth for repo posture.
 - **Writable repo's README would need from-scratch authoring.** Step 5c can initialize a README using the canonical 16-section structure if the session produced substantive material. If the session didn't, flag "Author initial README" as Open work and continue.
 - **User declined or canceled the Step 3.5 prompt.** Default to `author: dorian` and no `for:` field. Mention the fallback in the Step 8 report (*"Author defaulted to Dorian — pass `--author=<name>` next time to override."*) so the user knows it happened. Don't block the handoff write on a missing answer; the handoff itself is the load-bearing artifact.
-- **Flag value isn't one of the four known names** (e.g. `--author=mike` or `--handoff-to=dorianc`). Fall back to asking the corresponding question. Don't silently rewrite the value — the four canonical lowercase names (`dorian`, `michael`, `dorian-c`, `steven`) are the only acceptable values, so the user needs to confirm.
+- **Flag value isn't one of the four known names.** For `--author` (e.g. `--author=mike`), fall back to asking the question. For `--handoff-to`, first look the value up with `account_handoff.py accounts` (Step 3.5): an account it prints goes to Step 5a, and only a value on neither list (e.g. `--handoff-to=dorianc`) falls back to asking. Don't silently rewrite a value: a person is one of the four canonical lowercase names (`dorian`, `michael`, `dorian-c`, `steven`), so the user needs to confirm.
 - **Author and baton-pass target are the same person.** Treat as "just stopping for the day"; drop the `FOR` and omit the `for:` field. Don't re-prompt.
 
 ## Why this filename, why this shape

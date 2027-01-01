@@ -32,6 +32,10 @@ When you open a new Cowork session on an already-configured project, run `/sessi
 
 You go from "fresh Cowork window" to "loaded and oriented" in one step.
 
+### “Hand this to opencontrols” — move work to the other Cowork account
+
+Say it at any point in a session. Claude pushes the work, writes the message, opens the pull request that wakes the other account, and gives you the link. It works the other way with “hand this to moxywolf”.
+
 ### `/session-end` — every-session wrap-up
 
 When you're done for the day (or wrapping a focused session), run `/session-end [project-name]`. It:
@@ -96,6 +100,7 @@ If a specific project genuinely needs a different routing for its own knowledge,
 
 ## Version history
 
+- **0.56.0**: SM-015. Say “hand this to opencontrols” (or “moxywolf”) in any session and the new `account-handoff` skill works out the project, task, commits and message, then `scripts/account_handoff.py` opens the one pull request that wakes the other Cowork account. It checks everything before it writes, and never merges. `/session-end --handoff-to=opencontrols` does the same for the first open-work item. Test: `tests/test_account_handoff.py`.
 - **0.55.2**: XE-090. `/session-start` checks for the team AI Gateway key (`aigateway.env`) instead of the OpenRouter one.
 - **0.55.1**: the check that no plugin names a retired workspace reads the source line of a standing rule as history, so a quote stays word for word (XE-082). Text and commands are unchanged.
 - **0.55.0**: SM-017. `/init-project` gives Claude and Codex one shared rules file: `AGENTS.md` plus a one-line `CLAUDE.md` that imports it, in the org-shared workspace and, by pull request, in each repo that has neither. Text: `references/workspace-agents.md` and `references/repo-agents.md`. Test: `tests/test_shared_rules_files.py`.
