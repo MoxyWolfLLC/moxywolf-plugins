@@ -351,7 +351,7 @@ out.suggest = { err: !!sg.isError, text: sg.content[0].text, tab: sg.structuredC
   ctx: { tracked: sctx.tracked, topDomains: sctx.topDomains.map((x) => [x.value, x.overlap]).filter((x) => x[0] !== "stigviewer.com").slice(0, 2), hasTopics: sctx.topics.includes("rk") }, bad: [!!sgBad.isError, sgBad.content[0].text] };
 // At the cap a run is refused before the runner is called.
 const before = ran.length;
-mem.set("spend/2026-12/zz", { at: new Date().toISOString(), skill: "x", target: "x", estimated_usd: 0, actual_usd: 24.9 });
+mem.set("spend/" + new Date().toISOString().slice(0, 7) + "/zz", { at: new Date().toISOString(), skill: "x", target: "x", estimated_usd: 0, actual_usd: 24.9 });
 const capped = await call("run_topic_research", { topic: "ODRL" });
 out.cap = [!!capped.isError, capped.content[0].text.includes("$25"), ran.length - before];
 console.log(JSON.stringify(out));

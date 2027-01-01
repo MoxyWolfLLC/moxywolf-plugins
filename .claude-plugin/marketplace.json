@@ -384,7 +384,7 @@
       "name": "gstack-execution",
       "source": "./plugins/gstack-execution",
       "description": "The MoxyWolf coding loop. Design doc first, build against it, cross-tool peer review at a checkpoint, human merge. Carries the verification discipline: a check reports what it examined, a pass over zero input is a failure, and every claim of 'it works' names what was and was not verified.",
-      "version": "0.179.2",
+      "version": "0.179.3",
       "author": {
         "name": "MoxyWolf LLC"
       },
@@ -1103,7 +1103,7 @@
       "name": "seo-research",
       "source": "./plugins/seo-research",
       "description": "Topic-first SEO and audience research that replaces Ahrefs, Semrush and SparkToro with Composio per-call data: no signup or API key, every run priced first, the month capped at $25. Seven skills: topic-research, rank-watch, link-watch, competitor-gap, site-crawl, ai-answer-watch and audience-map. A small hosted MCP server, the SEO Research connector, serves the dashboard to the whole org, runs a dashboard press itself and keeps dated snapshots in Supabase.",
-      "version": "0.5.1",
+      "version": "0.5.2",
       "author": {
         "name": "MoxyWolf LLC"
       },
@@ -1123,7 +1123,7 @@
       "name": "storify",
       "source": "./plugins/storify",
       "description": "Standalone narrative-writing command inspired by Chris Hewitt's STORIFY framework. Turns a brief or draft into reader-centered, evidence-grounded narrative without the 4D Blog Engine pipeline. Drafts only; no publishing.",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "author": {
         "name": "MoxyWolf LLC"
       },

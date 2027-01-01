@@ -182,6 +182,7 @@ Optional versioned context now complements the existing executable workflows. No
 
 ## Version history
 
+- **0.179.3**: the rule "Questions that aren't Dorian's go to the council, not to him" is enforced again. Its two sightings from 2026-12-22 and 2026-12-23 were already answered by DC-010 and XE-085; its check now names XE-085's test as the replay of the second.
 - **0.179.2**: a `/correct` run over 23 unhandled inbox lines. Four new rules (pull the local clone back after a push, a connector or API before a browser, say whether a name is a person or an agent, a choice in an app is a control that acts), three index rules given their files, and four enforced rules reopened by repeats.
 - **0.179.1**: three new rules from the 2026-12-30 and 2026-12-31 corrections: keep working while approved work is left, Storify for every one-pager and call prep, and partner material speaks as the partner who sends it.
 - **0.179.0**: GO-042. `goal_new.py holdout` checks the sealed test before its hash is written: its steps that use today's product run against the goal's base, and the gemini family compares it with the plan. What's wrong goes back to the drafter, three drafts at most. Tests: `test_goal_new.py`, `test_goal_local.py`.

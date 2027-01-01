@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "044aa8c69e57406eba90eee3a66a5126",
+  "review_id": "ddf621fe7f994ecc927b373ef6d2ff0c",
   "doc": "DESIGN.md",
   "item": "STO-001",
-  "scope_sha256": "b2cac3f9c26918a18cec5f7cc9aaad57f06dabde33e66810db7193985a3e77cc",
-  "reviewed_at": "2026-12-31T22:51:29+00:00",
+  "scope_sha256": "f433df465c09cc4f17f18ea5c0c90bf0ce1e9a229b0c8ec4410ca3ef8d98028d",
+  "reviewed_at": "2027-01-01T02:17:40+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 8152,
+      "output_tokens": 6238,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 14278,
+      "cache_creation_input_tokens": 14488,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 14278,
+        "ephemeral_5m_input_tokens": 14488,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,10 +23,10 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 14278,
-      "cache_creation_input_tokens": 8192,
+      "cache_read_input_tokens": 14488,
+      "cache_creation_input_tokens": 6278,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 8192,
+        "ephemeral_5m_input_tokens": 6278,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -45,8 +45,8 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 906,
-      "cache_read_input_tokens": 22470,
+      "output_tokens": 679,
+      "cache_read_input_tokens": 20766,
       "cache_creation_input_tokens": 54,
       "cache_creation": {
         "ephemeral_5m_input_tokens": 54,
@@ -56,8 +56,8 @@
     }
   ],
   "cache": {
-    "read": 36748,
-    "write": 22524
+    "read": 35254,
+    "write": 20820
   },
   "contradictions": [],
   "ambiguities": [
@@ -67,31 +67,24 @@
         "STO-001.7",
         "STO-001.8"
       ],
-      "question": "Which state shows, and does the 'Audit this draft' control appear, when `status` is hold with no `draft` text, or `status` is draft with no `draft` text? Does the state follow `status`, the presence of `draft`, or both?"
+      "question": "Which input fields put a result in the draft, hold or canvas state? Is it the presence of `draft`, the value of `status`, or both? Criterion 8 gives a precedence order but never defines the conditions for draft, hold and canvas."
     },
     {
       "id": "A2",
       "requirements": [
-        "STO-001.11",
-        "STO-001.12"
+        "STO-001.7",
+        "STO-001.8",
+        "STO-001.9"
       ],
-      "question": "Which commit do the design manifest and the acceptance summary name, given that a file cannot name the commit that contains it? Is it the commit the screenshots or runs were captured at, the parent of the commit that adds the records, or something else?"
+      "question": "Criterion 7 allows `status: hold` with no `draft`. Does the hold state then show `Audit this draft`? Criterion 8 says the control shows 'wherever a draft is on the canvas', and criterion 9 sends a message about 'the draft the canvas shows'. What does the control do when there is no draft?"
     },
     {
       "id": "A3",
       "requirements": [
-        "Constraints: Vercel project moxywolf-mcp (SEO-002, STO-002 switch on 2026-12-31)",
-        "STO-001.16"
+        "STO-001.11",
+        "Transcript-derived data isn't readable outside the executing principal until the publish gate succeeds"
       ],
-      "question": "Has STO-002's host switch happened on 2026-12-31, or does it wait for Dorian's review of the criterion 12 and 13 records? The constraint dates it and criterion 16 holds it."
-    },
-    {
-      "id": "A4",
-      "requirements": [
-        "STO-001.8",
-        "STO-001.11"
-      ],
-      "question": "What mode label does the page show in the empty, building and error states, where no checked result or mode exists?"
+      "question": "Are the tool outputs used for the public screenshots synthetic fixtures, or taken from the private acceptance runs? If taken from the runs, they are transcript-derived and need the publish gate."
     }
   ]
 }
