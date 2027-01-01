@@ -32,7 +32,7 @@ class Contract(unittest.TestCase):
         self.assertIn('same product',skill)
         self.assertIn('do not conceal',skill)
         self.assertIn('Reframe before redesign',(ROOT/'tests/acceptance-scenarios.md').read_text())
-        self.assertEqual(json.loads((ROOT/'.claude-plugin/plugin.json').read_text())['version'],'0.2.1')
+        self.assertEqual(json.loads((ROOT/'.claude-plugin/plugin.json').read_text())['version'],'0.4.0')
     def test_tenth_reel_movement(self):
         source=(ROOT/'references/sources.md').read_text()
         self.assertIn('https://www.facebook.com/reel/1921762622601830',source)

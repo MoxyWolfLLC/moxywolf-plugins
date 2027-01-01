@@ -1,21 +1,21 @@
 {
   "schema": "spec-review/3",
-  "review_id": "a69a07be378947f5979d952ef400913d",
+  "review_id": "28412f714b6a445b813ebd064ab38fb7",
   "doc": "DESIGN.md",
   "item": "PUB-001",
-  "scope_sha256": "ec76a68bbf4a10388dbe06d3bc9395bfc07b3cf530bba4269ea394db708f5ab0",
-  "reviewed_at": "2026-12-31T20:06:14+00:00",
+  "scope_sha256": "a83d5183ed6d886420e892241332af96df4b7b9b32491a53e721f4b25cfb3007",
+  "reviewed_at": "2026-12-31T22:31:52+00:00",
   "executor": "claude-sonnet-5-5",
   "advisor": "claude-fable-5-2",
   "advisor_calls": 1,
   "usage": [
     {
       "input_tokens": 4,
-      "output_tokens": 5815,
+      "output_tokens": 7705,
       "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 15306,
+      "cache_creation_input_tokens": 16091,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 15306,
+        "ephemeral_5m_input_tokens": 16091,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
@@ -23,16 +23,16 @@
     {
       "input_tokens": 4,
       "output_tokens": 26,
-      "cache_read_input_tokens": 15306,
-      "cache_creation_input_tokens": 5855,
+      "cache_read_input_tokens": 16091,
+      "cache_creation_input_tokens": 7745,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 5855,
+        "ephemeral_5m_input_tokens": 7745,
         "ephemeral_1h_input_tokens": 0
       },
       "type": "message"
     },
     {
-      "input_tokens": 17293,
+      "input_tokens": 18205,
       "output_tokens": 4096,
       "cache_read_input_tokens": 0,
       "cache_creation_input_tokens": 0,
@@ -45,8 +45,8 @@
     },
     {
       "input_tokens": 2,
-      "output_tokens": 505,
-      "cache_read_input_tokens": 21161,
+      "output_tokens": 600,
+      "cache_read_input_tokens": 23836,
       "cache_creation_input_tokens": 54,
       "cache_creation": {
         "ephemeral_5m_input_tokens": 54,
@@ -56,18 +56,27 @@
     }
   ],
   "cache": {
-    "read": 36467,
-    "write": 21215
+    "read": 39927,
+    "write": 23890
   },
   "contradictions": [],
   "ambiguities": [
     {
       "id": "A1",
       "requirements": [
-        "PUB-001.7",
-        "PUB-001.8"
+        "PUB-001.7"
       ],
-      "question": "After an approve answer, the second read may find a non-word change: a setting, a format difference or an image. Criterion 7 says the skill shows a new card. Criterion 8 says an approval the second read overtakes is recorded as stopped, with a note that the draft changed. Is the first card's approve answer recorded as stopped in that case, or does it get no row until the new card is answered? Does 'overtakes' cover only word differences?"
+      "question": "Initials of two letters or more are accepted, but a word such as 'me' or 'user' is refused. Is 'ME' accepted as initials? What test separates a person's initials from a non-person word of two or more letters?"
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "PUB-001 Preconditions",
+        "PUB-001.6",
+        "PUB-001.9",
+        "PUB-001.15"
+      ],
+      "question": "The precondition says no post or draft has the same title on a platform where this run makes a draft. Criteria 6, 9 and 15 only stop and ask on a duplicate. If the writer says to go on, is the precondition met, or must the run end?"
     }
   ]
 }
