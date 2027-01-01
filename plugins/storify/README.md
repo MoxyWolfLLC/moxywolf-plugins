@@ -1,4 +1,4 @@
-# STORIFY | MoxyWolf storytelling command (0.4.0)
+# STORIFY | MoxyWolf storytelling command (0.4.1)
 
 **Story, not a production pipeline.**
 
@@ -36,7 +36,7 @@ No background task, automatic publication, posting, git operation, account chang
 
 Run local checks with `python -m unittest discover -s tests -v` from this directory.
 
-Status: the STORIFY plugin, version 0.4.0, is in the MoxyWolf marketplace. It isn't announced yet.
+Status: the STORIFY plugin, version 0.4.1, is in the MoxyWolf marketplace. It isn't announced yet.
 
 ## User guide
 
@@ -81,6 +81,7 @@ You don't add a connector for STORIFY. The story canvas and the SEO research das
 
 ## Version history
 
+- **0.4.1** (2026-12-31, STO-001 criterion 7 as amended): the story canvas page's address now carries a hash of the page, `ui://storify/canvas-<h>.html`, so it changes whenever the page does and a client can't draw an older copy it kept. The fixed address `ui://storify/canvas.html` still returns the same page. No change to the page, the command, the skill or the references.
 - **0.4.0** (2026-12-31, STO-001 criteria 8 and 9 as amended): the story canvas has one control each way between Workshop and Audit. `Audit this draft` shows under a draft and `Rewrite with these findings` shows on an audit. Each click sends one chat message that asks Claude for the other mode, which opens in the same canvas, and when the host refuses the message the canvas tells you to ask Claude to go on. The skill and the command say what each message asks for. An audit still never rewrites: the rewrite click is you separately asking.
 - **0.3.0** (2026-12-31, STO-001 criterion 9 as amended): choosing an angle on the story canvas starts the draft. The click passes the angle to Claude and sends one chat message that asks for the draft, the card says the choice was sent, and when the host refuses the message the card tells you to ask Claude to go on. The skill and the command have Claude show the draft in the canvas and keep the chat reply to a line or two. Before this the card turned to Chosen and nothing followed.
 - **0.2.1** (2026-12-31, STO-002): the One connector note names the Vercel project as it is now, `moxywolf-mcp`, after the host switch. No change to the command, the skill, the references or the canvas.
