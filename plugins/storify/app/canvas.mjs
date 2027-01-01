@@ -1,10 +1,16 @@
 // STORIFY story canvas: one MCP Apps tool and its page (STO-001 criteria 7 to 9).
 // Plain data and one handler, so a host can mount it. No dependency, no network call, no file written,
 // no environment variable read. The one file read is the page beside this module, once, on load.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 const TOOL = "open_story_canvas";
-const URI = "ui://storify/canvas.html";
+// The page's address carries the first 12 hex characters of the SHA-256 of its bytes, so it changes whenever
+// the page does. A host may keep a copy of a page by its address, and an old copy can't answer a new address.
+const PAGE = readFileSync(new URL("./canvas.html", import.meta.url));
+const URI = `ui://storify/canvas-${createHash("sha256").update(PAGE).digest("hex").slice(0, 12)}.html`;
+// The fixed address stays as a second name for the same page, for a chat opened before the address changed.
+const FIXED_URI = "ui://storify/canvas.html";
 const BEATS = ["S", "T", "O", "R", "I", "FY"];
 const EVIDENCE = ["current", "pilot", "planned", "hypothetical", "none"];
 
@@ -140,11 +146,8 @@ export const tools = [{
   _meta: { ui: { resourceUri: URI } },
 }];
 
-export const resources = [{
-  uri: URI,
-  mimeType: "text/html;profile=mcp-app",
-  text: readFileSync(new URL("./canvas.html", import.meta.url), "utf8"),
-}];
+const page = { mimeType: "text/html;profile=mcp-app", text: PAGE.toString("utf8") };
+export const resources = [{ uri: URI, ...page }, { uri: FIXED_URI, ...page }];
 
 export function call(name, args) {
   if (name !== TOOL) return refuse(`unknown tool ${name}`);
