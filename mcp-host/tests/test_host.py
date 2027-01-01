@@ -5,6 +5,7 @@ Node runs mcp-host/api/mcp.mjs and mcp-host/apps.mjs as a child process from the
 started and nothing reaches the network: the child gets PATH and nothing else, so no token, key or Supabase
 setting exists for the code to read. Every check names what it examined.
 """
+import hashlib
 import json
 import os
 import re
@@ -18,7 +19,9 @@ REPO = HOST.parent
 SEO_SERVER = REPO / "plugins" / "seo-research" / "server"
 NODE = shutil.which("node")
 DASHBOARD_URI = "ui://seo-research/dashboard"
-CANVAS_URI = "ui://storify/canvas.html"
+CANVAS_URI = "ui://storify/canvas.html"  # the fixed address, a second name for the same page
+# The address the tool names carries the first 12 hex characters of the SHA-256 of the page, so it changes with the page.
+CANVAS_ADDRESS = "ui://storify/canvas-" + hashlib.sha256((REPO / "plugins" / "storify" / "app" / "canvas.html").read_bytes()).hexdigest()[:12] + ".html"
 APP_MIME = "text/html;profile=mcp-app"
 
 # seo-research's tools/list on the base (origin/main where the goal branch opened): each name and input schema,
@@ -352,7 +355,8 @@ out.note = await mcpResponse({ jsonrpc: "2.0", method: "notifications/initialize
 out.resourceList = await rpc("resources/list");
 out.templates = await rpc("resources/templates/list");
 out.read = {};
-for (const uri of ["ui://seo-research/dashboard", "ui://storify/canvas.html", "ui://nobody/page"]) out.read[uri] = await rpc("resources/read", { uri });
+// Every address resources/list names is read, besides the three named here.
+for (const uri of new Set(["ui://seo-research/dashboard", "ui://storify/canvas.html", "ui://nobody/page", ...out.resourceList.json.result.resources.map((r) => r.uri)])) out.read[uri] = await rpc("resources/read", { uri });
 out.method = await rpc("no/such/method");
 out.batch = await mcpResponse([{ jsonrpc: "2.0", id: 7, method: "ping" }, { jsonrpc: "2.0", method: "notifications/initialized" }, { jsonrpc: "2.0", id: 8, method: "tools/list" }], null);
 
@@ -498,7 +502,7 @@ class HostTests(unittest.TestCase):
         self.assertEqual(modules["seo-research"]["tools"], list(BASE_TOOLS))
         self.assertEqual([r["uri"] for r in modules["seo-research"]["resources"]], [DASHBOARD_URI])
         self.assertEqual(modules["storify"]["tools"], ["open_story_canvas"])
-        self.assertEqual([r["uri"] for r in modules["storify"]["resources"]], [CANVAS_URI])
+        self.assertEqual([r["uri"] for r in modules["storify"]["resources"]], [CANVAS_ADDRESS, CANVAS_URI])
 
     def test_seo_research_module_is_thin_and_changes_no_tool(self):
         app = (SEO_SERVER / "app.mjs").read_text()
@@ -513,7 +517,7 @@ class HostTests(unittest.TestCase):
     def test_load_apps_joins_tools_resources_and_one_call(self):
         joined = self.o["joined"]
         self.assertEqual(joined["tools"], [*BASE_TOOLS, "open_story_canvas"])
-        self.assertEqual(joined["resources"], [DASHBOARD_URI, CANVAS_URI])
+        self.assertEqual(joined["resources"], [DASHBOARD_URI, CANVAS_ADDRESS, CANVAS_URI])
         self.assertEqual(joined["call"], "function")
         self.assertEqual(self.o["distinct"], [["same_tool", "e_tool"], "e_tool"])
 
@@ -558,10 +562,12 @@ class HostTests(unittest.TestCase):
         dashboard = tools[0]
         self.assertEqual(dashboard["name"], "open_dashboard")
         self.assertEqual(dashboard["_meta"]["ui"]["resourceUri"], DASHBOARD_URI)
-        self.assertEqual(tools[11]["_meta"]["ui"]["resourceUri"], CANVAS_URI)
+        self.assertEqual(tools[11]["_meta"]["ui"]["resourceUri"], CANVAS_ADDRESS)
 
     def test_resources_read_serves_both_pages_as_mcp_apps(self):
-        pages = {DASHBOARD_URI: SEO_SERVER / "dashboard.html", CANVAS_URI: REPO / "plugins" / "storify" / "app" / "canvas.html"}
+        canvas = REPO / "plugins" / "storify" / "app" / "canvas.html"
+        # The story canvas is served at the address the tool names and at the fixed address, the same page at both.
+        pages = {DASHBOARD_URI: SEO_SERVER / "dashboard.html", CANVAS_ADDRESS: canvas, CANVAS_URI: canvas}
         for uri, page in pages.items():
             with self.subTest(uri=uri):
                 answer = self.o["read"][uri]
@@ -583,7 +589,7 @@ class HostTests(unittest.TestCase):
 
     def test_resources_list_names_both_and_templates_are_empty(self):
         listed = self.o["resourceList"]["json"]["result"]["resources"]
-        self.assertEqual([(r["uri"], r["mimeType"]) for r in listed], [(DASHBOARD_URI, APP_MIME), (CANVAS_URI, APP_MIME)])
+        self.assertEqual([(r["uri"], r["mimeType"]) for r in listed], [(DASHBOARD_URI, APP_MIME), (CANVAS_ADDRESS, APP_MIME), (CANVAS_URI, APP_MIME)])
         self.assertEqual(listed[0], {"uri": DASHBOARD_URI, "name": "SEO research dashboard", "mimeType": APP_MIME})
         for entry in listed:
             self.assertTrue(entry["name"])
@@ -620,7 +626,7 @@ class HostTests(unittest.TestCase):
         self.assertFalse(result.get("isError", False), result)
         self.assertEqual(result, self.o["canvasDirect"])
         self.assertEqual(result["structuredContent"], CANVAS)
-        self.assertEqual(result["_meta"]["ui"]["resourceUri"], CANVAS_URI)
+        self.assertEqual(result["_meta"]["ui"]["resourceUri"], CANVAS_ADDRESS)
         self.assertEqual(len(result["content"]), 1)
         self.assertEqual(result["content"][0]["type"], "text")
         self.assertTrue(result["content"][0]["text"].strip())
@@ -708,9 +714,10 @@ class HostTests(unittest.TestCase):
             self.assertNotIn(leak, run.stdout + run.stderr)
 
     def test_deployed_check_fails_the_step_and_raises_nothing_on_any_answer(self):
-        # The child replaces urlopen, so nothing reaches the network. Each answer is given at each of the three calls.
+        # The child replaces urlopen, so nothing reaches the network. Each answer is given at each of the four calls.
         stub = r'''
-import json, runpy, sys, urllib.error, urllib.request
+import hashlib, json, runpy, sys, urllib.error, urllib.request
+HASHED = "ui://storify/canvas-" + hashlib.sha256(b"<html></html>").hexdigest()[:12] + ".html"
 at, body, calls = int(sys.argv[2]), sys.argv[3], []
 class Reply:
     status = 200
@@ -726,7 +733,7 @@ def urlopen(req, timeout=None):
         if body == "time-out": raise TimeoutError()
         return Reply(body)
     if msg["method"] == "tools/list":
-        return Reply(json.dumps({"result": {"tools": [{"name": "open_story_canvas"}]}}))
+        return Reply(json.dumps({"result": {"tools": [{"name": "open_story_canvas", "_meta": {"ui": {"resourceUri": HASHED}}}]}}))
     entry = {"uri": msg["params"]["uri"], "mimeType": "text/html;profile=mcp-app", "text": "<html></html>"}
     return Reply(json.dumps({"result": {"contents": [entry]}}))
 urllib.request.urlopen = urlopen
@@ -744,7 +751,8 @@ runpy.run_path(sys.argv[1], run_name="__main__")
                   '{"result":5}', '{"result":{"tools":null,"contents":null}}', '{"result":{"tools":{},"contents":{}}}',
                   '{"result":{"tools":[null,"open_story_canvas",5],"contents":[null]}}', '{"result":{"contents":["<html>"]}}',
                   '{"result":{"contents":[[]]}}', "not json", "", "no route", "time-out"]
-        for at, step in enumerate(["tools/list shows open_story_canvas", f"resources/read {DASHBOARD_URI}", f"resources/read {CANVAS_URI}"]):
+        for at, step in enumerate(["tools/list shows open_story_canvas", f"resources/read {DASHBOARD_URI}", f"resources/read {CANVAS_URI}",
+                                   "resources/read the address open_story_canvas names"]):
             for body in bodies:
                 with self.subTest(step=step, answer=body):
                     run = check(at, body)
@@ -755,6 +763,58 @@ runpy.run_path(sys.argv[1], run_name="__main__")
                     self.assertTrue(lines[0].startswith(f"FAIL {step}"), lines[0])
                     for leak in ["s3cr3t-token-0123456789", "host.invalid"]:
                         self.assertNotIn(leak, run.stdout + run.stderr)
+
+    def test_deployed_check_reads_the_address_the_tool_names(self):
+        # The page must be readable at the address open_story_canvas names, be the page the fixed address returns,
+        # and the address must carry that page's hash. The child replaces urlopen, so nothing reaches the network.
+        stub = r'''
+import hashlib, json, runpy, sys, urllib.request
+PAGE = "<html></html>"
+HASHED = "ui://storify/canvas-" + hashlib.sha256(PAGE.encode()).hexdigest()[:12] + ".html"
+case = sys.argv[2]
+class Reply:
+    status = 200
+    def __init__(self, text): self.text = text
+    def read(self): return self.text.encode()
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+def urlopen(req, timeout=None):
+    msg = json.loads(req.data.decode())
+    if msg["method"] == "tools/list":
+        tool = {"name": "open_story_canvas"}
+        if case == "fixed": tool["_meta"] = {"ui": {"resourceUri": "ui://storify/canvas.html"}}
+        elif case != "unnamed": tool["_meta"] = {"ui": {"resourceUri": HASHED}}
+        return Reply(json.dumps({"result": {"tools": [tool]}}))
+    uri = msg["params"]["uri"]
+    if uri == HASHED and case == "unknown":
+        return Reply(json.dumps({"error": {"code": -32002, "message": "unknown resource"}}))
+    text = "<html>an older page</html>" if uri == HASHED and case == "differs" else PAGE
+    return Reply(json.dumps({"result": {"contents": [{"uri": uri, "mimeType": "text/html;profile=mcp-app", "text": text}]}}))
+urllib.request.urlopen = urlopen
+runpy.run_path(sys.argv[1], run_name="__main__")
+'''
+        script = str(HOST / "tests" / "check_host_deployed.py")
+        env = {"PATH": os.environ.get("PATH", ""), "SEO_RESEARCH_URL": "https://host.invalid/mcp/s3cr3t-token-0123456789"}
+        step = "resources/read the address open_story_canvas names"
+
+        def check(case):
+            return subprocess.run(["python3", "-c", stub, script, case], capture_output=True, text=True, timeout=30, env=env)
+
+        good = check("good")
+        self.assertEqual((good.returncode, good.stderr), (0, ""))
+        self.assertIn(f"PASS {step}", good.stdout)
+        # unnamed: the tool names no address. fixed: it names the fixed address, which carries no hash.
+        # unknown: the host can't read the address. differs: the address returns another page than the fixed one.
+        for case in ["unnamed", "fixed", "unknown", "differs"]:
+            with self.subTest(case=case):
+                run = check(case)
+                self.assertEqual(run.returncode, 1)
+                self.assertNotIn("Traceback", run.stdout + run.stderr)
+                lines = run.stderr.strip().splitlines()
+                self.assertEqual(len(lines), 1, run.stderr)
+                self.assertTrue(lines[0].startswith(f"FAIL {step}"), lines[0])
+                for leak in ["s3cr3t-token-0123456789", "host.invalid"]:
+                    self.assertNotIn(leak, run.stdout + run.stderr)
 
     def test_deployed_check_names_the_address_step_for_a_host_it_cannot_parse(self):
         # The address is checked before any call, so a host that can't be parsed fails the address step, not tools/list.
@@ -774,7 +834,8 @@ runpy.run_path(sys.argv[1], run_name="__main__")
     def test_deployed_check_wants_every_tool_listed_before_the_switch(self):
         # HOST_TOOLS_BEFORE names the tools the address listed before the switch; one that is gone fails its own step.
         stub = r'''
-import json, runpy, sys, urllib.request
+import hashlib, json, runpy, sys, urllib.request
+HASHED = "ui://storify/canvas-" + hashlib.sha256(b"<html></html>").hexdigest()[:12] + ".html"
 class Reply:
     status = 200
     def __init__(self, text): self.text = text
@@ -784,7 +845,7 @@ class Reply:
 def urlopen(req, timeout=None):
     msg = json.loads(req.data.decode())
     if msg["method"] == "tools/list":
-        return Reply(json.dumps({"result": {"tools": [{"name": "open_story_canvas"}, {"name": "open_dashboard"}]}}))
+        return Reply(json.dumps({"result": {"tools": [{"name": "open_story_canvas", "_meta": {"ui": {"resourceUri": HASHED}}}, {"name": "open_dashboard"}]}}))
     entry = {"uri": msg["params"]["uri"], "mimeType": "text/html;profile=mcp-app", "text": "<html></html>"}
     return Reply(json.dumps({"result": {"contents": [entry]}}))
 urllib.request.urlopen = urlopen
