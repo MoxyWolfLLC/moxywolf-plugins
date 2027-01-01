@@ -24,9 +24,11 @@ The finer rules of the input check that the plan left to the builder are written
 - a control's context request carries structuredContent { asked_for: "audit" } or { asked_for: "rewrite" }
 """
 import copy
+import hashlib
 import json
 import re
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -38,7 +40,15 @@ DASHBOARD = (REPO / 'plugins/seo-research/server/dashboard.html').read_text(enco
 STYLE = re.search(r'<style>(.*?)</style>', PAGE, re.S).group(1)
 
 TOOL = 'open_story_canvas'
-URI = 'ui://storify/canvas.html'
+URI = 'ui://storify/canvas.html'   # the fixed address, a second name for the same page
+
+
+def address(page_bytes):
+    # The page's address carries the first 12 hex characters of the SHA-256 of the page, so it changes with the page.
+    return f'ui://storify/canvas-{hashlib.sha256(page_bytes).hexdigest()[:12]}.html'
+
+
+ADDRESS = address((APP / 'canvas.html').read_bytes())
 BEATS = ['S', 'T', 'O', 'R', 'I', 'FY']
 EVIDENCE = ['current', 'pilot', 'planned', 'hypothetical', 'none']
 ANGLES = [
@@ -235,11 +245,11 @@ class CanvasModule(unittest.TestCase):
     # --- what the module is ---
     def test_imports_only_the_standard_library(self):
         specifiers = re.findall(r'''(?:from|import)\s*\(?\s*["']([^"']+)["']''', MODULE)
-        self.assertEqual(specifiers, ['node:fs'])
+        self.assertEqual(sorted(specifiers), ['node:crypto', 'node:fs'])
         self.assertNotIn('require(', MODULE)
 
     def test_no_network_no_file_write_no_environment(self):
-        self.assertEqual(re.findall(r'import\s*\{([^}]*)\}', MODULE), [' readFileSync '])
+        self.assertEqual(sorted(re.findall(r'import\s*\{([^}]*)\}', MODULE)), [' createHash ', ' readFileSync '])
         for word in ('process', 'fetch', 'http', 'WebSocket', 'writeFile', 'appendFile', 'createWriteStream', 'child_process', 'globalThis'):
             self.assertNotIn(word, MODULE, word)
         result = node(SEALED, canvas())
@@ -252,13 +262,33 @@ class CanvasModule(unittest.TestCase):
         self.assertTrue(tools[0]['description'].strip())
         self.assertEqual(tools[0]['inputSchema']['type'], 'object')
 
-    def test_exports_the_page_as_one_resource(self):
+    def test_tool_names_the_address_that_carries_the_pages_hash(self):
+        named = node(EXPORTS)['tools'][0]['_meta']['ui']['resourceUri']
+        self.assertRegex(named, r'^ui://storify/canvas-[0-9a-f]{12}\.html$')
+        self.assertEqual(named, ADDRESS)
+
+    def test_exports_the_page_at_both_addresses(self):
         resources = node(EXPORTS)['resources']
-        self.assertEqual(len(resources), 1)
-        self.assertEqual(resources[0]['uri'], URI)
-        self.assertEqual(resources[0]['mimeType'], 'text/html;profile=mcp-app')
-        self.assertEqual(resources[0]['text'], PAGE)
+        self.assertEqual([resource['uri'] for resource in resources], [ADDRESS, URI])   # the hashed address first
+        for resource in resources:
+            self.assertEqual(resource['mimeType'], 'text/html;profile=mcp-app')
+            self.assertEqual(resource['text'], PAGE)
         self.assertEqual(len(re.findall(r'readFileSync\(', MODULE)), 1)   # read once, when the module loads
+
+    def test_a_changed_page_gives_a_changed_address(self):
+        # A copy of the module beside an altered page, in a temporary folder. The page file here is not edited.
+        altered = (APP / 'canvas.html').read_bytes() + b'<!-- changed -->\n'
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'canvas.mjs').write_text(MODULE, encoding='utf-8')
+            (Path(folder) / 'canvas.html').write_bytes(altered)
+            done = subprocess.run(['node', '--input-type=module', '-e', EXPORTS], cwd=folder,
+                                  capture_output=True, text=True, encoding='utf-8', timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        got = json.loads(done.stdout)
+        named = got['tools'][0]['_meta']['ui']['resourceUri']
+        self.assertEqual(named, address(altered))
+        self.assertNotEqual(named, ADDRESS)
+        self.assertEqual([resource['uri'] for resource in got['resources']], [named, URI])
 
     def test_schema_gives_the_required_shapes(self):
         schema = node(EXPORTS)['tools'][0]['inputSchema']
@@ -298,7 +328,7 @@ class CanvasModule(unittest.TestCase):
     # --- a valid call ---
     def test_valid_call_returns_the_canvas_and_names_the_page(self):
         result = self.accepted(canvas())
-        self.assertEqual(result['_meta']['ui']['resourceUri'], URI)
+        self.assertEqual(result['_meta']['ui']['resourceUri'], ADDRESS)   # the address the tool definition names
         self.assertEqual([item['type'] for item in result['content']], ['text'])
 
     def test_summary_is_one_line(self):
